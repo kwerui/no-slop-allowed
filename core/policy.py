@@ -88,6 +88,14 @@ def route(plan: Plan, visual: VisualReport | None, semantic: SemanticReport | No
             return NextAction(route_to="vision", targets=targets,
                               instructions="Apply your suggested edits: " +
                                            "; ".join(f"{e.op} {e.params} ({e.expected_effect})" for e in visual.suggested_edits))
+    vision_fail = bool(visual and any(c.severity == "fail" for c in visual.checks))
+    drifted = [p for p in (semantic.preservation if semantic else []) if p.status == "drifted"]
+    if drifted and not vision_fail and not any(p.status == "lost" for p in semantic.preservation):
+        # protected element drifted but the cut is otherwise sound: targeted, non-destructive repair
+        # (semantic.repair). Pipeline falls back to creative.render if it is missing or fails.
+        return NextAction(route_to="semantic", targets=[p.element for p in drifted],
+                          instructions="Repair only these drifted elements, keep every other pixel: " +
+                                       "; ".join(f"{p.element} ({p.score:.2f}): {p.evidence}" for p in drifted))
     if semantic:
         for p in sorted(semantic.preservation, key=lambda p: p.score):
             if p.status != "kept":

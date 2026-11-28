@@ -71,7 +71,7 @@ def test_small_visual_issue_goes_to_vision_when_it_suggested_an_edit():
 
 
 def _mods(**over):
-    m = dict(render=stub_render, measure_visual=stub_measure_visual, apply_visual=None,
+    m = dict(render=stub_render, measure_visual=stub_measure_visual, apply_visual=None, repair_semantic=None,
              measure_semantic=stub_measure_semantic, sources={})
     m.update(over)
     return Modules(**m)
@@ -163,3 +163,26 @@ def test_checkpoint_written_after_each_round(tmp_path):
     asyncio.run(run_brief(read_brief(BRIEF), _planner, _mods(render=render_and_peek), tmp_path, budget_s=120,
                           policy=pol.Policy(max_rounds=2, accept_at=0.99)))
     assert seen[0] is False and all(seen[1:])
+
+
+def test_drifted_element_routes_to_semantic_repair_and_falls_back(tmp_path):
+    d = pol.decide(pol.Policy(), plan_(), "c1", vis("c1", 0.9),
+                   SemanticReport(candidate_id="c1", reference_id="b", brief_coverage=0.9, engagement=0.3,
+                                  preservation=[Preservation(element="swoosh", score=0.5, status="drifted")]),
+                   can_revise=True)
+    assert d.next_action.route_to == "semantic" and d.next_action.targets == ["swoosh"]
+    calls = []
+
+    def boom(**kw):
+        calls.append("repair")
+        raise RuntimeError("no masks")
+
+    def drift(*, candidate, **kw):
+        return SemanticReport(candidate_id=candidate.candidate_id, reference_id="b", brief_coverage=0.9, engagement=0.3,
+                              preservation=[Preservation(element="swoosh", score=0.5, status="drifted")])
+
+    res = asyncio.run(run_brief(read_brief(BRIEF), _planner, _mods(repair_semantic=boom, measure_semantic=drift),
+                                tmp_path, budget_s=120, policy=pol.Policy(max_rounds=1)))
+    t = json.loads(res.trace_path.read_text())
+    assert calls == ["repair"] and res.rounds == 2
+    assert any("repair_failed" in s["outputs"] for s in t["steps"] if s["name"] == "repair_semantic")
