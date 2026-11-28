@@ -37,6 +37,7 @@ Nikolay's pipeline discovers the real measurement implementation automatically:
 
 ```python
 semantic.measure(*, candidate, plan, brief, workdir, parent=None, **kw) -> core.schemas.SemanticReport
+semantic.repair(*, candidate, report, action, plan, brief, workdir, parent=None, **kw) -> core.schemas.Candidate
 ```
 
 It returns evidence and 0..1 scores only; it never accepts or rejects a candidate. If no trustworthy mask is supplied, each `plan.must_keep` item is deliberately reported as `drifted`, rather than inventing an object-presence claim. Its `ToolCall` records a real local-media probe for `traces.json`.
@@ -66,34 +67,35 @@ Damir should use only the returned `shot_id`s to regenerate the minimal affected
 
 `semantic.apply` can repair a localised defect only when it is genuinely a background replacement and has a locked, frame-aligned product mask plus an equal-timeline replacement background. It cannot correct identity, art-direction, narrative, or generic-shot defects safely; those require targeted creative regeneration.
 
-For an explicitly requested deterministic repair, invoke directly (the current core module loader exposes semantic measurement only):
-
-```python
-semantic.apply(
-    candidate=candidate,
-    workdir=workdir,
-    layers=locked_layers,
-    background_asset_uri=generated_background_mp4,
-) -> core.schemas.Candidate
-```
-
-`apply` requires local, equal-FPS/equal-frame-count videos and mask tracks aligned to every source frame. It creates a new child Candidate, retains source audio when available, verifies preservation before and after encode, and leaves source assets unchanged. Core needs a future `semantic.apply` dispatch slot if it should route repairs automatically.
-
 ## Autonomous repair hand-off for core
 
-When `NextAction.route_to == "semantic"`, core should call `semantic.apply` rather than fall back to
-creative render. Core owns these inputs:
+Core now discovers `semantic.repair` when `NextAction.route_to == "semantic"`. It forwards the failed
+candidate, semantic report, next action, plan, brief, parent, and work directory. The repair entrypoint
+loads its local inputs from `candidate.params["semantic_repair"]`:
 
-- `candidate`: the failed local candidate (becomes the immutable source/reference);
-- `layers`: `Sequence[SemanticLayer]`, one locked, frame-aligned track for every repair target;
-- `background_asset_uri`: Damir's downloaded local replacement MP4, with source FPS and frame count;
-- `parent`, `plan`, `report`, and `action`: forwarded for lineage/tracing.
+```python
+{
+  "layers_uri": "/absolute/path/layers.json",             # semantic.layers/v1 manifest
+  "background_asset_uri": "/absolute/path/background.mp4" # same FPS/frame count as source
+}
+```
 
-If any layer is absent, non-locked, has an empty mask, or is not frame-aligned, core must not call the
-repair path; request segmentation/generation instead. `apply` returns a child `Candidate` with
-`preservation_pre`, `preservation_post`, and `media_verification` (frame count, FPS, source immutability,
-and audio preservation) in `params`. The source candidate and Damir's replacement asset are never
-overwritten.
+`layers.json` references a non-pickle NumPy mask array per `SemanticLayer`; it stores each layer's
+tracking ID, display name, lock flag, and metadata. Existing in-memory `layers` or an explicit
+`layers_uri` remain accepted for direct callers. `semantic.repair` rejects a missing/non-local background,
+missing or unlocked masks, all-empty tracks, action targets without a matching layer, identity-risk
+tracks, mismatched dimensions, or an incompatible replacement timeline. Core then records the failure
+and falls back to creative rendering rather than fabricating a repair.
+
+On success it calls the existing deterministic `semantic.apply`, which creates a child Candidate,
+preserves source audio, rechecks protected pixels after encode/decode, and verifies source immutability.
+The child carries serializable frontend paths in `params["semantic_repair_artifacts"]`:
+`layers_uri`, `mask_uris`, `tracking_manifest_uri`, and `background_asset_uri`. Its ToolCalls include
+both `semantic.apply` and `semantic.repair` for `traces.json`.
+
+Remote SAM acquisition is possible only when an already-authorised caller explicitly injects a segmenter
+and sets `allow_remote_segmentation=True`; the repair entrypoint never creates a Fal client or spends
+credits itself. It never silently generates an inpainting/background asset.
 
 ## Input
 

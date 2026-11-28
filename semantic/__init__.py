@@ -4,5 +4,6 @@ from .apply import apply
 from .compositor import replace_background
 from .core_adapter import measure
 from .models import MaskSequence, SemanticLayer, SemanticProject
+from .repair import repair
 
-__all__ = ["MaskSequence", "SemanticLayer", "SemanticProject", "apply", "measure", "replace_background"]
+__all__ = ["MaskSequence", "SemanticLayer", "SemanticProject", "apply", "measure", "repair", "replace_background"]
