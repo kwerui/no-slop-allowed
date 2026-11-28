@@ -43,9 +43,9 @@ class Modules:
     render: Callable
     measure_visual: Callable | None
     apply_visual: Callable | None
-    repair_semantic: Callable | None
     measure_semantic: Callable | None
     sources: dict[str, str]           # which implementation each slot uses (for traces.json)
+    repair_semantic: Callable | None = None   # optional slot: callers that predate it keep working
 
 
 def _load(pkg: str, fn: str) -> Callable | None:
