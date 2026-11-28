@@ -1,49 +1,33 @@
-# UNFLAT / Consumer simplification
+# UNFLAT editor design
 
-The interface serves two intentions: describe a video and receive a video.
-The user does not need to understand the generation pipeline.
+The initial view remains a central composer with one primary action and a quiet
+entry to edit an existing video. A completed generation opens a separate editor.
 
-## Composer
+Desktop composition follows familiar video-editor conventions:
 
-A quiet wordmark, one question, one text field, optional references and one
-primary action. No stage navigation, suggestion chips, decorative eyebrow,
-settings panel, source badge, footer slogan or sample-mode controls.
+- Left: real layers and media library, with selection, visibility and locks.
+- Centre: interactive Canvas preview, actual object/media bounds and handles.
+- Right: contextual name, transforms, timing, text/audio and supported actions.
+- Bottom: frame-based multitrack timeline, actual source thumbnails, measured
+  audio waveforms, playhead and draggable clips/trim handles.
+- Top: project name, undo/redo, open/save project and MP4 export.
 
-The optional format, duration and product URL live in one collapsed disclosure.
-No controls for importing JSON, inspecting reports or selecting candidate IDs
-are rendered, including in hidden menus.
+UNFLAT keeps its graphite/forest palette, system typography, restrained corner
+radii and 150/220/320 ms motion. Appearance follows the device. Playback and
+export are functional operations, not transition choreography. System reduced
+motion disables decorative movement. A narrower layout moves properties below
+preview while retaining the library and horizontally scrollable timeline.
 
-While creation is unavailable, **Save idea** is a real local action with a simple
-confirmation. When a host connects a real creator, the same button becomes
-**Create video**. Working state exists only during that actual operation.
-Failures use one short sentence and preserve the idea.
+An object box comes only from a real source-bound tracking mask. A source-video
+transform box describes the whole source clip; it is not presented as semantic
+segmentation. Attached masks remain read-only until an actual background is
+provided. Missing source tracks are not reconstructed from the final movie.
 
-## Result
+Unsupported AI regeneration is visibly disabled with its blocker. Transform
+controls are disabled for locked layers and attached objects without a clean
+replacement. Empty inspector and source-import states explain the next useful
+action instead of displaying fabricated layers.
 
-The video takes the full content width. Two actions remain: **Download video**
-and **New idea**. No scores, QC gates, traces, costs, revision counts, policies,
-mask controls, timelines or developer explanations appear. Missing media gets
-a plain-language message instead of file paths or an import workflow.
-
-## Visual system
-
-Neutral near-white / forest-dark canvas, system sans-serif and a restrained green
-primary action. The composer is 680 px maximum; results are 880 px maximum.
-Mobile uses 16 px side margins and the same composition. Main controls have
-44 px targets. Only optional settings use a secondary surface.
-
-Appearance follows the device without another control. Focus is visible, labels
-are explicit, native video controls remain available and reduced motion is
-respected. Shared base values are recorded in `design/tokens.json`.
-
-The original ZALU references remain relevant for whitespace, typography,
-semantic colors and organic timing. Reference screenshots are retained in
-`docs/references/`; current product captures are in `docs/screenshots/`.
-
-## Review
-
-- The first screen communicates its purpose with one question and one action.
-- Engineering controls were removed from the experience, rather than moved into
-  another user-facing panel.
-- The result focuses on watching and saving the film.
-- There is no fabricated progress or successful generation.
+Current captures: editor-desktop.png, editor-mobile.png, editor-film.png and
+editor-semantic.png under screenshots/. The semantic capture is a clearly
+synthetic repository test fixture, not proof of segmentation on arbitrary films.

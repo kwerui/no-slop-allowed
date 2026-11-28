@@ -9,7 +9,7 @@ test('simple responsive composer with no engineering controls',async({page})=>{
   for(const theme of ['light','dark']){
    await page.emulateMedia({colorScheme:theme});await page.goto('/');
    await expect(page.getByRole('heading',{name:'What would you like to create?'})).toBeVisible();
-   await expect(page.getByRole('button')).toHaveCount(2);
+   await expect(page.getByRole('button')).toHaveCount(3);
    await expect(page.getByRole('button',{name:'Save idea'})).toBeVisible();
    await expect(page.locator('nav')).toHaveCount(0);
    await expect(page.locator('body')).not.toContainText(/\b(artifacts?|backend|JSON|QC|core|candidate|policy|import|score|API)\b/i);
@@ -37,31 +37,6 @@ test('idea, optional settings and references save without pretending to generate
  await page.getByText('Video options',{exact:true}).click();
  await expect(page.getByLabel('Format',{exact:true})).toHaveValue('9:16');
  await expect(page.getByLabel('Product link',{exact:false})).toHaveValue('https://example.com/shoe');
-});
-test('actual supplied result shows only video and useful actions',async({page})=>{
- await page.goto('/');
- const candidate=await fixture('candidate'),plan=await fixture('plan'),decision=await fixture('decision');
- const media=Array.from(await readFile(new URL('../fixtures/edited.mp4',import.meta.url)));
- const trace={brief:'test',steps:[{name:'plan',outputs:{plan}}],lineage:[{candidate:{...candidate,asset_uri:'edited.mp4'},decision}],final:{candidate_id:candidate.candidate_id,why:'best available'},output_video:'edited.mp4'};
- await page.evaluate(async({trace,media})=>{
-  const product=await import('/src/product.js');
-  const file=new File([new Uint8Array(media)],'edited.mp4',{type:'video/mp4'});
-  const url=URL.createObjectURL(file);
-  product.showResult({traces:trace,files:new Map([['edited.mp4',{kind:'video',file,url}]])});
- },{trace,media});
- await expect(page.getByRole('heading',{name:'Your video.',exact:true})).toBeVisible();
- await expect(page.getByRole('button')).toHaveCount(2);
- await expect(page.getByRole('button',{name:'Download video'})).toBeVisible();
- await expect(page.locator('body')).not.toContainText(/\b(QC|core|candidate|policy|score|artifacts?|traces)\b/i);
- await expect.poll(()=>page.locator('video').evaluate(video=>video.readyState)).toBeGreaterThan(0);
- await page.locator('video').evaluate(async video=>{video.muted=true;await video.play();});
- await expect.poll(()=>page.locator('video').evaluate(video=>video.currentTime)).toBeGreaterThan(0);
- const download=page.waitForEvent('download');await page.getByRole('button',{name:'Download video'}).click();
- expect((await download).suggestedFilename()).toBe('edited.mp4');
- await page.screenshot({path:'docs/screenshots/result.png',fullPage:true,animations:'disabled'});
- await page.getByRole('button',{name:'New idea'}).click();
- await expect(page.getByLabel('Your idea',{exact:true})).toHaveValue('');
- await expect(page.getByLabel('Your idea',{exact:true})).toBeFocused();
 });
 test('working and failure states only follow an actual creator operation',async({page})=>{
  await page.goto('/');

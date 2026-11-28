@@ -7,7 +7,7 @@
     "dev": "node scripts/serve.mjs",
     "start": "node scripts/serve.mjs",
     "build": "node scripts/build.mjs",
-    "test": "node --test tests/contracts.test.mjs",
+    "test": "node --test tests/contracts.test.mjs tests/editor-state.test.mjs",
     "test:browser": "playwright test"
   },
   "devDependencies": {

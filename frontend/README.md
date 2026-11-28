@@ -1,45 +1,104 @@
-# UNFLAT
+# UNFLAT creative editor
 
-A simple consumer interface: describe an idea, then watch and download the video.
+Minimal idea composer, then a dedicated desktop-style video editor. All changes
+are additive under `frontend/`; existing generation, semantic and rendering code
+is unchanged.
 
 ```powershell
-cd K:\\no-slop-allowed\\frontend
+cd K:\no-slop-allowed\frontend
 npm start
 # http://127.0.0.1:4173
 ```
 
-The composer has a single primary action and optional reference attachments.
-Format, length and product link are tucked inside **Video options**. Appearance
-follows the device. There are no stage tabs, sample runs, artifact imports,
-quality dashboards, technical reports or engineering terminology in the product.
-The result screen contains the video, **Download video** and **New idea**.
+The local server uses Python, NumPy, Pillow and OpenCV plus the existing renderer
+and FFmpeg/ffprobe. These dependencies were available on the tested machine.
+`requirements-editor.txt` lists the Python packages. Set `PYTHON` if another
+Python executable is required. Set `UNFLAT_REPO` only when running the frontend
+outside the UNFLAT checkout.
 
-Until a real creator is connected, the primary action is **Save idea**. Ideas
-persist locally. Creation is not simulated. Reference files stay in memory and
-are not uploaded or retained across reloads.
+Keep the `origin/integration` and `origin/feature/semantic-editing` Git refs
+available. The adapter loads pinned owner-code snapshots into its ignored data
+cache, so a frontend-only checkout works without copying backend implementations
+into this branch. If those refs are absent, fetch them from origin first.
 
-## Development
+## Use
 
-Runtime has no dependencies. `npm test` checks the internal contracts;
-`npm run build` writes the static application to `dist/`.
-Install development dependencies with `npm ci` before `npm run test:browser`.
-The browser suite uses existing Windows Edge; override `BROWSER_PATH` if needed.
-Use `TEST_PORT` to run browser verification on a separate preview port.
+Choose **Open a video to edit**. Add real images, video or audio from **Media**.
+Select a layer in the preview, left panel or timeline. Drag it in the preview;
+use the corner/rotation handles or properties. Drag clips horizontally, or their
+edges to trim. Visibility, lock, duplicate, delete and stacking operate on the
+selected layer. Text is rendered as a real editable overlay.
 
-`src/product.js` owns the consumer experience. `src/product.css` owns its
-responsive design. `src/contracts.js` is an internal read-only adapter.
+Music and voiceover are independent only when their actual source files exist.
+An embedded audio stream is labelled **Original audio**; it is never presented
+as separated music/voiceover. A flattened film stays one visual clip.
 
-Integration is explicit and separate from the UI:
+**Open project** accepts saved `.unflat` files or a renderer `timeline.json`.
+For a renderer timeline, add its original media first. Sources must match the
+recorded SHA-256 values. Actual cuts, trims, held frames, background cards,
+captions, music and voiceover become editable tracks. Captions use Arial in this
+editor, and that exact appearance is included in export. Imported loops, fades
+and music ducking remain active. Gain above 100% is explicitly unsupported.
 
-- `connectCreator(handler)`: handler receives `{brief, references}` and returns
-  a promise resolving to `{traces, files}`. Only then does the button become
-  **Create video** and actual pending operations show a working state.
-- `showResult({traces, files})`: accepts the existing core trace and a Map of
-  media entries `{kind:'video', file, url}`. Final selection comes from the trace;
-  no measurements or internal identifiers are rendered.
+Projects autosave locally. **Continue editing** resumes the last graph. **Save
+project** downloads its non-destructive edit graph; source files remain in the
+local server's ignored `.editor-data/` directory. Project files do not embed
+media and are not standalone portable archives. Undo/redo covers editor edits;
+new edits invalidate redo. Keyboard: Space, arrows, Ctrl/Cmd+Z, Shift+Z, D, Delete.
 
-These are frontend integration functions, not a claim that a backend service is
-connected. Media URL lifecycle belongs to the host. No backend modules changed.
+## Semantic objects
 
-See [design](docs/DESIGN.md), [motion](docs/MOTION.md) and
-[verification](docs/VERIFICATION.md).
+**Add object masks** takes a source-bound JSON description and the actual NPY
+mask file together. The description requires `source_sha256`, `fps`, `frames`,
+`tracking_id`, `name`, optionally `mask_file`. Masks must match every frame
+and source dimension; a different hash or timing is rejected.
+
+Without a replacement background, the masks select actual tracked pixels and
+show actual per-frame bounds, while object transforms/deletion stay disabled.
+Add an aligned replacement video, select the tracked object, choose that video
+under **Background**, and use **Separate with background**. Kristina's compositor
+and preservation gate verify the source-bound masks. The actual replacement
+background and masked source pixels then form independent tracks. Unlock the
+object to move, resize, rotate, hide, duplicate, trim or delete it. Tracking
+identity-risk blocks separation. No background, masks or clean plates are invented.
+
+The semantic Python files are read from a pinned local Git snapshot of
+`origin/feature/semantic-editing`, without modifying the owner's checkout.
+Its revision is retained with each mask artifact.
+
+## Export
+
+**Export MP4** captures every edited Canvas frame deterministically, extracts
+and mixes the actual edited audio, then invokes the existing
+`rendering.render_storyboard` API. Final technical QC must pass before download.
+This is an actual rendered export, not a download of the untouched source.
+
+Limits: local single-user editor; 120 seconds, at most 1920 px per canvas side,
+100 layers. Semantic separation has a decoded-pixel memory cap. Export is local
+and may take time. H.264 is lossy; canonical protected-pixel preservation before
+encoding is not a claim of identical delivery-file pixels.
+
+## Generation and integration
+
+No live creator or targeted AI service is configured by default. The idea button
+saves locally. A host can supply `connectCreator(handler)`; a real completed
+`showResult({traces,files,timeline?})` opens the editor automatically. Supplying
+the actual source files and compiled timeline enables separate tracks. Otherwise
+the final video is one clip. **Regenerate selection** stays disabled.
+
+The concurrently developed project-scoped backend is a separate integration,
+not silently substituted for this local adapter. See
+[owner coordination and integration](docs/EDITOR_HANDOFF.md).
+
+## Verify
+
+```powershell
+npm test
+npm run build
+npm ci
+npm run test:browser
+```
+
+Browser tests use installed Windows Edge; override `BROWSER_PATH` as needed.
+`TEST_PORT` selects a separate preview port. Browser assets in `dist/` need the
+local media/export server; static hosting alone cannot perform editing exports.

@@ -1,12 +1,15 @@
-# Organic motion
+# Editor motion and interaction
 
-- 150 ms for hover and subtle press feedback, scale 0.98.
-- 220 ms for revealing optional settings.
-- 320 ms for the supplied result appearing.
-- Easing: cubic-bezier(0.2, 0, 0, 1).
-- Reveals move 6 px and fade in. No bounce, perpetual animation, artificial
-  progress bar or animated quality score.
-- System reduced motion disables transition, animation and press movement.
+150 ms hover/press feedback (scale .98); 220 ms optional-detail reveals;
+320 ms supplied-result appearance. Easing cubic-bezier(.2,0,0,1).
+System reduced motion disables these transitions and press movement.
 
-There is no selection indicator because there are no stage tabs. The pending
-label only appears while a connected creator operation is actually running.
+Playback uses the project frame clock and synchronized source elements. Exact
+seeked frames drive paused preview and export. The playhead derives from actual
+project time; exporting reports actual captured frame counts, then actual
+renderer completion. There are no simulated percentages or invented AI stages.
+
+Dragging uses project pixels/frames; the complete gesture is a single undo step.
+Properties make numerical changes directly. Selection is separate from project
+mutation. Media sources stay immutable. Preview overlays are excluded from
+export; real transforms/text/mask cutouts remain in the exported composition.
