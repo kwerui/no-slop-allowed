@@ -29,7 +29,8 @@ class Policy:
     min_gain: float = 0.02       # a revision must beat its parent by this much to count as progress
     max_rounds: int = 3          # revisions after the first render
     patience: int = 2            # stop after this many rounds without progress
-    min_brief_coverage: float = 0.35   # hard gate
+    min_brief_coverage: float = 0.0    # hard gate; 0 = off until semantic measures coverage from the video
+                                       # itself (2026-11-28: it was prompt-word overlap, 0.09-0.12 on good cuts)
     neutral: float = 0.6         # score used when a dimension wasn't measured (report missing)
     version: str = POLICY_VERSION
 
@@ -58,7 +59,7 @@ def gates(policy: Policy, plan: Plan, visual: VisualReport | None, semantic: Sem
     for p in lost:
         why.append(f"semantic: '{p.element}' lost ({p.score:.2f}): {p.evidence}".strip())
     cov = semantic.brief_coverage if semantic else None
-    g["brief_coverage"] = cov is None or cov >= policy.min_brief_coverage
+    g["brief_coverage"] = cov is None or policy.min_brief_coverage <= 0 or cov >= policy.min_brief_coverage
     if not g["brief_coverage"]:
         why.append(f"semantic: brief coverage {cov:.2f} < {policy.min_brief_coverage}")
     return g, why

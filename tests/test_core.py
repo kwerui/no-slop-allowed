@@ -48,7 +48,7 @@ def test_geometric_score_punishes_one_weak_dimension():
     (lambda: vis("c1", 0.9), lambda: sem("c1", cov=0.1), "brief_coverage"),
 ])
 def test_hard_gates_zero_the_score_and_route_a_fix(v, s, gate):
-    d = pol.decide(pol.Policy(), plan_(), "c1", v(), s(), can_revise=True)
+    d = pol.decide(pol.Policy(min_brief_coverage=0.35), plan_(), "c1", v(), s(), can_revise=True)
     assert d.gates[gate] is False and d.score == 0 and d.verdict == "revise"
     assert d.next_action.route_to == "creative"
 
@@ -131,3 +131,8 @@ def test_crashed_evaluator_never_wins_rollback(tmp_path):
                                 tmp_path, budget_s=120))
     t = json.loads(res.trace_path.read_text())
     assert t["final"]["candidate_id"] == t["lineage"][0]["candidate"]["candidate_id"]
+
+
+def test_coverage_gate_is_off_by_default():
+    d = pol.decide(pol.Policy(), plan_(), "c1", vis("c1", 0.9), sem("c1", cov=0.1), can_revise=True)
+    assert d.gates["brief_coverage"] is True
