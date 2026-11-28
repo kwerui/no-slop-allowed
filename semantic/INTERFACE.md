@@ -2,6 +2,32 @@
 
 `semantic` owns the editable-object contract. Other modules should treat its source media as immutable.
 
+## Measurement evidence and schema limitation
+
+`semantic.measure` no longer uses prompt/model text as a proxy for what a video contains. It needs a
+frame-bound multimodal analysis for the exact candidate file:
+
+```python
+{
+  "source_sha256": sha256(Path(candidate.asset_uri).read_bytes()).hexdigest(),
+  "coverage": 0.0,  # 0..1, produced by the multimodal evaluator
+  "evidence": "frames 0, 24 and 48 show the requested product and logo",
+  "frame_observations": [{"frame_index": 0, "labels": ["product", "logo"]}],
+}
+```
+
+Without that evidence it raises `MeasurementUnavailable`; it never turns prompt-word overlap into a
+score. For each `must_keep` item with an aligned locked mask and local parent video, it compares the
+actual masked pixels frame-by-frame. The score is the fraction of protected pixels unchanged; a
+changed mask is `drifted`/`lost`. Items with no matching/aligned mask are emitted in the report's
+`unavailable_preservation` extra field, not marked kept or assigned a score.
+
+The current core `Preservation` schema cannot express `score=None` or `status="unavailable"`, and
+`SemanticReport.brief_coverage` is mandatory. Nikolay should add these states to the core schema and
+policy before unavailable evidence is allowed to affect a gate. Until then, callers must treat
+`MeasurementUnavailable` as genuinely unmeasured (not a failed semantic check) and read
+`unavailable_preservation` explicitly.
+
 ## Core entry points
 
 Nikolay's pipeline discovers the real measurement implementation automatically:
@@ -24,6 +50,22 @@ semantic.apply(
 ```
 
 `apply` requires local, equal-FPS/equal-frame-count videos and mask tracks aligned to every source frame. It creates a new child Candidate, retains source audio when available, verifies preservation before and after encode, and leaves source assets unchanged. Core needs a future `semantic.apply` dispatch slot if it should route repairs automatically.
+
+## Autonomous repair hand-off for core
+
+When `NextAction.route_to == "semantic"`, core should call `semantic.apply` rather than fall back to
+creative render. Core owns these inputs:
+
+- `candidate`: the failed local candidate (becomes the immutable source/reference);
+- `layers`: `Sequence[SemanticLayer]`, one locked, frame-aligned track for every repair target;
+- `background_asset_uri`: Damir's downloaded local replacement MP4, with source FPS and frame count;
+- `parent`, `plan`, `report`, and `action`: forwarded for lineage/tracing.
+
+If any layer is absent, non-locked, has an empty mask, or is not frame-aligned, core must not call the
+repair path; request segmentation/generation instead. `apply` returns a child `Candidate` with
+`preservation_pre`, `preservation_post`, and `media_verification` (frame count, FPS, source immutability,
+and audio preservation) in `params`. The source candidate and Damir's replacement asset are never
+overwritten.
 
 ## Input
 

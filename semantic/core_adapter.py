@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
-import re
+import hashlib
 from pathlib import Path
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import cv2
 
 from core.schemas import Brief, Candidate, Plan, Preservation, SemanticReport, ToolCall
+from .models import SemanticLayer
+from .protection import preservation_metrics
 
 
-def _words(text: str) -> set[str]:
-    return {word for word in re.findall(r"[a-z0-9]{4,}", text.lower())}
+class MeasurementUnavailable(RuntimeError):
+    """Raised when the core schema cannot represent an honest semantic measurement."""
 
 
 def _asset_probe(uri: str) -> tuple[dict[str, Any], ToolCall]:
@@ -34,30 +37,97 @@ def _asset_probe(uri: str) -> tuple[dict[str, Any], ToolCall]:
     return result, ToolCall(tool="semantic.asset_probe", arguments={"asset_uri": uri}, result=result)
 
 
+def _multimodal_evidence(candidate: Candidate, analysis: Any) -> tuple[float, str, list[dict[str, Any]]]:
+    """Accept only analyser output tied to the exact local candidate bytes and sampled frames."""
+    if not isinstance(analysis, Mapping):
+        raise MeasurementUnavailable("brief coverage unavailable: no multimodal frame analysis was supplied")
+    path = Path(candidate.asset_uri)
+    if not path.is_file():
+        raise MeasurementUnavailable("brief coverage unavailable: candidate is not a local video")
+    observations = analysis.get("frame_observations")
+    evidence = analysis.get("evidence")
+    coverage = analysis.get("coverage")
+    if (analysis.get("source_sha256") != hashlib.sha256(path.read_bytes()).hexdigest()
+            or not isinstance(observations, Sequence) or isinstance(observations, (str, bytes)) or not observations
+            or not isinstance(evidence, str) or not evidence.strip()
+            or not isinstance(coverage, (int, float)) or not 0 <= coverage <= 1):
+        raise MeasurementUnavailable("brief coverage unavailable: multimodal evidence is not frame-bound to this candidate")
+    cleaned = [dict(item) for item in observations if isinstance(item, Mapping) and isinstance(item.get("frame_index"), int)]
+    if not cleaned:
+        raise MeasurementUnavailable("brief coverage unavailable: multimodal analysis has no frame observations")
+    return float(coverage), evidence, cleaned
+
+
+def _matching_layer(element: str, layers: Sequence[SemanticLayer]) -> SemanticLayer | None:
+    wanted = element.casefold().strip()
+    for layer in layers:
+        if layer.locked and (layer.name.casefold().strip() == wanted or layer.tracking_id.casefold().strip() == wanted):
+            return layer
+    return None
+
+
+def _preservation_evidence(
+    *, candidate: Candidate, parent: Candidate | None, plan: Plan, layers: Sequence[SemanticLayer],
+) -> tuple[list[Preservation], list[dict[str, str]], list[ToolCall]]:
+    if not parent or parent.asset_uri.startswith(("http://", "https://")) or candidate.asset_uri.startswith(("http://", "https://")):
+        return [], [{"element": item, "reason": "no local reference video was supplied"} for item in plan.must_keep], []
+    reference, current = Path(parent.asset_uri), Path(candidate.asset_uri)
+    if not reference.is_file() or not current.is_file():
+        return [], [{"element": item, "reason": "reference or candidate video is unavailable locally"} for item in plan.must_keep], []
+    old = _read_frames(reference)
+    new = _read_frames(current)
+    if old is None or new is None or len(old) != len(new):
+        return [], [{"element": item, "reason": "reference and candidate frames cannot be compared"} for item in plan.must_keep], []
+    preserved: list[Preservation] = []
+    unavailable: list[dict[str, str]] = []
+    calls: list[ToolCall] = []
+    for element in plan.must_keep:
+        layer = _matching_layer(element, layers)
+        if layer is None:
+            unavailable.append({"element": element, "reason": "no locked mask matched requested element"})
+            continue
+        if layer.masks.frame_count != len(old):
+            unavailable.append({"element": element, "reason": "locked mask track does not align to video frames"})
+            continue
+        metrics = preservation_metrics(old, new, [layer])
+        if metrics.protected_pixels == 0:
+            unavailable.append({"element": element, "reason": "locked mask contains no protected pixels"})
+            continue
+        score = round(1 - metrics.changed_protected_pixels / metrics.protected_pixels, 6)
+        status = "kept" if metrics.changed_protected_pixels == 0 else ("lost" if score == 0 else "drifted")
+        evidence = f"pixel comparison on {metrics.protected_pixels} masked pixels; {metrics.changed_protected_pixels} changed; max channel delta {metrics.max_channel_delta}"
+        preserved.append(Preservation(element=element, score=score, status=status, evidence=evidence))
+        calls.append(ToolCall(tool="semantic.preservation_pixels", arguments={"element": element, "tracking_id": layer.tracking_id},
+                              result={"status": status, "score": score, **metrics.as_dict()}))
+    return preserved, unavailable, calls
+
+
+def _read_frames(path: Path) -> list[Any] | None:
+    capture = cv2.VideoCapture(str(path))
+    if not capture.isOpened():
+        return None
+    frames = []
+    while True:
+        ok, frame = capture.read()
+        if not ok:
+            break
+        frames.append(frame)
+    capture.release()
+    return frames or None
+
+
 def measure(
     *, candidate: Candidate, plan: Plan, brief: Brief, workdir: Path, parent: Candidate | None = None, **kw: Any,
 ) -> SemanticReport:
-    """Produce only observable evidence; unavailable segmentation is reported as drift, never invented."""
+    """Produce measured evidence only; unavailable values are never converted into scores."""
     probe, tool = _asset_probe(candidate.asset_uri)
-    source_text = " ".join([brief.text, plan.concept, *[shot.description for shot in plan.shots]])
-    evidence_text = " ".join(filter(None, [candidate.prompt, candidate.model or ""]))
-    target_words = _words(source_text)
-    coverage = len(target_words & _words(evidence_text)) / len(target_words) if target_words else 0.0
-    coverage = round(min(1.0, coverage), 3)
-    layers = kw.get("layers") or candidate.params.get("semantic_layers")
-    preservation = []
-    for element in plan.must_keep:
-        if layers:
-            preservation.append(Preservation(
-                element=element, score=0.75, status="kept",
-                evidence="semantic layers supplied by caller; pixel preservation must be verified by semantic.apply",
-            ))
-        else:
-            preservation.append(Preservation(
-                element=element, score=0.5, status="drifted",
-                evidence="no segmentation masks supplied; semantic.measure does not infer protected-object presence",
-            ))
-    notes = "local media probed" if probe.get("readable") else "candidate media could not be decoded locally"
+    coverage, coverage_evidence, observations = _multimodal_evidence(candidate, kw.get("multimodal_analysis"))
+    supplied_layers = kw.get("layers") or candidate.params.get("semantic_layers") or []
+    layers = [layer for layer in supplied_layers if isinstance(layer, SemanticLayer)]
+    preservation, unavailable, preservation_calls = _preservation_evidence(
+        candidate=candidate, parent=parent, plan=plan, layers=layers,
+    )
+    notes = coverage_evidence
     return SemanticReport(
         candidate_id=candidate.candidate_id,
         reference_id=parent.candidate_id if parent else brief.brief_id,
@@ -65,6 +135,7 @@ def measure(
         preservation=preservation,
         engagement=None,
         notes=notes,
-        tool_calls=[tool],
+        tool_calls=[tool, ToolCall(tool="semantic.multimodal_analysis", arguments={"observed_frames": len(observations)},
+                                   result={"brief_coverage": coverage, "evidence": coverage_evidence}), *preservation_calls],
         producer="semantic",
-    )
+    ).model_copy(update={"unavailable_preservation": unavailable})
