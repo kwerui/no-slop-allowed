@@ -1,5 +1,6 @@
 import unittest
 import tempfile
+import os
 from pathlib import Path
 
 import numpy as np
@@ -10,11 +11,25 @@ from semantic.protection import PreservationError, feather_outside_protection, p
 from semantic.demo import run_demo
 from semantic.tracking import tracking_manifest
 from semantic.targeted import FalVoidVideoInpainter, quad_masks_for_edit
+from semantic.live import load_fal_key
 from semantic.fal_sam import FalSamVideoSegmenter
 from semantic.models import MaskSequence, SemanticLayer
 
 
 class SemanticEditingTests(unittest.TestCase):
+    def test_fal_key_loader_reads_only_fal_key_without_printing_it(self):
+        previous = os.environ.pop("FAL_KEY", None)
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                env_file = Path(directory) / ".env"
+                env_file.write_text("OTHER=value\nFAL_KEY='test-key'\n")
+                self.assertTrue(load_fal_key(env_file))
+                self.assertEqual(os.environ["FAL_KEY"], "test-key")
+        finally:
+            if previous is None:
+                os.environ.pop("FAL_KEY", None)
+            else:
+                os.environ["FAL_KEY"] = previous
     def test_demo_exports_video_masks_and_preservation_metrics(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             report = run_demo(Path(temporary_directory))
@@ -108,6 +123,20 @@ class SemanticEditingTests(unittest.TestCase):
         self.assertFalse(client.arguments[1]["apply_mask"])
         self.assertEqual(layer.tracking_id, "watch-42")
         self.assertTrue(layer.locked)
+
+    def test_fal_segmenter_supports_multiple_objects_with_one_source_upload(self):
+        class FakeFal:
+            def __init__(self): self.uploads = 0
+            def upload_file(self, path): self.uploads += 1; return "https://uploads.example/source.mp4"
+            def subscribe(self, endpoint, arguments): return {"rle": ["1 2 1"]}
+        client = FakeFal()
+
+        layers = FalSamVideoSegmenter(client).segment_many(
+            "source.mp4", [("watch-1", "watch"), ("bottle-2", "bottle")], height=2, width=2,
+        )
+
+        self.assertEqual(client.uploads, 1)
+        self.assertEqual([layer.tracking_id for layer in layers], ["watch-1", "bottle-2"])
 
     def test_fal_segmenter_accepts_rles_returned_as_a_json_file(self):
         class FakeFal:

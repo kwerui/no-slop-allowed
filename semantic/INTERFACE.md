@@ -6,6 +6,8 @@
 
 Call `FalSamVideoSegmenter.segment(source_video, prompt, tracking_id, height, width)`.
 
+For independent multi-object masks, call `segment_many(source_video, [(tracking_id, prompt), ...], height=..., width=...)`. The source uploads once; each target receives an independent SAM request so model mask order cannot silently become object identity.
+
 - `source_video` is a local original asset; it is uploaded to fal but never overwritten.
 - `prompt` is a SAM-3 text prompt such as `"product bottle"`.
 - `tracking_id` is caller-supplied correlation data, not proof of visual identity. Call `tracking_manifest(layer, fps, model_scores)` and reject `identity-risk` observations before any camera-dependent analysis.
@@ -39,5 +41,7 @@ Kirill receives `tracking_manifest(...)` observations: frame index, timestamp, `
 ## Dependencies
 
 Install `.venv/bin/pip install -r semantic/requirements.txt`; production needs `FAL_KEY`. Run the fully local demonstration with `.venv/bin/python -m semantic.demo`. It emits an original MP4, masks, edited MP4 and encode/decode preservation metrics in `outputs/semantic-demo/`. Tests deliberately use fake fal responses and synthetic NumPy frames.
+
+For the one-call live SAM verification, create a gitignored `.env` containing `FAL_KEY=...`, then run `.venv/bin/python -m semantic.live`. It explicitly loads only `FAL_KEY`, never prints it, generates a short product-video input, verifies dimensions/frame alignment/source immutability, and writes timestamped observations to `outputs/semantic-live/`.
 
 — Coder@Kristina
