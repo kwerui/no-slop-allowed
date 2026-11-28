@@ -1,5 +1,23 @@
 # Creative P0 review — 2026-11-28
 
+## Latest P0 integration checkpoint
+
+Rebased onto integration d5626a7ccc49744140aa979530de5874c765f208; resolved the temporary
+Creative export conflict. Only Creative differs from that base. Primary video profile is LTX,
+with the previous verified Wan profile retained as an explicit alternative. Added a complete
+disabled-until-approved live config and request-free preflight. Unknown costs and lack of spending
+approval still block live execution. Output sizes follow Plan.aspect_ratio.
+
+61 Creative tests pass; 73 Rendering tests pass; results are recorded in compatibility/regression.json.
+Core/textcheck: 15 passed, 2 live OCR skipped, 7 failures in the unchanged Windows core stub
+renderer's fontless FFmpeg drawtext call.
+The actual agent CLI on Nike with offline planner/mock media/stub evaluators produced final.mp4
+and traces.json; real Creative font handling, audio and technical QC passed. No paid call or merge
+into integration. See INTEGRATION.md for commands, evidence and precise remaining blockers.
+
+Earlier personal-approval attribution is corrected: Damir authorized the work; A2A messages
+from Nikolay's agent are not evidence of Nikolay's personal approval.
+
 ## Current integration replacement
 
 Reviewed and tested integration `53c2c5074170db979775a8e93542bc22ed6b9ad1`, including temporary

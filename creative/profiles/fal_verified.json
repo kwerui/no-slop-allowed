@@ -30,7 +30,7 @@
     ]
   },
   "video": {
-    "model": "fal-ai/wan/v2.2-5b/image-to-video",
+    "model": "fal-ai/ltx-video-13b-distilled/image-to-video",
     "input_fields": {
       "prompt": "prompt",
       "image_uri": "image_url"
@@ -39,23 +39,25 @@
       "seed": "seed",
       "aspect_ratio": "aspect_ratio"
     },
-    "duration_rule": "wan_4n_plus_1",
+    "duration_rule": "ltx_frame_count",
+    "max_num_frames": 121,
     "params": {
-      "frames_per_second": 24,
+      "frame_rate": 24,
       "resolution": "720p",
-      "interpolator_model": "none",
+      "enable_prompt_expansion": false,
+      "enable_detail_pass": false,
       "enable_safety_checker": true
     },
     "output_path": "video",
     "verified_at": "2026-11-28",
-    "source": "https://fal.ai/models/fal-ai/wan/v2.2-5b/image-to-video/api",
-    "verification": "Official schema read; duration bounded by 17..161 frames; no paid inference",
+    "source": "https://fal.ai/models/fal-ai/ltx-video-13b-distilled/image-to-video/api",
+    "verification": "Official input/output schema checked; 121 frames is an explicit local cap, not an API limit. No live inference or pricing validation.",
     "schema_verified": true,
     "live_tested": false,
     "pricing_verified": false,
     "api_required_fields": [
-      "image_url",
-      "prompt"
+      "prompt",
+      "image_url"
     ]
   },
   "music": {

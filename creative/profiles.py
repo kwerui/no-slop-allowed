@@ -26,6 +26,14 @@ def prepare_params(profile, context):
         if not 17 <= frames <= 161:
             raise GenerationError('profile_duration', 'Wan profile supports 17..161 frames; split long shots in the upstream Plan')
         params['num_frames'] = frames
+    elif rule == 'ltx_frame_count':
+        fps = params.get('frame_rate', 24)
+        # Explicit local generation cap, not a claimed provider schema limit.
+        # Longer shots use rendering's existing freeze-tail duration policy.
+        cap = profile.get('max_num_frames', 121)
+        if isinstance(cap, bool) or not isinstance(cap, int) or not 9 <= cap <= 121 or (cap - 1) % 8:
+            raise GenerationError('profile_invalid', 'LTX profile cap must be 8n+1 frames in [9,121]')
+        params['num_frames'] = min(cap, math.ceil(context['duration_s'] * fps / 8) * 8 + 1)
     elif rule is not None:
         raise GenerationError('profile_invalid', 'Unsupported duration rule')
     presets = profile.get('aspect_presets')

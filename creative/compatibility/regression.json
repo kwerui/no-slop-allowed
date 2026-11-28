@@ -1,0 +1,42 @@
+{
+  "integration_revision": "d5626a7ccc49744140aa979530de5874c765f208",
+  "creative": {
+    "passed": 61,
+    "failed": 0,
+    "skipped": 0
+  },
+  "rendering": {
+    "passed": 73,
+    "failed": 0,
+    "skipped": 0
+  },
+  "core_and_textcheck": {
+    "passed": 15,
+    "failed": 7,
+    "skipped": 2,
+    "failure": "Windows fontless FFmpeg drawtext in unchanged core.modules.stub_render exits 3221225477",
+    "skips": "Live OCR tests not authorized"
+  },
+  "entrypoint_smoke": {
+    "brief": "briefs/02-nike.md",
+    "provider": "mock",
+    "evaluators": "stub.vision/stub.semantic",
+    "planner": "offline template",
+    "runtime_source_match": true,
+    "technical_qc": true,
+    "sha256_verified": true,
+    "video_sha256": "6fc48d7a2e8a769d9fd9251ff00f37247dd32b9c0e557c0ce4a05edd84dea4f0",
+    "duration_s": 12.0,
+    "codecs": [
+      "h264",
+      "aac"
+    ],
+    "core_decision": "reject",
+    "quality_accepted": false,
+    "paid_calls": 0,
+    "checkpoint_complete": true
+  },
+  "merge_status": "Based on integration, Creative export conflict resolved; live acceptance and upstream Core suite remain blocked",
+  "tests_executed_on_integration": "46dcffdeca4d41136a19ec69e24045577667dc18",
+  "subsequent_upstream_changes": "Vision only; git diff confirms Core/agent/textcheck/Rendering and Creative code unchanged from tested versions"
+}

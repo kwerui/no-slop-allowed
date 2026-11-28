@@ -13,7 +13,7 @@ candidate = await render(plan=plan, brief=brief, feedback=feedback, parent=paren
 ```
 
 It returns the installed `core.schemas.Candidate`, not a duplicate schema. Shared contracts were
-checked against integration `53c2c5074170db979775a8e93542bc22ed6b9ad1` (including Nikolay's
+checked against integration `d5626a7ccc49744140aa979530de5874c765f208` (including Nikolay's
 temporary Creative adapter `04db5634` and fix `53c2c50`). See `INTEGRATION.md` for replacement and tests.
 Core/Pydantic and rendering must be installed or on PYTHONPATH
 for this API; standalone mock generation below remains stdlib-only. The supplied Plan is authoritative:
@@ -32,6 +32,10 @@ Current live integration blocker: core Candidate.cost_usd is a non-nullable floa
 cost may be unknown. The adapter refuses live generation with `cost_contract` rather than inventing
 zero cost or modifying core's schema. Mock inference costs exactly 0.0. Profiles checked against
 official API schemas are provided in `profiles/fal_verified.json`; no paid inference was made.
+LTX is the primary video profile; select `profiles/fal_wan.json` to retain Wan explicitly.
+The complete unattended template is `config/live.json`, with spending disabled until approval.
+`python -m creative.preflight --config creative/config/live.json` reports remaining blockers without
+network/provider calls. See INTEGRATION.md for activation requirements and full regression results.
 
 ## Run without a key or network
 

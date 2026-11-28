@@ -153,8 +153,10 @@ async def _execute(*, plan, brief, workdir, feedback=None, parent=None, prepare_
     override = audio.get(supplied_plan.get('brief_id'), audio.get('*'))
     if override is not None:
         supplied_plan['audio'] = deepcopy(override)
-    output = kw.get('renderer_options', {}).get('output')
+    output = {**kw.get('output_by_aspect', {}).get(supplied_plan.get('aspect_ratio'), {}),
+              **kw.get('renderer_options', {}).get('output', {})}
     if output:
+        kw['renderer_options'] = {**kw.get('renderer_options', {}), 'output': output}
         supplied_plan['output'] = {**supplied_plan.get('output', {}), **output}
     board, p, b = adapt_plan(supplied_plan, brief)
     secret = os.environ.get('FAL_KEY')
@@ -171,6 +173,8 @@ async def _execute(*, plan, brief, workdir, feedback=None, parent=None, prepare_
         profiles = json.loads(Path(profiles).read_text(encoding='utf-8'))
     if not isinstance(profiles, dict):
         raise GenerationError('profile_invalid', 'profiles must be an object or path')
+    if provider == 'fal' and not profiles:
+        profiles = json.loads((Path(__file__).parent / 'profiles/fal_verified.json').read_text(encoding='utf-8'))
     if provider == 'fal':
         budget = kw.get('budget_usd')
         if not kw.get('allow_paid') or isinstance(budget, bool) or not isinstance(budget, (int, float)) or not math.isfinite(budget) or budget <= 0:

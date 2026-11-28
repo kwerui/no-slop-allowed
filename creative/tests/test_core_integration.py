@@ -278,15 +278,18 @@ class ProfileTests(unittest.TestCase):
         image = prepare_params(profiles['image'], context)
         self.assertEqual(image['image_size'], 'landscape_16_9')
         video = prepare_params(profiles['video'], context)
-        self.assertEqual(video['num_frames'], 53)
-        self.assertLessEqual(video['num_frames'], 161)
+        self.assertEqual(video['num_frames'], 57)
+        self.assertEqual(video['frame_rate'], 24)
+        self.assertEqual(prepare_params(profiles['video'], {**context, 'duration_s': 20})['num_frames'], 121)
+        wan = json.loads((FIXTURE.parents[1] / 'profiles/fal_wan.json').read_text())
+        self.assertEqual(prepare_params(wan['video'], context)['num_frames'], 53)
         music = prepare_params(profiles['music'], context)
         self.assertEqual(music['seconds_total'], 3)
         self.assertNotIn('seed', music)
         voice = prepare_params(profiles['voiceover'], context)
         self.assertNotIn('duration_s', voice)
         with self.assertRaises(GenerationError):
-            prepare_params(profiles['video'], {**context, 'duration_s': 20})
+            prepare_params(wan['video'], {**context, 'duration_s': 20})
 
 
 @unittest.skipUnless(HAS_CORE and importlib.util.find_spec('rendering'), 'Separate core and rendering modules are required')

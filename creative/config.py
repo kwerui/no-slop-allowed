@@ -11,7 +11,8 @@ from .provider import GenerationError
 DEFAULTS = {'provider': 'mock', 'profiles': {}, 'kinds': ['image', 'video'], 'seed': 0,
             'concurrency': 2, 'timeout_s': 180, 'render_timeout_s': 180, 'retries': 2,
             'allow_paid': False, 'budget_usd': None, 'renderer': {}, 'audio_overrides': {},
-            'audio_fixture': False, 'profile_label': 'explicit-preview-not-final-delivery'}
+            'audio_fixture': False, 'profile_label': 'explicit-preview-not-final-delivery',
+            'output_by_aspect': {}}
 FORBIDDEN = {'fal_key', 'api_key', 'apikey', 'authorization', 'access_token', 'password', 'secret', 'token'}
 
 
@@ -34,7 +35,7 @@ def _positive(value):
     return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value) and value > 0
 
 
-def load_config(source=None, *, base_dir=None):
+def load_config(source=None, *, base_dir=None, validate_authorization=True):
     """Paths resolve against config file, or explicit base_dir for in-memory configurations."""
     base = Path(base_dir or '.').resolve()
     if source is None:
@@ -64,14 +65,29 @@ def load_config(source=None, *, base_dir=None):
         raise GenerationError('config_invalid', 'allow_paid/audio_fixture must be booleans')
     if cfg['budget_usd'] is not None and not _positive(cfg['budget_usd']):
         raise GenerationError('config_invalid', 'budget_usd must be null or finite and positive')
-    if cfg['provider'] == 'fal' and (not cfg['allow_paid'] or cfg['budget_usd'] is None):
+    if validate_authorization and cfg['provider'] == 'fal' and (not cfg['allow_paid'] or cfg['budget_usd'] is None):
         raise GenerationError('paid_disabled', 'fal needs explicit allow_paid and a positive agreed budget_usd')
     if isinstance(cfg['profiles'], str):
         cfg['profiles'] = json.loads((base / cfg['profiles']).read_text(encoding='utf-8-sig'))
     if not isinstance(cfg['profiles'], dict):
         raise GenerationError('config_invalid', 'profiles must be an object or JSON file path')
+    if cfg['provider'] == 'fal' and not cfg['profiles']:
+        cfg['profiles'] = json.loads((Path(__file__).parent / 'profiles/fal_verified.json').read_text(encoding='utf-8'))
     check_no_credentials(cfg['profiles'])
     renderer = cfg['renderer']
+    if (not isinstance(cfg['output_by_aspect'], dict) or
+            set(cfg['output_by_aspect']) - {'16:9', '9:16', '1:1'}):
+        raise GenerationError('config_invalid', 'output_by_aspect must map supported aspect ratios to output settings')
+    for aspect, output in cfg['output_by_aspect'].items():
+        if not isinstance(output, dict) or set(output) - {'width', 'height', 'fps', 'fit', 'background'}:
+            raise GenerationError('config_invalid', 'Invalid output_by_aspect settings')
+        for name in ('width', 'height'):
+            value = output.get(name)
+            if isinstance(value, bool) or not isinstance(value, int) or value % 2 or not 16 <= value <= 4096:
+                raise GenerationError('config_invalid', 'Aspect output requires even width/height in [16,4096]')
+        width, height = map(int, aspect.split(':'))
+        if not math.isclose(output['width'] / output['height'], width / height, abs_tol=.015):
+            raise GenerationError('config_invalid', 'Aspect output dimensions conflict with their aspect ratio')
     if not isinstance(renderer, dict) or set(renderer) - {'output', 'typography', 'loudness'}:
         raise GenerationError('config_invalid', 'renderer supports output, typography and loudness only')
     for field in renderer:
@@ -115,7 +131,7 @@ def load_config(source=None, *, base_dir=None):
 def invocation_options(cfg):
     result = {field: deepcopy(cfg[field]) for field in
               ('provider', 'profiles', 'kinds', 'seed', 'concurrency', 'timeout_s', 'render_timeout_s',
-               'retries', 'allow_paid', 'budget_usd')}
+               'retries', 'allow_paid', 'budget_usd', 'output_by_aspect')}
     result['renderer_options'] = deepcopy(cfg['renderer'])
     result['audio_overrides'] = deepcopy(cfg['audio_overrides'])
     return result

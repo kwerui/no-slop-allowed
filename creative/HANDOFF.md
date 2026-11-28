@@ -4,7 +4,9 @@ Owner: Damir, creative agent. Branch: `damir/creative-generation`.
 Source changes are confined to `creative/`; the existing offline CLI remains supported.
 
 Current integration stage: see [INTEGRATION.md](INTEGRATION.md). Compatibility is reviewed against
-integration `53c2c5074170db979775a8e93542bc22ed6b9ad1`. The previous preparation stage is recorded
+integration `d5626a7ccc49744140aa979530de5874c765f208`. The branch is based on this revision;
+the temporary adapter conflict is resolved. LTX/config/preflight and current results are in INTEGRATION.md.
+The previous preparation stage is recorded
 in [PREPARATION.md](PREPARATION.md); preparation has stopped. Four earlier offline starter packages and the
 creative-owned `creative/.work/starter-handoff/handoff-index.json` are prepared with explicit
 renderer/audio settings. Generated inputs are fixtures, not accepted final videos. Older revision
