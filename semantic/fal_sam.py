@@ -39,6 +39,24 @@ class FalSamVideoSegmenter:
     ) -> SemanticLayer:
         """Upload without modifying source video, then request raw masks rather than a baked edit."""
         source_url = self.client.upload_file(str(source_video))
+        return self._segment_url(source_url, prompt, tracking_id, height, width, detection_threshold)
+
+    def segment_many(
+        self, source_video: str | Path, targets: list[tuple[str, str]], *, height: int, width: int,
+        detection_threshold: float = 0.5,
+    ) -> list[SemanticLayer]:
+        """Segment each object independently to avoid conflating model mask indexes with identity."""
+        if not targets:
+            raise ValueError("at least one (tracking_id, prompt) target is required")
+        source_url = self.client.upload_file(str(source_video))
+        return [
+            self._segment_url(source_url, prompt, tracking_id, height, width, detection_threshold)
+            for tracking_id, prompt in targets
+        ]
+
+    def _segment_url(
+        self, source_url: str, prompt: str, tracking_id: str, height: int, width: int, detection_threshold: float,
+    ) -> SemanticLayer:
         result = self.client.subscribe(
             SAM3_VIDEO_RLE_ENDPOINT,
             arguments={

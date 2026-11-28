@@ -1,14 +1,87 @@
 import unittest
+import tempfile
+from pathlib import Path
 
 import numpy as np
 
 from semantic.compositor import replace_background, replace_background_frames
 from semantic.video_io import composite_video
+from semantic.protection import PreservationError, feather_outside_protection, preservation_metrics, require_preservation
+from semantic.demo import run_demo
+from semantic.tracking import tracking_manifest
+from semantic.targeted import FalVoidVideoInpainter, quad_masks_for_edit
 from semantic.fal_sam import FalSamVideoSegmenter
 from semantic.models import MaskSequence, SemanticLayer
 
 
 class SemanticEditingTests(unittest.TestCase):
+    def test_demo_exports_video_masks_and_preservation_metrics(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            report = run_demo(Path(temporary_directory))
+
+            self.assertTrue(Path(report["original_video"]).is_file())
+            self.assertTrue(Path(report["edited_video"]).is_file())
+            self.assertTrue(Path(report["masks"]).is_file())
+            self.assertEqual(report["pre_encode"]["changed_protected_pixels"], 0)
+            self.assertLessEqual(report["post_encode"]["max_channel_delta"], 12)
+
+    def test_tracking_manifest_reports_timestamps_boxes_occlusions_and_identity_risk(self):
+        layer = SemanticLayer.from_rles("product", "product", ["0 1 15", "16"], 4, 4, locked=True)
+
+        report = tracking_manifest(layer, fps=10, model_scores=[0.9, 0.8])
+
+        self.assertEqual(report[0].timestamp_seconds, 0.0)
+        self.assertEqual(report[0].bbox_xywh, (0, 0, 1, 1))
+        self.assertEqual(report[1].state, "occluded")
+        self.assertLess(report[1].tracking_confidence, 0.8)
+
+    def test_targeted_remote_edit_marks_locked_product_as_keep(self):
+        class FakeFal:
+            def upload_file(self, path): return f"uploaded:{path}"
+            def subscribe(self, endpoint, arguments):
+                self.endpoint, self.arguments = endpoint, arguments
+                return {"video": {"url": "https://fal.example/edit.mp4"}}
+        layer = SemanticLayer.from_rles("product", "product", ["0 1 3"], 2, 2, locked=True)
+        masks = quad_masks_for_edit([layer], 1, (2, 2))
+        client = FakeFal()
+
+        result = FalVoidVideoInpainter(client).edit("source.mp4", "edit-mask.mp4", "rainy street")
+
+        self.assertEqual(masks[0][0, 0], 255)
+        self.assertEqual(masks[0][1, 1], 0)
+        self.assertEqual(client.arguments["quad_mask_video_url"], "uploaded:edit-mask.mp4")
+        self.assertEqual(result["video"]["url"], "https://fal.example/edit.mp4")
+    def test_preservation_gate_rejects_a_changed_locked_pixel(self):
+        original = np.full((3, 3, 3), 20, dtype=np.uint8)
+        candidate = original.copy()
+        candidate[1, 1] = 99
+        layer = SemanticLayer.from_rles("product", "product", ["4 1 4"], 3, 3, locked=True)
+
+        metrics = preservation_metrics([original], [candidate], [layer])
+
+        self.assertEqual(metrics.protected_pixels, 1)
+        self.assertEqual(metrics.changed_protected_pixels, 1)
+        with self.assertRaises(PreservationError):
+            require_preservation(metrics)
+
+    def test_preservation_gate_accepts_lossless_locked_pixels(self):
+        original = np.full((3, 3, 3), 20, dtype=np.uint8)
+        candidate = original.copy()
+        candidate[0, 0] = 99
+        layer = SemanticLayer.from_rles("product", "product", ["4 1 4"], 3, 3, locked=True)
+
+        metrics = preservation_metrics([original], [candidate], [layer])
+
+        require_preservation(metrics)
+
+    def test_feathering_only_extends_outside_the_hard_protected_mask(self):
+        mask = np.zeros((7, 7), dtype=bool)
+        mask[3, 3] = True
+        alpha = feather_outside_protection(mask, pixels=2)
+
+        self.assertEqual(alpha[3, 3], 1.0)
+        self.assertGreater(alpha[3, 4], 0.0)
+        self.assertEqual(alpha[0, 0], 0.0)
     def test_fal_segmenter_uploads_immutable_source_and_builds_locked_layer(self):
         class FakeFal:
             def __init__(self):

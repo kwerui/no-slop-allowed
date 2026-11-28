@@ -1,0 +1,55 @@
+"""Local and fal-backed targeted corrections that never deliberately edit locked layers."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Sequence
+from typing import Any, Protocol
+
+import numpy as np
+
+from .compositor import protected_mask, replace_background_frames
+from .models import SemanticLayer
+
+VOID_VIDEO_INPAINTING_ENDPOINT = "fal-ai/void-video-inpainting"
+
+
+class FalClient(Protocol):
+    def upload_file(self, path: str) -> str: ...
+    def subscribe(self, endpoint: str, arguments: dict[str, Any]) -> dict[str, Any]: ...
+
+
+def local_background_edit(
+    original_frames: Sequence[np.ndarray], generated_background_frames: Sequence[np.ndarray], layers: Sequence[SemanticLayer],
+) -> list[np.ndarray]:
+    """Fast deterministic fallback for generated media from Damir or any local source."""
+    return replace_background_frames(original_frames, generated_background_frames, layers)
+
+
+def quad_masks_for_edit(layers: Sequence[SemanticLayer], frame_count: int, shape: tuple[int, int]) -> list[np.ndarray]:
+    """VOID convention: 0 is editable, 255 is protected/kept. Locked layers remain 255."""
+    return [np.where(protected_mask(layers, index, shape), 255, 0).astype(np.uint8) for index in range(frame_count)]
+
+
+class FalVoidVideoInpainter:
+    def __init__(self, client: FalClient | None = None) -> None:
+        if client is None:
+            if not os.environ.get("FAL_KEY"):
+                raise RuntimeError("FAL_KEY is required for remote video inpainting")
+            import fal_client
+            client = fal_client
+        self.client = client
+
+    def edit(self, source_video: str, quad_mask_video: str, prompt: str) -> dict[str, Any]:
+        result = self.client.subscribe(
+            VOID_VIDEO_INPAINTING_ENDPOINT,
+            arguments={
+                "video_url": self.client.upload_file(source_video),
+                "quad_mask_video_url": self.client.upload_file(quad_mask_video),
+                "prompt": prompt,
+                "enable_safety_checker": True,
+            },
+        )
+        if not isinstance(result.get("video"), dict) or not result["video"].get("url"):
+            raise ValueError("fal VOID response omitted output video URL")
+        return result

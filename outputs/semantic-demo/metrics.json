@@ -1,0 +1,22 @@
+{
+  "original_video": "outputs/semantic-demo/original.mp4",
+  "edited_video": "outputs/semantic-demo/edited.mp4",
+  "masks": "outputs/semantic-demo/product_masks.npy",
+  "tracking_id": "demo-product-001",
+  "fps": 12,
+  "frames": 12,
+  "pre_encode": {
+    "protected_pixels": 6720,
+    "changed_protected_pixels": 0,
+    "max_channel_delta": 0,
+    "mean_channel_delta": 0.0
+  },
+  "post_encode": {
+    "protected_pixels": 6720,
+    "changed_protected_pixels": 0,
+    "max_channel_delta": 0,
+    "mean_channel_delta": 0.0
+  },
+  "execution_seconds": 0.142,
+  "mode": "deterministic-local"
+}
