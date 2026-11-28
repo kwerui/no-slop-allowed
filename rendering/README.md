@@ -79,12 +79,82 @@ python -m rendering run      --storyboard sb.json --assets assets.json --out-dir
        [--width 1920 --height 1080 --fps 30/1] [--timeout 240] \
        [--target-lufs -16 --true-peak -1.5 [--lra 7]] [--font-file C:/Windows/Fonts/arial.ttf]
 python -m rendering render   --timeline timeline.json --out-dir run/render2
+python -m rendering batch    --jobs rendering/batches/starter_briefs.jobs.json \n       --out-base "rendering/.work/starter run 2" --report "rendering/.work/starter run 2/batch_report.json"
 python -m rendering.fixtures.make_fixtures [dir] [--no-audio] [--end-card "TEXT"]
 python -m unittest discover -s rendering/tests -t .
 ```
 
 Exit codes: `0` ok · `2` invalid input · `3` FFmpeg/feature missing · `4` render failed ·
 `5` rendered but technical QC failed · `6` timeout. Errors go to stderr as `{"error": {...}}`.
+`batch`: `0` when every job is `rendered`, otherwise `5` (each job's result is in the report).
+
+## Batch runner (`rendering/batch.py`)
+
+Runs a JSON list of jobs (or `{"jobs": [...]}`) **sequentially**, each through the public
+`render_storyboard` only. One failing job never stops the others, and `batch_report.json` is rewritten
+after every job, so finished results survive a crash.
+
+```json
+{"job_id": "01-ep-133",
+ "storyboard_path": ".../storyboard.json", "assets_path": ".../assets.json", "out_dir": "01-ep-133",
+ "profile": "offline-preview", "aspect": "16:9",
+ "output": {"width": 320, "height": 180, "fps": "30/1"},
+ "typography": {"font_file": "C:/Windows/Fonts/arial.ttf"},
+ "loudness": null,
+ "timeout_s": 180}
+```
+
+* Relative input paths resolve against the jobs file; relative `out_dir` against `--out-base`
+  (default: the jobs file), so one jobs file can be re-run into a fresh folder.
+* Before rendering, the runner checks that `storyboard_path`, `assets_path` and every local media file
+  in assets.json exist. Missing → `blocked_missing_inputs` with the exact absolute paths; nothing is
+  rendered and nothing is generated in their place.
+* It never overwrites: a non-empty `out_dir` → `out_dir_not_empty`; an `out_dir` that is or contains a
+  source folder → `unsafe_out_dir`; repeated `job_id`/`out_dir` → `duplicate_job`.
+
+Per job in the report: `job_id, status, decision ("pending_core"), technical_pass, video_path, sha256,
+reports{render,timeline,qc,assets,trace}, warnings, failed_checks, missing_inputs, duration_ms,
+error{code,message,details}, settings (effective output/typography/loudness/timeout/profile), inputs,
+artifact{render_id, timeline_id, duration_s, frames, width, height, fps, codecs, audio_mode, loudness}`.
+Statuses: `rendered` · `qc_failed` (rendered; a technical check failed) · `blocked_missing_inputs` ·
+`error` (`invalid_job`, `invalid_manifest`, `compile_failed`, `invalid_profile`, `render_failed`,
+`internal_error`, …) · `timeout`.
+
+### Offline-preview profile (not a delivery spec)
+
+`profile: "offline-preview"` / `offline_preview_profile(aspect, ...)` gives small, fast local previews for
+checking timing, captions and audio placement. **Its size, FPS, font and loudness are NOT the team's
+agreed final requirements** (`final: false` is written into every report). Defaults, all overridable per
+job: 16:9 → 320×180, 9:16 → 180×320, 1:1 → 256×256, 4:5 → 256×320, `30/1`; the aspect is the job's
+`aspect`, else the storyboard's. No font is assumed: `typography` without `font_file` is an
+`invalid_profile` error. `loudness` is passed through as given (`null` = no normalisation).
+
+### Starter briefs batch
+
+`rendering/batches/starter_briefs.jobs.json` points at agent 1's offline outputs on this machine
+(`K:\Nostr-a2a\.venv\no-slop-creative\.venv\starter-<brief>\`). `starter-ep133` exists. The other three
+folder names follow the same naming and are an open question for agent 1. The font is Windows Arial,
+given explicitly.
+
+Open questions (not decided here):
+
+* final delivery size, FPS and aspect per brief;
+* the delivery font;
+* the loudness target;
+* who assigns `storyboard.audio`. The ep-133 offline output carries per-shot audio assets but no
+  music/VO assignment, so it renders without audio, with a warning.
+
+`tests/test_handoff.py` checks agent 1's last public-API handoff read-only (skipped when it is absent;
+override with `RENDERING_HANDOFF_DIR`). It checks:
+
+* music/VO assignment;
+* caption text;
+* aspect and duration;
+* that QC runs after the final encode and loudnorm;
+* that the trace holds real ffmpeg/ffprobe calls;
+* that the handoff folder is unchanged.
+
+Its media are offline test tones and placeholder frames, not AI generation, music or speech.
 
 ## Inputs
 
