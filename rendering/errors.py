@@ -36,3 +36,13 @@ class ProbeError(RenderingError):
 class RenderFailed(RenderingError):
     code = "render_failed"
     exit_code = 4
+
+
+class RenderTimeout(RenderingError):
+    code = "timeout"
+    exit_code = 6
+
+
+class FeatureUnavailable(RenderingError):
+    code = "feature_unavailable"
+    exit_code = 3

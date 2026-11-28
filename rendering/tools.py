@@ -13,9 +13,11 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import time
+from functools import lru_cache
 from pathlib import Path
 
-from .errors import ToolNotFound
+from .errors import RenderTimeout, ToolNotFound
 
 
 def _winget_candidates(name: str):
@@ -58,19 +60,36 @@ def have_ffmpeg() -> bool:
     return bool(find_tool("ffmpeg") and find_tool("ffprobe"))
 
 
-def run(args: list[str], *, timeout: float | None = None) -> subprocess.CompletedProcess:
+def run(args: list[str], *, timeout: float | None = None, cwd: str | Path | None = None,
+        record: bool = True) -> subprocess.CompletedProcess:
+    """Run argv (never a shell). Honours the active render deadline and records a trace entry."""
+    from . import trace as _trace  # local import: trace imports errors only
+
     if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
         raise TypeError("run() takes an argv list of strings")
-    return subprocess.run(
-        args,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        shell=False,
-        timeout=timeout,
-    )
+    tr = _trace.current()
+    if tr is not None:
+        timeout = tr.effective_timeout(timeout)
+    t0 = time.monotonic()
+    try:
+        res = subprocess.run(
+            args,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            shell=False,
+            timeout=timeout,
+            cwd=str(cwd) if cwd else None,
+        )
+    except subprocess.TimeoutExpired as exc:
+        if tr is not None and record:
+            tr.tool_call(args, None, int((time.monotonic() - t0) * 1000), "timeout")
+        raise RenderTimeout(f"{Path(args[0]).stem} exceeded {timeout:.1f}s") from exc
+    if tr is not None and record:
+        tr.tool_call(args, res.returncode, int((time.monotonic() - t0) * 1000), res.stderr)
+    return res
 
 
 def media_arg(path: Path | str) -> str:
@@ -82,6 +101,27 @@ def ffmpeg_version() -> str | None:
     exe = find_tool("ffmpeg")
     if not exe:
         return None
-    res = run([exe, "-hide_banner", "-version"], timeout=30)
+    res = run([exe, "-hide_banner", "-version"], timeout=30, record=False)
     first = (res.stdout or "").splitlines()
     return first[0].strip() if first else None
+
+
+@lru_cache(maxsize=None)
+def _filters(exe: str) -> frozenset[str]:
+    res = run([exe, "-hide_banner", "-filters"], timeout=30, record=False)
+    names = set()
+    for line in (res.stdout or "").splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and len(parts[0]) <= 4 and "->" in parts[2]:
+            names.add(parts[1])
+    return frozenset(names)
+
+
+def has_ffmpeg_filters(*names: str) -> bool:
+    return all(has_filter(n) for n in names)
+
+
+def has_filter(name: str) -> bool:
+    """Whether this FFmpeg build has a filter (e.g. drawtext needs libfreetype)."""
+    exe = find_tool("ffmpeg")
+    return bool(exe) and name in _filters(exe)

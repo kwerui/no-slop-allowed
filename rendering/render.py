@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 from fractions import Fraction
 from pathlib import Path
 
@@ -54,8 +55,8 @@ def _duck_expr(ducking: dict, fps: Fraction) -> str:
     return f"1-{fmt_decimal(Fraction(1) - Fraction(repr(floor)))}*{env}"
 
 
-def build_command(timeline: dict, out_path: Path) -> list[str]:
-    """Build the FFmpeg argv. Only generated numbers/labels go into the filtergraph."""
+def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | None = None) -> list[str]:
+    """Build the FFmpeg argv. Only generated numbers/labels/file names go into the filtergraph."""
     ffmpeg = require_tool("ffmpeg")
     fps = parse_fps(timeline["fps"])
     fps_s = timeline["fps"]
@@ -72,9 +73,13 @@ def build_command(timeline: dict, out_path: Path) -> list[str]:
     vlabels = []
     for clip in timeline["video_track"]:
         n = clip["duration_ticks"]
-        path = clip["asset"]["path"]
+        path = clip["asset"]["path"] if clip["asset"] else None
         chain: list[str]
-        if clip["kind"] == "image":
+        if clip["kind"] == "card":
+            color = _color(clip["card"]["background"])
+            args += ["-f", "lavfi", "-i", f"color=c={color}:s={w}x{h}:r={fps_s}:d={_sec(n + 1, fps)}"]
+            chain = [f"fps={fps_s}", f"trim=end_frame={n}", "setpts=PTS-STARTPTS"]
+        elif clip["kind"] == "image":
             args += ["-f", "image2", "-pattern_type", "none", "-loop", "1", "-framerate", fps_s,
                      "-t", _sec(n + 1, fps), "-i", media_arg(path)]
             chain = [f"fps={fps_s}", f"trim=end_frame={n}", "setpts=PTS-STARTPTS"]
@@ -86,14 +91,18 @@ def build_command(timeline: dict, out_path: Path) -> list[str]:
             chain += ["setpts=PTS-STARTPTS", f"fps={fps_s}",
                       f"tpad=stop_mode=clone:stop={clip['freeze_tail_ticks'] + 2}",
                       f"trim=end_frame={n}", "setpts=PTS-STARTPTS"]
-        chain += _fit_filters(clip["fit"], w, h, bg) + [
+        chain += (_fit_filters(clip["fit"], w, h, bg) if clip["kind"] != "card" else []) + [
             "format=yuv420p", "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709",
             "setsar=1"]
         label = f"v{clip['index']}"
         graph.append(f"[{idx}:v:0]" + ",".join(chain) + f"[{label}]")
         vlabels.append(f"[{label}]")
         idx += 1
-    graph.append("".join(vlabels) + f"concat=n={len(vlabels)}:v=1:a=0[vout]")
+    if text_filters:
+        graph.append("".join(vlabels) + f"concat=n={len(vlabels)}:v=1:a=0[vcat]")
+        graph.append("[vcat]" + ",".join(text_filters) + "[vout]")
+    else:
+        graph.append("".join(vlabels) + f"concat=n={len(vlabels)}:v=1:a=0[vout]")
 
     aout = None
     afmt = f"aresample={sr},aformat=sample_fmts=fltp:sample_rates={sr}:channel_layouts=stereo"
@@ -149,32 +158,34 @@ def build_command(timeline: dict, out_path: Path) -> list[str]:
     return args
 
 
-def render_video(timeline: dict, out_path: Path, *, timeout: float = 3600) -> list[str]:
-    """Render to out_path atomically. Returns the argv used (for traces)."""
+def render_video(timeline: dict, out_path: Path, *, timeout: float = 3600) -> dict:
+    """Render to out_path atomically. Returns {"text_layout": [...]} (argv goes to the trace)."""
     out_path = Path(out_path).resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = out_path.with_name(out_path.stem + ".partial.mp4")
-    args = build_command(timeline, tmp)
-    res = run(args, timeout=timeout)
+    text = timeline.get("text")
+    cwd, layouts, text_filters = None, [], None
+    if text:
+        from . import typography as T
+
+        cwd = out_path.parent / ".text_work"
+        if cwd.exists():
+            shutil.rmtree(cwd)
+        font = T.prepare_workdir(cwd, {"font": text["font"]})
+        style = text["style"]
+        canvas = (timeline["canvas"]["width"], timeline["canvas"]["height"])
+        layouts = T.layout_items(text["items"], style, canvas, cwd, font)
+        text_filters = T.drawtext_filters(text["items"], layouts, style, font)
+    args = build_command(timeline, tmp, text_filters=text_filters)
+    res = run(args, timeout=timeout, cwd=cwd)
     if res.returncode != 0 or not tmp.is_file():
         if tmp.exists():
             tmp.unlink()
         raise RenderFailed("ffmpeg render failed", details=(res.stderr or "").splitlines()[-30:])
     os.replace(tmp, out_path)
-    return args
-
-
-def redact_args(args: list[str]) -> list[str]:
-    """Argv for logs/traces: keep only file names, not local directory layout."""
-    out = []
-    for a in args:
-        if a.startswith("file:"):
-            out.append("file:" + Path(a[5:]).name)
-        elif os.path.isabs(a) and Path(a).name.lower().startswith("ffmpeg"):
-            out.append("ffmpeg")
-        else:
-            out.append(a)
-    return out
+    if cwd is not None:
+        shutil.rmtree(cwd, ignore_errors=True)
+    return {"text_layout": [lay.to_json() for lay in layouts]}
 
 
 def write_json(path: Path, data: dict) -> None:

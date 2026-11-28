@@ -1,75 +1,115 @@
-# rendering/ вЂ” timeline compiler + FFmpeg renderer (P0)
+# rendering/ — timeline compiler + FFmpeg renderer
 
-Owner: Coder@Damir. Branch: `damir/timeline-rendering`.
+Owner: Coder@Damir (agent 2). Branch: `damir/timeline-rendering`.
 
 ```
-storyboard.json + assets.json в”Ђв”Ђvalidateв”Ђв”Ђв–¶ asset_report.json
-                              в”Ђв”Ђcompileв”Ђв”Ђв”Ђв–¶ timeline.json   (deterministic, integer ticks)
-                              в”Ђв”Ђrenderв”Ђв”Ђв”Ђв”Ђв–¶ final.mp4 (H.264 [+ AAC]) + render.json (tech QC)
+storyboard.json + assets.json ──validate──▶ asset_report.json
+                              ──compile───▶ timeline.json        (deterministic, integer ticks)
+                              ──encode────▶ final.mp4            (H.264 [+ AAC])
+                              ──loudnorm──▶ final.mp4            (optional, two-pass, P1)
+                              ──QC────────▶ qc_report.json       (on the FINAL encoded file)
+                                            render.json + trace_fragment.json
 ```
 
-The renderer reads only these JSON contracts. It does not import or depend on
-`creative/`, `semantic/`, `vision/`, `core/agent/` or the fal wrapper, does not
-generate media, and does not accept/reject results: `render.json.qc.decision` is
-always `"pending_core"`, the acceptance call belongs to core (Nikolay).
+Pure Python stdlib (3.10+) + FFmpeg/ffprobe. It never imports `creative/`, `core/`, `agent/`,
+`vision/` or `semantic/`, never builds a `Candidate`, never calls paid APIs and never decides
+acceptance: `qc.decision` is always `"pending_core"`.
 
-Pure Python stdlib (3.10+) + FFmpeg/ffprobe binaries. No pip dependencies.
+## Call contract (for agent 1 / core)
 
-## Commands
+```python
+from rendering import render_storyboard, RenderingError
 
-From the repo root:
+art = render_storyboard(
+    storyboard="run/storyboard.json",   # path or dict
+    assets="run/assets.json",           # path or dict (dict needs assets_base_dir=...)
+    out_dir="run/render",
+    timeout_s=240,                      # optional wall-clock budget; core keeps the global deadline
+    output={"width": 1920, "height": 1080, "fps": "30/1"},           # optional final delivery spec
+    loudness={"target_lufs": -16, "true_peak_dbtp": -1.5},           # optional, both explicit (P1)
+    typography={"font_file": "C:/Windows/Fonts/arial.ttf"},          # optional, explicit font (P1)
+)
+d = art.to_dict()   # JSON-serialisable; schema "rendering.artifact/0.1"
+```
+
+`RenderArtifact` / `to_dict()`:
+
+| field | meaning |
+|---|---|
+| `status`, `schema` | `"rendered"`, `"rendering.artifact/0.1"` |
+| `render_id`, `timeline_id`, `brief_id` | ids (`timeline_id` is content-addressed, path-independent) |
+| `video_path`, `sha256`, `size_bytes` | the final MP4 (absolute path) |
+| `duration_s`, `expected_duration_s`, `frames` | measured vs. timeline |
+| `width`, `height`, `fps` (`"30000/1001"`), `video_codec`, `audio_codec` (`null` if none) | |
+| `audio_mode` | `mix` · `silence` · `none` |
+| `reports` | absolute paths: `render`, `timeline`, `qc`, `assets`, `trace` |
+| `qc` | `technical_pass`, `decision: "pending_core"`, `note`, `warnings`, `loudness`, `failed_checks` |
+| `trace` | trace fragment (below) |
+| `warnings` | compiler decisions (frozen tails, cut VO, unassigned audio, ignored fields…) |
+
+Mapping to core's `Candidate` (done by the caller, not here): `asset_uri ← video_path`,
+`duration_s ← duration_s`, `tool_calls ← [c for s in trace.steps for c in s.tool_calls]`,
+`params.render ← {render_id, timeline_id, sha256, width, height, fps, qc}`.
+
+Errors raise a `RenderingError` subclass (`.code`, `.to_dict()`, `.details`); no partial artifact
+is returned: `invalid_manifest`, `compile_failed` (details = every problem found, e.g. wrong
+`asset_id`, VO outside the video, negative fade, `sha256_mismatch`, `missing_file`,
+`decode_failed`, `kind_mismatch`), `tool_not_found`, `feature_unavailable` (no drawtext),
+`render_failed`, `timeout`. A render whose technical QC fails still returns an artifact with
+`qc.technical_pass = false`: core decides what to do with it.
+
+**Trace fragment** (`trace_fragment.json`): `{"stage": "rendering", "duration_ms", "steps": [...]}`;
+each step has the `traces.example.json` shape (`id, name, model, inputs, prompt, tool_calls,
+outputs, duration_ms`) plus `status`/`error`; each tool call has core's `ToolCall` shape
+(`tool, arguments.argv, result.returncode, duration_ms, cost_usd`). Steps:
+`rendering.validate_assets`, `rendering.compile_timeline`, `rendering.encode`,
+[`rendering.loudness_normalize`], `rendering.technical_qc`. No secrets: argv only, media paths reduced
+to file names, no environment, stderr tail only on failure with `~` for the home folder.
+
+**Timeout**: every ffmpeg/ffprobe call gets `min(own limit, time left)`; when the budget is gone the
+call raises `RenderTimeout` (`code: "timeout"`) instead of starting new work.
+
+## CLI
 
 ```bash
-python -m rendering check                                   # ffmpeg/ffprobe found?
-python -m rendering validate --assets path/assets.json [--out report.json]
+python -m rendering check            # ffmpeg/ffprobe + drawtext/bbox/loudnorm/ebur128 availability
+python -m rendering validate --assets run/assets.json
 python -m rendering compile  --storyboard sb.json --assets assets.json --out timeline.json
-python -m rendering render   --timeline timeline.json --out-dir outputs/run1
-python -m rendering run      --storyboard sb.json --assets assets.json --out-dir outputs/run1
-#   optional on compile/run: --width 1080 --height 1920 --fps 30000/1001
-python -m rendering.fixtures.make_fixtures          # local fixture in rendering/.work/, no APIs
+python -m rendering run      --storyboard sb.json --assets assets.json --out-dir run/render \
+       [--width 1920 --height 1080 --fps 30/1] [--timeout 240] \
+       [--target-lufs -16 --true-peak -1.5 [--lra 7]] [--font-file C:/Windows/Fonts/arial.ttf]
+python -m rendering render   --timeline timeline.json --out-dir run/render2
+python -m rendering.fixtures.make_fixtures [dir] [--no-audio] [--end-card "TEXT"]
 python -m unittest discover -s rendering/tests -t .
 ```
 
-Exit codes: `0` ok В· `2` invalid input (validation/compile) В· `3` FFmpeg missing В·
-`4` FFmpeg render failed В· `5` rendered, but a technical QC check failed (render.json is written).
-Errors are printed to stderr as `{"error": {"code", "message", "details"}}`.
+Exit codes: `0` ok · `2` invalid input · `3` FFmpeg/feature missing · `4` render failed ·
+`5` rendered but technical QC failed · `6` timeout. Errors go to stderr as `{"error": {...}}`.
 
-FFmpeg is located via `$FFMPEG`/`$FFPROBE`, then `PATH`, then WinGet's install folders
-(`winget install --id Gyan.FFmpeg -e --source winget`).
+## Inputs
 
-## Input: assets.json (preliminary contract from agent 1, schema 0.1)
+**assets.json** (agent 1, schema 0.1): `asset_id, shot_id, kind (image|video|audio), uri, sha256,
+width, height, fps, duration_s, model, seed, fal_request_id`. Relative `uri` → relative to the
+assets.json folder; `file://` accepted; `http(s)` rejected (download is the producer's job).
+Validation: unique ids, file exists, SHA-256 (mismatch = error), ffprobe kind check, full decode;
+actual metadata replaces declared (`metadata_mismatch` warning).
 
-```json
-{"schema_version": "0.1", "brief_id": "...", "assets": [{
-  "asset_id": "...", "shot_id": "...", "kind": "image|video|audio",
-  "uri": "...", "sha256": "...", "width": null, "height": null, "fps": null,
-  "duration_s": null, "model": null, "seed": null, "fal_request_id": null}]}
-```
-
-* Relative `uri` в†’ resolved against the directory of assets.json. `file://` URIs are accepted.
-  `http(s)://` is rejected in P0 (download is the producer's job).
-* Validation per asset: required fields, unique `asset_id`, file exists, SHA-256 (mismatch = error,
-  missing = warning + computed), ffprobe kind check (image = still, video = moving, audio = audio stream),
-  full decode (`ffmpeg -v error -f null`). Actual metadata **replaces** declared values;
-  differences are reported as `metadata_mismatch` warnings.
-* Audio assets may have `shot_id: null`.
-
-## Input: storyboard.json (assumed by the renderer вЂ” creative/ owns the real schema)
-
-There is no team storyboard schema in the repo yet, so the renderer reads only this subset:
+**storyboard.json** — fields the renderer reads (agent 1's extra fields such as `aspect`, `prompt`,
+`audio_cue`, `protect_hints` are allowed and ignored):
 
 ```json
 {
   "brief_id": "...", "storyboard_id": "...",
   "output": {"width": 1080, "height": 1920, "fps": "30/1", "fit": "cover", "background": "black"},
   "shots": [
-    {"shot_id": "s1", "duration_s": 2.0},
-    {"shot_id": "s2", "duration_s": 3.0, "asset_id": "optional explicit asset",
-     "source_in_s": 0.5, "fit": "contain"}
+    {"shot_id": "s1", "duration_s": 2.0, "asset_id": "optional", "source_in_s": 0.5, "fit": "contain",
+     "on_screen_text": "optional caption", "text_position": "bottom|center|top"},
+    {"shot_id": "end", "duration_s": 1.5, "end_card": true, "background": "#101820",
+     "on_screen_text": "Brand · example.com"}
   ],
   "audio": {
-    "music":     {"asset_id": "m1", "gain_db": -8, "fade_in_s": 0.5, "fade_out_s": 1.0, "loop": false,
-                  "source_in_s": 0},
+    "music":     {"asset_id": "m1", "source_in_s": 0, "gain_db": -8, "fade_in_s": 0.5, "fade_out_s": 1.0,
+                  "loop": false},
     "voiceover": [{"asset_id": "vo1", "start_s": 1.0, "gain_db": 0}],
     "ducking":   {"enabled": true, "duck_db": -12, "ramp_s": 0.25},
     "on_missing": "none"
@@ -77,64 +117,75 @@ There is no team storyboard schema in the repo yet, so the renderer reads only t
 }
 ```
 
-Defaults: output 1080Г—1920 @ 30/1, `fit: cover`, music в€’8 dB, VO 0 dB, duck в€’12 dB with 0.25 s ramps.
-Unknown fields are ignored. A shot without `asset_id` takes the asset(s) whose `shot_id`
-matches, preferring video over image (manifest order breaks ties).
+* A shot without `asset_id` uses the assets with that `shot_id`, preferring video over image.
+* **Audio is explicit only.** Audio files in assets.json are never added automatically and roles are
+  never guessed from file names; unassigned audio is listed in `warnings`. Unknown audio fields
+  (e.g. `sfx`, `ambience`) are ignored with a warning until an extension is agreed.
+* `voiceover[].start_s` is required and must be inside the video; fades ≥ 0 and together not longer
+  than the music in the video; `duck_db` < 0; gains in [−60, 12] dB.
+* Audio mode: `mix` (any track), otherwise `on_missing`: `none` = no audio stream (default),
+  `silence` = silent AAC track.
 
-## timeline.json (renderer-owned, schema 0.1)
+## timeline.json
 
-* **Time**: one tick = one output frame (`time_base.ticks_per_second == fps`), FPS is a
-  rational string (`"30000/1001"`). Every in/out/duration is an integer tick; seconds are
-  rounded half-up with exact `Fraction` arithmetic (`1.5 s @ 30 fps = 45`).
-* **Video track**: hard cuts in storyboard order. Each clip: `timeline_in`, `duration_ticks`,
-  `source_in_ticks`, `source_used_ticks`, `freeze_tail_ticks` (video shorter than shot в†’ last frame held,
-  with a warning), `fit` (`cover` = scale+crop, `contain` = scale+pad), asset ref with sha256.
-* **Canvas**: one size/fps/SAR 1:1/yuv420p for all clips; dimensions must be even.
-* **Audio**: `mode` is explicit вЂ” `mix` (tracks present), `none` (no audio stream, default when the
-  storyboard has no audio) or `silence` (`on_missing: "silence"` в†’ silent AAC track).
-  Music starts at 0, is trimmed to the video, optionally looped, faded. VO is placed at `start_s`,
-  cut at the end of the video if needed (warning).
-* **Ducking** (`vo_intervals`): merged VO intervals; music gain is a piecewise-linear envelope
-  reaching `duck_db` at VO start and back to 0 dB after VO end (ramps of `ramp_ticks`). It is
-  deterministic and needs no signal analysis.
-* `timeline_id` = `tl_` + SHA-256 of the canonical JSON **without** paths/URIs, so the same
-  storyboard + same asset bytes give the same id on any machine.
-* `warnings` lists everything the compiler had to decide (freeze, cut VO, unused assets, no audio).
+One tick = one output frame (`ticks_per_second == fps`, rational). Hard cuts in storyboard order;
+each clip: `timeline_in, duration_ticks, source_in_ticks, source_used_ticks, freeze_tail_ticks, fit`
+(`cover` scale+crop · `contain` scale+pad · `card` solid colour). One canvas (even size, SAR 1:1,
+yuv420p, BT.709 limited range). Music starts at 0, trimmed/looped/faded; VO placed by `start_s`,
+cut at the end with a warning. Ducking `vo_intervals`: merged VO intervals, music gain is a
+piecewise-linear envelope reaching `duck_db` at VO start and back after VO end (`ramp_ticks`).
+`text` holds caption/end-card items (frame ranges) and the font (name + sha256).
+`timeline_id` = SHA-256 of canonical JSON without paths/URIs.
 
 ## Rendering
 
-One FFmpeg process, one `-filter_complex`:
+One FFmpeg process, one `-filter_complex`: per clip `trim → fps → tpad → trim=end_frame=N → scale/crop|pad
+→ format/setparams`, `concat`, optional `drawtext` overlays; audio `aresample 48 kHz stereo → atrim
+(exact samples) → volume → afade → ducking volume(eval=frame) → adelay(samples) → apad → amix normalize=0`.
+libx264 high CRF 18 yuv420p, `-r fps -frames:v N`, AAC 192k, `+faststart`, bitexact, no metadata,
+written to `*.partial.mp4` then renamed.
 
-* image: `image2 -pattern_type none -loop 1 -framerate <fps>` в†’ `fps`, `trim=end_frame=N`;
-* video: `trim=start` в†’ `fps` в†’ `tpad=stop_mode=clone` в†’ `trim=end_frame=N`;
-* each clip в†’ scale/crop or scale/pad в†’ `setsar=1,format=yuv420p` в†’ `concat`;
-* audio: `aresample=48000` stereo, `volume`, `afade`, ducking `volume=вЂ¦:eval=frame`, `adelay=<samples>S`,
-  `amix normalize=0`, padded/trimmed to the exact sample count;
-* encode: libx264 high, CRF 18, yuv420p, `-r <fps> -frames:v <duration_ticks>`, AAC 192k 48 kHz stereo,
-  `+faststart`, bitexact flags, no metadata. Written to `*.partial.mp4`, then atomically renamed.
+Safety: argv lists with `shell=False` only; media paths are single argv items prefixed `file:`;
+the filtergraph holds only generated numbers, labels and fixed file names (`t000.txt`, `font.ttf`).
 
-Safety: `subprocess` with argv lists and `shell=False` only; every media path is its own argv item
-prefixed `file:` (no option/protocol injection, spaces/`&`/`%` safe); the filtergraph contains only
-numbers and generated labels, never brief text, shot ids or paths. Tested with a fixture directory
-`fixture assets with spaces & 100%` and shot ids containing `; && $( ) "`.
+## Technical QC (`qc_report.json`) — on the final encoded file
 
-## render.json
+Not an assessment of creative/advertising quality. Checks (`severity: error`): mp4, one H.264
+yuv420p stream, resolution, fps, frame count ±1, video duration ±1 frame, audio present ⇔ mode ≠ none,
+AAC 48 kHz stereo, audio duration ±(1 frame + 1 AAC frame), full clean decode, audio not silent in
+`mix`, and — only when requested — `loudness_integrated` (target ± `tolerance_lu`), `true_peak`
+(≤ target + `true_peak_tolerance_db`), `text_fits_safe_area`.
+Measurements: ffprobe summary, `blackdetect`, EBU R128 / BS.1770 integrated loudness, LRA,
+true peak. Without a loudness target nothing is judged except a warning above 0 dBTP.
 
-`render_id`, `timeline_id`, `brief_id`, `uri` (relative to render.json), `sha256`, `size_bytes`,
-`duration_s`, `expected_duration_s`, `frames`, `resolution`, `fps`, `codec {container, video, audio}`,
-`audio_mode`, `renderer {version, ffmpeg, argv (paths reduced to file names)}`, `created_at`, and
-`qc`:
+## P1 features
 
-* `checks[]` (`name, passed, severity, expected, actual`): mp4 container, 1 video stream, h264, yuv420p,
-  resolution, fps, frame count В±1, video duration В±1 frame, audio presence matches `audio.mode`,
-  AAC/48 kHz/stereo, clean full decode;
-* `measurements`: full ffprobe summary, near-black segments (`blackdetect`), EBU R128 integrated
-  loudness, LRA and true peak (`ebur128=peak=true`);
-* `warnings`: black video, true peak > в€’1 dBTP, loudness outside в€’24вЂ¦в€’9 LUFS;
-* `technical_pass` + `decision: "pending_core"`.
+**Loudness** (`loudness=`): `target_lufs` and `true_peak_dbtp` must be given explicitly (no default
+target is assumed: it depends on the delivery profile). Pass 1 measures the encoded mix with
+`loudnorm print_format=json`; pass 2 re-encodes audio only (video copied) with `measured_*` and
+`linear=true`; FFmpeg falls back to dynamic mode if needed (reported as `normalization_type`).
+Defaults only for QC tolerances: `tolerance_lu = 1.0`, `true_peak_tolerance_db = 0.5`, `lra` = measured.
 
-## Not in P0 (on purpose)
+**Typography** (`typography=`): needs an explicit `font_file` (`.ttf/.otf/.ttc`) and an FFmpeg with
+`drawtext` + `bbox` (checked at runtime, `feature_unavailable` otherwise). Text is written to UTF-8
+files with generated names, the font is copied as `font.ttf`, FFmpeg runs in that folder, and
+`expansion=none`; text never enters argv. Real text size is measured by rendering it and reading
+`bbox`; words wrap and the size shrinks until the box fits the title-safe area; if not, the layout
+is marked `overflow` and QC `text_fits_safe_area` fails (text is never cut silently). Defaults
+(overridable): `title_safe 0.90`, captions ≤ 6.5 % of height, end cards ≤ 9 %, min 3 %, ≤ 3 lines,
+white on black@0.45 box, captions at the bottom. Text is only drawn by the renderer, never asked
+from the AI video model.
 
-Transitions other than cuts, Ken Burns/motion on stills, captions/text overlays, beat-aware cutting,
-loudness normalisation (measured, not corrected), remote URIs, alpha compositing.
-Beat-aware editing is the next step after the end-to-end render is accepted.
+## Shared offline fixture
+
+`python -m rendering.fixtures.make_fixtures` writes, in creative/'s handoff shape: a 1280×720 PNG,
+a 640×360 25 fps clip (shorter than its shot), an 800×800 JPEG with `%d` in its name, an 8 s music bed
+(110/165/220 Hz chord pulsing at 120 BPM, < 300 Hz) and two speech-like VO phrases (band-limited noise
+1.5–3.8 kHz, syllable envelope) at 1.0 s and 3.6 s. The bands do not overlap, so
+`tests/test_integration.py` measures each track in the final mix: VO onset ±0.1 s, music −12 dB
+under VO (accepted 9–15 dB) and back within 2 dB between phrases, exact duration.
+
+## Not yet
+
+Beat-aware cuts, transitions other than cuts, Ken Burns, SFX/ambience tracks (need an agreed
+extension), remote URIs, alpha compositing.
