@@ -28,6 +28,17 @@ IMG_APP = os.environ.get("SLON_IMG_APP", "fal-ai/flux/schnell")
 VID_APP = os.environ.get("SLON_VID_APP", "fal-ai/kling-video/v2.1/standard/image-to-video")
 MUSIC_APP = os.environ.get("SLON_MUSIC_APP", "fal-ai/stable-audio")
 SIZES = {"16:9": ("landscape_16_9", 1920, 1080), "9:16": ("portrait_16_9", 1080, 1920), "1:1": ("square_hd", 1080, 1080)}
+VID_FAST_APP = os.environ.get("SLON_VID_FAST_APP", "fal-ai/ltx-video-13b-distilled/image-to-video")  # ~15 s
+VID_TIMEOUT_S = float(os.environ.get("SLON_VID_TIMEOUT", "150"))   # Kling took 90-500 s today; past this use the fast model
+FONTS = [os.environ.get("SLON_FONT", ""), "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+         "/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/Library/Fonts/Arial Bold.ttf",
+         "C:/Windows/Fonts/arialbd.ttf", "C:/Windows/Fonts/arial.ttf"]
+
+
+def _font() -> str | None:
+    return next((f for f in FONTS if f and Path(f).is_file()), None)
+
+
 STYLE_GUARD = ("cinematic, photographic, high detail, natural light, no text, no letters, no words, "
                "no logos, no watermark")
 
@@ -74,13 +85,22 @@ async def _make_shot(plan: Plan, shot: Shot, feedback, d: Path, seed: int, calls
                "uri": img_path.name, "sha256": _sha(img_path), "model": IMG_APP, "seed": seed, "prompt": prompt}]
     try:
         dur = "10" if shot.duration_s > 5.5 else "5"
-        vid = await _fal(VID_APP, {"prompt": f"{shot.description}. {shot.camera}. smooth natural motion, no text",
-                                   "image_url": img_url, "duration": dur}, calls, 0.25 if dur == "5" else 0.5)
-        vid_path = _get(vid["video"]["url"], d / f"{shot.shot_id}.mp4")
-        assets.append({"asset_id": f"{shot.shot_id}-vid", "shot_id": shot.shot_id, "kind": "video",
-                       "uri": vid_path.name, "sha256": _sha(vid_path), "model": VID_APP, "seed": seed})
+        vid = await asyncio.wait_for(
+            _fal(VID_APP, {"prompt": f"{shot.description}. {shot.camera}. smooth natural motion, no text",
+                           "image_url": img_url, "duration": dur}, calls, 0.25 if dur == "5" else 0.5),
+            VID_TIMEOUT_S)
+        model = VID_APP
     except Exception:
-        pass                                    # still image keeps the cut alive
+        try:                                    # Kling slow or failed: fast model, then the still image
+            vid = await asyncio.wait_for(
+                _fal(VID_FAST_APP, {"prompt": f"{shot.description}. {shot.camera}. smooth natural motion",
+                                    "image_url": img_url}, calls, 0.02), 90)
+            model = VID_FAST_APP
+        except Exception:
+            return assets                       # still image keeps the cut alive
+    vid_path = _get(vid["video"]["url"], d / f"{shot.shot_id}.mp4")
+    assets.append({"asset_id": f"{shot.shot_id}-vid", "shot_id": shot.shot_id, "kind": "video",
+                   "uri": vid_path.name, "sha256": _sha(vid_path), "model": model, "seed": seed})
     return assets
 
 
@@ -158,7 +178,8 @@ async def _render(plan: Plan, brief: Brief, feedback, parent, workdir: Path) -> 
     art = await asyncio.to_thread(render_storyboard, storyboard=str(d / "storyboard.json"),
                                   assets=str(d / "assets.json"), out_dir=str(d / "render"), timeout_s=300,
                                   output={"width": w, "height": h, "fps": "30/1"},
-                                  loudness={"target_lufs": -14, "true_peak_dbtp": -1.0} if music else None)
+                                  loudness={"target_lufs": -14, "true_peak_dbtp": -1.0} if music else None,
+                                  typography={"font_file": _font()} if _font() else None)
     a = art.to_dict()
     for st in (a.get("trace") or {}).get("steps", []):
         for c in st.get("tool_calls", []):
