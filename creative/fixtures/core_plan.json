@@ -1,0 +1,22 @@
+{
+  "plan_id": "plan_creative_fixture",
+  "brief_id": "fixture-sampler",
+  "concept": "A supplied two-shot product introduction",
+  "format": "4 second landscape fixture",
+  "aspect_ratio": "16:9",
+  "duration_s": 4,
+  "style": "clean test cards",
+  "audience": "music makers",
+  "must_keep": ["Example portable sampler", "Product identity"],
+  "seed": 42,
+  "shots": [
+    {"shot_id": "s1", "duration_s": 2, "description": "Wide product introduction", "camera": "static", "on_screen_text": "Make a sound", "audio": "Instrumental bed"},
+    {"shot_id": "s2", "duration_s": 2, "description": "Product detail and end card", "camera": "slow push-in", "on_screen_text": "Example sampler", "audio": "Voiceover enters"}
+  ],
+  "audio": {
+    "music": {"prompt": "Quiet instrumental electronic bed", "duration_s": 4, "gain_db": -8, "loop": false},
+    "voiceover": [{"prompt": "Make a sound of your own.", "shot_id": "s2", "duration_s": 1, "gain_db": 0}],
+    "ducking": {"enabled": true, "duck_db": -12, "ramp_s": 0.1},
+    "on_missing": "none"
+  }
+}

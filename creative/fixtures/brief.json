@@ -1,0 +1,12 @@
+{
+  "brief_id": "fixture-sampler",
+  "product": "Example portable sampler",
+  "description": "A fictional portable sampler with pads and a speaker. This brief is a test fixture.",
+  "objective": "Introduce the sampler to independent music makers",
+  "audience": "Independent music makers",
+  "tone": "Playful and precise",
+  "duration_s": 6,
+  "aspect": "16:9",
+  "must_include": ["Product hero composition"],
+  "must_avoid": ["Unsupported performance claims", "Competitor marks"]
+}

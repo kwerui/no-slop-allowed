@@ -1,0 +1,106 @@
+{
+  "image": {
+    "model": "fal-ai/flux/schnell",
+    "input_fields": {
+      "prompt": "prompt"
+    },
+    "parameter_fields": {
+      "seed": "seed"
+    },
+    "aspect_presets": {
+      "16:9": "landscape_16_9",
+      "9:16": "portrait_16_9",
+      "1:1": "square"
+    },
+    "params": {
+      "num_images": 1,
+      "num_inference_steps": 4,
+      "output_format": "png",
+      "enable_safety_checker": true
+    },
+    "output_path": "images",
+    "verified_at": "2026-11-28",
+    "source": "https://fal.ai/models/fal-ai/flux/schnell/api",
+    "verification": "Official schema read; no paid inference or pricing verification",
+    "schema_verified": true,
+    "live_tested": false,
+    "pricing_verified": false,
+    "api_required_fields": [
+      "prompt"
+    ]
+  },
+  "video": {
+    "model": "fal-ai/wan/v2.2-5b/image-to-video",
+    "input_fields": {
+      "prompt": "prompt",
+      "image_uri": "image_url"
+    },
+    "parameter_fields": {
+      "seed": "seed",
+      "aspect_ratio": "aspect_ratio"
+    },
+    "duration_rule": "wan_4n_plus_1",
+    "params": {
+      "frames_per_second": 24,
+      "resolution": "720p",
+      "interpolator_model": "none",
+      "enable_safety_checker": true
+    },
+    "output_path": "video",
+    "verified_at": "2026-11-28",
+    "source": "https://fal.ai/models/fal-ai/wan/v2.2-5b/image-to-video/api",
+    "verification": "Official schema read; duration bounded by 17..161 frames; no paid inference",
+    "schema_verified": true,
+    "live_tested": false,
+    "pricing_verified": false,
+    "api_required_fields": [
+      "image_url",
+      "prompt"
+    ]
+  },
+  "music": {
+    "model": "fal-ai/stable-audio",
+    "input_fields": {
+      "prompt": "prompt"
+    },
+    "parameter_fields": {
+      "duration_s": "seconds_total"
+    },
+    "parameter_transforms": {
+      "duration_s": "ceil"
+    },
+    "params": {
+      "enable_safety_checker": true
+    },
+    "output_path": "audio_file",
+    "verified_at": "2026-11-28",
+    "source": "https://fal.ai/models/fal-ai/stable-audio/api",
+    "verification": "Official schema read; commercial model-use rights need separate confirmation; no paid inference",
+    "schema_verified": true,
+    "live_tested": false,
+    "pricing_verified": false,
+    "api_required_fields": [
+      "prompt"
+    ]
+  },
+  "voiceover": {
+    "model": "fal-ai/kokoro/american-english",
+    "input_fields": {
+      "prompt": "prompt"
+    },
+    "parameter_fields": {},
+    "params": {
+      "voice": "af_heart",
+      "speed": 1,
+      "enable_safety_checker": true
+    },
+    "output_path": "audio",
+    "verified_at": "2026-11-28",
+    "source": "https://fal.ai/models/fal-ai/kokoro/american-english/api",
+    "verification": "Official schema read; English voice only; no paid inference",
+    "schema_verified": true,
+    "live_tested": false,
+    "pricing_verified": false,
+    "api_required_fields": []
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "provider": "mock",
+  "profiles": "../profiles/fal_verified.json",
+  "kinds": ["image", "video"],
+  "seed": 42,
+  "concurrency": 2,
+  "timeout_s": 180,
+  "render_timeout_s": 180,
+  "retries": 2,
+  "allow_paid": false,
+  "budget_usd": null,
+  "profile_label": "OFFLINE FIXTURE ONLY; not agreed final delivery settings",
+  "renderer": {
+    "output": {"width": 640, "height": 360, "fps": "30/1", "fit": "contain"},
+    "typography": {"font_file": "C:/Windows/Fonts/arial.ttf"},
+    "loudness": {"target_lufs": -16, "true_peak_dbtp": -1.5}
+  },
+  "audio_fixture": true,
+  "audio_overrides": {
+    "*": {
+      "music": {"prompt": "FIXTURE ONLY: instrumental-bed routing test tone", "gain_db": -8, "loop": false},
+      "voiceover": [{"prompt": "This is an audio-routing fixture, not a product claim.", "shot_id": "s2", "start_s": 3, "duration_s": 1, "gain_db": 0}],
+      "ducking": {"enabled": true, "duck_db": -12, "ramp_s": 0.1},
+      "on_missing": "none"
+    }
+  }
+}

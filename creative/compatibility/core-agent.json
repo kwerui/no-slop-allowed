@@ -1,0 +1,21 @@
+{
+  "repository": "https://github.com/kwerui/no-slop-allowed",
+  "branch": "integration",
+  "revision": "53c2c5074170db979775a8e93542bc22ed6b9ad1",
+  "source_checks": {
+    "core/schemas.py": "adea7ed0f09afb6e3d754bee220ebd588c3e585dd8a61dc581be9a2ed0b68c0e",
+    "core/modules.py": "fb6d1e8ce22df5e87890b235235bd2a313c0f1856f37d5cc6062ff8bcbb216e6",
+    "core/pipeline.py": "5bc44799ff50cb00330786d7234d41e03298ed88c11ac14d9212c72f82556ee9",
+    "core/policy.py": "9015ed614d36b2349e6c28625cf4625b6252e8242bceb7a3a5b0b8faeab85116",
+    "agent/planner.py": "efa75b01636d92d1c5972fdb3c9101b39c216e868b06beec3a50dc151f0b739a",
+    "textcheck/__init__.py": "524845dabe7b81d20df167abe3d2b7b5c0878b46b14ce99fc10d3103a2827d53"
+  },
+  "checked_at": "2026-11-28",
+  "scope": "Read-only upstream test dependency; no source copied into production creative",
+  "known_blockers": [
+    "Candidate.cost_usd is a non-nullable float; unknown cost cannot be represented",
+    "Policy targets can be check names or product labels rather than shot IDs",
+    "Global financial cap and hard wall-clock cancellation are core-owned",
+    "integration textcheck enables paid OCR from FAL_KEY independently of creative authorization"
+  ]
+}
