@@ -1,0 +1,146 @@
+{
+  "schema_version": "0.1",
+  "timeline_id": "tl_e5a68eafa2c24698e518",
+  "brief_id": "b1",
+  "storyboard_id": "sb1",
+  "time_base": {
+    "unit": "frame",
+    "ticks_per_second": "30/1"
+  },
+  "fps": "30/1",
+  "canvas": {
+    "width": 1080,
+    "height": 1920,
+    "sar": "1:1",
+    "pix_fmt": "yuv420p",
+    "background": "black"
+  },
+  "duration_ticks": 153,
+  "duration_s": "5.100000",
+  "video_track": [
+    {
+      "clip_id": "c000",
+      "index": 0,
+      "shot_id": "s1",
+      "kind": "image",
+      "asset": {
+        "asset_id": "img1",
+        "sha256": "img1img1img1img1img1img1img1img1img1img1img1img1img1img1img1img1",
+        "uri": "media/img1",
+        "path": "C:\\fx dir\\media\\img1"
+      },
+      "source_size": [
+        1920,
+        1080
+      ],
+      "timeline_in": 0,
+      "duration_ticks": 45,
+      "source_in_ticks": 0,
+      "source_used_ticks": 45,
+      "freeze_tail_ticks": 0,
+      "fit": "cover",
+      "transition_in": "cut"
+    },
+    {
+      "clip_id": "c001",
+      "index": 1,
+      "shot_id": "s2",
+      "kind": "video",
+      "asset": {
+        "asset_id": "vid1",
+        "sha256": "vid1vid1vid1vid1vid1vid1vid1vid1vid1vid1vid1vid1vid1vid1vid1vid1",
+        "uri": "media/vid1",
+        "path": "C:\\fx dir\\media\\vid1"
+      },
+      "source_size": [
+        1920,
+        1080
+      ],
+      "timeline_in": 45,
+      "duration_ticks": 72,
+      "source_in_ticks": 6,
+      "source_used_ticks": 54,
+      "freeze_tail_ticks": 18,
+      "fit": "cover",
+      "transition_in": "cut"
+    },
+    {
+      "clip_id": "c002",
+      "index": 2,
+      "shot_id": "s3",
+      "kind": "image",
+      "asset": {
+        "asset_id": "img2",
+        "sha256": "img2img2img2img2img2img2img2img2img2img2img2img2img2img2img2img2",
+        "uri": "media/img2",
+        "path": "C:\\fx dir\\media\\img2"
+      },
+      "source_size": [
+        1920,
+        1080
+      ],
+      "timeline_in": 117,
+      "duration_ticks": 36,
+      "source_in_ticks": 0,
+      "source_used_ticks": 36,
+      "freeze_tail_ticks": 0,
+      "fit": "contain",
+      "transition_in": "cut"
+    }
+  ],
+  "audio": {
+    "mode": "mix",
+    "sample_rate": 48000,
+    "channels": 2,
+    "tracks": [
+      {
+        "role": "music",
+        "asset": {
+          "asset_id": "music",
+          "sha256": "musicmusicmusicmusicmusicmusicmusicmusicmusicmusicmusicmusicmusi",
+          "uri": "media/music",
+          "path": "C:\\fx dir\\media\\music"
+        },
+        "timeline_in": 0,
+        "duration_ticks": 153,
+        "source_in_ticks": 0,
+        "loop": false,
+        "gain_db": -10.0,
+        "fade_in_ticks": 15,
+        "fade_out_ticks": 30
+      },
+      {
+        "role": "voiceover",
+        "asset": {
+          "asset_id": "vo",
+          "sha256": "vovovovovovovovovovovovovovovovovovovovovovovovovovovovovovovovo",
+          "uri": "media/vo",
+          "path": "C:\\fx dir\\media\\vo"
+        },
+        "timeline_in": 30,
+        "duration_ticks": 45,
+        "source_in_ticks": 0,
+        "loop": false,
+        "gain_db": 0.0,
+        "fade_in_ticks": 0,
+        "fade_out_ticks": 0
+      }
+    ],
+    "ducking": {
+      "method": "vo_intervals",
+      "duck_db": -12.0,
+      "ramp_ticks": 8,
+      "intervals": [
+        [
+          30,
+          75
+        ]
+      ]
+    }
+  },
+  "text": null,
+  "dropped_text": [],
+  "warnings": [
+    "shot 's2': source video is 18 frame(s) short; last frame is held"
+  ]
+}

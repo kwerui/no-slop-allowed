@@ -1,0 +1,48 @@
+{
+  "schema_version": "0.1",
+  "candidate_id": "cand_23803e6e2e48",
+  "checks": [
+    {
+      "schema_version": "0.1",
+      "name": "composition",
+      "score": 0.82,
+      "severity": "info",
+      "evidence": "subject on thirds, clean background",
+      "region": null
+    },
+    {
+      "schema_version": "0.1",
+      "name": "exposure",
+      "score": 0.48,
+      "severity": "warn",
+      "evidence": "shot s2 underexposed by ~1 EV",
+      "region": {
+        "t_start_s": 3,
+        "t_end_s": 6
+      }
+    },
+    {
+      "schema_version": "0.1",
+      "name": "geometry",
+      "score": 0.9,
+      "severity": "info",
+      "evidence": "no warping on the shoe",
+      "region": null
+    }
+  ],
+  "suggested_edits": [
+    {
+      "schema_version": "0.1",
+      "op": "regrade",
+      "params": {
+        "shot": "s2",
+        "ev": 1.0
+      },
+      "expected_effect": "exposure 0.48 -> ~0.75"
+    }
+  ],
+  "edited_asset_uri": null,
+  "tool_calls": [],
+  "producer": "vision",
+  "created_at": "2026-11-28T12:26:36Z"
+}
