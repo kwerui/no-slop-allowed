@@ -64,10 +64,17 @@ class CommandTests(unittest.TestCase):
 
     def test_no_audio_disables_audio(self):
         sb = copy.deepcopy(BASE_SB)
-        del sb["audio"]
+        sb["audio"] = {"on_missing": "none"}
         args = render.build_command(compile_timeline(sb, report(*BASE_ASSETS)), render.Path("C:/o/f.mp4"))
         self.assertIn("-an", args)
         self.assertNotIn("aac", args)
+
+    def test_default_is_silent_track(self):
+        sb = copy.deepcopy(BASE_SB)
+        del sb["audio"]
+        args = render.build_command(compile_timeline(sb, report(*BASE_ASSETS)), render.Path("C:/o/f.mp4"))
+        self.assertNotIn("-an", args)
+        self.assertIn("aac", args)
 
     def test_duck_expression(self):
         expr = render._duck_expr({"duck_db": -12.0, "ramp_ticks": 6, "intervals": [[30, 75], [90, 120]]},

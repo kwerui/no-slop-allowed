@@ -193,8 +193,13 @@ actual metadata replaces declared (`metadata_mismatch` warning).
   (e.g. `sfx`, `ambience`) are ignored with a warning until an extension is agreed.
 * `voiceover[].start_s` is required and must be inside the video; fades ≥ 0 and together not longer
   than the music in the video; `duck_db` < 0; gains in [−60, 12] dB.
-* Audio mode: `mix` (any track), otherwise `on_missing`: `none` = no audio stream (default),
-  `silence` = silent AAC track.
+* Audio mode: `mix` (any track), otherwise `on_missing`: `silence` = silent AAC track (**default**, so
+  "audio present" checks pass), `none` = no audio stream (explicit opt-out).
+* Output size: `storyboard.output` / the caller's `output` win. If neither gives width/height,
+  `storyboard.aspect` picks it: 16:9 → 1920×1080, 9:16 → 1080×1920, 1:1 → 1080×1080, 4:5 → 1080×1350
+  (unknown aspect = error). Without either, 1080×1920.
+* `on_screen_text` without `typography.font_file` is not drawn: it is listed in `timeline.dropped_text`,
+  warned, and QC check `text_rendered` **fails** (the video is still rendered; core decides).
 
 ## timeline.json
 
@@ -224,7 +229,8 @@ Not an assessment of creative/advertising quality. Checks (`severity: error`): m
 yuv420p stream, resolution, fps, frame count ±1, video duration ±1 frame, audio present ⇔ mode ≠ none,
 AAC 48 kHz stereo, audio duration ±(1 frame + 1 AAC frame), full clean decode, audio not silent in
 `mix`, and — only when requested — `loudness_integrated` (target ± `tolerance_lu`), `true_peak`
-(≤ target + `true_peak_tolerance_db`), `text_fits_safe_area`.
+(≤ target + `true_peak_tolerance_db`), `text_fits_safe_area`; and `text_rendered` whenever a caption was
+dropped for lack of a font.
 Measurements: ffprobe summary, `blackdetect`, EBU R128 / BS.1770 integrated loudness, LRA,
 true peak. Without a loudness target nothing is judged except a warning above 0 dBTP.
 

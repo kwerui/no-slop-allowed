@@ -57,10 +57,20 @@ class EndToEnd(unittest.TestCase):
         self.assertIsNotNone(render["qc"]["measurements"]["integrated_lufs"])
 
     def test_render_without_audio(self):
-        out = self.tmp / "out silent"
-        render = run_all(self.fx_silent["storyboard"], self.fx_silent["assets"], out)
+        sb = json.loads(self.fx_silent["storyboard"].read_text(encoding="utf-8"))
+        sb["audio"] = {"on_missing": "none"}
+        sbp = self.fx_silent["storyboard"].with_name("storyboard no audio.json")
+        sbp.write_text(json.dumps(sb), encoding="utf-8")
+        out = self.tmp / "out no audio"
+        render = run_all(sbp, self.fx_silent["assets"], out)
         self._verify(render, out, expect_audio=False)
         self.assertIsNone(render["codec"]["audio"])
+
+    def test_default_without_audio_is_silent_track(self):
+        out = self.tmp / "out silent"
+        render = run_all(self.fx_silent["storyboard"], self.fx_silent["assets"], out)
+        self._verify(render, out, expect_audio=True)
+        self.assertEqual(render["codec"]["audio"], "aac")
 
     def test_deterministic_timeline(self):
         a, b = self.tmp / "det a", self.tmp / "det b"

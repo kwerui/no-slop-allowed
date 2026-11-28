@@ -95,6 +95,10 @@ def run_qc(path: Path, timeline: dict, *, loudness=None, text_layout: list | Non
                f"{fmt_decimal(expected_dur)}s ±{fmt_decimal(a_tol, 3)}s", fmt_decimal(adur) if adur else None)
     errs = decode_errors(path)
     _check(checks, "decodes_cleanly", not errs, [], errs[:10])
+    dropped = timeline.get("dropped_text") or []
+    if dropped:
+        _check(checks, "text_rendered", False, "every on_screen_text drawn",
+               [{"shot_id": d["shot_id"], "reason": "no typography/font_file"} for d in dropped])
     if text_layout:
         over = [t for t in text_layout if t["overflow"]]
         _check(checks, "text_fits_safe_area", not over, "all text inside the title-safe area",

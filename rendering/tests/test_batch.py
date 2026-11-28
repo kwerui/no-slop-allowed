@@ -279,6 +279,18 @@ class BatchRenderTest(unittest.TestCase):
         qc = json.loads(Path(j["reports"]["qc"]).read_text(encoding="utf-8"))
         self.assertTrue({c["name"]: c for c in qc["checks"]}["loudness_integrated"]["passed"])
 
+    def test_caption_without_font_fails_qc(self):
+        sb = json.loads(self.fx["storyboard"].read_text(encoding="utf-8"))
+        sb["shots"][0]["on_screen_text"] = "No font given"
+        sbp = self.fx["dir"].parent / "caption no font.json"
+        sbp.write_text(json.dumps(sb), encoding="utf-8")
+        rep = run_batch([self._job("no font", storyboard_path=str(sbp))], report_path=self.tmp / "r3.json",
+                        base_dir=self.tmp)
+        j = rep["jobs"][0]
+        self.assertEqual(j["status"], "qc_failed", j["error"])
+        self.assertIn("text_rendered", j["failed_checks"])
+        self.assertTrue(Path(j["video_path"]).is_file())  # still rendered, core decides
+
     def test_direct_api_timeout_still_raises(self):
         with self.assertRaises(RenderTimeout):
             render_storyboard(storyboard=self.fx["storyboard"], assets=self.fx["assets"],
