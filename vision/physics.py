@@ -150,6 +150,9 @@ def analyze_exposure_and_lighting(
     for t in range(1, t_len):
         if frame_indices[t] in cut_frames:
             continue
+        # Only run optical flow / homography / frozen-still checks on true adjacent frames (dt <= 2 frames)
+        if (frame_indices[t] - frame_indices[t - 1]) > 2:
+            continue
         diff_mask = (~specular_mask[t]) & (~specular_mask[t - 1])
         if np.count_nonzero(diff_mask) > 64:
             # Global diffuse illumination jump vs smooth change
@@ -330,6 +333,9 @@ def analyze_geometry_and_motion(
 
     for t in range(1, t_len):
         if frame_indices[t] in cut_frames:
+            continue
+        # Only run optical flow / homography / frozen-still checks on true adjacent frames (dt <= 2 frames)
+        if (frame_indices[t] - frame_indices[t - 1]) > 2:
             continue
 
         prev_g = grays[t - 1]

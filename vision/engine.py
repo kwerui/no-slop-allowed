@@ -850,9 +850,9 @@ def measure(
         return "info"
 
     is_blank_fail = exp.linear_luma_mean < 0.0012 and exp.dynamic_range_stops < 0.15
-    is_physics_fail = (
-        geo.physical_status == "likely_impossible" and geo.confidence.combined >= 0.55
-    ) or (vlm_severe_slop and physics_only_score < 0.40)
+    # Reserve nuclear 'fail' gate on physics strictly for VLM-confirmed severe slop + low physical score;
+    # deterministic warp alone uses 'warn' so dynamic 3D parallax never zeroes Q on a good commercial.
+    is_physics_fail = bool(vlm_severe_slop and physics_only_score < 0.40)
 
     geom_conf = round(max(0.45, geo.horizon_confidence if abs(geo.horizon_tilt_deg) > 0.5 else 0.85), 4)
     phys_conf = round(float(geo.confidence.combined), 4)

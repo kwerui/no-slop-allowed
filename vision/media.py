@@ -195,8 +195,19 @@ def sample_media_frames(
 
     try:
         total = max(1, media_info.frame_count)
-        target_n = min(max_frames, total)
-        target_indices = set(np.linspace(0, total - 1, num=target_n, dtype=int).tolist())
+        if total <= max_frames:
+            target_indices = set(range(total))
+        else:
+            # Sample contiguous 3-frame micro-bursts across evenly spaced timeline anchors:
+            # gives global timeline coverage AND true adjacent (f, f+1, f+2) pairs for optical flow!
+            burst_len = 3 if max_frames >= 9 else 1
+            n_anchors = max(1, max_frames // burst_len)
+            anchors = np.linspace(0, max(0, total - burst_len), num=n_anchors, dtype=int).tolist()
+            target_indices = set()
+            for a in anchors:
+                for k in range(burst_len):
+                    if a + k < total and len(target_indices) < max_frames:
+                        target_indices.add(a + k)
 
         frames: list[np.ndarray] = []
         timestamps: list[float] = []
