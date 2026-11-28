@@ -37,3 +37,8 @@ revised = vision.apply(candidate=cand, report=report, action=action, plan=plan, 
 ```bash
 .venv/bin/python -m vision analyze path/to/clip.mp4 --target-aspect 9:16 --correct --json-out report.json
 ```
+
+### P1 Capabilities
+- **`semantic` Tracking Manifest Bridge (`vision/semantic_bridge.py`)**: Ingests `TrackingObservation` items via `tracking_manifest` (`**kw` or `candidate.params["tracking_manifest"]`), filters out `identity-risk` and `occluded` observations before camera/crop math, protects tracked product bounding boxes during reframing, and masks foreground objects out of static-background homography checks.
+- **Contact-Sheet Multimodal VLM Critic (`vision/vlm_critic.py`)**: On real non-stub candidates when `FAL_KEY` is set (`SLON_VISION_VLM=1`), renders a 2x3 timestamped contact sheet and runs 1 `fal-ai/any-llm/vision` pass to catch garbled AI typography, melted anatomy/props, and physical slop, logging a `ToolCall` into `traces.json`.
+- **Selective `MoGe-3` 2.5D Escalation (`vision/fal_geometry.py`)**: Escalates borderline geometry warp cases (`0.30 <= warp <= 0.72`) to `fal-ai/moge-3` keyframe FoV verification.

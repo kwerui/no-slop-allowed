@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from . import cli
 from .engine import analyze_media, apply, evaluate_and_correct, measure
+from .semantic_bridge import ManifestIngestionSummary, ingest_tracking_manifest
+from .vlm_critic import VlmCritique, build_contact_sheet, run_vlm_contact_sheet_critic
 from .schemas import (
     CandidateMedia,
     CinematographyIntent,

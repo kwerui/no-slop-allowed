@@ -319,3 +319,96 @@ def test_cli_analyze_writes_json_report(tmp_path: Path) -> None:
     )
     assert rc == 0
     assert json_out.exists()
+
+
+def test_tracking_manifest_bridge_filters_identity_risk_and_protects_subject(tmp_path: Path) -> None:
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True)
+    class FakeObs:
+        tracking_id: str
+        frame_index: int
+        timestamp_seconds: float
+        bbox_xywh: tuple[int, int, int, int] | None
+        model_score: float | None
+        tracking_confidence: float
+        state: str
+
+    frames = [_draw_textured_scene(640, 360) for _ in range(10)]
+    vid_path = _write_test_video(tmp_path / "tracked.mp4", frames, fps=10.0)
+
+    manifest = [
+        FakeObs("prod-1", 0, 0.0, (380, 120, 120, 120), 0.96, 0.96, "tracked"),
+        FakeObs("prod-1", 3, 0.3, (384, 122, 120, 120), 0.95, 0.92, "tracked"),
+        FakeObs("prod-1", 5, 0.5, None, 0.4, 0.2, "occluded"),
+        FakeObs("prod-1", 8, 0.8, (20, 20, 80, 80), 0.7, 0.01, "identity-risk"),
+    ]
+
+    summary = vision.ingest_tracking_manifest(manifest, 640, 360, list(range(10)))
+    assert summary.total_observations == 4
+    assert summary.accepted_tracked == 2
+    assert summary.rejected_identity_risk == 1
+    assert summary.occluded_count == 1
+
+    plan = Plan(
+        brief_id="track-test",
+        concept="Product spot",
+        format="4s 9:16",
+        aspect_ratio="9:16",
+        duration_s=1.0,
+        shots=[Shot(shot_id="s1", duration_s=1.0, description="Hero bottle")],
+    )
+    cand = CoreCandidate(
+        brief_id="track-test",
+        plan_id=plan.plan_id,
+        asset_uri=str(vid_path),
+        duration_s=1.0,
+        params={"tracking_manifest": [o.__dict__ for o in manifest]},
+    )
+    rep = vision.measure(candidate=cand, plan=plan, workdir=tmp_path)
+    motion_ck = next(c for c in rep.checks if c.name == "motion")
+    assert "tracked_obs=2" in motion_ck.evidence
+    assert "id_risk_rejected=1" in motion_ck.evidence
+
+
+def test_vlm_contact_sheet_critic_mocked_slop_and_garbled_text(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    import types
+
+    fake_fal = types.ModuleType("fal_client")
+    fake_fal.upload_file = lambda p: f"https://fal.media/mock/{Path(p).name}"  # type: ignore[attr-defined]
+    fake_fal.subscribe = lambda endpoint, arguments: {  # type: ignore[attr-defined]
+        "output": (
+            '{"physical_plausibility": 0.25, "composition_appeal": 0.45, '
+            '"text_legibility": 0.20, "severe_slop": true, '
+            '"defects": ["garbled brand title N1KEEE on end card", "shoe sole melts through floor"]}'
+        )
+    }
+    monkeypatch.setitem(sys.modules, "fal_client", fake_fal)
+    monkeypatch.setenv("FAL_KEY", "mock_test_key")
+
+    frames = [_draw_textured_scene(640, 360) for _ in range(8)]
+    vid_path = _write_test_video(tmp_path / "slop.mp4", frames, fps=8.0)
+
+    plan = Plan(
+        brief_id="vlm-test",
+        concept="Nike spot",
+        format="4s 16:9",
+        aspect_ratio="16:9",
+        duration_s=1.0,
+        must_keep=["Nike"],
+        shots=[Shot(shot_id="s1", duration_s=1.0, description="End card", on_screen_text="NIKE")],
+    )
+    cand = CoreCandidate(
+        brief_id="vlm-test",
+        plan_id=plan.plan_id,
+        asset_uri=str(vid_path),
+        duration_s=1.0,
+        producer="creative",
+    )
+    rep = vision.measure(candidate=cand, plan=plan, workdir=tmp_path)
+    comp_ck = next(c for c in rep.checks if c.name == "composition")
+    phys_ck = next(c for c in rep.checks if c.name == "physics")
+    assert "garbled brand title" in comp_ck.evidence
+    assert any(tc.tool == "fal-ai/any-llm/vision" for tc in rep.tool_calls)
+    assert phys_ck.score < 0.75

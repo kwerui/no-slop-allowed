@@ -9,10 +9,11 @@ Exposes:
 from __future__ import annotations
 
 import math
+import os
 import time
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 from core.schemas import (
     Candidate as CoreCandidate,
@@ -31,9 +32,11 @@ from .cinematography import (
     plan_shot_corrections,
 )
 from .correct import render_plan
-from .fal_geometry import probe_fal_keyframe_geometry
+from .fal_geometry import escalate_shot_geometry_moge, probe_fal_keyframe_geometry
 from .media import detect_letterbox_bbox, detect_shots, probe_media, sample_media_frames
 from .physics import analyze_continuity, analyze_exposure_and_lighting, analyze_geometry_and_motion
+from .semantic_bridge import ManifestIngestionSummary, ingest_tracking_manifest
+from .vlm_critic import run_vlm_contact_sheet_critic
 from .schemas import (
     CandidateMedia,
     CinematographyIntent,
@@ -358,6 +361,7 @@ def analyze_media(
     intent: CinematographyIntent | None = None,
     options: VisionOptions | None = None,
     plan_duration_s: float | None = None,
+    tracking_observations: Iterable[Any] | None = None,
 ) -> tuple[VisionReport, list[dict[str, Any]]]:
     """Run full Physics, Lighting, Geometry & Computational Cinematography analysis + ShotPlan."""
     t0 = time.perf_counter()
@@ -389,9 +393,18 @@ def analyze_media(
         }
     )
 
+    manifest_summary: ManifestIngestionSummary = ingest_tracking_manifest(
+        tracking_observations,
+        info.width,
+        info.height,
+        frame_indices,
+    )
+    all_regions = list(candidate.subject_regions) + manifest_summary.regions
+
     shots = detect_shots(frames_rgb, timestamps_s, frame_indices)
     lb_bbox, lb_ratio = detect_letterbox_bbox(frames_rgb, info.width, info.height)
 
+    imp_maps, per_frame_boxes = build_importance_maps(frames_rgb, all_regions)
     exp_metrics, raw_evs, raw_wbs = analyze_exposure_and_lighting(frames_rgb, shots, frame_indices, intent)
     geo_metrics, violations, transforms, frame_diffs, jump_spikes = analyze_geometry_and_motion(
         frames_rgb=frames_rgb,
@@ -402,8 +415,8 @@ def analyze_media(
         lighting_flip_max=exp_metrics.lighting_dir_flip_deg_max,
         diffuse_flicker=exp_metrics.diffuse_temporal_flicker,
         intent=intent,
+        foreground_boxes=per_frame_boxes,
     )
-    imp_maps, per_frame_boxes = build_importance_maps(frames_rgb, candidate.subject_regions)
     comp_metrics, stab_metrics = analyze_composition_and_stability(
         frames_rgb=frames_rgb,
         importance_maps=imp_maps,
@@ -708,6 +721,7 @@ def measure(
 
     intent = _intent_from_plan(plan)
     cand_kind = "image" if candidate.kind == "image" else "video"
+    tracking_obs = kw.get("tracking_manifest") or (candidate.params or {}).get("tracking_manifest")
     v_cand = CandidateMedia(
         asset_id=candidate.candidate_id,
         kind=cand_kind,
@@ -721,6 +735,7 @@ def measure(
             intent=intent,
             options=VisionOptions(apply_corrections=False),
             plan_duration_s=plan.duration_s,
+            tracking_observations=tracking_obs,
         )
     except Exception as exc:
         return VisualReport(
@@ -744,6 +759,15 @@ def measure(
     comp = m.composition
     stab = m.stability_motion
 
+    # Track semantic identity-risk rejections from Kristina's manifest if provided
+    id_risk_count = 0
+    tracked_ok_count = 0
+    if tracking_obs:
+        _, _, sample_idxs, _ = sample_media_frames(rep.media_info, max_frames=24, analysis_max_dim=160)
+        ing = ingest_tracking_manifest(tracking_obs, rep.media_info.width, rep.media_info.height, sample_idxs)
+        id_risk_count = ing.rejected_identity_risk
+        tracked_ok_count = ing.accepted_tracked
+
     target_ar = parse_aspect_ratio(plan.aspect_ratio, rep.media_info.aspect_ratio)
     ar_err = abs(rep.media_info.aspect_ratio - target_ar) / max(target_ar, 1e-4)
     framing_score = _clamp01(
@@ -758,11 +782,13 @@ def measure(
         if rep.media_info.kind == "video" and plan.duration_s > 0
         else 0.0
     )
+    id_risk_pen = min(0.25, id_risk_count * 0.05) if id_risk_count > 0 else 0.0
     motion_score = _clamp01(
         1.0
         - (min(0.45, max(0.0, stab.frozen_frame_ratio - 0.70) * 1.1) if rep.media_info.kind == "video" else 0.0)
         - min(0.30, stab.jump_cut_spikes * 0.1)
         - (min(0.35, (dur_err - 0.35) * 0.6) if dur_err > 0.35 else 0.0)
+        - id_risk_pen
     )
 
     # Separate pure geometry (horizon/plumb/VP) from physical consistency (reprojection/warp/lighting)
@@ -778,31 +804,74 @@ def measure(
     physics_only_score = _clamp01(
         0.7 * rep.scores.geometry_physics + 0.3 * rep.scores.lighting
     )
+    comp_score_final = rep.scores.composition
+    vlm_defect_notes = ""
+    vlm_severe_slop = False
+
+    # Optional hosted 2.5D MoGe-3 escalation & Contact-Sheet VLM slop/typography critic on real candidates
+    is_real_cand = not (candidate.producer or "").startswith(("stub", "test"))
+    allow_remote = bool(os.environ.get("FAL_KEY")) and (is_real_cand or bool(kw.get("enable_remote_critics")))
+    if allow_remote:
+        frames_vlm, ts_vlm, _, _ = sample_media_frames(rep.media_info, max_frames=12, analysis_max_dim=512)
+        if 0.30 <= geo.non_rigid_warp_score <= 0.72 and os.environ.get("SLON_VISION_MOGE3", "1") != "0":
+            moge_tc = escalate_shot_geometry_moge(frames_vlm, work, tag=candidate.candidate_id[:8])
+            if moge_tc is not None:
+                raw_tcs.append(moge_tc)
+                fov_delta = float(moge_tc.get("result", {}).get("fov_delta_deg") or 0.0)
+                if fov_delta > 18.0 and intent.camera_motion_intent != "dynamic":
+                    geom_only_score = _clamp01(geom_only_score - 0.15)
+
+        expected_txts = [s.on_screen_text for s in plan.shots if s.on_screen_text.strip()]
+        vlm_res = run_vlm_contact_sheet_critic(
+            frames_rgb=frames_vlm,
+            timestamps_s=ts_vlm,
+            contact_sheet_path=work / f"contact-{candidate.candidate_id[:10]}.jpg",
+            concept=plan.concept,
+            expected_texts=expected_txts,
+            must_keep=plan.must_keep,
+        )
+        if vlm_res is not None:
+            raw_tcs.append(vlm_res.tool_call)
+            if "error" not in vlm_res.tool_call.get("result", {}):
+                physics_only_score = _clamp01(0.65 * physics_only_score + 0.35 * vlm_res.physical_plausibility)
+                comp_score_final = _clamp01(0.70 * comp_score_final + 0.30 * vlm_res.composition_appeal)
+                if expected_txts and vlm_res.text_legibility < 0.55:
+                    comp_score_final = _clamp01(comp_score_final - (0.55 - vlm_res.text_legibility) * 0.5)
+                vlm_severe_slop = vlm_res.severe_slop
+                if vlm_res.defects:
+                    vlm_defect_notes = " | vlm: " + "; ".join(vlm_res.defects[:3])
 
     def _sev(score: float, hard_fail: bool = False) -> str:
         if hard_fail:
             return "fail"
-        if score < 0.72:
+        if score < 0.65:
             return "warn"
         return "info"
 
     is_blank_fail = exp.linear_luma_mean < 0.0012 and exp.dynamic_range_stops < 0.15
-    is_physics_fail = geo.physical_status == "likely_impossible" and geo.confidence.combined >= 0.55
+    is_physics_fail = (
+        geo.physical_status == "likely_impossible" and geo.confidence.combined >= 0.55
+    ) or (vlm_severe_slop and physics_only_score < 0.40)
 
     geom_conf = round(max(0.45, geo.horizon_confidence if abs(geo.horizon_tilt_deg) > 0.5 else 0.85), 4)
     phys_conf = round(float(geo.confidence.combined), 4)
     stab_conf = round(0.9 if rep.media_info.kind == "video" and rep.media_info.sampled_frames >= 4 else 0.75, 4)
+    manifest_note = (
+        f", tracked_obs={tracked_ok_count}, id_risk_rejected={id_risk_count}"
+        if tracking_obs is not None
+        else ""
+    )
 
     checks: list[VisualCheck] = [
         VisualCheck(
             name="composition",
-            score=rep.scores.composition,
-            severity=_sev(rep.scores.composition),  # type: ignore[arg-type]
+            score=comp_score_final,
+            severity=_sev(comp_score_final),  # type: ignore[arg-type]
             confidence=0.88,
             evidence=(
                 f"thirds={comp.rule_of_thirds_score:.2f}, golden={comp.golden_ratio_score:.2f}, "
                 f"symmetry={comp.vertical_symmetry_score:.2f}, leading_lines={comp.leading_lines_score:.2f}, "
-                f"sharpness={comp.sharpness_laplacian:.1f}"
+                f"sharpness={comp.sharpness_laplacian:.1f}{vlm_defect_notes}"
             ),
         ),
         VisualCheck(
@@ -856,7 +925,7 @@ def measure(
             evidence=(
                 f"status={geo.physical_status} (conf={geo.confidence.combined:.2f}), "
                 f"reproj_med={geo.reprojection_median_px:.2f}px, warp={geo.non_rigid_warp_score:.2f}, "
-                f"specular_frac={exp.specular_fraction:.2f}"
+                f"specular_frac={exp.specular_fraction:.2f}{vlm_defect_notes}"
             ),
         ),
         VisualCheck(
@@ -867,7 +936,7 @@ def measure(
             evidence=(
                 f"duration={rep.media_info.duration_s:.2f}s (target={plan.duration_s:.1f}s), "
                 f"shots_detected={stab.shot_count}, frozen_ratio={stab.frozen_frame_ratio:.2f}, "
-                f"jump_spikes={stab.jump_cut_spikes}"
+                f"jump_spikes={stab.jump_cut_spikes}{manifest_note}"
             ),
         ),
     ]

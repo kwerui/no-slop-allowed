@@ -28,6 +28,7 @@ from .schemas import (
     HierarchicalConfidence,
     PhysicalStatus,
     ShotBoundary,
+    SubjectRegion,
 )
 
 
@@ -294,6 +295,7 @@ def analyze_geometry_and_motion(
     lighting_flip_max: float,
     diffuse_flicker: float,
     intent: CinematographyIntent,
+    foreground_boxes: list[list[SubjectRegion]] | None = None,
 ) -> tuple[
     GeometryPhysicsMetrics,
     list[ConstraintViolation],
@@ -392,10 +394,22 @@ def analyze_geometry_and_motion(
                 if step_disp > 0.12:
                     jump_spikes += 1
 
+        # Separate static background from semantic foreground boxes before fitting background homography (Doc 5)
+        bg0, bg1 = good0, good1
+        if foreground_boxes and (t - 1) < len(foreground_boxes) and foreground_boxes[t - 1]:
+            fg_mask = np.zeros(len(good0), dtype=bool)
+            px_norm = good0[:, 0] / max(w, 1)
+            py_norm = good0[:, 1] / max(h, 1)
+            for b in foreground_boxes[t - 1]:
+                fg_mask |= (px_norm >= b.x1) & (px_norm <= b.x2) & (py_norm >= b.y1) & (py_norm <= b.y2)
+            if int(np.count_nonzero(~fg_mask)) >= 12:
+                bg0 = good0[~fg_mask]
+                bg1 = good1[~fg_mask]
+
         # Fit projective homography for static rigid-background consistency test (Doc 5)
         homog, h_inliers = cv2.findHomography(
-            good0,
-            good1,
+            bg0,
+            bg1,
             method=cv2.RANSAC,
             ransacReprojThreshold=max(2.5, 0.005 * diag),
         )
@@ -404,8 +418,8 @@ def analyze_geometry_and_motion(
             inlier_ratio = float(np.mean(inlier_mask))
             inlier_ratios.append(inlier_ratio)
 
-            pts0_h = cv2.perspectiveTransform(good0.reshape(1, -1, 2), homog).reshape(-1, 2)
-            residuals = np.linalg.norm(good1 - pts0_h, axis=1)
+            pts0_h = cv2.perspectiveTransform(bg0.reshape(1, -1, 2), homog).reshape(-1, 2)
+            residuals = np.linalg.norm(bg1 - pts0_h, axis=1)
             # Normalize residuals to 1080p-equivalent pixels for resolution invariance
             norm_scale = 1080.0 / max(float(min(w, h)), 1.0)
             res_norm = residuals * norm_scale
@@ -417,7 +431,7 @@ def analyze_geometry_and_motion(
 
             # Non-rigid warp ('AI melting') check: high spatially incoherent residual dispersion
             # when overall displacement isn't just a single compact moving foreground object
-            outliers = good0[~inlier_mask]
+            outliers = bg0[~inlier_mask]
             if len(outliers) >= 12 and inlier_ratio < 0.55:
                 # Spatial spread of outliers across image quadrants -> global non-rigid deformation
                 ox_std = float(np.std(outliers[:, 0]) / max(w, 1))
@@ -428,9 +442,9 @@ def analyze_geometry_and_motion(
                 warp_val = float(np.clip((med_res - 3.0) / 25.0, 0.0, 1.0))
             warp_scores.append(warp_val)
 
-            if warp_val > 0.48 and len(good0) >= 30:
+            if warp_val > 0.48 and len(bg0) >= 30:
                 c_mod = 0.85
-                c_sup = min(1.0, len(good0) / 120.0)
+                c_sup = min(1.0, len(bg0) / 120.0)
                 c_agr = min(1.0, p90_res / 25.0)
                 c_app = max(0.2, 1.0 - specular_fraction * 1.5)
                 comb = round(c_mod * c_sup * c_agr * c_app, 4)
@@ -452,7 +466,7 @@ def analyze_geometry_and_motion(
                         evidence={
                             "median_reprojection_px": round(med_res, 2),
                             "p90_reprojection_px": round(p90_res, 2),
-                            "support_tracks": len(good0),
+                            "support_tracks": len(bg0),
                             "static_inlier_ratio": round(inlier_ratio, 3),
                         },
                         recommended_correction="geometry_guided_local_regeneration",
