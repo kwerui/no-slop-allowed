@@ -412,3 +412,39 @@ def test_vlm_contact_sheet_critic_mocked_slop_and_garbled_text(tmp_path: Path, m
     assert "garbled brand title" in comp_ck.evidence
     assert any(tc.tool == "fal-ai/any-llm/vision" for tc in rep.tool_calls)
     assert phys_ck.score < 0.75
+
+
+def test_kristina_vision_subject_regions_source_frame_mapping(tmp_path: Path) -> None:
+    # Simulate a 30-frame video sampled down to 6 frames [0, 6, 12, 18, 24, 29]
+    sampled = [0, 6, 12, 18, 24, 29]
+    kristina_regions = [
+        {
+            "subject_id": "shoe-1",
+            "label": "product",
+            "frame_index": 12,
+            "x1": 0.4,
+            "y1": 0.3,
+            "x2": 0.7,
+            "y2": 0.8,
+            "confidence": 0.91,
+            "importance": 1.0,
+            "protected": True,
+        },
+        {
+            "subject_id": "shoe-1",
+            "label": "product",
+            "frame_index": 24,
+            "x1": 0.1,
+            "y1": 0.1,
+            "x2": 0.2,
+            "y2": 0.2,
+            "confidence": 0.01,  # low-IoU identity-risk jump -> must be rejected
+            "importance": 1.0,
+            "protected": True,
+        },
+    ]
+    ing = vision.ingest_tracking_manifest(kristina_regions, 1280, 720, sampled)
+    assert ing.accepted_tracked == 1
+    assert ing.rejected_identity_risk == 1
+    # Source frame 12 maps cleanly to sampled position index 2!
+    assert ing.regions[0].frame_index == 2

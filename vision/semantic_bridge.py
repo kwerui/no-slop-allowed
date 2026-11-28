@@ -1,12 +1,15 @@
-"""Bridge for Kristina's ``semantic.tracking.tracking_manifest(...)`` observations.
+"""Bridge for Kristina's ``semantic.tracking`` outputs (``tracking_manifest`` & ``vision_subject_regions``).
 
-Contract from ``semantic/INTERFACE.md`` & ``semantic/tracking.py``:
-- Each observation carries ``(tracking_id, frame_index, timestamp_seconds, bbox_xywh,
-  model_score, tracking_confidence, state)`` where ``state`` is ``"tracked"``,
-  ``"occluded"``, or ``"identity-risk"``.
-- ``vision/`` MUST reject ``"identity-risk"`` (and empty ``"occluded"``) observations
-  before any camera-dependent framing or background-motion analysis, while recording
-  identity-risk counts as physical/continuity telemetry.
+Contracts from ``semantic/INTERFACE.md`` & ``semantic/tracking.py``:
+1. ``tracking_manifest(...)`` emits ``(tracking_id, frame_index, timestamp_seconds, bbox_xywh,
+   model_score, tracking_confidence, state)`` where ``state`` is ``"tracked"``,
+   ``"occluded"``, or ``"identity-risk"``.
+2. ``vision_subject_regions(...)`` (added in ``f18bd4a``) emits normalized ``x1, y1, x2, y2``
+   records with **source video** ``frame_index`` and ``confidence = score * iou_overlap``
+   (low confidence ``< 0.05`` indicates ``identity-risk`` jumps).
+
+``vision/`` maps source ``frame_index`` onto its sampled frame positions ``0..T-1`` and drops
+``identity-risk`` / ``occluded`` observations before any camera-dependent framing or homography math.
 """
 
 from __future__ import annotations
@@ -32,13 +35,35 @@ def _get_field(obs: Any, name: str, default: Any = None) -> Any:
     return getattr(obs, name, default)
 
 
+def _map_source_frame_to_sample_pos(
+    src_frame: int | None,
+    sampled_frame_indices: list[int],
+) -> int | None:
+    if src_frame is None:
+        return None
+    if not sampled_frame_indices:
+        return None
+    best_pos = min(
+        range(len(sampled_frame_indices)),
+        key=lambda pos: abs(sampled_frame_indices[pos] - src_frame),
+    )
+    stride = (
+        max(1, abs(sampled_frame_indices[1] - sampled_frame_indices[0]))
+        if len(sampled_frame_indices) >= 2
+        else 1
+    )
+    if abs(sampled_frame_indices[best_pos] - src_frame) > max(2, stride):
+        return None
+    return best_pos
+
+
 def ingest_tracking_manifest(
     observations: Iterable[Any] | None,
     source_width: int,
     source_height: int,
     sampled_frame_indices: list[int],
 ) -> ManifestIngestionSummary:
-    """Convert ``TrackingObservation`` items into normalized ``SubjectRegion`` boxes aligned to sampled frames."""
+    """Convert ``TrackingObservation`` or ``vision_subject_regions`` items into sampled ``SubjectRegion``s."""
     if not observations or source_width <= 0 or source_height <= 0 or not sampled_frame_indices:
         return ManifestIngestionSummary([], 0, 0, 0, 0)
 
@@ -58,29 +83,57 @@ def ingest_tracking_manifest(
             occluded += 1
             continue
 
+        # Branch A: already-normalized SubjectRegion dict/object (from Kristina's vision_subject_regions)
+        if _get_field(obs, "x1") is not None and _get_field(obs, "x2") is not None:
+            conf = float(_get_field(obs, "confidence", 0.9) or 0.0)
+            if conf < 0.05:
+                id_risk += 1
+                continue
+            raw_f = _get_field(obs, "frame_index", None)
+            mapped_f = _map_source_frame_to_sample_pos(int(raw_f), sampled_frame_indices) if raw_f is not None else None
+            if raw_f is not None and mapped_f is None:
+                continue
+            x1 = max(0.0, min(1.0, float(_get_field(obs, "x1", 0.0))))
+            y1 = max(0.0, min(1.0, float(_get_field(obs, "y1", 0.0))))
+            x2 = max(x1, min(1.0, float(_get_field(obs, "x2", 1.0))))
+            y2 = max(y1, min(1.0, float(_get_field(obs, "y2", 1.0))))
+            regions.append(
+                SubjectRegion(
+                    subject_id=str(_get_field(obs, "subject_id", "semantic-obj")),
+                    label=str(_get_field(obs, "label", "tracked_product")),
+                    frame_index=mapped_f,
+                    x1=round(x1, 5),
+                    y1=round(y1, 5),
+                    x2=round(x2, 5),
+                    y2=round(y2, 5),
+                    confidence=round(min(1.0, conf), 4),
+                    importance=max(1.5, float(_get_field(obs, "importance", 2.0))),
+                    protected=bool(_get_field(obs, "protected", True)),
+                )
+            )
+            accepted += 1
+            continue
+
+        # Branch B: pixel bbox_xywh TrackingObservation (from Kristina's tracking_manifest)
         bbox = _get_field(obs, "bbox_xywh")
         if not bbox or len(bbox) != 4:
+            occluded += 1
             continue
 
         x, y, bw, bh = float(bbox[0]), float(bbox[1]), float(bbox[2]), float(bbox[3])
         if bw <= 0 or bh <= 0:
+            occluded += 1
             continue
 
         src_frame = int(_get_field(obs, "frame_index", 0))
-        # Map source frame index onto closest sampled frame index (within +/- half sampling stride)
-        best_sample_pos = min(
-            range(len(sampled_frame_indices)),
-            key=lambda pos: abs(sampled_frame_indices[pos] - src_frame),
-        )
-        stride = (
-            max(1, abs(sampled_frame_indices[1] - sampled_frame_indices[0]))
-            if len(sampled_frame_indices) >= 2
-            else 1
-        )
-        if abs(sampled_frame_indices[best_sample_pos] - src_frame) > max(2, stride):
+        best_sample_pos = _map_source_frame_to_sample_pos(src_frame, sampled_frame_indices)
+        if best_sample_pos is None:
             continue
 
         conf = float(_get_field(obs, "tracking_confidence", 0.9) or 0.9)
+        if conf < 0.05:
+            id_risk += 1
+            continue
         conf = max(0.0, min(1.0, conf))
         tid = str(_get_field(obs, "tracking_id", "semantic-obj"))
 

@@ -12,6 +12,10 @@ import numpy as np
 def decode_uncompressed_rle(rle: str | Sequence[int], height: int, width: int) -> np.ndarray:
     """Decode COCO-style run lengths (alternating background/foreground, column-major)."""
     counts = [int(value) for value in (rle.split() if isinstance(rle, str) else rle)]
+    # SAM-3 emits an empty string for frames where the tracked object is absent.
+    # It is an all-background frame, not an invalid RLE.
+    if not counts:
+        return np.zeros((height, width), dtype=bool)
     if any(count < 0 for count in counts) or sum(counts) != height * width:
         raise ValueError("RLE counts must be non-negative and cover exactly one frame")
     pixels = np.zeros(height * width, dtype=bool)

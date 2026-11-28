@@ -721,7 +721,11 @@ def measure(
 
     intent = _intent_from_plan(plan)
     cand_kind = "image" if candidate.kind == "image" else "video"
-    tracking_obs = kw.get("tracking_manifest") or (candidate.params or {}).get("tracking_manifest")
+    params = candidate.params or {}
+    tracking_obs = list(kw.get("tracking_manifest") or params.get("tracking_manifest") or []) + list(
+        kw.get("subject_regions") or params.get("subject_regions") or []
+    )
+    tracking_obs_arg = tracking_obs if tracking_obs else None
     v_cand = CandidateMedia(
         asset_id=candidate.candidate_id,
         kind=cand_kind,
@@ -735,7 +739,7 @@ def measure(
             intent=intent,
             options=VisionOptions(apply_corrections=False),
             plan_duration_s=plan.duration_s,
-            tracking_observations=tracking_obs,
+            tracking_observations=tracking_obs_arg,
         )
     except Exception as exc:
         return VisualReport(
@@ -762,9 +766,9 @@ def measure(
     # Track semantic identity-risk rejections from Kristina's manifest if provided
     id_risk_count = 0
     tracked_ok_count = 0
-    if tracking_obs:
+    if tracking_obs_arg:
         _, _, sample_idxs, _ = sample_media_frames(rep.media_info, max_frames=24, analysis_max_dim=160)
-        ing = ingest_tracking_manifest(tracking_obs, rep.media_info.width, rep.media_info.height, sample_idxs)
+        ing = ingest_tracking_manifest(tracking_obs_arg, rep.media_info.width, rep.media_info.height, sample_idxs)
         id_risk_count = ing.rejected_identity_risk
         tracked_ok_count = ing.accepted_tracked
 
@@ -821,22 +825,19 @@ def measure(
                 if fov_delta > 18.0 and intent.camera_motion_intent != "dynamic":
                     geom_only_score = _clamp01(geom_only_score - 0.15)
 
-        expected_txts = [s.on_screen_text for s in plan.shots if s.on_screen_text.strip()]
         vlm_res = run_vlm_contact_sheet_critic(
             frames_rgb=frames_vlm,
             timestamps_s=ts_vlm,
             contact_sheet_path=work / f"contact-{candidate.candidate_id[:10]}.jpg",
-            concept=plan.concept,
-            expected_texts=expected_txts,
-            must_keep=plan.must_keep,
+            style=plan.style or plan.format,
         )
         if vlm_res is not None:
             raw_tcs.append(vlm_res.tool_call)
             if "error" not in vlm_res.tool_call.get("result", {}):
+                # Note: on-screen text OCR is owned by Nikolay's textcheck/ module in core;
+                # vision blends VLM strictly for 3D physical plausibility & visual composition appeal.
                 physics_only_score = _clamp01(0.65 * physics_only_score + 0.35 * vlm_res.physical_plausibility)
                 comp_score_final = _clamp01(0.70 * comp_score_final + 0.30 * vlm_res.composition_appeal)
-                if expected_txts and vlm_res.text_legibility < 0.55:
-                    comp_score_final = _clamp01(comp_score_final - (0.55 - vlm_res.text_legibility) * 0.5)
                 vlm_severe_slop = vlm_res.severe_slop
                 if vlm_res.defects:
                     vlm_defect_notes = " | vlm: " + "; ".join(vlm_res.defects[:3])
@@ -858,7 +859,7 @@ def measure(
     stab_conf = round(0.9 if rep.media_info.kind == "video" and rep.media_info.sampled_frames >= 4 else 0.75, 4)
     manifest_note = (
         f", tracked_obs={tracked_ok_count}, id_risk_rejected={id_risk_count}"
-        if tracking_obs is not None
+        if tracking_obs_arg is not None
         else ""
     )
 

@@ -1,11 +1,16 @@
-"""Multimodal Contact-Sheet VLM Critic for AI Slop, Text Legibility & Physical Plausibility.
+"""Multimodal Contact-Sheet VLM Critic for AI Slop & Physical/Cinematographic Coherence.
 
 Builds a single lightweight 2x3 timestamped contact sheet from sampled frames and queries
 ``fal-ai/any-llm/vision`` (1 call per real candidate, ~$0.003) to detect semantic-physical
-defects that classical pixel/geometry statistics cannot see:
-- Garbled/misspelled AI text on title cards or product packaging
-- Anatomy/object morphing, extra limbs, impossible object physics, floating/clipping props
-- Severe visual clutter or off-brief aesthetic slop
+AI artifacts that classical pixel/geometry statistics cannot see:
+- Anatomy/object morphing, extra/melted limbs, impossible object warping or interpenetration
+- Severe lighting/shadow contradictions or visual corruption across frames
+
+Boundaries (no duplication with sibling modules):
+- Product/brand presence & brief coverage belong to ``semantic/`` (do NOT judge ``must_keep`` here).
+- On-screen text OCR belongs to ``textcheck/`` in ``core/``.
+- Intentional graphic design, kinetic typography, and stylized visuals are valid modalities and
+  must NOT be penalized as physical failures.
 """
 
 from __future__ import annotations
@@ -24,26 +29,25 @@ import numpy as np
 VLM_ENDPOINT = os.environ.get("SLON_VLM_APP", "fal-ai/any-llm/vision")
 VLM_MODEL = os.environ.get("SLON_VLM_MODEL", "google/gemini-2.5-flash")
 
-VLM_SYSTEM_PROMPT = """You are a strict cinematography, physics, and typography quality inspector for AI-generated commercials.
-You inspect a numbered multi-frame contact sheet from a candidate video and return ONLY valid JSON:
+VLM_SYSTEM_PROMPT = """You are a cinematography and physical-coherence inspector for commercial video production.
+You inspect a chronological multi-frame contact sheet and return ONLY valid JSON:
 {
   "physical_plausibility": 0.0-1.0,
   "composition_appeal": 0.0-1.0,
-  "text_legibility": 0.0-1.0,
   "severe_slop": false,
-  "defects": ["concise factual defect note if any, else empty"]
+  "defects": ["concise visual/physical artifact note if any, else empty"]
 }
-Scoring rules:
-- Set text_legibility=1.0 if there is NO text in frame and none was required, or if all visible text is crisp and spelled accurately. Score <0.45 if visible text has garbled AI letters/gibberish.
-- Set physical_plausibility <0.45 if objects/hands melt, morph unnaturally across panels, float impossibly, or clip through surfaces.
-- Set severe_slop=true ONLY for catastrophic unusable defects (severe body-horror morphing or completely garbled hero brand name)."""
+Rules:
+- Respect intentional graphic design, 2D motion graphics, clean title cards, and stylized aesthetics: if a piece is graphic/typographic rather than live-action, score physical_plausibility >= 0.85 unless shapes corrupt or glitch unnaturally.
+- Do NOT judge whether a specific brand/product is shown (another module checks brief/product presence).
+- Score physical_plausibility < 0.45 ONLY for clear AI generation artifacts: melted/extra limbs or fingers, objects morphing/warping unnaturally between frames, impossible gravity/interpenetration, or severe temporal corruption.
+- Set severe_slop=true ONLY when severe, unmistakable AI visual artifacts make the footage unusable."""
 
 
 @dataclass(frozen=True)
 class VlmCritique:
     physical_plausibility: float
     composition_appeal: float
-    text_legibility: float
     severe_slop: bool
     defects: list[str]
     contact_sheet_path: str
@@ -83,7 +87,6 @@ def build_contact_sheet(
         x0 = c * tile_w + (tile_w - nw) // 2
         sheet[y0 : y0 + nh, x0 : x0 + nw] = resized
 
-        # Subtle timestamp badge in top-left corner of tile
         ts = timestamps_s[f_pos] if f_pos < len(timestamps_s) else 0.0
         label = f"#{slot + 1} {ts:.1f}s"
         cv2.rectangle(sheet, (c * tile_w + 4, r * tile_h + 4), (c * tile_w + 92, r * tile_h + 24), (0, 0, 0), -1)
@@ -106,11 +109,10 @@ def run_vlm_contact_sheet_critic(
     frames_rgb: np.ndarray,
     timestamps_s: list[float],
     contact_sheet_path: str | Path,
-    concept: str = "",
-    expected_texts: list[str] | None = None,
-    must_keep: list[str] | None = None,
+    style: str = "",
+    **_: Any,
 ) -> VlmCritique | None:
-    """Upload contact sheet to ``fal-ai/any-llm/vision`` and parse structured slop/text scores."""
+    """Upload contact sheet to ``fal-ai/any-llm/vision`` and parse structured physical/cinematography scores."""
     if not os.environ.get("FAL_KEY"):
         return None
     if os.environ.get("SLON_VISION_VLM", "1") == "0":
@@ -122,13 +124,10 @@ def run_vlm_contact_sheet_critic(
         import fal_client  # type: ignore[import-not-found]
 
         img_url = fal_client.upload_file(str(sheet_p))
-        txt_req = ", ".join(f"'{t}'" for t in (expected_texts or []) if t.strip()) or "none required"
-        keep_req = ", ".join(must_keep or []) or "none specified"
         prompt = (
-            f"Concept: {concept or 'product commercial'}\n"
-            f"Must-keep brand/product elements: {keep_req}\n"
-            f"Expected on-screen text (if shown): {txt_req}\n"
-            "Inspect the contact sheet panels in chronological order and return the JSON quality report."
+            f"Declared visual style: {style or 'commercial video'}\n"
+            "Inspect the contact sheet panels in chronological order for AI physical/geometric artifacts "
+            "and cinematography quality, and return the JSON report."
         )
         args = {
             "model": VLM_MODEL,
@@ -145,7 +144,6 @@ def run_vlm_contact_sheet_critic(
 
         phys = float(max(0.0, min(1.0, float(parsed.get("physical_plausibility", 0.8)))))
         comp = float(max(0.0, min(1.0, float(parsed.get("composition_appeal", 0.8)))))
-        text_leg = float(max(0.0, min(1.0, float(parsed.get("text_legibility", 0.85)))))
         severe = bool(parsed.get("severe_slop", False))
         defects = [str(d) for d in (parsed.get("defects") or []) if str(d).strip()][:5]
 
@@ -155,7 +153,6 @@ def run_vlm_contact_sheet_critic(
             "result": {
                 "physical_plausibility": phys,
                 "composition_appeal": comp,
-                "text_legibility": text_leg,
                 "severe_slop": severe,
                 "defects": defects,
             },
@@ -164,7 +161,6 @@ def run_vlm_contact_sheet_critic(
         return VlmCritique(
             physical_plausibility=round(phys, 4),
             composition_appeal=round(comp, 4),
-            text_legibility=round(text_leg, 4),
             severe_slop=severe,
             defects=defects,
             contact_sheet_path=str(sheet_p),
@@ -175,7 +171,6 @@ def run_vlm_contact_sheet_critic(
         return VlmCritique(
             physical_plausibility=0.8,
             composition_appeal=0.8,
-            text_legibility=0.85,
             severe_slop=False,
             defects=[],
             contact_sheet_path=str(sheet_p),
