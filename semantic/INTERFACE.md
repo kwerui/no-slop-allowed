@@ -5,7 +5,9 @@
 ## Measurement evidence and schema limitation
 
 `semantic.measure` no longer uses prompt/model text as a proxy for what a video contains. It needs a
-frame-bound multimodal analysis for the exact candidate file:
+frame-bound multimodal analysis for the exact candidate file. With `FAL_KEY`, it samples six frames
+into one contact sheet and calls `fal-ai/any-llm/vision`; in offline/test mode callers can supply the
+same shape as `multimodal_analysis`:
 
 ```python
 {
@@ -17,7 +19,8 @@ frame-bound multimodal analysis for the exact candidate file:
 ```
 
 Without that evidence it raises `MeasurementUnavailable`; it never turns prompt-word overlap into a
-score. For each `must_keep` item with an aligned locked mask and local parent video, it compares the
+score. The VLM invocation (model, sampled frame indexes, score/evidence result, latency, and provider
+cost when returned) is recorded in `ToolCall`. For each `must_keep` item with an aligned locked mask and local parent video, it compares the
 actual masked pixels frame-by-frame. The score is the fraction of protected pixels unchanged; a
 changed mask is `drifted`/`lost`. Items with no matching/aligned mask are emitted in the report's
 `unavailable_preservation` extra field, not marked kept or assigned a score.

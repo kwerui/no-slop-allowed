@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -11,6 +12,7 @@ import cv2
 
 from core.schemas import Brief, Candidate, Plan, Preservation, SemanticReport, ToolCall
 from .models import SemanticLayer
+from .multimodal import analyze_video
 from .protection import preservation_metrics
 
 
@@ -121,7 +123,23 @@ def measure(
 ) -> SemanticReport:
     """Produce measured evidence only; unavailable values are never converted into scores."""
     probe, tool = _asset_probe(candidate.asset_uri)
-    coverage, coverage_evidence, observations = _multimodal_evidence(candidate, kw.get("multimodal_analysis"))
+    analysis = kw.get("multimodal_analysis")
+    vlm_call = None
+    if analysis is None:
+        client = kw.get("multimodal_client")
+        if client is None:
+            if not os.environ.get("FAL_KEY"):
+                raise MeasurementUnavailable("brief coverage unavailable: no multimodal frame analysis was supplied")
+            try:
+                import fal_client
+                client = fal_client
+            except ImportError as error:
+                raise MeasurementUnavailable("brief coverage unavailable: fal-client is not installed") from error
+        try:
+            analysis, vlm_call = analyze_video(candidate=candidate, plan=plan, brief=brief, client=client)
+        except Exception as error:
+            raise MeasurementUnavailable(f"brief coverage unavailable: VLM evaluation failed: {error}") from error
+    coverage, coverage_evidence, observations = _multimodal_evidence(candidate, analysis)
     supplied_layers = kw.get("layers") or candidate.params.get("semantic_layers") or []
     layers = [layer for layer in supplied_layers if isinstance(layer, SemanticLayer)]
     preservation, unavailable, preservation_calls = _preservation_evidence(
@@ -133,9 +151,9 @@ def measure(
         reference_id=parent.candidate_id if parent else brief.brief_id,
         brief_coverage=coverage,
         preservation=preservation,
-        engagement=None,
+        engagement=float(analysis["engagement"]) if isinstance(analysis.get("engagement"), (int, float)) and 0 <= analysis["engagement"] <= 1 else None,
         notes=notes,
-        tool_calls=[tool, ToolCall(tool="semantic.multimodal_analysis", arguments={"observed_frames": len(observations)},
+        tool_calls=[tool, *( [vlm_call] if vlm_call else [] ), ToolCall(tool="semantic.multimodal_analysis", arguments={"observed_frames": len(observations)},
                                    result={"brief_coverage": coverage, "evidence": coverage_evidence}), *preservation_calls],
         producer="semantic",
     ).model_copy(update={"unavailable_preservation": unavailable})

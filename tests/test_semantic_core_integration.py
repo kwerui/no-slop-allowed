@@ -6,6 +6,8 @@ import numpy as np
 import pytest
 
 from core.schemas import Brief, Candidate, Plan, Shot
+from core import policy as pol
+from core.schemas import VisualCheck, VisualReport
 from semantic.core_adapter import MeasurementUnavailable, measure
 from semantic.demo import _ffmpeg, run_demo
 from semantic.models import SemanticLayer
@@ -55,6 +57,35 @@ def test_measure_uses_frame_bound_multimodal_evidence_and_real_mask_pixels(tmp_p
     assert report.preservation[0].status == "kept"
     assert report.preservation[0].score == 1.0
     assert any(call.tool == "semantic.preservation_pixels" for call in report.tool_calls)
+
+
+def test_measure_invokes_vlm_on_sampled_frames_and_records_call(tmp_path: Path):
+    demo = run_demo(tmp_path / "demo")
+    candidate = Candidate(candidate_id="cand", brief_id="b", plan_id="p", asset_uri=demo["edited_video"])
+    plan = Plan(plan_id="p", brief_id="b", concept="product", format="film", duration_s=1, must_keep=[], shots=[])
+    brief = Brief(brief_id="b", path="brief", title="brief", text="show product")
+    class FakeFal:
+        def upload_file(self, path): assert Path(path).is_file(); return "uploaded:frames.jpg"
+        def subscribe(self, endpoint, arguments):
+            assert endpoint == "fal-ai/any-llm/vision"
+            return {"output": {"coverage": 0.75, "engagement": 0.6, "evidence": "product visible", "frame_observations": [{"frame_index": 0, "labels": ["product"]}]}, "cost_usd": 0.01}
+    report = measure(candidate=candidate, plan=plan, brief=brief, workdir=tmp_path, multimodal_client=FakeFal())
+    call = next(call for call in report.tool_calls if call.tool == "fal-ai/any-llm/vision")
+    assert call.arguments["model"] == "openai/gpt-4o-mini"
+    assert call.duration_ms is not None and call.cost_usd == 0.01
+
+
+def test_evidence_based_report_is_compatible_with_core_acceptance_policy(tmp_path: Path):
+    demo = run_demo(tmp_path / "demo")
+    candidate = Candidate(candidate_id="cand", brief_id="b", plan_id="p", asset_uri=demo["edited_video"])
+    plan = Plan(plan_id="p", brief_id="b", concept="product", format="film", duration_s=1, must_keep=[], shots=[])
+    brief = Brief(brief_id="b", path="brief", title="brief", text="show product")
+    analysis = {"source_sha256": hashlib.sha256(Path(candidate.asset_uri).read_bytes()).hexdigest(), "coverage": 0.9,
+                "engagement": 0.8, "evidence": "product visible", "frame_observations": [{"frame_index": 0, "labels": ["product"]}]}
+    report = measure(candidate=candidate, plan=plan, brief=brief, workdir=tmp_path, multimodal_analysis=analysis)
+    visual = VisualReport(candidate_id=candidate.candidate_id, checks=[VisualCheck(name="composition", score=0.9)])
+    decision = pol.decide(pol.Policy(), plan, candidate.candidate_id, visual, report, can_revise=True)
+    assert decision.verdict == "accept"
 
 
 def test_measure_distinguishes_missing_mask_from_verified_loss(tmp_path: Path):
