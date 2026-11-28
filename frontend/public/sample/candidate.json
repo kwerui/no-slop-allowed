@@ -1,0 +1,36 @@
+{
+  "schema_version": "0.1",
+  "candidate_id": "cand_23803e6e2e48",
+  "brief_id": "02-nike",
+  "plan_id": "plan_8b46ce414ff0",
+  "parent_id": null,
+  "round": 0,
+  "kind": "video",
+  "asset_uri": "outputs/02-nike/work/cand-r0.mp4",
+  "duration_s": 12.0,
+  "model": "fal-ai/<video-model>",
+  "prompt": "...",
+  "seed": 42,
+  "params": {},
+  "fal_request_ids": [
+    "<request-id>"
+  ],
+  "cost_usd": 0.35,
+  "latency_ms": 48000,
+  "tool_calls": [
+    {
+      "schema_version": "0.1",
+      "tool": "fal-ai/<video-model>",
+      "arguments": {
+        "prompt": "..."
+      },
+      "result": {
+        "video_url": "https://..."
+      },
+      "duration_ms": 48000,
+      "cost_usd": 0.35
+    }
+  ],
+  "producer": "creative",
+  "created_at": "2026-11-28T12:26:36Z"
+}
