@@ -15,14 +15,8 @@ from core.schemas import Brief, Plan, Shot, ToolCall
 LLM_APP = os.environ.get("SLON_LLM_APP", "fal-ai/any-llm")
 LLM_MODEL = os.environ.get("SLON_LLM_MODEL", "anthropic/claude-sonnet-4.5")
 
-SYSTEM = """You are the creative director of an autonomous video studio. You get a brief that says what is
-promoted and why, with no creative direction. Propose THREE concepts that differ in kind (not just
-wording): e.g. one product-macro piece, one human story, one graphic/kinetic-type piece. Each concept
-is a complete shot plan a generator can execute. Be specific and visual: say exactly what is in frame,
-light, camera move. No generic stock imagery, no "dynamic montage of happy people". Respect the real
-product: name its visible distinctive features so they can be checked later.
-ANTI-SLOP RULES (image/video generators fail at these, so design around them):
-1. NO READABLE TEXT INSIDE THE SCENE. Never describe signs, labels, packaging lettering, screens with words,
+ANTI_SLOP = """ANTI-SLOP RULES (image/video generators fail at these, so design around them):
+1. NO READABLE TEXT INSIDE THE SCENE. Never show screens, laptops or phones facing the camera (show them from behind, edge-on or as glow on a face), never describe signs, labels, packaging lettering, screens with words,
    posters, shirts with prints. All words go in on_screen_text only (it is burned in crisp later). Describe
    products by shape, colour and material ("matte black can, white unmarked band"), never by their printed text.
 2. Generators have no memory between shots. Describe any recurring person or product IDENTICALLY in every
@@ -33,13 +27,22 @@ ANTI-SLOP RULES (image/video generators fail at these, so design around them):
 4. Name concrete photographic specifics per shot: lens, light direction and colour, one honest imperfection
    (grain, lens flare, motion blur). Avoid glossy 'perfect' symmetrical stock-photo staging.
 5. One clear idea per shot, one camera move per shot, a few strong shots beat many busy ones.
+"""
+
+SYSTEM = """You are the creative director of an autonomous video studio. You get a brief that says what is
+promoted and why, with no creative direction. Propose THREE concepts that differ in kind (not just
+wording): e.g. one product-macro piece, one human story, one graphic/kinetic-type piece. Each concept
+is a complete shot plan a generator can execute. Be specific and visual: say exactly what is in frame,
+light, camera move. No generic stock imagery, no "dynamic montage of happy people". Respect the real
+product: name its visible distinctive features so they can be checked later.
 Reply with JSON only:
 {"concepts":[{"concept":str,"format":str,"aspect_ratio":"16:9"|"9:16"|"1:1","duration_s":number,
  "style":str,"audience":str,"must_keep":[str],
  "shots":[{"duration_s":number,"description":str,"camera":str,"on_screen_text":str,"audio":str}]}]}
 EDIT IT LIKE AN EDITOR, NOT A SLIDESHOW: 6-8 shots, each 1.2-2.5 s (vary them), total 12-18 s.
 The first shot is a hook that makes sense in under 1 second. Every shot shows something specific to THIS
-product (its actual shape, material, use, place). on_screen_text: at most 3 shots, max 5 words each."""
+product (its actual shape, material, use, place). on_screen_text: at most 3 shots, max 5 words each.
+""" + ANTI_SLOP
 
 SLOP = """You are a ruthless creative director whose only job is killing AI slop. Slop = the first idea anyone
 would have: latte art, steam rising from a cup, sunrise/golden hour, 'a day in the life', smiling diverse
@@ -51,7 +54,9 @@ You get a brief and candidate concepts (JSON). For each concept list its slop cl
 REWRITE it: replace every clichéd shot with a specific, surprising one, keep the editing rules (6-8 shots,
 1.2-2.5 s each, hook first, at most 3 short on_screen_text). Reply with JSON only:
 {"scores":[{"concept":str,"score":number,"cliches":[str]}],"picked":int,"why":str,
- "concept":{...same shape as one input concept...}}"""
+ "concept":{...same shape as one input concept...}}
+Your rewrite MUST also obey these (a rewrite that puts a readable screen or label in frame is slop):
+""" + ANTI_SLOP
 
 
 def read_brief(path: str | Path) -> Brief:
