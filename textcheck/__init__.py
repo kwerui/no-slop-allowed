@@ -25,7 +25,7 @@ from pathlib import Path
 
 from core.schemas import Candidate, Plan, ToolCall, VisualCheck
 
-GX10 = os.environ.get("GX10_URL", "http://192.168.4.75:9000")
+GX10 = os.environ.get("GX10_URL", "")          # set only on Nikolay's network
 PROMPTS = ("Extract all visible text from this image. Output only the text.",
            "OCR this image to HTML.")   # Chandra sometimes answers the first with a layout only (bbox, no text)
 TIMEOUT_S = float(os.environ.get("GX10_OCR_TIMEOUT", "150"))   # first call may cold-load the model (~100 s)
@@ -50,6 +50,8 @@ def available(timeout: float = 3) -> bool:
 
 
 def gx10_available(timeout: float = 3) -> bool:
+    if not GX10:
+        return False
     try:
         with urllib.request.urlopen(f"{GX10}/health", timeout=timeout) as r:
             return json.load(r).get("status") == "ok"
