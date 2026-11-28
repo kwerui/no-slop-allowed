@@ -36,7 +36,11 @@ VID_APP = os.environ.get("SLON_VID_APP", "fal-ai/minimax/hailuo-02/standard/imag
 MUSIC_APP = os.environ.get("SLON_MUSIC_APP", "fal-ai/stable-audio")
 SIZES = {"16:9": ("landscape_16_9", 1920, 1080), "9:16": ("portrait_16_9", 1080, 1920), "1:1": ("square_hd", 1080, 1080)}
 VID_FAST_APP = os.environ.get("SLON_VID_FAST_APP", "fal-ai/ltx-video-13b-distilled/image-to-video")  # ~15 s
-VID_TIMEOUT_S = float(os.environ.get("SLON_VID_TIMEOUT", "170"))   # Kling took 90-500 s today; past this use the fast model
+VID_TIMEOUT_S = float(os.environ.get("SLON_VID_TIMEOUT", "150"))
+# fal runs our jobs ~one at a time (15:21 log: LTX clips finished exactly ~20 s apart). Hailuo ~95 s/clip x 8 shots
+# would blow the budget, so only the first N shots (hook first) get the good model; the rest LTX.
+VID_GOOD_SHOTS = int(os.environ.get("SLON_VID_GOOD_SHOTS", "3"))
+MUSIC_TIMEOUT_S = float(os.environ.get("SLON_MUSIC_TIMEOUT", "60"))   # 15:20 run: stable-audio hung 3+ min, blocking the cut   # Kling took 90-500 s today; past this use the fast model
 FONTS = [os.environ.get("SLON_FONT", ""), "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
          "/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/Library/Fonts/Arial Bold.ttf",
          "C:/Windows/Fonts/arialbd.ttf", "C:/Windows/Fonts/arial.ttf"]
@@ -89,7 +93,7 @@ def _shot_prompt(plan: Plan, shot: Shot, feedback: NextAction | None) -> str:
     return p
 
 
-async def _make_shot(plan: Plan, shot: Shot, feedback, d: Path, seed: int, calls: list) -> list[dict]:
+async def _make_shot(plan: Plan, shot: Shot, feedback, d: Path, seed: int, calls: list, good: bool = True) -> list[dict]:
     size, _, _ = SIZES[plan.aspect_ratio]
     prompt = _shot_prompt(plan, shot, feedback)
     if "ultra" in IMG_APP:                      # ultra takes aspect_ratio, not image_size; raw = less polished look
@@ -107,14 +111,15 @@ async def _make_shot(plan: Plan, shot: Shot, feedback, d: Path, seed: int, calls
     assets = [{"asset_id": f"{shot.shot_id}-img", "shot_id": shot.shot_id, "kind": "image",
                "uri": img_path.name, "sha256": _sha(img_path), "model": IMG_APP, "seed": seed, "prompt": prompt}]
     try:
+        app = VID_APP if good else VID_FAST_APP
         args = {"prompt": f"{shot.description}. {shot.camera}. smooth natural motion, no text", "image_url": img_url}
-        if "kling" in VID_APP:
+        if "kling" in app:
             args["duration"] = "10" if shot.duration_s > 5.5 else "5"
-        if "hailuo" in VID_APP:
+        if "hailuo" in app:
             args["duration"] = "6"              # shots are 1.2-2.5 s; 6 s is the shortest clip
-        cost = 0.25 if "kling" in VID_APP else 0.27 if "hailuo" in VID_APP else 0.02
-        vid = await asyncio.wait_for(_fal(VID_APP, args, calls, cost), VID_TIMEOUT_S)
-        model = VID_APP
+        cost = 0.25 if "kling" in app else 0.27 if "hailuo" in app else 0.02
+        vid = await asyncio.wait_for(_fal(app, args, calls, cost), VID_TIMEOUT_S)
+        model = app
     except Exception:
         try:                                    # Kling slow or failed: fast model, then the still image
             vid = await asyncio.wait_for(
@@ -132,8 +137,9 @@ async def _make_shot(plan: Plan, shot: Shot, feedback, d: Path, seed: int, calls
 async def _music(plan: Plan, d: Path, calls: list) -> dict | None:
     cues = "; ".join(s.audio for s in plan.shots if s.audio) or plan.style or plan.concept
     try:
-        res = await _fal(MUSIC_APP, {"prompt": f"instrumental music bed for a short ad: {cues}. no vocals",
-                                     "seconds_total": int(plan.duration_s) + 2}, calls, 0.05)
+        res = await asyncio.wait_for(_fal(MUSIC_APP, {"prompt": f"instrumental music bed for a short ad: {cues}. no vocals",
+                                                      "seconds_total": int(plan.duration_s) + 2}, calls, 0.05),
+                                     MUSIC_TIMEOUT_S)
         url = (res.get("audio_file") or res.get("audio") or {}).get("url")
         p = _get(url, d / "music.wav")
         return {"asset_id": "music", "shot_id": None, "kind": "audio", "uri": p.name, "sha256": _sha(p), "model": MUSIC_APP}
@@ -172,7 +178,8 @@ async def _render(plan: Plan, brief: Brief, feedback, parent, workdir: Path) -> 
                 dst.write_bytes(src.read_bytes())
                 reuse.setdefault(a["shot_id"], []).append(a)
 
-    jobs = [_make_shot(plan, s, feedback, d, seed + i, calls) for i, s in enumerate(plan.shots) if s.shot_id in regen]
+    todo = [s for s in plan.shots if s.shot_id in regen]
+    jobs = [_make_shot(plan, s, feedback, d, seed + i, calls, good=i < VID_GOOD_SHOTS) for i, s in enumerate(todo)]
     results = await asyncio.gather(*jobs, _music(plan, d, calls), return_exceptions=True)
     assets = [a for lst in reuse.values() for a in lst]
     failed = []
