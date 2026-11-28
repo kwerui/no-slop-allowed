@@ -14,7 +14,7 @@ import cv2
 from core.schemas import Brief, Candidate, Plan, ToolCall
 
 VLM_ENDPOINT = "fal-ai/any-llm/vision"
-VLM_MODEL = "openai/gpt-4o-mini"
+VLM_MODEL = "google/gemini-2.5-flash"
 
 
 class FalClient(Protocol):
@@ -60,7 +60,7 @@ def analyze_video(*, candidate: Candidate, plan: Plan, brief: Brief, client: Fal
             "Brief: " + brief.text + "; plan: " + plan.concept + "; must keep: " + json.dumps(plan.must_keep)
         )
         started = time.perf_counter()
-        result = client.subscribe(VLM_ENDPOINT, {"model": VLM_MODEL, "prompt": prompt, "image_url": client.upload_file(str(sheet))})
+        result = client.subscribe(VLM_ENDPOINT, {"model": VLM_MODEL, "prompt": prompt, "image_urls": [client.upload_file(str(sheet))]})
         latency_ms = round((time.perf_counter() - started) * 1000)
     raw = result.get("output") or result.get("text") or result.get("response")
     if isinstance(raw, Mapping):

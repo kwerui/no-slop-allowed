@@ -189,6 +189,13 @@ class SemanticEditingTests(unittest.TestCase):
         self.assertEqual(layer.masks.frame(0).sum(), 2)
         self.assertEqual(layer.masks.frame(1).sum(), 2)
 
+    def test_sam_empty_rle_frame_is_an_absent_object_not_an_invalid_mask(self):
+        layer = SemanticLayer.from_rles("product", "product", ["", "0 4"], 2, 2, locked=True)
+
+        self.assertEqual(layer.masks.frame_count, 2)
+        self.assertEqual(layer.masks.frame(0).sum(), 0)
+        self.assertEqual(layer.masks.frame(1).sum(), 4)
+
     def test_each_video_frame_uses_its_temporally_tracked_mask(self):
         original = [np.full((2, 2, 3), 10, dtype=np.uint8), np.full((2, 2, 3), 20, dtype=np.uint8)]
         background = [np.full((2, 2, 3), 100, dtype=np.uint8), np.full((2, 2, 3), 200, dtype=np.uint8)]
