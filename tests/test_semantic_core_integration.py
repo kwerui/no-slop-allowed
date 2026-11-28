@@ -75,6 +75,105 @@ def test_measure_invokes_vlm_on_sampled_frames_and_records_call(tmp_path: Path):
     assert call.duration_ms is not None and call.cost_usd == 0.01
 
 
+def test_measure_returns_evidence_bound_shot_level_creative_findings_from_one_vlm_call(tmp_path: Path):
+    demo = run_demo(tmp_path / "demo")
+    candidate = Candidate(candidate_id="cand", brief_id="b", plan_id="p", asset_uri=demo["edited_video"])
+    plan = Plan(
+        plan_id="p", brief_id="b", concept="a calm product reveal", format="film", duration_s=1,
+        must_keep=["product bottle"],
+        shots=[
+            Shot(shot_id="s1", duration_s=0.5, description="Establish the product setting"),
+            Shot(shot_id="s2", duration_s=0.5, description="Reveal the product bottle"),
+        ],
+    )
+    brief = Brief(brief_id="b", path="brief", title="brief", text="A premium product film")
+
+    class FakeFal:
+        def upload_file(self, path):
+            assert Path(path).is_file()
+            return "uploaded:frames.jpg"
+
+        def subscribe(self, endpoint, arguments):
+            self.arguments = arguments
+            sample = next(item for item in arguments["sampled_frames"] if item["shot_id"] == "s2" and item["phase"] == "mid")
+            return {
+                "output": {
+                    "coverage": 0.8,
+                    "engagement": 0.7,
+                    "evidence": "The product bottle is visible in the planned reveal.",
+                    "frame_observations": [{"frame_index": sample["frame_index"], "labels": ["product bottle"]}],
+                    "creative_findings": [{
+                        "shot_id": "s2",
+                        "timestamp_seconds": sample["timestamp_seconds"],
+                        "category": "generic_stock_imagery",
+                        "severity": "warn",
+                        "confidence": 0.91,
+                        "evidence": "The stock white cyclorama makes the bottle feel interchangeable.",
+                        "suggested_correction": "Use the warm material backdrop established in s1 behind the bottle.",
+                        "must_remain_unchanged": ["product bottle", "logo placement"],
+                    }],
+                },
+                "cost_usd": 0.01,
+            }
+
+    client = FakeFal()
+    report = measure(candidate=candidate, plan=plan, brief=brief, workdir=tmp_path, multimodal_client=client)
+
+    assert {sample["shot_id"] for sample in client.arguments["sampled_frames"]} == {"s1", "s2"}
+    assert len(client.arguments["sampled_frames"]) == 6
+    expected_sample = next(item for item in client.arguments["sampled_frames"] if item["shot_id"] == "s2" and item["phase"] == "mid")
+    finding = report.creative_findings[0]
+    assert finding["shot_id"] == "s2"
+    assert finding["timestamp_seconds"] == expected_sample["timestamp_seconds"]
+    assert finding["category"] == "generic_stock_imagery"
+    assert finding["severity"] == "warn"
+    assert finding["confidence"] == 0.91
+    assert finding["suggested_correction"] == "Use the warm material backdrop established in s1 behind the bottle."
+    assert finding["must_remain_unchanged"] == ["product bottle", "logo placement"]
+    assert report.creative_quality_calibration == "unverified_until_calibrated_on_real_generated_footage"
+    assert len([call for call in report.tool_calls if call.tool == "fal-ai/any-llm/vision"]) == 1
+    creative_call = next(call for call in report.tool_calls if call.tool == "semantic.creative_quality")
+    assert creative_call.arguments["sampled_frames"] == 6
+    assert creative_call.result["findings"] == 1
+
+
+def test_creative_categories_cover_each_requested_quality_dimension():
+    from semantic.core_adapter import CREATIVE_CATEGORIES
+
+    assert {
+        "product_identity", "brand_consistency", "narrative_coherence", "originality", "commercial_appeal",
+        "generic_stock_imagery", "excessive_visual_effects", "repetitive_composition", "unnecessary_spectacle",
+    } <= CREATIVE_CATEGORIES
+
+
+def test_measure_discards_noncreative_or_unbound_findings_without_requesting_regeneration(tmp_path: Path):
+    demo = run_demo(tmp_path / "demo")
+    candidate = Candidate(candidate_id="cand", brief_id="b", plan_id="p", asset_uri=demo["edited_video"])
+    plan = Plan(plan_id="p", brief_id="b", concept="product", format="film", duration_s=1,
+                shots=[Shot(shot_id="s1", duration_s=1, description="Product reveal")])
+    brief = Brief(brief_id="b", path="brief", title="brief", text="Show the product")
+    analysis = {
+        "source_sha256": hashlib.sha256(Path(candidate.asset_uri).read_bytes()).hexdigest(),
+        "coverage": 0.8,
+        "evidence": "Product visible.",
+        "frame_observations": [{"frame_index": 6, "labels": ["product"]}],
+        "creative_sampled_frames": [{"shot_id": "s1", "frame_index": 6, "timestamp_seconds": 0.5, "phase": "mid"}],
+        "creative_findings": [
+            {"shot_id": "s1", "timestamp_seconds": 0.5, "category": "physics", "severity": "fail", "confidence": 0.9,
+             "evidence": "Gravity is wrong.", "suggested_correction": "Fix gravity.", "must_remain_unchanged": []},
+            {"shot_id": "missing", "timestamp_seconds": 0.5, "category": "commercial_appeal", "severity": "warn", "confidence": 0.8,
+             "evidence": "Unfocused.", "suggested_correction": "Focus it.", "must_remain_unchanged": []},
+            {"shot_id": "s1", "timestamp_seconds": 0.2, "category": "commercial_appeal", "severity": "warn", "confidence": 0.8,
+             "evidence": "The product benefit is not demonstrated.", "suggested_correction": "Show the intended use in the first second.", "must_remain_unchanged": ["product"]},
+        ],
+    }
+
+    report = measure(candidate=candidate, plan=plan, brief=brief, workdir=tmp_path, multimodal_analysis=analysis)
+
+    assert report.creative_findings == []
+    assert not any(call.tool == "semantic.creative_quality" for call in report.tool_calls)
+
+
 def test_evidence_based_report_is_compatible_with_core_acceptance_policy(tmp_path: Path):
     demo = run_demo(tmp_path / "demo")
     candidate = Candidate(candidate_id="cand", brief_id="b", plan_id="p", asset_uri=demo["edited_video"])
@@ -83,6 +182,8 @@ def test_evidence_based_report_is_compatible_with_core_acceptance_policy(tmp_pat
     analysis = {"source_sha256": hashlib.sha256(Path(candidate.asset_uri).read_bytes()).hexdigest(), "coverage": 0.9,
                 "engagement": 0.8, "evidence": "product visible", "frame_observations": [{"frame_index": 0, "labels": ["product"]}]}
     report = measure(candidate=candidate, plan=plan, brief=brief, workdir=tmp_path, multimodal_analysis=analysis)
+    assert "creative_findings" not in (report.model_extra or {})
+    assert "creative_quality_calibration" not in (report.model_extra or {})
     visual = VisualReport(candidate_id=candidate.candidate_id, checks=[VisualCheck(name="composition", score=0.9)])
     decision = pol.decide(pol.Policy(), plan, candidate.candidate_id, visual, report, can_revise=True)
     assert decision.verdict == "accept"
