@@ -1,11 +1,12 @@
 """On-screen text check: does the text the plan asked for actually appear, spelled right?
 
 Generated video often garbles lettering (slogans, product names, URLs). For every shot whose plan has
-`on_screen_text`, take the frame in the middle of that shot, OCR it with Chandra OCR on the team's
-GX10 box, and compare. Returns VisualCheck entries named "text:<shot_id>".
+`on_screen_text`, take the frame in the middle of that shot, OCR it, and compare. Returns
+VisualCheck entries named "text:<shot_id>".
 
-The GX10 is only reachable from nikopi5's network (IP allowlist). Anywhere else, or if it is down,
-`measure` returns [] and the run goes on without this check.
+OCR backends, in order: fal Florence-2 OCR (needs FAL_KEY, ~1 s/frame, works on every team machine),
+then Chandra OCR on Nikolay's GX10 (free, but reachable only from his network). If neither is
+available, `measure` returns [] and the run goes on without this check.
 
     from textcheck import measure, warmup
     checks = measure(candidate=cand, plan=plan, workdir=work)     # -> list[VisualCheck]
@@ -30,7 +31,25 @@ PROMPTS = ("Extract all visible text from this image. Output only the text.",
 TIMEOUT_S = float(os.environ.get("GX10_OCR_TIMEOUT", "150"))   # first call may cold-load the model (~100 s)
 
 
+FAL_OCR = os.environ.get("SLON_FAL_OCR", "fal-ai/florence-2-large/ocr")
+
+
+def _fal_ok() -> bool:
+    return bool(os.environ.get("FAL_KEY"))
+
+
+def _fal_ocr(png: Path) -> str:
+    import fal_client
+    url = fal_client.upload_file(str(png))
+    res = fal_client.subscribe(FAL_OCR, arguments={"image_url": url})
+    return str(res.get("results", "")) if isinstance(res, dict) else str(res)
+
+
 def available(timeout: float = 3) -> bool:
+    return _fal_ok() or gx10_available(timeout)
+
+
+def gx10_available(timeout: float = 3) -> bool:
     try:
         with urllib.request.urlopen(f"{GX10}/health", timeout=timeout) as r:
             return json.load(r).get("status") == "ok"
@@ -38,8 +57,18 @@ def available(timeout: float = 3) -> bool:
         return False
 
 
-def _ocr(png: Path) -> str:
-    """Text found in the frame (after trying each prompt), or "" if none."""
+def _ocr(png: Path) -> tuple[str, str]:
+    """(text found in the frame or "", backend used)."""
+    if _fal_ok():
+        try:
+            return re.sub(r"\s+", " ", _fal_ocr(png)).strip(), FAL_OCR
+        except Exception:
+            if not gx10_available():
+                raise
+    return _gx10_ocr(png), "gx10/chandra-ocr"
+
+
+def _gx10_ocr(png: Path) -> str:
     for prompt in PROMPTS:
         text = extract_text(_ask(png, prompt))
         if re.search(r"[A-Za-z0-9]", text):
@@ -97,8 +126,8 @@ def _frame(video: str, t: float, out: Path) -> Path:
 
 def warmup() -> None:
     """Load the OCR model early (cold load ~100 s) so the first real check is fast."""
-    if not available():
-        return
+    if _fal_ok() or not gx10_available():
+        return                                          # fal has no cold start to hide
     try:
         p = Path(os.environ.get("TMPDIR", "/tmp")) / "textcheck-warmup.png"
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=320x180:d=1",
@@ -125,7 +154,7 @@ def measure(*, candidate: Candidate, plan: Plan, workdir: Path, **kw) -> list[Vi
         png = Path(workdir) / f"text-{candidate.candidate_id}-{s.shot_id}.png"
         t0 = time.monotonic()
         try:
-            seen = _ocr(_frame(candidate.asset_uri, mid, png))
+            seen, backend = _ocr(_frame(candidate.asset_uri, mid, png))
         except Exception as e:
             checks.append(VisualCheck(name=f"text:{s.shot_id}", score=0.5, severity="info", confidence=0.0,
                                       evidence=f"OCR unavailable: {type(e).__name__}"))
@@ -136,6 +165,6 @@ def measure(*, candidate: Candidate, plan: Plan, workdir: Path, **kw) -> list[Vi
             name=f"text:{s.shot_id}", score=sc, severity=sev, confidence=0.8,
             evidence=f'expected "{s.on_screen_text}", frame at {mid:.1f}s reads "{seen[:120]}"',
             region={"t_start_s": round(mid, 2), "t_end_s": round(mid, 2)},
-            tool_calls=[ToolCall(tool="gx10/chandra-ocr", arguments={"frame_s": round(mid, 2)},
+            tool_calls=[ToolCall(tool=backend, arguments={"frame_s": round(mid, 2)},
                                  result={"text": seen[:200]}, duration_ms=int((time.monotonic() - t0) * 1000))]))
     return checks

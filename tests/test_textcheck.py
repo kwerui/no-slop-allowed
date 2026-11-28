@@ -4,7 +4,9 @@ from pathlib import Path
 import pytest
 
 import textcheck
-from conftest import REAL_GX10
+import os
+
+from conftest import REAL_FAL_KEY, REAL_GX10
 from core.schemas import Candidate, Plan, Shot
 
 
@@ -31,10 +33,20 @@ def _card(path: Path, text: str, secs: float = 2):
                     "-r", "24", "-pix_fmt", "yuv420p", str(path)], check=True)
 
 
-def test_live_ocr_passes_right_text_and_fails_garbled(tmp_path, monkeypatch):
-    monkeypatch.setattr(textcheck, "GX10", REAL_GX10)
-    if not textcheck.available():
-        pytest.skip("GX10 not reachable from here")
+@pytest.fixture(params=["gx10", "fal"])
+def backend(request, monkeypatch):
+    if request.param == "gx10":
+        monkeypatch.setattr(textcheck, "GX10", REAL_GX10)
+        if not textcheck.gx10_available():
+            pytest.skip("GX10 not reachable from here")
+    else:
+        if not (REAL_FAL_KEY and os.environ.get("SLON_LIVE_FAL") == "1"):
+            pytest.skip("set SLON_LIVE_FAL=1 with FAL_KEY to spend a few cents on live fal OCR")
+        monkeypatch.setenv("FAL_KEY", REAL_FAL_KEY)
+    return request.param
+
+
+def test_live_ocr_passes_right_text_and_fails_garbled(tmp_path, backend):
     good, bad = tmp_path / "good.mp4", tmp_path / "bad.mp4"
     _card(good, "JUST DO IT")
     _card(bad, "JSUT DOO TI")
@@ -46,3 +58,4 @@ def test_live_ocr_passes_right_text_and_fails_garbled(tmp_path, monkeypatch):
                           plan=plan, workdir=tmp_path)
     assert g[0].score == 1.0 and g[0].severity == "info"
     assert b[0].severity in ("fail", "warn") and b[0].score < 0.85
+    assert backend in g[0].tool_calls[0].tool or (backend == "gx10" and "chandra" in g[0].tool_calls[0].tool)
