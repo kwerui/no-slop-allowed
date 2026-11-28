@@ -41,6 +41,31 @@ semantic.measure(*, candidate, plan, brief, workdir, parent=None, **kw) -> core.
 
 It returns evidence and 0..1 scores only; it never accepts or rejects a candidate. If no trustworthy mask is supplied, each `plan.must_keep` item is deliberately reported as `drifted`, rather than inventing an object-presence claim. Its `ToolCall` records a real local-media probe for `traces.json`.
 
+## Shot-aware creative-quality feedback
+
+The same one-call semantic VLM evaluation now builds a compact early/mid/late contact sheet for every planned shot. Its optional `SemanticReport.creative_findings` extra field is evidence only and is deliberately not a score or acceptance gate until calibrated against real generated footage. Reports carry `creative_quality_calibration="unverified_until_calibrated_on_real_generated_footage"` whenever findings were supplied.
+
+Each finding is validated before emission and has this shape:
+
+```python
+{
+  "shot_id": "s2",                 # exactly one Plan.shots[].shot_id
+  "timestamp_seconds": 4.1,         # exactly one sampled timestamp for that shot
+  "category": "product_identity",  # see allowed set below
+  "severity": "warn",              # info | warn | fail
+  "confidence": 0.91,
+  "evidence": "observable, frame-bound reason",
+  "suggested_correction": "specific local correction",
+  "must_remain_unchanged": ["product bottle", "amber palette"],
+}
+```
+
+Allowed categories are `product_identity`, `brand_consistency`, `visual_continuity`, `narrative_coherence`, `originality`, `commercial_authenticity`, `commercial_appeal`, `creative_appeal`, `generic_ai_cliche`, `generic_stock_imagery`, `excessive_visual_effects`, `repetition`, `repetitive_composition`, `unnecessary_visual_complexity`, and `unnecessary_spectacle`. Intentional stylisation is not a defect by itself. Physics, geometry, lighting-physics, temporal physical failures, and text/spelling are rejected here because vision and textcheck own them. Captions are never proof of product identity.
+
+Damir should use only the returned `shot_id`s to regenerate the minimal affected shots, retaining every item in `must_remain_unchanged` across the cut. He should use shared product references, lighting, palette, and art direction across independently generated shots; otherwise product and brand identity drift even when each shot looks plausible in isolation. Nikolay may map these IDs into `NextAction.targets`; semantic does not change core policy or trigger regeneration by itself.
+
+`semantic.apply` can repair a localised defect only when it is genuinely a background replacement and has a locked, frame-aligned product mask plus an equal-timeline replacement background. It cannot correct identity, art-direction, narrative, or generic-shot defects safely; those require targeted creative regeneration.
+
 For an explicitly requested deterministic repair, invoke directly (the current core module loader exposes semantic measurement only):
 
 ```python

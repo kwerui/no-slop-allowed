@@ -20,6 +20,15 @@ class MeasurementUnavailable(RuntimeError):
     """Raised when the core schema cannot represent an honest semantic measurement."""
 
 
+CREATIVE_CATEGORIES = {
+    "product_identity", "brand_consistency", "visual_continuity", "narrative_coherence", "originality",
+    "commercial_authenticity", "commercial_appeal", "creative_appeal", "generic_ai_cliche", "generic_stock_imagery",
+    "excessive_visual_effects", "repetition", "repetitive_composition", "unnecessary_visual_complexity",
+    "unnecessary_spectacle",
+}
+CREATIVE_SEVERITIES = {"info", "warn", "fail"}
+
+
 def _asset_probe(uri: str) -> tuple[dict[str, Any], ToolCall]:
     if uri.startswith(("http://", "https://")):
         result = {"local_asset": False, "reason": "remote media is not downloaded by semantic.measure"}
@@ -118,6 +127,59 @@ def _read_frames(path: Path) -> list[Any] | None:
     return frames or None
 
 
+def _creative_findings(analysis: Mapping[str, Any], plan: Plan) -> list[dict[str, Any]]:
+    """Keep only creative evidence bound to an exact planned shot and sampled timestamp."""
+    raw_findings = analysis.get("creative_findings")
+    raw_samples = analysis.get("creative_sampled_frames")
+    if not isinstance(raw_findings, Sequence) or isinstance(raw_findings, (str, bytes)):
+        return []
+    if not isinstance(raw_samples, Sequence) or isinstance(raw_samples, (str, bytes)):
+        return []
+    planned_shots = {shot.shot_id for shot in plan.shots}
+    samples = [dict(item) for item in raw_samples if isinstance(item, Mapping)]
+    findings: list[dict[str, Any]] = []
+    for raw in raw_findings:
+        if not isinstance(raw, Mapping):
+            continue
+        shot_id = raw.get("shot_id")
+        timestamp = raw.get("timestamp_seconds")
+        category = raw.get("category")
+        severity = raw.get("severity")
+        confidence = raw.get("confidence")
+        evidence = raw.get("evidence")
+        correction = raw.get("suggested_correction")
+        protected = raw.get("must_remain_unchanged")
+        if (not isinstance(shot_id, str) or shot_id not in planned_shots
+                or not isinstance(timestamp, (int, float)) or not isinstance(category, str)
+                or category not in CREATIVE_CATEGORIES or severity not in CREATIVE_SEVERITIES
+                or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1
+                or not isinstance(evidence, str) or not evidence.strip()
+                or not isinstance(correction, str) or not correction.strip()
+                or not isinstance(protected, Sequence) or isinstance(protected, (str, bytes))
+                or not protected
+                or not all(isinstance(item, str) and item.strip() for item in protected)):
+            continue
+        is_sampled = any(
+            sample.get("shot_id") == shot_id
+            and isinstance(sample.get("timestamp_seconds"), (int, float))
+            and abs(float(sample["timestamp_seconds"]) - float(timestamp)) <= 0.051
+            for sample in samples
+        )
+        if not is_sampled:
+            continue
+        findings.append({
+            "shot_id": shot_id,
+            "timestamp_seconds": float(timestamp),
+            "category": category,
+            "severity": severity,
+            "confidence": float(confidence),
+            "evidence": evidence.strip(),
+            "suggested_correction": correction.strip(),
+            "must_remain_unchanged": [item.strip() for item in protected],
+        })
+    return findings
+
+
 def measure(
     *, candidate: Candidate, plan: Plan, brief: Brief, workdir: Path, parent: Candidate | None = None, **kw: Any,
 ) -> SemanticReport:
@@ -146,7 +208,15 @@ def measure(
         candidate=candidate, parent=parent, plan=plan, layers=layers,
     )
     notes = coverage_evidence
-    return SemanticReport(
+    creative_findings = _creative_findings(analysis, plan)
+    creative_call = []
+    if creative_findings:
+        creative_call = [ToolCall(
+            tool="semantic.creative_quality",
+            arguments={"sampled_frames": len(analysis.get("creative_sampled_frames", [])), "findings_schema": "v1"},
+            result={"findings": len(creative_findings), "target_shot_ids": sorted({item["shot_id"] for item in creative_findings})},
+        )]
+    report = SemanticReport(
         candidate_id=candidate.candidate_id,
         reference_id=parent.candidate_id if parent else brief.brief_id,
         brief_coverage=coverage,
@@ -154,6 +224,12 @@ def measure(
         engagement=float(analysis["engagement"]) if isinstance(analysis.get("engagement"), (int, float)) and 0 <= analysis["engagement"] <= 1 else None,
         notes=notes,
         tool_calls=[tool, *( [vlm_call] if vlm_call else [] ), ToolCall(tool="semantic.multimodal_analysis", arguments={"observed_frames": len(observations)},
-                                   result={"brief_coverage": coverage, "evidence": coverage_evidence}), *preservation_calls],
+                                   result={"brief_coverage": coverage, "evidence": coverage_evidence}), *creative_call, *preservation_calls],
         producer="semantic",
     ).model_copy(update={"unavailable_preservation": unavailable})
+    if "creative_findings" in analysis:
+        report = report.model_copy(update={
+            "creative_findings": creative_findings,
+            "creative_quality_calibration": "unverified_until_calibrated_on_real_generated_footage",
+        })
+    return report
