@@ -123,7 +123,8 @@ async def run_brief(brief: Brief, plan_fn: Callable, modules: Modules, out_root:
         t0 = time.monotonic()
         # 1. produce a candidate: fresh render, revision, or vision's own small edit
         use_vision_edit = action is not None and action.route_to == "vision" and modules.apply_visual
-        step_name = "apply_visual" if use_vision_edit else "render"
+        use_sem_repair = action is not None and action.route_to == "semantic" and modules.repair_semantic is not None
+        step_name = "apply_visual" if use_vision_edit else ("repair_semantic" if use_sem_repair else "render")
         with tracer.step(step_name, {"round": rnd, "feedback": action, "parent_id": parent.candidate_id if parent else None}) as s:
             try:
                 # hard deadline: a step may not eat the time needed to package what we already have
@@ -132,9 +133,20 @@ async def run_brief(brief: Brief, plan_fn: Callable, modules: Modules, out_root:
                     prev = lineage[-1]
                     job = call(modules.apply_visual, candidate=parent, report=prev.visual, action=action, plan=plan,
                                workdir=work)
+                elif use_sem_repair:
+                    job = None
+                    try:
+                        cand = await asyncio.wait_for(call(modules.repair_semantic, candidate=parent,
+                                                           report=lineage[-1].semantic, action=action, plan=plan,
+                                                           brief=brief, workdir=work, parent=parent),
+                                                      min(limit or 240.0, 240.0))
+                    except (Exception, asyncio.TimeoutError) as e:      # fall back to a fresh render
+                        s.set(repair_failed=f"{type(e).__name__}: {e}")
+                        job = call(modules.render, plan=plan, brief=brief, feedback=action, parent=parent, workdir=work)
                 else:
                     job = call(modules.render, plan=plan, brief=brief, feedback=action, parent=parent, workdir=work)
-                cand = await asyncio.wait_for(job, limit)
+                if job is not None:
+                    cand = await asyncio.wait_for(job, limit)
             except (Exception, asyncio.TimeoutError) as e:
                 s.set(error=f"{type(e).__name__}: {e}")
                 log.exception("render failed in round %s", rnd)

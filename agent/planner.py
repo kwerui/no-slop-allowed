@@ -25,7 +25,21 @@ Reply with JSON only:
 {"concepts":[{"concept":str,"format":str,"aspect_ratio":"16:9"|"9:16"|"1:1","duration_s":number,
  "style":str,"audience":str,"must_keep":[str],
  "shots":[{"duration_s":number,"description":str,"camera":str,"on_screen_text":str,"audio":str}]}]}
-Total duration 10-20 s, 3-6 shots, shot durations 2-6 s."""
+EDIT IT LIKE AN EDITOR, NOT A SLIDESHOW: 6-8 shots, each 1.2-2.5 s (vary them), total 12-18 s.
+The first shot is a hook that makes sense in under 1 second. Every shot shows something specific to THIS
+product (its actual shape, material, use, place). on_screen_text: at most 3 shots, max 5 words each."""
+
+SLOP = """You are a ruthless creative director whose only job is killing AI slop. Slop = the first idea anyone
+would have: latte art, steam rising from a cup, sunrise/golden hour, 'a day in the life', smiling diverse
+people, someone looking out of a window, slow-motion splashes, drone city shots, hands holding the product
+at the camera, generic gym/running montage, 'unlock your potential' copy, neon cyberpunk, floating product
+on a gradient, anything that could advertise a different brand by swapping the logo.
+You get a brief and candidate concepts (JSON). For each concept list its slop clichés and score it 0-10
+(10 = surprising, specific to this product, impossible to reuse for another brand). Pick the best one, then
+REWRITE it: replace every clichéd shot with a specific, surprising one, keep the editing rules (6-8 shots,
+1.2-2.5 s each, hook first, at most 3 short on_screen_text). Reply with JSON only:
+{"scores":[{"concept":str,"score":number,"cliches":[str]}],"picked":int,"why":str,
+ "concept":{...same shape as one input concept...}}"""
 
 
 def read_brief(path: str | Path) -> Brief:
@@ -36,10 +50,10 @@ def read_brief(path: str | Path) -> Brief:
     return Brief(brief_id=p.stem, path=str(path), title=title, url=m.group(1) if m else None, text=text.strip())
 
 
-def _llm(prompt: str) -> tuple[str, ToolCall]:
+def _llm(prompt: str, system: str = SYSTEM) -> tuple[str, ToolCall]:
     import fal_client
     t0 = time.monotonic()
-    args = {"model": LLM_MODEL, "system_prompt": SYSTEM, "prompt": prompt}
+    args = {"model": LLM_MODEL, "system_prompt": system, "prompt": prompt}
     res = fal_client.subscribe(LLM_APP, arguments=args)
     out = res.get("output", "") if isinstance(res, dict) else str(res)
     return out, ToolCall(tool=LLM_APP, arguments={"model": LLM_MODEL, "prompt": prompt},
@@ -88,10 +102,24 @@ def plan(*, brief: Brief, seed: int | None = None, tracer_step=None, offline: bo
             tracer_step.set(model=LLM_MODEL, prompt=SYSTEM + "\n\n" + prompt)
         concepts = _parse(raw)
         pick = random.Random(seed).randrange(len(concepts))
+        chosen = concepts[pick]
+        try:                                   # slop critique: score, pick the least clichéd, rewrite it
+            raw2, tc2 = _llm(f"Brief:\n{brief.text}\n\nCandidate concepts:\n{json.dumps(concepts)}", SLOP)
+            if tracer_step:
+                tracer_step.tool(tc2)
+            m = re.search(r"\{.*\}", raw2, re.S)
+            crit = json.loads(m.group(0) if m else raw2)
+            if crit.get("concept", {}).get("shots"):
+                pick, chosen = int(crit.get("picked", pick)), crit["concept"]
+            if tracer_step:
+                tracer_step.set(slop_critique={k: crit.get(k) for k in ("scores", "picked", "why")})
+        except Exception as e:
+            if tracer_step:
+                tracer_step.set(slop_critique=f"skipped: {type(e).__name__}: {e}")
         alts = [c["concept"] for i, c in enumerate(concepts) if i != pick]
         if tracer_step:
-            tracer_step.set(planner="llm", picked=pick, concepts=[c["concept"] for c in concepts])
-        return _to_plan(brief, concepts[pick], alts, seed)
+            tracer_step.set(planner="llm+slop-critic", picked=pick, concepts=[c["concept"] for c in concepts])
+        return _to_plan(brief, chosen, alts, seed)
     except Exception as e:
         if tracer_step:
             tracer_step.set(planner="template", reason=f"LLM failed: {type(e).__name__}: {e}")

@@ -8,6 +8,7 @@ be added without breaking you.
     vision.measure(*, candidate, plan, workdir, parent=None, **kw)            -> VisualReport
     vision.apply(*, candidate, report, action, plan, workdir, **kw)          -> Candidate   (optional)
     semantic.measure(*, candidate, plan, brief, workdir, parent=None, **kw)  -> SemanticReport
+    semantic.repair(*, candidate, report, action, plan, brief, workdir, parent=None, **kw) -> Candidate (optional)
 
 If a package isn't importable yet, core uses the stub below and says so in traces.json, so the whole
 loop runs end to end from the first minute.
@@ -42,6 +43,7 @@ class Modules:
     render: Callable
     measure_visual: Callable | None
     apply_visual: Callable | None
+    repair_semantic: Callable | None
     measure_semantic: Callable | None
     sources: dict[str, str]           # which implementation each slot uses (for traces.json)
 
@@ -69,6 +71,7 @@ def load(stub: set[str] | None = None) -> Modules:
     return Modules(render=pick("creative", "render", stub_render),
                    measure_visual=pick("vision", "measure", stub_measure_visual),
                    apply_visual=pick("vision", "apply", None),
+                   repair_semantic=pick("semantic", "repair", None),
                    measure_semantic=pick("semantic", "measure", stub_measure_semantic),
                    sources=src)
 
