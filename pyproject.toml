@@ -9,7 +9,7 @@ dependencies = ["pydantic>=2.6", "fal-client>=0.5"]
 dev = ["pytest>=8"]
 
 [tool.setuptools]
-packages = ["core", "agent"]
+packages = ["core", "agent", "textcheck"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
