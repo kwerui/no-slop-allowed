@@ -33,10 +33,17 @@ from .cinematography import (
 )
 from .correct import render_plan
 from .fal_geometry import escalate_shot_geometry_moge, probe_fal_keyframe_geometry
-from .media import detect_letterbox_bbox, detect_shots, probe_media, sample_media_frames
+from .media import (
+    detect_letterbox_bbox,
+    detect_shots,
+    probe_media,
+    sample_frames_at,
+    sample_media_frames,
+    shot_windows,
+)
 from .physics import analyze_continuity, analyze_exposure_and_lighting, analyze_geometry_and_motion
 from .semantic_bridge import ManifestIngestionSummary, ingest_tracking_manifest
-from .vlm_critic import run_vlm_contact_sheet_critic
+from .vlm_critic import run_vlm_contact_sheet_critic, run_vlm_shot_slop_critic
 from .schemas import (
     CandidateMedia,
     CinematographyIntent,
@@ -811,7 +818,7 @@ def measure(
     comp_score_final = rep.scores.composition
     vlm_defect_notes = ""
     vlm_severe_slop = False
-
+    slop_checks: list[VisualCheck] = []
     # Optional hosted 2.5D MoGe-3 escalation & Contact-Sheet VLM slop/typography critic on real candidates
     is_real_cand = not (candidate.producer or "").startswith(("stub", "test"))
     allow_remote = bool(os.environ.get("FAL_KEY")) and (is_real_cand or bool(kw.get("enable_remote_critics")))
@@ -825,22 +832,87 @@ def measure(
                 if fov_delta > 18.0 and intent.camera_motion_intent != "dynamic":
                     geom_only_score = _clamp01(geom_only_score - 0.15)
 
-        vlm_res = run_vlm_contact_sheet_critic(
-            frames_rgb=frames_vlm,
-            timestamps_s=ts_vlm,
-            contact_sheet_path=work / f"contact-{candidate.candidate_id[:10]}.jpg",
-            style=plan.style or plan.format,
-        )
+        vlm_res = None
+        if (
+            rep.media_info.kind == "video"
+            and plan.shots
+            and rep.media_info.duration_s > 0
+            and os.environ.get("SLON_VISION_SHOT_SLOP", "1") != "0"
+        ):
+            # One row per planned shot (2 frames each): lets the critic judge and target shots individually.
+            try:
+                wins = shot_windows([s.duration_s for s in plan.shots], rep.media_info.duration_s)
+                shot_frames = []
+                for s, (w0, w1) in zip(plan.shots, wins):
+                    span = w1 - w0
+                    shot_frames.append(
+                        (s.shot_id, sample_frames_at(rep.media_info, [w0 + 0.3 * span, w0 + 0.75 * span], 512))
+                    )
+                vlm_res = run_vlm_shot_slop_critic(
+                    shot_frames,
+                    work / f"shotgrid-{candidate.candidate_id[:10]}.jpg",
+                    style=plan.style or plan.format,
+                )
+                shot_windows_map = {s.shot_id: win for s, win in zip(plan.shots, wins)}
+            except Exception:
+                vlm_res = None
+        if vlm_res is None:
+            vlm_res = run_vlm_contact_sheet_critic(
+                frames_rgb=frames_vlm,
+                timestamps_s=ts_vlm,
+                contact_sheet_path=work / f"contact-{candidate.candidate_id[:10]}.jpg",
+                style=plan.style or plan.format,
+            )
         if vlm_res is not None:
             raw_tcs.append(vlm_res.tool_call)
             if "error" not in vlm_res.tool_call.get("result", {}):
-                # Note: on-screen text OCR is owned by Nikolay's textcheck/ module in core;
-                # vision blends VLM strictly for 3D physical plausibility & visual composition appeal.
+                # Note: on-screen text OCR of PLANNED captions is owned by Nikolay's textcheck/;
+                # vision judges in-scene lettering, anatomy, plastic look and cross-shot consistency.
                 physics_only_score = _clamp01(0.65 * physics_only_score + 0.35 * vlm_res.physical_plausibility)
                 comp_score_final = _clamp01(0.70 * comp_score_final + 0.30 * vlm_res.composition_appeal)
                 vlm_severe_slop = vlm_res.severe_slop
                 if vlm_res.defects:
                     vlm_defect_notes = " | vlm: " + "; ".join(vlm_res.defects[:3])
+                if vlm_res.shots:
+                    shot_scores = [s["score"] for s in vlm_res.shots]
+                    cc = vlm_res.character_consistency if vlm_res.character_consistency is not None else 1.0
+                    agg = (0.6 * (sum(shot_scores) / len(shot_scores)) + 0.4 * min(shot_scores)) * (0.85 + 0.15 * cc)
+                    agg = _clamp01(agg)
+                    worst = min(vlm_res.shots, key=lambda s: s["score"])
+                    slop_checks.append(
+                        VisualCheck(
+                            name="slop",
+                            score=agg,
+                            severity="warn" if agg < 0.65 else "info",
+                            confidence=0.7,
+                            evidence=(
+                                "per-shot "
+                                + ", ".join(f"{s['shot_id']}={s['score']:.2f}" for s in vlm_res.shots)
+                                + f"; character_consistency={cc:.2f}; worst {worst['shot_id']}: "
+                                + ("; ".join(worst["issues"]) or "n/a")
+                            ),
+                        )
+                    )
+                    for s in vlm_res.shots:
+                        if s["score"] >= 0.6:
+                            continue
+                        fix = s["fix"]
+                        if any(k in " ".join(s["issues"]).lower() for k in ("letter", "text", "spell", "gibberish", "label")):
+                            fix = (
+                                "no readable text anywhere in the scene: blank sign, plain unlabeled packaging, "
+                                "no logos or lettering. " + fix
+                            )
+                        win = shot_windows_map.get(s["shot_id"]) if "shot_windows_map" in locals() else None
+                        slop_checks.append(
+                            VisualCheck(
+                                name=f"slop:{s['shot_id']}",
+                                score=s["score"],
+                                severity="warn",
+                                confidence=0.7,
+                                evidence=f"{'; '.join(s['issues'])}. FIX: {fix}",
+                                region={"t_start_s": round(win[0], 2), "t_end_s": round(win[1], 2)} if win else None,
+                            )
+                        )
 
     def _sev(score: float, hard_fail: bool = False) -> str:
         if hard_fail:
@@ -941,6 +1013,7 @@ def measure(
             ),
         ),
     ]
+    checks.extend(slop_checks)
 
     # Build SuggestedEdits ONLY for issues vision.apply can deterministically improve right now
     suggested_edits: list[SuggestedEdit] = []
@@ -980,6 +1053,10 @@ def measure(
                     expected_effect="Smooth camera shake trajectory and level tilted horizon",
                 )
             )
+
+    # Slop needs regeneration, not a grade: drop deterministic edits so core routes the fix to creative.
+    if any(c.name.startswith("slop") and c.severity != "info" for c in checks):
+        suggested_edits = []
 
     core_tcs = dl_calls + [
         ToolCall(
