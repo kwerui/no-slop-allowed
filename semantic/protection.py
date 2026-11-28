@@ -1,0 +1,71 @@
+"""Hard acceptance gate for protected pixels before and after encoding."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from collections.abc import Sequence
+
+import numpy as np
+
+from .compositor import protected_mask
+from .models import SemanticLayer
+
+
+class PreservationError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class PreservationMetrics:
+    protected_pixels: int
+    changed_protected_pixels: int
+    max_channel_delta: int
+    mean_channel_delta: float
+
+    def as_dict(self) -> dict[str, int | float]:
+        return asdict(self)
+
+
+def feather_outside_protection(mask: np.ndarray, pixels: int) -> np.ndarray:
+    """Return original-frame opacity; the hard protected region stays exactly 1.0."""
+    if pixels < 0:
+        raise ValueError("feather pixels must be non-negative")
+    alpha = mask.astype(np.float32)
+    frontier = mask.copy()
+    for distance in range(1, pixels + 1):
+        padded = np.pad(frontier, 1)
+        expanded = np.zeros_like(frontier)
+        for row in range(3):
+            for column in range(3):
+                expanded |= padded[row:row + frontier.shape[0], column:column + frontier.shape[1]]
+        ring = expanded & ~frontier
+        alpha[ring] = max(alpha[ring].max(initial=0.0), 1.0 - distance / (pixels + 1))
+        frontier = expanded
+    return alpha
+
+
+def preservation_metrics(
+    originals: Sequence[np.ndarray], candidates: Sequence[np.ndarray], layers: Sequence[SemanticLayer],
+) -> PreservationMetrics:
+    if len(originals) != len(candidates):
+        raise ValueError("original and candidate frame counts must match")
+    protected = changed = max_delta = 0
+    delta_sum = 0
+    for index, (original, candidate) in enumerate(zip(originals, candidates)):
+        if original.shape != candidate.shape:
+            raise ValueError("original and candidate frame dimensions must match")
+        mask = protected_mask(layers, index, original.shape[:2])
+        deltas = np.abs(original.astype(np.int16) - candidate.astype(np.int16)).max(axis=2)
+        values = deltas[mask]
+        protected += values.size
+        changed += int(np.count_nonzero(values))
+        max_delta = max(max_delta, int(values.max(initial=0)))
+        delta_sum += int(values.sum())
+    return PreservationMetrics(protected, changed, max_delta, delta_sum / protected if protected else 0.0)
+
+
+def require_preservation(metrics: PreservationMetrics, max_channel_delta: int = 0) -> None:
+    if metrics.max_channel_delta > max_channel_delta:
+        raise PreservationError(
+            f"protected pixels changed (max channel delta {metrics.max_channel_delta}, allowed {max_channel_delta})"
+        )

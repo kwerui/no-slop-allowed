@@ -1,0 +1,4 @@
+fal-client
+numpy
+opencv-python
+imageio-ffmpeg
