@@ -30,7 +30,7 @@ class MaskSequence:
     frames: Sequence[np.ndarray]
 
     def __post_init__(self) -> None:
-        if not self.tracking_id or not self.frames:
+        if not self.tracking_id or len(self.frames) == 0:
             raise ValueError("a tracking ID and at least one mask frame are required")
         shape = self.frames[0].shape
         if len(shape) != 2 or any(frame.shape != shape for frame in self.frames):

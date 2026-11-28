@@ -2,6 +2,29 @@
 
 `semantic` owns the editable-object contract. Other modules should treat its source media as immutable.
 
+## Core entry points
+
+Nikolay's pipeline discovers the real measurement implementation automatically:
+
+```python
+semantic.measure(*, candidate, plan, brief, workdir, parent=None, **kw) -> core.schemas.SemanticReport
+```
+
+It returns evidence and 0..1 scores only; it never accepts or rejects a candidate. If no trustworthy mask is supplied, each `plan.must_keep` item is deliberately reported as `drifted`, rather than inventing an object-presence claim. Its `ToolCall` records a real local-media probe for `traces.json`.
+
+For an explicitly requested deterministic repair, invoke directly (the current core module loader exposes semantic measurement only):
+
+```python
+semantic.apply(
+    candidate=candidate,
+    workdir=workdir,
+    layers=locked_layers,
+    background_asset_uri=generated_background_mp4,
+) -> core.schemas.Candidate
+```
+
+`apply` requires local, equal-FPS/equal-frame-count videos and mask tracks aligned to every source frame. It creates a new child Candidate, retains source audio when available, verifies preservation before and after encode, and leaves source assets unchanged. Core needs a future `semantic.apply` dispatch slot if it should route repairs automatically.
+
 ## Input
 
 Call `FalSamVideoSegmenter.segment(source_video, prompt, tracking_id, height, width)`.
@@ -37,6 +60,8 @@ edited = local_background_edit(original_frames, damir_background_frames, locked_
 For a remote temporal correction, serialize `quad_masks_for_edit(...)` as a grayscale mask video and call `FalVoidVideoInpainter.edit(source_mp4, mask_mp4, prompt)`. The mask uses VOID's required convention: `0` editable, `255` keep. Validate the returned candidate against the original locked pixels before accepting it.
 
 Kirill receives `tracking_manifest(...)` observations: frame index, timestamp, `bbox_xywh`, model score, tracking confidence, and state. Nikolay can invoke only the paths above; no orchestration schema is owned or changed by this module.
+
+Damir should hand off a downloaded local MP4 at the target timeline FPS with the same number of frames as the source being repaired; remote URLs and timeline retiming are rejected by `apply` to prevent accidental desynchronisation. Kirill can consume the resulting tracking manifest directly for cinematography diagnostics.
 
 ## Dependencies
 
