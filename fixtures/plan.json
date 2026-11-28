@@ -1,0 +1,54 @@
+{
+  "schema_version": "0.1",
+  "plan_id": "plan_8b46ce414ff0",
+  "brief_id": "02-nike",
+  "concept": "Product-first teaser for Nike",
+  "format": "12s 16:9 teaser",
+  "aspect_ratio": "16:9",
+  "duration_s": 12.0,
+  "style": "clean studio light",
+  "audience": "",
+  "must_keep": [
+    "Nike"
+  ],
+  "shots": [
+    {
+      "schema_version": "0.1",
+      "shot_id": "s1",
+      "duration_s": 3.0,
+      "description": "Nike: hero detail",
+      "camera": "",
+      "on_screen_text": "Nike",
+      "audio": ""
+    },
+    {
+      "schema_version": "0.1",
+      "shot_id": "s2",
+      "duration_s": 3.0,
+      "description": "what it does, in one image",
+      "camera": "",
+      "on_screen_text": "What it does",
+      "audio": ""
+    },
+    {
+      "schema_version": "0.1",
+      "shot_id": "s3",
+      "duration_s": 3.0,
+      "description": "who it is for",
+      "camera": "",
+      "on_screen_text": "Made for you",
+      "audio": ""
+    },
+    {
+      "schema_version": "0.1",
+      "shot_id": "s4",
+      "duration_s": 3.0,
+      "description": "logo and URL end card",
+      "camera": "",
+      "on_screen_text": "https://www.nike.com",
+      "audio": ""
+    }
+  ],
+  "alternatives": [],
+  "seed": 7
+}

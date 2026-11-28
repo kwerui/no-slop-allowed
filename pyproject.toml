@@ -1,0 +1,15 @@
+[project]
+name = "ai-slon-harness"
+version = "0.1.0"
+description = "AI Slon: brief -> finished video harness (No Slop Allowed, 36 Labs x fal)"
+requires-python = ">=3.11"
+dependencies = ["pydantic>=2.6", "fal-client>=0.5"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["core", "agent"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
