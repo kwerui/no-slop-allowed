@@ -20,6 +20,11 @@ from .modules import Modules, call
 from .schemas import Brief, Candidate, Decision, NextAction, Plan, SemanticReport, VisualReport
 from .trace import Tracer
 
+try:
+    import textcheck                 # optional: GX10 OCR, only reachable from nikopi5's network
+except ImportError:
+    textcheck = None
+
 log = logging.getLogger("core.pipeline")
 PACKAGE_MARGIN_S = 30
 
@@ -73,6 +78,22 @@ async def _measure(fn: Callable | None, name: str, tracer: Tracer, entry: Entry,
         return rep
 
 
+async def _text(tracer: Tracer, cand: Candidate, plan: Plan, work: Path) -> list:
+    if textcheck is None or not any(s.on_screen_text.strip() for s in plan.shots):
+        return []
+    with tracer.step("measure_text_ocr", {"candidate_id": cand.candidate_id}) as s:
+        try:
+            checks = await asyncio.to_thread(textcheck.measure, candidate=cand, plan=plan, workdir=work)
+        except Exception as e:
+            s.set(error=f"{type(e).__name__}: {e}")
+            return []
+        for c in checks:
+            for tc in getattr(c, "tool_calls", None) or []:
+                s.tool(tc)
+        s.set(checks=checks)
+        return checks
+
+
 async def run_brief(brief: Brief, plan_fn: Callable, modules: Modules, out_root: Path,
                     policy: pol.Policy = pol.Policy(), budget_s: float = 15 * 60, seed: int | None = None) -> RunResult:
     t_end = time.monotonic() + budget_s
@@ -82,6 +103,8 @@ async def run_brief(brief: Brief, plan_fn: Callable, modules: Modules, out_root:
     tracer = Tracer(brief.path)
     tracer.note(modules=modules.sources, policy=policy.__dict__, budget_s=budget_s)
 
+    if textcheck is not None:
+        asyncio.get_running_loop().run_in_executor(None, textcheck.warmup)   # GX10 OCR cold load overlaps planning
     with tracer.step("plan", {"brief": brief}) as s:
         plan: Plan = await call(plan_fn, brief=brief, seed=seed, tracer_step=s)
         s.set(plan=plan)
@@ -118,12 +141,16 @@ async def run_brief(brief: Brief, plan_fn: Callable, modules: Modules, out_root:
         entry = Entry(cand)
         lineage.append(entry)
 
-        # 2. measure in parallel
-        entry.visual, entry.semantic = await asyncio.gather(
+        # 2. measure in parallel (vision, semantic, and the GX10 on-screen-text check if reachable)
+        entry.visual, entry.semantic, text_checks = await asyncio.gather(
             _measure(modules.measure_visual, "visual", tracer, entry, candidate=cand, plan=plan, workdir=work,
                      parent=parent),
             _measure(modules.measure_semantic, "semantic", tracer, entry, candidate=cand, plan=plan, brief=brief,
-                     workdir=work, parent=parent))
+                     workdir=work, parent=parent),
+            _text(tracer, cand, plan, work))
+        if text_checks:
+            base = entry.visual or VisualReport(candidate_id=cand.candidate_id, checks=[], producer="textcheck")
+            entry.visual = base.model_copy(update={"checks": list(base.checks) + text_checks})
 
         # 3. decide
         slowest = max(slowest, time.monotonic() - t0)

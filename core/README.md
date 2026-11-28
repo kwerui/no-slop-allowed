@@ -26,7 +26,8 @@ brief ─► agent.plan ─► creative.render ─► vision.measure  ┐
 ```
 
 - **Only core decides.** Measurements return scores and evidence, never verdicts.
-- **Score:** hard gates (no vision `fail`, no semantic element `lost`, brief coverage ≥ 0.35), then
+- **Score:** hard gates (no vision `fail`, no semantic element `lost`; brief coverage ≥ X is off until
+  semantic measures it from the video), then
   a weighted geometric mean: visual 0.35, brief coverage 0.25, preservation 0.25 (the weakest
   element counts), engagement 0.15. Accept at Q ≥ 0.72. All thresholds are in `policy.py`.
 - **Revise:** at most 3 rounds, stop after 2 rounds without +0.02 gain, and only if the time left
