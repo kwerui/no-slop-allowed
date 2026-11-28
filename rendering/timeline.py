@@ -1,0 +1,482 @@
+"""Deterministic compiler: storyboard.json + validated assets -> timeline.json.
+
+Same inputs (storyboard content + asset hashes/metadata) always give the same
+timeline and timeline_id. Absolute paths are kept in the timeline for the renderer
+but excluded from the id, so the id is stable across machines.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from fractions import Fraction
+
+from . import SCHEMA_VERSION
+from .assets import AssetReport, ResolvedAsset
+from .errors import CompileError
+from .typography import DEFAULTS as TEXT_DEFAULTS
+from .typography import POSITIONS as TEXT_POSITIONS
+from .typography import clean_text
+from .typography import parse_config as parse_typography
+from .rational import (
+    floor_ticks, fmt_decimal, fps_str, parse_fps, seconds_to_ticks, ticks_to_seconds, to_fraction,
+)
+
+DEFAULT_OUTPUT = {"width": 1080, "height": 1920, "fps": "30/1", "fit": "cover", "background": "black"}
+FITS = ("cover", "contain")
+AUDIO_ON_MISSING = ("none", "silence")
+SAMPLE_RATE = 48000
+CHANNELS = 2
+MAX_DIM = 4096
+DEFAULTS = {
+    "music_gain_db": -8.0,
+    "vo_gain_db": 0.0,
+    "music_fade_in_s": "0.5",
+    "music_fade_out_s": "1.0",
+    "duck_db": -12.0,
+    "duck_ramp_s": "0.25",
+}
+
+
+def _num(value, name, problems, *, default=None):
+    if value is None:
+        return default
+    try:
+        return to_fraction(value)
+    except CompileError:
+        problems.append(f"{name}: not a number ({value!r})")
+        return default
+
+
+def _db(value, name, problems, default):
+    f = _num(value, name, problems, default=None)
+    if f is None:
+        return float(default)
+    if not (-60 <= f <= 12):
+        problems.append(f"{name}: gain {float(f)} dB outside [-60, 12]")
+    return float(f)
+
+
+def _canvas(storyboard: dict, overrides: dict, problems: list[str]):
+    out = dict(DEFAULT_OUTPUT)
+    sb_out = storyboard.get("output") or {}
+    if not isinstance(sb_out, dict):
+        problems.append("storyboard.output must be an object")
+        sb_out = {}
+    for src in (sb_out, overrides or {}):
+        for k in ("width", "height", "fps", "fit", "background"):
+            if src.get(k) is not None:
+                out[k] = src[k]
+    try:
+        width, height = int(out["width"]), int(out["height"])
+    except (TypeError, ValueError):
+        problems.append(f"output size must be integers, got {out['width']!r}x{out['height']!r}")
+        width, height = DEFAULT_OUTPUT["width"], DEFAULT_OUTPUT["height"]
+    if not (16 <= width <= MAX_DIM and 16 <= height <= MAX_DIM):
+        problems.append(f"output size {width}x{height} out of range")
+    if width % 2 or height % 2:
+        problems.append(f"output size {width}x{height} must be even for yuv420p/H.264")
+    try:
+        fps = parse_fps(out["fps"])
+    except CompileError as exc:
+        problems.append(str(exc))
+        fps = parse_fps(DEFAULT_OUTPUT["fps"])
+    fit = out["fit"] if out["fit"] in FITS else None
+    if fit is None:
+        problems.append(f"output.fit must be one of {FITS}")
+        fit = "cover"
+    background = str(out["background"])
+    if background not in ("black", "white") and not (
+        background.startswith("#") and len(background) == 7
+        and all(c in "0123456789abcdefABCDEF" for c in background[1:])
+    ):
+        problems.append("output.background must be black, white or #RRGGBB")
+        background = "black"
+    return width, height, fps, fit, background
+
+
+def _asset_ref(asset: ResolvedAsset) -> dict:
+    return {"asset_id": asset.asset_id, "sha256": asset.sha256, "uri": asset.uri, "path": str(asset.path)}
+
+
+def _pick_visual(shot: dict, assets: AssetReport, problems: list[str]) -> ResolvedAsset | None:
+    sid = shot.get("shot_id")
+    if shot.get("asset_id") is not None:
+        a = assets.assets.get(shot["asset_id"])
+        if a is None:
+            problems.append(f"shot {sid!r}: asset_id {shot['asset_id']!r} not in assets.json")
+            return None
+        if a.kind not in ("image", "video"):
+            problems.append(f"shot {sid!r}: asset {a.asset_id!r} is {a.kind}, need image or video")
+            return None
+        return a
+    cands = [assets.assets[a] for a in assets.order
+             if assets.assets[a].shot_id == sid and assets.assets[a].kind in ("image", "video")]
+    if not cands:
+        problems.append(f"shot {sid!r}: no image/video asset with this shot_id")
+        return None
+    videos = [c for c in cands if c.kind == "video"]
+    return (videos or cands)[0]
+
+
+def _audio_asset(ref, role, assets: AssetReport, problems) -> ResolvedAsset | None:
+    aid = ref.get("asset_id") if isinstance(ref, dict) else None
+    a = assets.assets.get(aid) if aid else None
+    if a is None:
+        problems.append(f"audio {role}: asset_id {aid!r} not in assets.json")
+        return None
+    if not a.has_audio:
+        problems.append(f"audio {role}: asset {aid!r} has no audio stream")
+        return None
+    if a.duration is None or a.duration <= 0:
+        problems.append(f"audio {role}: asset {aid!r} has unknown duration")
+        return None
+    return a
+
+
+def _merge_intervals(intervals):
+    merged = []
+    for a, b in sorted(intervals):
+        if merged and a <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    return merged
+
+
+def _valid_bg(value) -> bool:
+    s = str(value)
+    return s in ("black", "white") or (s.startswith("#") and len(s) == 7
+                                       and all(c in "0123456789abcdefABCDEF" for c in s[1:]))
+
+
+def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict | None = None,
+                     typography: dict | None = None) -> dict:
+    problems: list[str] = []
+    warnings: list[str] = []
+    if not isinstance(storyboard, dict):
+        raise CompileError("storyboard must be a JSON object")
+    if not assets.ok:
+        raise CompileError("assets failed validation", details=assets.errors())
+
+    width, height, fps, default_fit, background = _canvas(storyboard, overrides or {}, problems)
+    typo = parse_typography(typography, problems)
+    text_items: list[dict] = []
+
+    shots = storyboard.get("shots")
+    if not isinstance(shots, list) or not shots:
+        raise CompileError("storyboard needs a non-empty 'shots' list")
+
+    clips = []
+    cursor = 0
+    seen = set()
+    for idx, shot in enumerate(shots):
+        if not isinstance(shot, dict):
+            problems.append(f"shots[{idx}] is not an object")
+            continue
+        sid = shot.get("shot_id")
+        if not isinstance(sid, str) or not sid:
+            problems.append(f"shots[{idx}] has no shot_id")
+            continue
+        if sid in seen:
+            problems.append(f"duplicate shot_id {sid!r}")
+            continue
+        seen.add(sid)
+        dur_s = _num(shot.get("duration_s"), f"shot {sid!r} duration_s", problems)
+        if dur_s is None or dur_s <= 0:
+            problems.append(f"shot {sid!r}: duration_s must be > 0")
+            continue
+        dur = seconds_to_ticks(dur_s, fps)
+        if dur < 1:
+            problems.append(f"shot {sid!r}: duration_s {fmt_decimal(dur_s)} is shorter than one frame")
+            continue
+        text = clean_text(shot.get("on_screen_text"), f"shot {sid!r} on_screen_text", problems)
+        if shot.get("end_card"):
+            bg = shot.get("background", background)
+            if typography is None:
+                problems.append(f"shot {sid!r}: end_card needs the typography option (explicit font_file)")
+                continue
+            if not text:
+                problems.append(f"shot {sid!r}: end_card needs on_screen_text")
+                continue
+            if not _valid_bg(bg):
+                problems.append(f"shot {sid!r}: background must be black, white or #RRGGBB")
+                continue
+            text_items.append({"id": f"t{len(text_items):03d}", "clip_index": len(clips), "shot_id": sid,
+                               "role": "end_card", "text": text, "position": "center",
+                               "start_tick": cursor, "end_tick": cursor + dur})
+            clips.append({
+                "clip_id": f"c{len(clips):03d}", "index": len(clips), "shot_id": sid, "kind": "card",
+                "asset": None, "card": {"background": bg}, "source_size": None,
+                "timeline_in": cursor, "duration_ticks": dur, "source_in_ticks": 0, "source_used_ticks": dur,
+                "freeze_tail_ticks": 0, "fit": "none", "transition_in": "cut",
+            })
+            cursor += dur
+            continue
+        if text:
+            pos = shot.get("text_position")
+            if pos is not None and pos not in TEXT_POSITIONS:
+                problems.append(f"shot {sid!r}: text_position must be one of {TEXT_POSITIONS}")
+                pos = None
+            if typography is None:
+                warnings.append(f"shot {sid!r}: on_screen_text ignored (typography not configured)")
+            else:
+                text_items.append({"id": f"t{len(text_items):03d}", "clip_index": len(clips), "shot_id": sid,
+                                   "role": "caption", "text": text, "position": pos,
+                                   "start_tick": cursor, "end_tick": cursor + dur})
+        fit = shot.get("fit", default_fit)
+        if fit not in FITS:
+            problems.append(f"shot {sid!r}: fit must be one of {FITS}")
+            fit = default_fit
+        asset = _pick_visual(shot, assets, problems)
+        if asset is None:
+            continue
+
+        source_in = 0
+        used = dur
+        freeze = 0
+        if asset.kind == "video":
+            in_s = _num(shot.get("source_in_s"), f"shot {sid!r} source_in_s", problems, default=Fraction(0))
+            if in_s < 0:
+                problems.append(f"shot {sid!r}: source_in_s must be >= 0")
+                in_s = Fraction(0)
+            source_in = seconds_to_ticks(in_s, fps)
+            if asset.duration is None:
+                problems.append(f"shot {sid!r}: video {asset.asset_id!r} has unknown duration")
+                continue
+            available = floor_ticks(asset.duration, fps) - source_in
+            if available < 1:
+                problems.append(f"shot {sid!r}: source_in_s {fmt_decimal(in_s)} is past the end of "
+                                f"{asset.asset_id!r} ({fmt_decimal(asset.duration)}s)")
+                continue
+            used = min(dur, available)
+            freeze = dur - used
+            if freeze:
+                warnings.append(f"shot {sid!r}: source video is {freeze} frame(s) short; last frame is held")
+        elif shot.get("source_in_s") not in (None, 0, "0"):
+            warnings.append(f"shot {sid!r}: source_in_s ignored for image asset")
+
+        clips.append({
+            "clip_id": f"c{len(clips):03d}",
+            "index": len(clips),
+            "shot_id": sid,
+            "kind": asset.kind,
+            "asset": _asset_ref(asset),
+            "source_size": [asset.width, asset.height],
+            "timeline_in": cursor,
+            "duration_ticks": dur,
+            "source_in_ticks": source_in,
+            "source_used_ticks": used,
+            "freeze_tail_ticks": freeze,
+            "fit": fit,
+            "transition_in": "cut",
+        })
+        cursor += dur
+
+    total = cursor
+    audio = _compile_audio(storyboard.get("audio"), assets, fps, total, problems, warnings)
+
+    referenced = ({c["asset"]["asset_id"] for c in clips if c["asset"]}
+                  | {t["asset"]["asset_id"] for t in audio["tracks"]})
+    unused = [a for a in assets.order if a not in referenced and assets.assets[a].kind != "audio"]
+    if unused:
+        warnings.append(f"visual assets not used by the timeline: {', '.join(unused)}")
+
+    if problems:
+        raise CompileError("storyboard could not be compiled", details=problems)
+
+    timeline = {
+        "schema_version": SCHEMA_VERSION,
+        "timeline_id": None,
+        "brief_id": storyboard.get("brief_id") or assets.brief_id,
+        "storyboard_id": storyboard.get("storyboard_id"),
+        "time_base": {"unit": "frame", "ticks_per_second": fps_str(fps)},
+        "fps": fps_str(fps),
+        "canvas": {"width": width, "height": height, "sar": "1:1", "pix_fmt": "yuv420p",
+                   "background": background},
+        "duration_ticks": total,
+        "duration_s": fmt_decimal(ticks_to_seconds(total, fps)),
+        "video_track": clips,
+        "audio": audio,
+        "text": ({"font": typo["font"], "style": {k: typo[k] for k in TEXT_DEFAULTS}, "items": text_items}
+                 if typo and text_items else None),
+        "warnings": warnings,
+    }
+    timeline["timeline_id"] = timeline_id(timeline)
+    return timeline
+
+
+AUDIO_KEYS = {"music", "voiceover", "ducking", "on_missing"}
+MUSIC_KEYS = {"asset_id", "source_in_s", "gain_db", "fade_in_s", "fade_out_s", "loop"}
+VO_KEYS = {"asset_id", "start_s", "gain_db"}
+DUCK_KEYS = {"enabled", "duck_db", "ramp_s"}
+
+
+def _unknown(obj: dict, allowed: set, where: str, warnings: list[str]):
+    extra = sorted(set(obj) - allowed)
+    if extra:
+        warnings.append(f"{where}: ignored unsupported field(s) {', '.join(extra)} "
+                        "(SFX/ambience need an agreed extension)")
+
+
+def _seconds(obj, key, where, problems, default, *, minimum=Fraction(0)):
+    val = _num(obj.get(key), f"{where}.{key}", problems, default=None)
+    if val is None:
+        return to_fraction(default)
+    if val < minimum:
+        problems.append(f"{where}.{key} must be >= {fmt_decimal(minimum, 2)}s, got {fmt_decimal(val, 3)}")
+        return to_fraction(default)
+    return val
+
+
+def _compile_audio(spec, assets: AssetReport, fps: Fraction, total: int, problems, warnings) -> dict:
+    """storyboard.audio -> timeline.audio. Only explicitly referenced assets are used: audio files present
+    in assets.json are never added automatically and roles are never guessed from file names."""
+    out = {"mode": "none", "sample_rate": SAMPLE_RATE, "channels": CHANNELS, "tracks": [], "ducking": None}
+    if spec is None:
+        spec = {}
+    if not isinstance(spec, dict):
+        problems.append("storyboard.audio must be an object")
+        return out
+    _unknown(spec, AUDIO_KEYS, "audio", warnings)
+    on_missing = spec.get("on_missing", "none")
+    if on_missing not in AUDIO_ON_MISSING:
+        problems.append(f"audio.on_missing must be one of {AUDIO_ON_MISSING}, got {on_missing!r}")
+        on_missing = "none"
+    total_s = ticks_to_seconds(total, fps)
+
+    tracks = []
+    music = spec.get("music")
+    if music is not None and not isinstance(music, dict):
+        problems.append("audio.music must be an object")
+        music = None
+    if music:
+        _unknown(music, MUSIC_KEYS, "audio.music", warnings)
+        a = _audio_asset(music, "music", assets, problems)
+        loop = music.get("loop", False)
+        if not isinstance(loop, bool):
+            problems.append("audio.music.loop must be true or false")
+            loop = False
+        in_s = _seconds(music, "source_in_s", "audio.music", problems, 0)
+        fi_s = _seconds(music, "fade_in_s", "audio.music", problems, DEFAULTS["music_fade_in_s"])
+        fo_s = _seconds(music, "fade_out_s", "audio.music", problems, DEFAULTS["music_fade_out_s"])
+        gain = _db(music.get("gain_db"), "audio.music.gain_db", problems, DEFAULTS["music_gain_db"])
+        if a:
+            in_ticks = seconds_to_ticks(in_s, fps)
+            avail = floor_ticks(a.duration, fps) - in_ticks
+            if avail < 1:
+                problems.append(f"audio.music.source_in_s {fmt_decimal(in_s, 3)}s is past the end of "
+                                f"{a.asset_id!r} ({fmt_decimal(a.duration, 3)}s)")
+            else:
+                dur = total if loop else min(total, avail)
+                if not loop and avail < total:
+                    warnings.append(f"music ends {total - avail} frame(s) before the video; set loop=true to repeat")
+                fi, fo = seconds_to_ticks(fi_s, fps), seconds_to_ticks(fo_s, fps)
+                if fi + fo > dur:
+                    problems.append(f"audio.music fades ({fmt_decimal(fi_s, 3)}s + {fmt_decimal(fo_s, 3)}s) "
+                                    f"are longer than the music in the video ({fmt_decimal(ticks_to_seconds(dur, fps), 3)}s)")
+                tracks.append({
+                    "role": "music", "asset": _asset_ref(a), "timeline_in": 0, "duration_ticks": dur,
+                    "source_in_ticks": in_ticks, "loop": loop, "gain_db": gain,
+                    "fade_in_ticks": fi, "fade_out_ticks": fo,
+                })
+
+    vo_spec = spec.get("voiceover")
+    if vo_spec is None:
+        vo_spec = []
+    elif isinstance(vo_spec, dict):
+        vo_spec = [vo_spec]
+    if not isinstance(vo_spec, list):
+        problems.append("audio.voiceover must be an object or a list")
+        vo_spec = []
+    for i, vo in enumerate(vo_spec):
+        where = f"audio.voiceover[{i}]"
+        if not isinstance(vo, dict):
+            problems.append(f"{where} must be an object")
+            continue
+        _unknown(vo, VO_KEYS, where, warnings)
+        a = _audio_asset(vo, where, assets, problems)
+        if "start_s" not in vo:
+            problems.append(f"{where}.start_s is required")
+            continue
+        start_s = _num(vo.get("start_s"), f"{where}.start_s", problems, default=None)
+        gain = _db(vo.get("gain_db"), f"{where}.gain_db", problems, DEFAULTS["vo_gain_db"])
+        if start_s is None:
+            continue
+        start = seconds_to_ticks(start_s, fps)
+        if start_s < 0 or start >= total:
+            problems.append(f"{where}.start_s {fmt_decimal(start_s, 3)}s is outside the video "
+                            f"[0, {fmt_decimal(total_s, 3)})s")
+            continue
+        if not a:
+            continue
+        length = max(1, seconds_to_ticks(a.duration, fps))
+        dur = min(length, total - start)
+        if dur < length:
+            warnings.append(f"{where} ({a.asset_id}) is cut by {length - dur} frame(s) at the end of the video")
+        tracks.append({
+            "role": "voiceover", "asset": _asset_ref(a), "timeline_in": start, "duration_ticks": dur,
+            "source_in_ticks": 0, "loop": False, "gain_db": gain, "fade_in_ticks": 0, "fade_out_ticks": 0,
+        })
+
+    out["tracks"] = tracks
+    if tracks:
+        out["mode"] = "mix"
+    else:
+        out["mode"] = on_missing
+        if on_missing == "none":
+            warnings.append("no audio in storyboard: output has no audio stream (set audio.on_missing='silence' "
+                            "for a silent AAC track)")
+    referenced_audio = {t["asset"]["asset_id"] for t in tracks}
+    unassigned = [aid for aid in assets.order
+                  if assets.assets[aid].kind == "audio" and aid not in referenced_audio]
+    if unassigned:
+        warnings.append(f"audio assets not assigned to music/voiceover (not used): {', '.join(unassigned)}")
+
+    duck = spec.get("ducking")
+    if duck is None:
+        duck = {}
+    if not isinstance(duck, dict):
+        problems.append("audio.ducking must be an object")
+        duck = {}
+    _unknown(duck, DUCK_KEYS, "audio.ducking", warnings)
+    enabled = duck.get("enabled", True)
+    if not isinstance(enabled, bool):
+        problems.append("audio.ducking.enabled must be true or false")
+        enabled = True
+    duck_db = _db(duck.get("duck_db"), "audio.ducking.duck_db", problems, DEFAULTS["duck_db"])
+    if duck_db >= 0:
+        problems.append(f"audio.ducking.duck_db must be negative, got {duck_db}")
+    ramp_s = _seconds(duck, "ramp_s", "audio.ducking", problems, DEFAULTS["duck_ramp_s"])
+    has_music = any(t["role"] == "music" for t in tracks)
+    vo_tracks = [t for t in tracks if t["role"] == "voiceover"]
+    if has_music and vo_tracks and enabled:
+        out["ducking"] = {
+            "method": "vo_intervals",
+            "duck_db": duck_db,
+            "ramp_ticks": max(1, seconds_to_ticks(ramp_s, fps)),
+            "intervals": _merge_intervals(
+                [[t["timeline_in"], t["timeline_in"] + t["duration_ticks"]] for t in vo_tracks]),
+        }
+    return out
+
+
+def _for_id(obj):
+    if isinstance(obj, dict):
+        return {k: _for_id(v) for k, v in obj.items() if k not in ("path", "timeline_id", "uri")}
+    if isinstance(obj, list):
+        return [_for_id(v) for v in obj]
+    return obj
+
+
+def canonical_json(obj) -> str:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def timeline_id(timeline: dict) -> str:
+    digest = hashlib.sha256(canonical_json(_for_id(timeline)).encode("utf-8")).hexdigest()
+    return f"tl_{digest[:20]}"
+
+
+def dump_timeline(timeline: dict) -> str:
+    return json.dumps(timeline, indent=2, ensure_ascii=False) + "\n"
