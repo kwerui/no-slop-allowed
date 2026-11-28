@@ -1,0 +1,18 @@
+{
+  "generation_callable": "backend.adapters:core_generation",
+  "generation_requires_paid": true,
+  "decomposition_callable": null,
+  "decomposition_requires_paid": true,
+  "compositor_callable": null,
+  "allow_paid": false,
+  "budget_usd": null,
+  "approval_id": null,
+  "generation_resume_safe": false,
+  "decomposition_resume_safe": false,
+  "max_workers": 1,
+  "max_timeout_s": 900,
+  "font_file": null,
+  "fixture": false,
+  "creative_config": null,
+  "allowed_origins": ["http://127.0.0.1:4173", "http://localhost:4173", "http://127.0.0.1:5173"]
+}
