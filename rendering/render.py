@@ -1,0 +1,185 @@
+"""timeline.json -> MP4 (H.264 + AAC) via a single FFmpeg filtergraph.
+
+Exactness strategy: every clip is normalised to the canvas and the output fps, then
+cut with trim=end_frame=N, so the concatenated video has exactly duration_ticks frames.
+Audio is padded/trimmed to the exact sample count of the timeline.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from fractions import Fraction
+from pathlib import Path
+
+from .errors import RenderFailed
+from .rational import fmt_decimal, parse_fps, ticks_to_samples, ticks_to_seconds
+from .tools import media_arg, require_tool, run
+
+VIDEO_ARGS = ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
+              "-profile:v", "high", "-tune", "film"]
+AUDIO_ARGS = ["-c:a", "aac", "-b:a", "192k"]
+
+
+def _sec(ticks: int, fps: Fraction) -> str:
+    return fmt_decimal(ticks_to_seconds(ticks, fps))
+
+
+def _color(bg: str) -> str:
+    return "0x" + bg[1:] if bg.startswith("#") else bg
+
+
+SCALE_OPTS = "flags=lanczos:out_color_matrix=bt709:out_range=tv"  # JPEG/PNG full range -> limited BT.709
+
+
+def _fit_filters(fit: str, w: int, h: int, bg: str) -> list[str]:
+    if fit == "contain":
+        return [f"scale={w}:{h}:force_original_aspect_ratio=decrease:{SCALE_OPTS}",
+                f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color={_color(bg)}"]
+    return [f"scale={w}:{h}:force_original_aspect_ratio=increase:{SCALE_OPTS}", f"crop={w}:{h}"]
+
+
+def _duck_expr(ducking: dict, fps: Fraction) -> str:
+    """Piecewise-linear gain: 1 outside VO, 10^(duck_db/20) during VO, linear ramps."""
+    floor = 10 ** (ducking["duck_db"] / 20)
+    r = ticks_to_seconds(ducking["ramp_ticks"], fps)
+    rs = fmt_decimal(r)
+    envs = []
+    for a, b in ducking["intervals"]:
+        a_s, b_s = ticks_to_seconds(a, fps), ticks_to_seconds(b, fps)
+        envs.append(f"clip(min((t-{fmt_decimal(a_s - r)})/{rs}\\,({fmt_decimal(b_s + r)}-t)/{rs})\\,0\\,1)")
+    env = envs[0]
+    for e in envs[1:]:
+        env = f"max({env}\\,{e})"
+    return f"1-{fmt_decimal(Fraction(1) - Fraction(repr(floor)))}*{env}"
+
+
+def build_command(timeline: dict, out_path: Path) -> list[str]:
+    """Build the FFmpeg argv. Only generated numbers/labels go into the filtergraph."""
+    ffmpeg = require_tool("ffmpeg")
+    fps = parse_fps(timeline["fps"])
+    fps_s = timeline["fps"]
+    w, h = timeline["canvas"]["width"], timeline["canvas"]["height"]
+    bg = timeline["canvas"].get("background", "black")
+    total = timeline["duration_ticks"]
+    audio = timeline["audio"]
+    sr = audio["sample_rate"]
+    n_samples = ticks_to_samples(total, fps, sr)
+
+    args = [ffmpeg, "-nostdin", "-hide_banner", "-y", "-v", "error"]
+    graph: list[str] = []
+    idx = 0
+    vlabels = []
+    for clip in timeline["video_track"]:
+        n = clip["duration_ticks"]
+        path = clip["asset"]["path"]
+        chain: list[str]
+        if clip["kind"] == "image":
+            args += ["-f", "image2", "-pattern_type", "none", "-loop", "1", "-framerate", fps_s,
+                     "-t", _sec(n + 1, fps), "-i", media_arg(path)]
+            chain = [f"fps={fps_s}", f"trim=end_frame={n}", "setpts=PTS-STARTPTS"]
+        else:
+            args += ["-i", media_arg(path)]
+            chain = []
+            if clip["source_in_ticks"]:
+                chain.append(f"trim=start={_sec(clip['source_in_ticks'], fps)}")
+            chain += ["setpts=PTS-STARTPTS", f"fps={fps_s}",
+                      f"tpad=stop_mode=clone:stop={clip['freeze_tail_ticks'] + 2}",
+                      f"trim=end_frame={n}", "setpts=PTS-STARTPTS"]
+        chain += _fit_filters(clip["fit"], w, h, bg) + [
+            "format=yuv420p", "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709",
+            "setsar=1"]
+        label = f"v{clip['index']}"
+        graph.append(f"[{idx}:v:0]" + ",".join(chain) + f"[{label}]")
+        vlabels.append(f"[{label}]")
+        idx += 1
+    graph.append("".join(vlabels) + f"concat=n={len(vlabels)}:v=1:a=0[vout]")
+
+    aout = None
+    afmt = f"aresample={sr},aformat=sample_fmts=fltp:sample_rates={sr}:channel_layouts=stereo"
+    if audio["mode"] == "silence":
+        graph.append(f"anullsrc=r={sr}:cl=stereo,atrim=end_sample={n_samples}[aout]")
+        aout = "[aout]"
+    elif audio["mode"] == "mix":
+        mix_inputs = []
+        for k, tr in enumerate(audio["tracks"]):
+            if tr["loop"]:
+                args += ["-stream_loop", "-1"]
+            args += ["-i", media_arg(tr["asset"]["path"])]
+            chain = []
+            if tr["source_in_ticks"]:
+                chain.append(f"atrim=start={_sec(tr['source_in_ticks'], fps)}")
+            chain += ["asetpts=PTS-STARTPTS", afmt,
+                      f"atrim=end_sample={ticks_to_samples(tr['duration_ticks'], fps, sr)}",
+                      f"volume={tr['gain_db']:.2f}dB"]
+            if tr["fade_in_ticks"]:
+                chain.append(f"afade=t=in:st=0:d={_sec(tr['fade_in_ticks'], fps)}")
+            if tr["fade_out_ticks"]:
+                st = tr["duration_ticks"] - tr["fade_out_ticks"]
+                chain.append(f"afade=t=out:st={_sec(st, fps)}:d={_sec(tr['fade_out_ticks'], fps)}")
+            if tr["role"] == "music" and audio.get("ducking"):
+                chain.append(f"volume=volume='{_duck_expr(audio['ducking'], fps)}':eval=frame")
+            if tr["timeline_in"]:
+                delay = ticks_to_samples(tr["timeline_in"], fps, sr)
+                chain.append(f"adelay=delays={delay}S:all=1")
+            chain.append(f"apad=whole_len={n_samples}")
+            label = f"a{k}"
+            graph.append(f"[{idx}:a:0]" + ",".join(chain) + f"[{label}]")
+            mix_inputs.append(f"[{label}]")
+            idx += 1
+        if len(mix_inputs) == 1:
+            graph.append(f"{mix_inputs[0]}atrim=end_sample={n_samples}[aout]")
+        else:
+            graph.append("".join(mix_inputs)
+                         + f"amix=inputs={len(mix_inputs)}:duration=longest:dropout_transition=0:normalize=0,"
+                         + f"atrim=end_sample={n_samples}[aout]")
+        aout = "[aout]"
+
+    args += ["-filter_complex", ";".join(graph), "-map", "[vout]"]
+    if aout:
+        args += ["-map", aout]
+    args += VIDEO_ARGS + ["-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709",
+                          "-color_trc", "bt709", "-r", fps_s, "-frames:v", str(total)]
+    if aout:
+        args += AUDIO_ARGS + ["-ar", str(sr), "-ac", "2"]
+    else:
+        args += ["-an"]
+    args += ["-map_metadata", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact",
+             "-flags:a", "+bitexact", "-movflags", "+faststart", "-f", "mp4", media_arg(out_path)]
+    return args
+
+
+def render_video(timeline: dict, out_path: Path, *, timeout: float = 3600) -> list[str]:
+    """Render to out_path atomically. Returns the argv used (for traces)."""
+    out_path = Path(out_path).resolve()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out_path.with_name(out_path.stem + ".partial.mp4")
+    args = build_command(timeline, tmp)
+    res = run(args, timeout=timeout)
+    if res.returncode != 0 or not tmp.is_file():
+        if tmp.exists():
+            tmp.unlink()
+        raise RenderFailed("ffmpeg render failed", details=(res.stderr or "").splitlines()[-30:])
+    os.replace(tmp, out_path)
+    return args
+
+
+def redact_args(args: list[str]) -> list[str]:
+    """Argv for logs/traces: keep only file names, not local directory layout."""
+    out = []
+    for a in args:
+        if a.startswith("file:"):
+            out.append("file:" + Path(a[5:]).name)
+        elif os.path.isabs(a) and Path(a).name.lower().startswith("ffmpeg"):
+            out.append("ffmpeg")
+        else:
+            out.append(a)
+    return out
+
+
+def write_json(path: Path, data: dict) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
