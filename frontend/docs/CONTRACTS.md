@@ -1,5 +1,10 @@
 # Backend contract audit
 
+> Internal engineering reference from the initial artifact viewer. The consumer
+> simplification removes these controls from the product. The adapters and their
+> validation remain internal; the old field-to-interface mapping below records
+> the earlier viewer, not the current user experience. Current design: DESIGN.md.
+
 Reviewed the actual UNFLAT repository rather than assuming an API from the brief.
 At inspection, `main` contained the hackathon starter. Implementation lived in
 the following branches; no existing frontend or HTTP job API was found there.

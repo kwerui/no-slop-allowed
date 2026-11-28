@@ -1,52 +1,26 @@
-# Verification / 28 November 2026
+# Verification / consumer interface
 
-## Automated checks
+Verified on 28 November 2026:
 
-- **11/11 contract tests passed** with Node's built-in test runner.
-- **5/5 browser scenarios passed** in the existing Microsoft Edge installation,
-  driven by Playwright. The responsive scenario repeats at 1440, 390 and 320 px.
-- Static production build passed. Runtime has zero package dependencies.
+- 11 contract-adapter tests pass, including actual renderer compiler output.
+- 4 browser scenarios pass in Microsoft Edge.
+- Static build passes.
 
-Contract coverage includes the real renderer compiler's output shape, unmodified
-repository fixtures, cross-candidate report isolation, trace transaction failures,
-missing metrics, invalid numeric inputs, QC/acceptance separation, absent final
-candidate IDs, ambiguous media filenames and rational frame timing.
+Browser checks cover light/dark at 1440, 390 and 320 px, horizontal overflow,
+absence of engineering controls and terminology, exactly two default buttons,
+idea persistence, optional fields, reference removal, actual video playback and
+download, new-idea focus, creator failure and system reduced motion.
 
-Browser coverage includes the four stages, local brief persistence/export,
-light/dark/system themes including live OS updates, reduced motion, dialog focus
-return, malformed JSON, partial imports, sample disclosure, lineage selection,
-completed and nonaccepted states, report download, actual media decoding/playback,
-parent comparison, static mask display, MP4 download and technical QC inspection.
-No external requests occurred during the linked-media scenario.
+Result tests use a repository semantic-demo clip with explicitly test-only trace
+association. No generated result or score is invented in the production UI.
 
-## Visual inspection
+Current screenshots:
 
-Inspected rendered desktop composer and refinement views, mobile light/dark
-composer views, and their layout against the supplied ZALU references. Screenshots
-are captured at settled states with animations disabled for capture only; normal
-product motion remains enabled unless the OS requests reduced motion.
+- [Desktop](screenshots/1440-composer-light.png)
+- [Mobile dark](screenshots/390-composer-dark.png)
+- [Minimum width](screenshots/320-composer-light.png)
+- [Video result](screenshots/result.png)
 
-| View | Evidence |
-|---|---|
-| Desktop composer | [1440 px light](screenshots/1440-describe-light.png) |
-| Mobile composer | [390 px dark](screenshots/390-describe-dark.png) |
-| Create | [1440 px light](screenshots/1440-create-light.png) |
-| Refine | [1440 px light](screenshots/1440-refine-light.png) |
-| Deliver | [390 px light](screenshots/390-deliver-light.png) |
-| Minimum width | [320 px composer](screenshots/320-describe-light.png) |
-
-All three tested widths passed the browser check for horizontal overflow.
-Additional screenshots include expanded dark refinement and a completed import
-scenario. **`completed-import.png` uses a synthetic browser-test Decision to
-exercise acceptance layout; it is not evidence of a real accepted generation.**
-Production sample mode uses only the unmodified repository fixture reports and
-contains no fabricated successful revision or video.
-
-## Limits
-
-No live generation endpoint exists in the reviewed branches, so create-job,
-streaming generation, server rollback and end-to-end autonomous generation were
-not exercised or claimed. QC linkage to a specific candidate remains unverified
-and is labelled accordingly. Static mask display does not claim frame alignment.
-This is not a comprehensive assistive-technology audit; keyboard dialog behavior,
-visible focus and native controls were checked in Edge.
+No live creator service is connected. The default action saves an idea. The
+integration seam is tested with a supplied handler, including an actual pending
+promise and a failure. This does not claim an end-to-end generation service.

@@ -1,76 +1,45 @@
-# UNFLAT studio
+# UNFLAT
 
-A local, responsive frontend for **Describe → Create → Refine → Deliver**.
-No runtime packages, API keys, remote fonts or external services are required.
+A simple consumer interface: describe an idea, then watch and download the video.
 
 ```powershell
-cd K:\no-slop-allowed\frontend
+cd K:\\no-slop-allowed\\frontend
 npm start
-# Open http://127.0.0.1:4173
+# http://127.0.0.1:4173
 ```
 
-`npm run build` creates a static `dist/` directory for an existing host. No service
-has been published. `npm start` works without installing development dependencies.
+The composer has a single primary action and optional reference attachments.
+Format, length and product link are tucked inside **Video options**. Appearance
+follows the device. There are no stage tabs, sample runs, artifact imports,
+quality dashboards, technical reports or engineering terminology in the product.
+The result screen contains the video, **Download video** and **New idea**.
 
-## What works
+Until a real creator is connected, the primary action is **Save idea**. Ideas
+persist locally. Creation is not simulated. Reference files stay in memory and
+are not uploaded or retained across reloads.
 
-- Compose a brief with an optional product URL and requested aspect/duration;
-  attach local references and export a CLI-compatible Markdown brief.
-- Explore unmodified repository sample artifacts, explicitly labelled as fixtures.
-- Import one or more Plan, Candidate, VisualReport, SemanticReport, Decision,
-  `traces.json`, `timeline.json` and `qc_report.json` files. Trace lineage expands
-  into candidates and reports; each report stays tied to its candidate ID.
-- Link local MP4/WebM files, play videos, compare a candidate with its immediate
-  parent, inspect observations, proposals, preservation and supplied static masks.
-- Inspect revision lineage and the system's recorded final selection/rollback.
-- Export the linked video unchanged and download supplied reports individually.
-- Follow light/dark/system appearance, keyboard navigation and OS reduced motion.
+## Development
 
-Choose **Import run**, select JSON artifacts and their media together, or add them
-in successive imports. Media links use the exact relative path, then a unique
-basename. Duplicate basenames must be renamed to avoid ambiguous links. Assets
-referenced by URLs are not fetched automatically. A relative `asset_uri` such as
-`outputs/02-nike/work/cand-r0.mp4` links to an imported `cand-r0.mp4`.
+Runtime has no dependencies. `npm test` checks the internal contracts;
+`npm run build` writes the static application to `dist/`.
+Install development dependencies with `npm ci` before `npm run test:browser`.
+The browser suite uses existing Windows Edge; override `BROWSER_PATH` if needed.
+Use `TEST_PORT` to run browser verification on a separate preview port.
 
-Use `traces.json` for full-run lineage and final selection. Standalone artifacts
-can still show partial results. Importing real files replaces a loaded sample;
-it never combines sample measurements with an imported run. Reloading clears
-media and reports, while the brief and appearance preference persist locally.
+`src/product.js` owns the consumer experience. `src/product.css` owns its
+responsive design. `src/contracts.js` is an internal read-only adapter.
 
-## Current boundary
+Integration is explicit and separate from the UI:
 
-The reviewed repository exposes a Python CLI and contracts, **no HTTP job API**.
-The studio does not launch generation, poll jobs, apply corrections, restore a
-server-side revision, transcode media or invent progress. Its primary action is
-therefore **Prepare brief**. Export it and pass its path to the existing CLI, then
-import the resulting output. References are retained only in this tab and are
-listed by name in the brief; they are not embedded or uploaded.
+- `connectCreator(handler)`: handler receives `{brief, references}` and returns
+  a promise resolving to `{traces, files}`. Only then does the button become
+  **Create video** and actual pending operations show a working state.
+- `showResult({traces, files})`: accepts the existing core trace and a Map of
+  media entries `{kind:'video', file, url}`. Final selection comes from the trace;
+  no measurements or internal identifiers are rendered.
 
-Acceptance comes only from `Decision.verdict`. Technical QC is a separate imported
-file report, with candidate linkage explicitly unverified. Missing values are
-unavailable, never zero. Recorded candidate cost is not represented as total run
-cost. Stub provenance in `traces.modules` is shown. An imported report is evidence
-as supplied, not proof that its measurements came from real evaluators.
+These are frontend integration functions, not a claim that a backend service is
+connected. Media URL lifecycle belongs to the host. No backend modules changed.
 
-PNG/JPEG/WebP masks can be inspected as static artifacts. Temporal alignment is
-not assumed. `.npy` masks need an image export from the semantic module.
-
-## Development and verification
-
-```powershell
-npm test                   # Contract adapter tests; no installation needed
-npm run build              # Static build; no installation needed
-npm ci                     # Browser-test development dependencies only
-npm run test:browser       # Existing Windows Edge, headless
-```
-
-For a different Chromium installation, set `BROWSER_PATH` to its executable before
-running browser tests. The test suite starts/stops its own loopback preview server.
-`PORT` overrides the normal preview's default 4173.
-
-Architecture: `src/contracts.js` is the pure artifact adapter. `src/app.js` owns
-the local state, reusable rendering primitives and stage compositions.
-`src/styles.css` provides the shared token system and responsive behavior.
-
-See [design system](docs/DESIGN.md), [contract audit](docs/CONTRACTS.md),
-[motion specification](docs/MOTION.md) and [verification](docs/VERIFICATION.md).
+See [design](docs/DESIGN.md), [motion](docs/MOTION.md) and
+[verification](docs/VERIFICATION.md).

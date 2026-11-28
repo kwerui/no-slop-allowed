@@ -7,22 +7,14 @@
   <meta name="description" content="UNFLAT. A thoughtful space to describe, create, refine and deliver promotional films.">
   <title>UNFLAT — Creative studio</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23253c32'/%3E%3Cpath d='M9 9v10q7 10 14-4V9' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
-  <script>try{const p=localStorage.getItem('unflat.theme')||'system';document.documentElement.dataset.theme=p==='system'?(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'):p}catch{}</script>
-  <link rel="stylesheet" href="./src/styles.css">
-  <script type="module" src="./src/app.js"></script>
+  <script>document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';</script>
+  <link rel="stylesheet" href="./src/product.css">
+  <script type="module" src="./src/product.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to workspace</a>
   <div id="app"></div>
   <div id="announcement" class="sr-only" role="status" aria-live="polite"></div>
-  <input id="run-files" type="file" multiple accept=".json,.mp4,.webm,.png,.jpg,.jpeg,.webp" hidden>
   <input id="reference-files" type="file" multiple accept="image/png,image/jpeg,image/webp,video/mp4,application/pdf" hidden>
-  <dialog id="settings" aria-labelledby="settings-title">
-    <div class="dialog-head"><h2 id="settings-title">Make yourself comfortable</h2><button type="button" class="icon-button" data-close aria-label="Close settings">✕</button></div>
-    <p class="muted">A quieter space, your way.</p>
-    <fieldset><legend>Appearance</legend><div class="segmented" id="theme-options"><span class="selection-pill" aria-hidden="true"></span><button type="button" data-theme="light" aria-pressed="false">Light</button><button type="button" data-theme="dark" aria-pressed="false">Dark</button><button type="button" data-theme="system" aria-pressed="false">System</button></div></fieldset>
-    <p class="small muted">Motion follows your system’s reduced-motion preference.</p>
-    <div class="settings-source"><span class="eyebrow">Your data</span><p>Imported files stay in this browser tab. Nothing is uploaded. Only your brief and appearance preference are saved on this device.</p></div>
-  </dialog>
 </body>
 </html>
