@@ -30,11 +30,13 @@ IMG_APP = os.environ.get("SLON_IMG_APP", "fal-ai/flux-pro/v1.1-ultra")
 IMG_COST = float(os.environ.get("SLON_IMG_COST", "0.06"))
 # LTX first: 14:07 run showed abandoned Kling jobs keep the fal account's concurrent slots busy, so the
 # fallback queued behind them and 4 of 5 shots ended as stills. Kling only via SLON_VID_APP.
-VID_APP = os.environ.get("SLON_VID_APP", "fal-ai/ltx-video-13b-distilled/image-to-video")
+# 15:25 live A/B on one ultra-raw keyframe: LTX-distilled morphed the shoe, duplicated it and turned the puddle into
+# a slab (209 s under congestion); wan-2.2 turbo ambiguous legs (152 s); hailuo-02 physically coherent (95 s).
+VID_APP = os.environ.get("SLON_VID_APP", "fal-ai/minimax/hailuo-02/standard/image-to-video")
 MUSIC_APP = os.environ.get("SLON_MUSIC_APP", "fal-ai/stable-audio")
 SIZES = {"16:9": ("landscape_16_9", 1920, 1080), "9:16": ("portrait_16_9", 1080, 1920), "1:1": ("square_hd", 1080, 1080)}
 VID_FAST_APP = os.environ.get("SLON_VID_FAST_APP", "fal-ai/ltx-video-13b-distilled/image-to-video")  # ~15 s
-VID_TIMEOUT_S = float(os.environ.get("SLON_VID_TIMEOUT", "120"))   # Kling took 90-500 s today; past this use the fast model
+VID_TIMEOUT_S = float(os.environ.get("SLON_VID_TIMEOUT", "170"))   # Kling took 90-500 s today; past this use the fast model
 FONTS = [os.environ.get("SLON_FONT", ""), "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
          "/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/Library/Fonts/Arial Bold.ttf",
          "C:/Windows/Fonts/arialbd.ttf", "C:/Windows/Fonts/arial.ttf"]
@@ -108,7 +110,10 @@ async def _make_shot(plan: Plan, shot: Shot, feedback, d: Path, seed: int, calls
         args = {"prompt": f"{shot.description}. {shot.camera}. smooth natural motion, no text", "image_url": img_url}
         if "kling" in VID_APP:
             args["duration"] = "10" if shot.duration_s > 5.5 else "5"
-        vid = await asyncio.wait_for(_fal(VID_APP, args, calls, 0.25 if "kling" in VID_APP else 0.02), VID_TIMEOUT_S)
+        if "hailuo" in VID_APP:
+            args["duration"] = "6"              # shots are 1.2-2.5 s; 6 s is the shortest clip
+        cost = 0.25 if "kling" in VID_APP else 0.27 if "hailuo" in VID_APP else 0.02
+        vid = await asyncio.wait_for(_fal(VID_APP, args, calls, cost), VID_TIMEOUT_S)
         model = VID_APP
     except Exception:
         try:                                    # Kling slow or failed: fast model, then the still image
