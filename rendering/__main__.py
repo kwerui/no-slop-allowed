@@ -1,7 +1,8 @@
-"""CLI: python -m rendering {check,validate,compile,render,run} ...
+"""CLI: python -m rendering {check,validate,compile,render,run,batch} ...
 
 Exit codes: 0 ok, 2 invalid input, 3 ffmpeg/feature missing, 4 render failed,
 5 rendered but a technical QC check failed (reports are still written), 6 timeout.
+batch: 0 if every job is "rendered", else 5 (details per job in batch_report.json).
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from pathlib import Path
 
 from .api import render_storyboard, render_timeline_file
 from .assets import load_assets
+from .batch import load_jobs, run_batch
 from .errors import RenderingError
 from .pipeline import compile_files
 from .render import write_json
@@ -61,6 +63,10 @@ def main(argv=None) -> int:
         c.add_argument("--font-file", help="enable on_screen_text / end cards with this .ttf/.otf")
         if name == "run":
             _add_render_opts(c)
+    b = sub.add_parser("batch", help="run a JSON list of jobs sequentially -> batch_report.json")
+    b.add_argument("--jobs", required=True, help="jobs JSON (list or {\"jobs\": [...]}); relative paths resolve against it")
+    b.add_argument("--report", required=True, help="where to write batch_report.json (rewritten after each job)")
+    b.add_argument("--out-base", help="resolve relative job out_dir against this folder (default: jobs file folder)")
     r = sub.add_parser("render", help="timeline.json -> final.mp4 + render.json")
     r.add_argument("--timeline", required=True)
     r.add_argument("--out-dir", required=True)
@@ -87,6 +93,13 @@ def main(argv=None) -> int:
             print(json.dumps({"timeline_id": tl["timeline_id"], "duration_s": tl["duration_s"],
                               "warnings": tl["warnings"]}, indent=2, ensure_ascii=False))
             return 0
+        if a.cmd == "batch":
+            jobs, base = load_jobs(a.jobs)
+            rep = run_batch(jobs, report_path=a.report, base_dir=base, out_base=a.out_base)
+            print(json.dumps({"report": str(Path(a.report).resolve()), "summary": rep["summary"],
+                              "jobs": [{k: j.get(k) for k in ("job_id", "status", "technical_pass", "video_path")}
+                                       for j in rep["jobs"]]}, indent=2, ensure_ascii=False))
+            return 0 if all(j["status"] == "rendered" for j in rep["jobs"]) else 5
         if a.cmd == "render":
             doc = render_timeline_file(timeline=a.timeline, out_dir=a.out_dir, timeout_s=a.timeout,
                                        loudness=_loudness(a))

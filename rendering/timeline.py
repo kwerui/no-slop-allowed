@@ -23,8 +23,11 @@ from .rational import (
 )
 
 DEFAULT_OUTPUT = {"width": 1080, "height": 1920, "fps": "30/1", "fit": "cover", "background": "black"}
+# size used when neither storyboard.output nor the caller gives width/height but storyboard.aspect is set
+ASPECT_SIZES = {"16:9": (1920, 1080), "9:16": (1080, 1920), "1:1": (1080, 1080), "4:5": (1080, 1350)}
 FITS = ("cover", "contain")
 AUDIO_ON_MISSING = ("none", "silence")
+DEFAULT_ON_MISSING = "silence"  # an MP4 with no audio stream fails "audio present" checks downstream
 SAMPLE_RATE = 48000
 CHANNELS = 2
 MAX_DIM = 4096
@@ -67,6 +70,14 @@ def _canvas(storyboard: dict, overrides: dict, problems: list[str]):
         for k in ("width", "height", "fps", "fit", "background"):
             if src.get(k) is not None:
                 out[k] = src[k]
+    sized = any(src.get(k) is not None for src in (sb_out, overrides or {}) for k in ("width", "height"))
+    aspect = storyboard.get("aspect")
+    if not sized and aspect is not None:
+        if aspect in ASPECT_SIZES:
+            out["width"], out["height"] = ASPECT_SIZES[aspect]
+        else:
+            problems.append(f"storyboard.aspect {aspect!r} unknown (known: {', '.join(ASPECT_SIZES)}); "
+                            "give output.width/height explicitly")
     try:
         width, height = int(out["width"]), int(out["height"])
     except (TypeError, ValueError):
@@ -162,6 +173,7 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
     width, height, fps, default_fit, background = _canvas(storyboard, overrides or {}, problems)
     typo = parse_typography(typography, problems)
     text_items: list[dict] = []
+    dropped_text: list[dict] = []
 
     shots = storyboard.get("shots")
     if not isinstance(shots, list) or not shots:
@@ -219,7 +231,9 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
                 problems.append(f"shot {sid!r}: text_position must be one of {TEXT_POSITIONS}")
                 pos = None
             if typography is None:
-                warnings.append(f"shot {sid!r}: on_screen_text ignored (typography not configured)")
+                warnings.append(f"shot {sid!r}: on_screen_text NOT drawn: typography/font_file not configured "
+                                "(QC check text_rendered fails)")
+                dropped_text.append({"shot_id": sid, "text": text})
             else:
                 text_items.append({"id": f"t{len(text_items):03d}", "clip_index": len(clips), "shot_id": sid,
                                    "role": "caption", "text": text, "position": pos,
@@ -300,6 +314,7 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
         "audio": audio,
         "text": ({"font": typo["font"], "style": {k: typo[k] for k in TEXT_DEFAULTS}, "items": text_items}
                  if typo and text_items else None),
+        "dropped_text": dropped_text,
         "warnings": warnings,
     }
     timeline["timeline_id"] = timeline_id(timeline)
@@ -339,10 +354,10 @@ def _compile_audio(spec, assets: AssetReport, fps: Fraction, total: int, problem
         problems.append("storyboard.audio must be an object")
         return out
     _unknown(spec, AUDIO_KEYS, "audio", warnings)
-    on_missing = spec.get("on_missing", "none")
+    on_missing = spec.get("on_missing", DEFAULT_ON_MISSING)
     if on_missing not in AUDIO_ON_MISSING:
         problems.append(f"audio.on_missing must be one of {AUDIO_ON_MISSING}, got {on_missing!r}")
-        on_missing = "none"
+        on_missing = DEFAULT_ON_MISSING
     total_s = ticks_to_seconds(total, fps)
 
     tracks = []

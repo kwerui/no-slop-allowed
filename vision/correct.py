@@ -16,6 +16,7 @@ from typing import Any
 import cv2
 import numpy as np
 
+from .media import get_ffmpeg_bin
 from .physics import linear_to_srgb, srgb_to_linear
 from .schemas import ColorGradeKeyframe, MediaInfo, ShotPlan, VirtualCameraKeyframe
 
@@ -196,7 +197,7 @@ def render_plan(
 
     fps = media_info.fps if media_info.fps > 0 else 24.0
     cmd = [
-        "ffmpeg",
+        get_ffmpeg_bin(),
         "-y",
         "-loglevel",
         "error",

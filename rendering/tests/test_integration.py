@@ -135,8 +135,8 @@ class IntegrationTests(unittest.TestCase):
         sb = copy.deepcopy(self.sb)
         del sb["audio"]
         art = self.render(sb, "no audio")
-        self.assertEqual(art.audio_mode, "none")
-        self.assertIsNone(art.audio_codec)
+        self.assertEqual(art.audio_mode, "silence")  # default: silent AAC track, assets still not used
+        self.assertEqual(art.audio_codec, "aac")
         self.assertTrue(any("not assigned" in w for w in art.warnings))
 
     def test_silence_mode(self):

@@ -335,7 +335,8 @@ def analyze_composition_and_stability(
         jerk_raw = float(np.mean(np.sum(d2**2, axis=1))) + 0.25 * (
             float(np.mean(np.sum(d3**2, axis=1))) if len(d3) else 0.0
         )
-        frozen_ratio = float(np.mean([d < 0.0012 for d in frame_luma_diffs])) if frame_luma_diffs else 0.0
+        # Threshold 0.0055 (~1.4/255 MAD) catches H.264-encoded static fallback stills despite codec noise
+        frozen_ratio = float(np.mean([d < 0.0055 for d in frame_luma_diffs])) if frame_luma_diffs else 0.0
 
         stab = StabilityMotionMetrics(
             camera_shake_rms_px=round(shake_rms, 3),

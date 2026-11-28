@@ -113,11 +113,32 @@ class CompileTests(unittest.TestCase):
     def test_no_audio_is_explicit(self):
         sb = copy.deepcopy(BASE_SB)
         del sb["audio"]
+        self.assertEqual(self.compile(sb=sb)["audio"]["mode"], "silence")  # default
+        sb["audio"] = {"on_missing": "none"}
         tl = self.compile(sb=sb)
         self.assertEqual(tl["audio"]["mode"], "none")
         self.assertTrue(any("no audio" in w for w in tl["warnings"]))
-        sb["audio"] = {"on_missing": "silence"}
-        self.assertEqual(self.compile(sb=sb)["audio"]["mode"], "silence")
+
+    def test_output_size_from_aspect(self):
+        for aspect, size in (("16:9", (1920, 1080)), ("9:16", (1080, 1920)), ("1:1", (1080, 1080))):
+            sb = copy.deepcopy(BASE_SB)
+            sb.pop("output", None)
+            sb["aspect"] = aspect
+            tl = self.compile(sb=sb)
+            self.assertEqual((tl["canvas"]["width"], tl["canvas"]["height"]), size)
+        sb["output"] = {"width": 640, "height": 360}
+        self.assertEqual(self.compile(sb=sb)["canvas"]["width"], 640)  # explicit size wins
+        sb.pop("output")
+        sb["aspect"] = "21:9"
+        with self.assertRaises(CompileError):
+            self.compile(sb=sb)
+
+    def test_dropped_caption_is_recorded(self):
+        sb = copy.deepcopy(BASE_SB)
+        sb["shots"][0]["on_screen_text"] = "Hello"
+        tl = self.compile(sb=sb)
+        self.assertEqual(tl["dropped_text"], [{"shot_id": sb["shots"][0]["shot_id"], "text": "Hello"}])
+        self.assertTrue(any("NOT drawn" in w for w in tl["warnings"]))
 
     def test_music_shorter_than_video(self):
         assets = BASE_ASSETS[:3] + [_asset("music", "audio", dur="3"), BASE_ASSETS[4]]

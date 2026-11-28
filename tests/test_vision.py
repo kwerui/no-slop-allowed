@@ -448,3 +448,38 @@ def test_kristina_vision_subject_regions_source_frame_mapping(tmp_path: Path) ->
     assert ing.rejected_identity_risk == 1
     # Source frame 12 maps cleanly to sampled position index 2!
     assert ing.regions[0].frame_index == 2
+
+
+def test_fal_timeout_cancels_queued_request_and_falls_back(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    import time
+    import types
+    from vision.fal_geometry import call_fal_bounded
+
+    cancelled_flag = {"called": False}
+
+    class SlowHandle:
+        def get(self):
+            time.sleep(2.0)
+            return {"output": "{}"}
+
+        def cancel(self):
+            cancelled_flag["called"] = True
+
+    fake_fal = types.ModuleType("fal_client")
+    fake_fal.upload_file = lambda p: "https://fal.media/mock/sheet.jpg"  # type: ignore[attr-defined]
+    fake_fal.submit = lambda endpoint, arguments, start_timeout=20: SlowHandle()  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "fal_client", fake_fal)
+
+    with pytest.raises(TimeoutError):
+        call_fal_bounded("fal-ai/any-llm/vision", {"prompt": "hi"}, timeout_s=0.15)
+    assert cancelled_flag["called"] is True
+
+
+def test_ffmpeg_bin_env_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    from vision.media import get_ffmpeg_bin, get_ffprobe_bin
+
+    monkeypatch.setenv("FFMPEG_BIN", "/custom/bin/ffmpeg")
+    monkeypatch.setenv("FFPROBE_BIN", "/custom/bin/ffprobe")
+    assert get_ffmpeg_bin() == "/custom/bin/ffmpeg"
+    assert get_ffprobe_bin() == "/custom/bin/ffprobe"
