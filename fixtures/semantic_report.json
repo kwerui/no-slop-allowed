@@ -1,0 +1,30 @@
+{
+  "schema_version": "0.1",
+  "candidate_id": "cand_23803e6e2e48",
+  "reference_id": "02-nike",
+  "brief_coverage": 0.7,
+  "preservation": [
+    {
+      "schema_version": "0.1",
+      "element": "Nike swoosh",
+      "score": 0.92,
+      "status": "kept",
+      "evidence": "visible s1, s4",
+      "mask_uri": null
+    },
+    {
+      "schema_version": "0.1",
+      "element": "product: running shoe",
+      "score": 0.55,
+      "status": "drifted",
+      "evidence": "sole shape changes in s3",
+      "mask_uri": null
+    }
+  ],
+  "engagement": 0.65,
+  "notes": "says performance, misses athlete-led storytelling",
+  "local_edit_uri": null,
+  "tool_calls": [],
+  "producer": "semantic",
+  "created_at": "2026-11-28T12:26:36Z"
+}

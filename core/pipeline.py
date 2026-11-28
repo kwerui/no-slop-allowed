@@ -1,0 +1,170 @@
+"""brief -> plan -> [render -> measure (vision || semantic) -> decide]* -> final.mp4 + traces.json
+
+Deadline-aware: hidden briefs arrive 20 minutes before the deadline, so every run has a time budget.
+A revision only starts if the time left covers the slowest round so far plus packaging. Whatever
+happens, the run ends with the best candidate it has (rollback to the best ancestor, never to nothing).
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import shutil
+import time
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+from . import policy as pol
+from .modules import Modules, call
+from .schemas import Brief, Candidate, Decision, NextAction, Plan, SemanticReport, VisualReport
+from .trace import Tracer
+
+log = logging.getLogger("core.pipeline")
+PACKAGE_MARGIN_S = 30
+
+
+@dataclass
+class Entry:
+    candidate: Candidate
+    visual: VisualReport | None = None
+    semantic: SemanticReport | None = None
+    decision: Decision | None = None
+    errors: list[str] = field(default_factory=list)
+
+    def rank(self):
+        """Rollback order: fully measured first (an evaluator that crashed must not make a candidate
+        look better than one that was really measured), then score, then gates passed, then newer."""
+        d = self.decision
+        measured = (self.visual is not None) + (self.semantic is not None)
+        if d is None:
+            return (measured, -1, -1, self.candidate.round)
+        return (measured, d.score, sum(d.gates.values()), self.candidate.round)
+
+
+@dataclass
+class RunResult:
+    brief_id: str
+    final_video: Path | None
+    trace_path: Path
+    verdict: str
+    score: float | None
+    rounds: int
+
+
+async def _measure(fn: Callable | None, name: str, tracer: Tracer, entry: Entry, **kw):
+    if fn is None:
+        return None
+    with tracer.step(f"measure_{name}", {"candidate_id": entry.candidate.candidate_id}) as s:
+        try:
+            rep = await call(fn, **kw)
+        except Exception as e:                     # a broken evaluator must not kill the run
+            entry.errors.append(f"{name}: {type(e).__name__}: {e}")
+            s.set(error=f"{type(e).__name__}: {e}")
+            log.exception("measure %s failed", name)
+            return None
+        if rep.candidate_id != entry.candidate.candidate_id:
+            entry.errors.append(f"{name}: report for wrong candidate {rep.candidate_id}, ignored")
+            s.set(error="wrong candidate_id")
+            return None
+        for tc in rep.tool_calls:
+            s.tool(tc)
+        s.set(report=rep, producer=rep.producer)
+        return rep
+
+
+async def run_brief(brief: Brief, plan_fn: Callable, modules: Modules, out_root: Path,
+                    policy: pol.Policy = pol.Policy(), budget_s: float = 15 * 60, seed: int | None = None) -> RunResult:
+    t_end = time.monotonic() + budget_s
+    out_dir = out_root / brief.brief_id
+    work = out_dir / "work"
+    work.mkdir(parents=True, exist_ok=True)
+    tracer = Tracer(brief.path)
+    tracer.note(modules=modules.sources, policy=policy.__dict__, budget_s=budget_s)
+
+    with tracer.step("plan", {"brief": brief}) as s:
+        plan: Plan = await call(plan_fn, brief=brief, seed=seed, tracer_step=s)
+        s.set(plan=plan)
+
+    lineage: list[Entry] = []
+    action: NextAction | None = None
+    parent: Candidate | None = None
+    slowest = 0.0
+    no_gain = 0
+    final: Entry | None = None
+
+    for rnd in range(policy.max_rounds + 1):
+        t0 = time.monotonic()
+        # 1. produce a candidate: fresh render, revision, or vision's own small edit
+        use_vision_edit = action is not None and action.route_to == "vision" and modules.apply_visual
+        step_name = "apply_visual" if use_vision_edit else "render"
+        with tracer.step(step_name, {"round": rnd, "feedback": action, "parent_id": parent.candidate_id if parent else None}) as s:
+            try:
+                if use_vision_edit:
+                    prev = lineage[-1]
+                    cand = await call(modules.apply_visual, candidate=parent, report=prev.visual, action=action, workdir=work)
+                else:
+                    cand = await call(modules.render, plan=plan, brief=brief, feedback=action, parent=parent, workdir=work)
+            except Exception as e:
+                s.set(error=f"{type(e).__name__}: {e}")
+                log.exception("render failed in round %s", rnd)
+                if not lineage:
+                    raise
+                break
+            for tc in cand.tool_calls:
+                s.tool(tc)
+            s.set(candidate=cand, model=cand.model, prompt=cand.prompt)
+        entry = Entry(cand)
+        lineage.append(entry)
+
+        # 2. measure in parallel
+        entry.visual, entry.semantic = await asyncio.gather(
+            _measure(modules.measure_visual, "visual", tracer, entry, candidate=cand, plan=plan, workdir=work),
+            _measure(modules.measure_semantic, "semantic", tracer, entry, candidate=cand, plan=plan, brief=brief, workdir=work))
+
+        # 3. decide
+        slowest = max(slowest, time.monotonic() - t0)
+        left = t_end - time.monotonic()
+        prev_best = max((e.decision.score for e in lineage[:-1] if e.decision), default=None)
+        can_revise = (rnd < policy.max_rounds and left > slowest * 1.2 + PACKAGE_MARGIN_S and no_gain < policy.patience)
+        with tracer.step("decide", {"candidate_id": cand.candidate_id, "round": rnd, "time_left_s": round(left),
+                                    "slowest_round_s": round(slowest)}) as s:
+            d = pol.decide(policy, plan, cand.candidate_id, entry.visual, entry.semantic, can_revise=can_revise)
+            if entry.errors:
+                d = d.model_copy(update={"reasons": d.reasons + entry.errors})
+            entry.decision = d
+            s.set(decision=d)
+        tracer.doc["lineage"].append({"candidate": cand, "visual": entry.visual, "semantic": entry.semantic,
+                                      "decision": d, "errors": entry.errors})
+        if prev_best is not None and d.score < prev_best + policy.min_gain:
+            no_gain += 1
+        else:
+            no_gain = 0
+        if d.verdict == "accept":
+            final = entry
+            break
+        if d.verdict == "reject":
+            break
+        action, parent = d.next_action, cand
+
+    # 4. choose: the accepted one, else the best ancestor (rollback)
+    chosen = final or max(lineage, key=Entry.rank)
+    why = "accepted" if final else ("rollback to best candidate" if chosen is not lineage[-1] else "best available (not accepted)")
+
+    # 5. package
+    with tracer.step("package", {"candidate_id": chosen.candidate.candidate_id, "why": why}) as s:
+        dst = out_dir / "final.mp4"
+        src = chosen.candidate.asset_uri
+        if src.startswith(("http://", "https://")):
+            urllib.request.urlretrieve(src, dst)
+        else:
+            shutil.copyfile(src, dst)
+        s.set(path=str(dst), bytes=dst.stat().st_size)
+    tracer.doc["output_video"] = str(dst)
+    tracer.note(final={"candidate_id": chosen.candidate.candidate_id, "why": why,
+                       "verdict": chosen.decision.verdict if chosen.decision else None,
+                       "score": chosen.decision.score if chosen.decision else None,
+                       "rounds": len(lineage), "total_cost_usd": round(sum(e.candidate.cost_usd for e in lineage), 4)})
+    trace_path = out_dir / "traces.json"
+    tracer.write(trace_path)
+    return RunResult(brief.brief_id, dst, trace_path, why, chosen.decision.score if chosen.decision else None, len(lineage))

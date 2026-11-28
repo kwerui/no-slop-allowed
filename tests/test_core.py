@@ -1,0 +1,133 @@
+import asyncio
+import json
+from pathlib import Path
+
+import pytest
+
+from agent.planner import read_brief, template_plan
+from core import policy as pol
+from core.modules import Modules, stub_measure_semantic, stub_measure_visual, stub_render
+from core.pipeline import run_brief
+from core.schemas import Candidate, Preservation, SemanticReport, VisualCheck, VisualReport
+
+BRIEF = Path(__file__).parent.parent / "briefs" / "02-nike.md"
+
+
+def plan_():
+    return template_plan(read_brief(BRIEF), seed=1)
+
+
+def vis(cid, *scores, fail=False):
+    return VisualReport(candidate_id=cid, checks=[VisualCheck(name=f"c{i}", score=s) for i, s in enumerate(scores)] +
+                        ([VisualCheck(name="geometry", score=0.1, severity="fail", evidence="melted shoe")] if fail else []))
+
+
+def sem(cid, cov=0.9, lost=False, eng=0.9):
+    return SemanticReport(candidate_id=cid, reference_id="02-nike", brief_coverage=cov, engagement=eng,
+                          preservation=[Preservation(element="swoosh", score=0.1 if lost else 0.9,
+                                                     status="lost" if lost else "kept")])
+
+
+def test_accept_when_everything_good():
+    d = pol.decide(pol.Policy(), plan_(), "c1", vis("c1", 0.9, 0.9), sem("c1"), can_revise=True)
+    assert d.verdict == "accept" and d.score > 0.8
+
+
+def test_geometric_score_punishes_one_weak_dimension():
+    p = pol.Policy()
+    strong = pol.quality(p, {"visual": 1, "brief_coverage": 1, "preservation": 1, "engagement": 1}, True)
+    one_bad = pol.quality(p, {"visual": 1, "brief_coverage": 1, "preservation": 0.1, "engagement": 1}, True)
+    mean = (1 + 1 + 0.1 + 1) / 4
+    assert strong == pytest.approx(1)
+    assert one_bad < mean - 0.2
+
+
+@pytest.mark.parametrize("v,s,gate", [
+    (lambda: vis("c1", 0.9, fail=True), lambda: sem("c1"), "no_visual_fail"),
+    (lambda: vis("c1", 0.9), lambda: sem("c1", lost=True), "nothing_lost"),
+    (lambda: vis("c1", 0.9), lambda: sem("c1", cov=0.1), "brief_coverage"),
+])
+def test_hard_gates_zero_the_score_and_route_a_fix(v, s, gate):
+    d = pol.decide(pol.Policy(), plan_(), "c1", v(), s(), can_revise=True)
+    assert d.gates[gate] is False and d.score == 0 and d.verdict == "revise"
+    assert d.next_action.route_to == "creative"
+
+
+def test_reject_when_no_revision_allowed():
+    d = pol.decide(pol.Policy(), plan_(), "c1", vis("c1", 0.3), sem("c1", cov=0.4), can_revise=False)
+    assert d.verdict == "reject"
+
+
+def test_report_for_other_candidate_is_refused():
+    with pytest.raises(ValueError):
+        pol.decide(pol.Policy(), plan_(), "c1", vis("c2", 0.9), sem("c1"), can_revise=True)
+
+
+def test_small_visual_issue_goes_to_vision_when_it_suggested_an_edit():
+    v = VisualReport(candidate_id="c1", checks=[VisualCheck(name="exposure", score=0.3, severity="warn")],
+                     suggested_edits=[{"op": "regrade", "params": {"ev": 0.5}, "expected_effect": "brighter"}])
+    d = pol.decide(pol.Policy(), plan_(), "c1", v, sem("c1"), can_revise=True)
+    assert d.next_action.route_to == "vision"
+
+
+def _mods(**over):
+    m = dict(render=stub_render, measure_visual=stub_measure_visual, apply_visual=None,
+             measure_semantic=stub_measure_semantic, sources={})
+    m.update(over)
+    return Modules(**m)
+
+
+def _planner(**kw):
+    return template_plan(kw["brief"], seed=1)
+
+
+def test_end_to_end_writes_video_and_trace(tmp_path):
+    res = asyncio.run(run_brief(read_brief(BRIEF), _planner, _mods(), tmp_path, budget_s=120))
+    assert res.final_video.exists() and res.final_video.stat().st_size > 1000
+    t = json.loads(res.trace_path.read_text())
+    for k in ("brief", "output_video", "started_at", "finished_at", "steps"):
+        assert t[k]
+    assert {"plan", "render", "decide", "package"} <= {s["name"] for s in t["steps"]}
+    assert all(s["duration_ms"] is not None for s in t["steps"])
+
+
+def test_rollback_to_best_when_revisions_get_worse(tmp_path):
+    def worse_each_round(*, candidate, **kw):
+        return vis(candidate.candidate_id, 0.6 - 0.15 * candidate.round)
+
+    res = asyncio.run(run_brief(read_brief(BRIEF), _planner, _mods(measure_visual=worse_each_round,
+                                measure_semantic=lambda candidate, **kw: sem(candidate.candidate_id, eng=0.4)),
+                                tmp_path, budget_s=120))
+    t = json.loads(res.trace_path.read_text())
+    first = t["lineage"][0]["candidate"]["candidate_id"]
+    assert t["final"]["candidate_id"] == first and "rollback" in t["final"]["why"]
+
+
+def test_broken_evaluator_does_not_kill_the_run(tmp_path):
+    def boom(**kw):
+        raise RuntimeError("model down")
+
+    res = asyncio.run(run_brief(read_brief(BRIEF), _planner, _mods(measure_semantic=boom), tmp_path, budget_s=120))
+    assert res.final_video.exists()
+    t = json.loads(res.trace_path.read_text())
+    assert any("model down" in r for l in t["lineage"] for r in l["decision"]["reasons"])
+
+
+def test_no_revision_without_time(tmp_path):
+    res = asyncio.run(run_brief(read_brief(BRIEF), _planner,
+                                _mods(measure_visual=lambda candidate, **kw: vis(candidate.candidate_id, 0.2)),
+                                tmp_path, budget_s=1))
+    assert res.rounds == 1
+
+
+def test_crashed_evaluator_never_wins_rollback(tmp_path):
+    def flaky(*, candidate, **kw):
+        if candidate.round > 0:
+            raise RuntimeError("vision down")
+        return vis(candidate.candidate_id, 0.5)
+
+    res = asyncio.run(run_brief(read_brief(BRIEF), _planner, _mods(measure_visual=flaky,
+                                measure_semantic=lambda candidate, **kw: sem(candidate.candidate_id, eng=0.4)),
+                                tmp_path, budget_s=120))
+    t = json.loads(res.trace_path.read_text())
+    assert t["final"]["candidate_id"] == t["lineage"][0]["candidate"]["candidate_id"]
