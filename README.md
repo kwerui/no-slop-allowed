@@ -175,6 +175,16 @@ pytest                                  # 67 tests
 
 ---
 
+## Beyond the harness: editor and backend (Damir)
+
+| Part | Path | What it does | State |
+|---|---|---|---|
+| **Video editor** | `frontend/` | browser editor: object layers separated by masks, move them on a canvas, real H.264 MP4 export through `rendering/` | working locally, see `frontend/docs/EDITOR_HANDOFF.md` |
+| **Backend API** | `backend/` | projects, immutable assets/media with HTTP Range, version save/restore, jobs with progress, cancel and recovery, export through the renderer | `python -m backend --root backend/.state/projects --settings backend/settings.example.json --port 8080`, see `backend/API.md` |
+
+Paid generation, decomposition and the compositor stay **off by default** in the backend
+(`allow_paid=false`). Turning on the editor's generative steps is the next step after the hackathon.
+
 ## Repo map
 
 | Path | Owner | Role |
@@ -188,6 +198,8 @@ pytest                                  # 67 tests
 | `semantic/` | Kristina | VLM brief/product/engagement measurement, mask-locked repair |
 | `fixtures/` | | sample payload for every contract |
 | `outputs/` | | hidden-brief videos and traces (see `SUBMISSION.md`) |
+| `frontend/` | Damir | layer-based video editor (see above) |
+| `backend/` | Damir | project / asset / job API (see above) |
 | `docs/CHALLENGE.md` | 36 Labs | the original challenge brief |
 
 ## How the team worked
