@@ -110,6 +110,7 @@ class VisualCheck(Frozen):
     severity: Literal["info", "warn", "fail"] = "info"
     evidence: str = ""
     region: dict[str, Any] | None = None    # {t_start_s, t_end_s, bbox:[x,y,w,h]} optional
+    confidence: float | None = Field(default=None, ge=0, le=1)   # how sure the evaluator is
 
 
 class SuggestedEdit(Frozen):

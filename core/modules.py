@@ -5,9 +5,9 @@ calls them with keyword arguments, so accept **kw for anything you don't use: ne
 be added without breaking you.
 
     creative.render(*, plan, brief, feedback=None, parent=None, workdir, **kw) -> Candidate
-    vision.measure(*, candidate, plan, workdir, **kw)                         -> VisualReport
-    vision.apply(*, candidate, report, action, workdir, **kw)                -> Candidate   (optional)
-    semantic.measure(*, candidate, plan, brief, workdir, **kw)               -> SemanticReport
+    vision.measure(*, candidate, plan, workdir, parent=None, **kw)            -> VisualReport
+    vision.apply(*, candidate, report, action, plan, workdir, **kw)          -> Candidate   (optional)
+    semantic.measure(*, candidate, plan, brief, workdir, parent=None, **kw)  -> SemanticReport
 
 If a package isn't importable yet, core uses the stub below and says so in traces.json, so the whole
 loop runs end to end from the first minute.

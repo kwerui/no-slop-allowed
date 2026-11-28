@@ -44,9 +44,9 @@ Functions may be sync or async. Core calls them with keyword arguments only. Acc
 | Owner | Package | Function | Returns |
 |---|---|---|---|
 | Damir | `creative/` | `render(*, plan, brief, feedback=None, parent=None, workdir, **kw)` | `Candidate` (`parent_id`=`parent.candidate_id`, `round`=`parent.round+1`) |
-| Kirill | `vision/` | `measure(*, candidate, plan, workdir, **kw)` | `VisualReport` |
-| Kirill | `vision/` | `apply(*, candidate, report, action, workdir, **kw)` (optional) | new `Candidate` |
-| Kristina | `semantic/` | `measure(*, candidate, plan, brief, workdir, **kw)` | `SemanticReport` |
+| Kirill | `vision/` | `measure(*, candidate, plan, workdir, parent=None, **kw)` | `VisualReport` |
+| Kirill | `vision/` | `apply(*, candidate, report, action, plan, workdir, **kw)` (optional) | new `Candidate` |
+| Kristina | `semantic/` | `measure(*, candidate, plan, brief, workdir, parent=None, **kw)` | `SemanticReport` |
 
 Rules:
 - Every report carries the `candidate_id` it measured; a mismatch is ignored and logged.

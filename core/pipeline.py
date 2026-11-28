@@ -102,7 +102,8 @@ async def run_brief(brief: Brief, plan_fn: Callable, modules: Modules, out_root:
             try:
                 if use_vision_edit:
                     prev = lineage[-1]
-                    cand = await call(modules.apply_visual, candidate=parent, report=prev.visual, action=action, workdir=work)
+                    cand = await call(modules.apply_visual, candidate=parent, report=prev.visual, action=action, plan=plan,
+                                     workdir=work)
                 else:
                     cand = await call(modules.render, plan=plan, brief=brief, feedback=action, parent=parent, workdir=work)
             except Exception as e:
@@ -119,8 +120,10 @@ async def run_brief(brief: Brief, plan_fn: Callable, modules: Modules, out_root:
 
         # 2. measure in parallel
         entry.visual, entry.semantic = await asyncio.gather(
-            _measure(modules.measure_visual, "visual", tracer, entry, candidate=cand, plan=plan, workdir=work),
-            _measure(modules.measure_semantic, "semantic", tracer, entry, candidate=cand, plan=plan, brief=brief, workdir=work))
+            _measure(modules.measure_visual, "visual", tracer, entry, candidate=cand, plan=plan, workdir=work,
+                     parent=parent),
+            _measure(modules.measure_semantic, "semantic", tracer, entry, candidate=cand, plan=plan, brief=brief,
+                     workdir=work, parent=parent))
 
         # 3. decide
         slowest = max(slowest, time.monotonic() - t0)
