@@ -63,7 +63,7 @@ Required environment variables (names only, no keys):
 | hb-1 Louis Vuitton #2 | `outputs/louis-vuitton-2/final.mp4` | `outputs/louis-vuitton-2/traces.json` (renderer output (run aborted after render)) |
 | hb-1 Louis Vuitton #3 | `outputs/louis-vuitton-3/final.mp4` | `outputs/louis-vuitton-3/traces.json` (core checkpoint, Q 0.66) |
 | hb-2 No Slop Allowed #1 | `outputs/no-slop-allowed-1/final.mp4` | `outputs/no-slop-allowed-1/traces.json` (renderer output (run aborted after render)) |
-| hb-2 No Slop Allowed #2 | `outputs/no-slop-allowed-2/final.mp4` | `outputs/no-slop-allowed-2/traces.json` (renderer output (run aborted after render)) |
+| hb-2 No Slop Allowed #2 | `outputs/no-slop-allowed-2/final.mp4` | `outputs/no-slop-allowed-2/traces.json` (core checkpoint, Q 0.7) |
 | hb-3 Drake #1 | `outputs/drake-1/final.mp4` | `outputs/drake-1/traces.json` (renderer output (run aborted after render)) |
 
 ## Notes for judges
