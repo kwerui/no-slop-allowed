@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Literal
@@ -14,6 +16,28 @@ from .schemas import MediaInfo, ShotBoundary
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".tif"}
 VIDEO_EXTS = {".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v"}
+
+
+def get_ffmpeg_bin() -> str:
+    env_bin = os.environ.get("FFMPEG_BIN", "").strip()
+    if env_bin:
+        return env_bin
+    sys_bin = shutil.which("ffmpeg")
+    if sys_bin:
+        return sys_bin
+    try:
+        import imageio_ffmpeg  # type: ignore[import-not-found]
+
+        return str(imageio_ffmpeg.get_ffmpeg_exe())
+    except Exception:
+        return "ffmpeg"
+
+
+def get_ffprobe_bin() -> str:
+    env_bin = os.environ.get("FFPROBE_BIN", "").strip()
+    if env_bin:
+        return env_bin
+    return shutil.which("ffprobe") or "ffprobe"
 
 
 def infer_media_kind(path: str | Path) -> Literal["image", "video"]:
@@ -79,7 +103,7 @@ def probe_media(path: str | Path, kind: Literal["image", "video"] | None = None)
     try:
         out = subprocess.check_output(
             [
-                "ffprobe",
+                get_ffprobe_bin(),
                 "-v",
                 "error",
                 "-show_entries",

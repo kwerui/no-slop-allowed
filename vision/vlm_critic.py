@@ -1,8 +1,8 @@
 """Multimodal Contact-Sheet VLM Critic for AI Slop & Physical/Cinematographic Coherence.
 
 Builds a single lightweight 2x3 timestamped contact sheet from sampled frames and queries
-``fal-ai/any-llm/vision`` (1 call per real candidate, ~$0.003) to detect semantic-physical
-AI artifacts that classical pixel/geometry statistics cannot see:
+``fal-ai/any-llm/vision`` (1 call per real candidate, ~$0.003, hard-capped at 20s with auto-cancel)
+to detect semantic-physical AI artifacts that classical pixel/geometry statistics cannot see:
 - Anatomy/object morphing, extra/melted limbs, impossible object warping or interpenetration
 - Severe lighting/shadow contradictions or visual corruption across frames
 
@@ -25,6 +25,8 @@ from typing import Any
 
 import cv2
 import numpy as np
+
+from .fal_geometry import call_fal_bounded
 
 VLM_ENDPOINT = os.environ.get("SLON_VLM_APP", "fal-ai/any-llm/vision")
 VLM_MODEL = os.environ.get("SLON_VLM_MODEL", "google/gemini-2.5-flash")
@@ -110,9 +112,10 @@ def run_vlm_contact_sheet_critic(
     timestamps_s: list[float],
     contact_sheet_path: str | Path,
     style: str = "",
+    timeout_s: float | None = None,
     **_: Any,
 ) -> VlmCritique | None:
-    """Upload contact sheet to ``fal-ai/any-llm/vision`` and parse structured physical/cinematography scores."""
+    """Upload contact sheet to ``fal-ai/any-llm/vision`` with bounded timeout & auto-cancel."""
     if not os.environ.get("FAL_KEY"):
         return None
     if os.environ.get("SLON_VISION_VLM", "1") == "0":
@@ -135,7 +138,7 @@ def run_vlm_contact_sheet_critic(
             "prompt": prompt,
             "image_urls": [img_url],
         }
-        res = fal_client.subscribe(VLM_ENDPOINT, arguments=args)
+        res = call_fal_bounded(VLM_ENDPOINT, arguments=args, timeout_s=timeout_s)
         raw_out = res.get("output", "") if isinstance(res, dict) else str(res)
         dur_ms = int(round((time.perf_counter() - t0) * 1000))
 

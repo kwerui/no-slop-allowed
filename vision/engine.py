@@ -290,7 +290,7 @@ def _compute_scores_and_issues(
         if intent.camera_motion_intent not in {"handheld", "dynamic"}
         else 0.0
     )
-    frozen_pen = min(0.50, max(0.0, stab.frozen_frame_ratio - 0.65) * 1.1) if media_info.kind == "video" else 0.0
+    frozen_pen = min(0.50, max(0.0, stab.frozen_frame_ratio - 0.35) * 0.80) if media_info.kind == "video" else 0.0
     jump_pen = min(0.30, stab.jump_cut_spikes * 0.08)
     dur_pen = 0.0
     if plan_duration_s and media_info.kind == "video" and plan_duration_s > 0:
@@ -789,7 +789,7 @@ def measure(
     id_risk_pen = min(0.25, id_risk_count * 0.05) if id_risk_count > 0 else 0.0
     motion_score = _clamp01(
         1.0
-        - (min(0.45, max(0.0, stab.frozen_frame_ratio - 0.70) * 1.1) if rep.media_info.kind == "video" else 0.0)
+        - (min(0.50, max(0.0, stab.frozen_frame_ratio - 0.35) * 0.80) if rep.media_info.kind == "video" else 0.0)
         - min(0.30, stab.jump_cut_spikes * 0.1)
         - (min(0.35, (dur_err - 0.35) * 0.6) if dur_err > 0.35 else 0.0)
         - id_risk_pen
