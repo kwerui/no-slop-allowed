@@ -24,7 +24,10 @@ from pathlib import Path
 
 from core.schemas import Brief, Candidate, NextAction, Plan, Shot, ToolCall
 
-IMG_APP = os.environ.get("SLON_IMG_APP", "fal-ai/flux/schnell")
+# flux-pro ultra in raw mode: live A/B 15:20 vs flux/dev on the same prompt - dev gave glowing bokeh orbs and a
+# plastic product (stock AI look), ultra-raw a believable photo. ~8 s, ~$0.06/img.
+IMG_APP = os.environ.get("SLON_IMG_APP", "fal-ai/flux-pro/v1.1-ultra")
+IMG_COST = float(os.environ.get("SLON_IMG_COST", "0.06"))
 # LTX first: 14:07 run showed abandoned Kling jobs keep the fal account's concurrent slots busy, so the
 # fallback queued behind them and 4 of 5 shots ended as stills. Kling only via SLON_VID_APP.
 VID_APP = os.environ.get("SLON_VID_APP", "fal-ai/ltx-video-13b-distilled/image-to-video")
@@ -41,8 +44,9 @@ def _font() -> str | None:
     return next((f for f in FONTS if f and Path(f).is_file()), None)
 
 
-STYLE_GUARD = ("cinematic, photographic, high detail, natural light, no text, no letters, no words, "
-               "no logos, no watermark")
+STYLE_GUARD = ("shot on 35mm film, natural skin texture with pores, subtle film grain, soft natural light, "
+               "candid and imperfect, relaxed natural hands and anatomy, "
+               "no text, no letters, no words, no signage, no logos, plain unlabeled packaging, no watermark")
 
 
 def _sha(p: Path) -> str:
@@ -73,14 +77,29 @@ async def _fal(app: str, args: dict, calls: list, cost: float = 0.0) -> dict:
 def _shot_prompt(plan: Plan, shot: Shot, feedback: NextAction | None) -> str:
     p = f"{shot.description}. Camera: {shot.camera or 'steady'}. Style: {plan.style or 'premium commercial'}. {STYLE_GUARD}"
     if feedback:
-        p += f". Fix: {feedback.instructions[:400]}"
+        # Per-shot fixes from vision ('slop:s3' ... FIX: ...) go only to that shot; generic notes stay short.
+        own = [ln.strip() for ln in feedback.instructions.splitlines()
+               if re.search(rf"(?:slop|text):{re.escape(shot.shot_id)}\b", ln)]
+        if own:
+            p += ". Fix: " + " ".join(own)[:420]
+        else:
+            p += f". Fix: {feedback.instructions[:200]}"
     return p
 
 
 async def _make_shot(plan: Plan, shot: Shot, feedback, d: Path, seed: int, calls: list) -> list[dict]:
     size, _, _ = SIZES[plan.aspect_ratio]
     prompt = _shot_prompt(plan, shot, feedback)
-    img = await _fal(IMG_APP, {"prompt": prompt, "image_size": size, "seed": seed, "num_images": 1}, calls, 0.003)
+    if "ultra" in IMG_APP:                      # ultra takes aspect_ratio, not image_size; raw = less polished look
+        img_args = {"prompt": prompt, "aspect_ratio": plan.aspect_ratio, "raw": True, "seed": seed, "num_images": 1,
+                    "safety_tolerance": "5"}
+    else:
+        img_args = {"prompt": prompt, "image_size": size, "seed": seed, "num_images": 1}
+    try:
+        img = await _fal(IMG_APP, img_args, calls, IMG_COST)
+    except Exception:                           # ultra down/slow: keep the cut alive on flux/dev
+        img = await _fal("fal-ai/flux/dev", {"prompt": prompt, "image_size": size, "seed": seed, "num_images": 1},
+                         calls, 0.025)
     img_url = img["images"][0]["url"]
     img_path = _get(img_url, d / f"{shot.shot_id}.jpg")
     assets = [{"asset_id": f"{shot.shot_id}-img", "shot_id": shot.shot_id, "kind": "image",
@@ -123,7 +142,7 @@ def _regen_set(plan: Plan, feedback: NextAction | None, parent: Candidate | None
         return ids
     named = set()
     for t in feedback.targets:
-        m = re.match(r"(?:text:)?(s\d+)$", t)
+        m = re.match(r"(?:[a-z_]+:)?(s\d+)$", t)
         if m and m.group(1) in ids:
             named.add(m.group(1))
     return named or ids

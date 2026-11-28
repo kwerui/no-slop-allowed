@@ -21,6 +21,18 @@ wording): e.g. one product-macro piece, one human story, one graphic/kinetic-typ
 is a complete shot plan a generator can execute. Be specific and visual: say exactly what is in frame,
 light, camera move. No generic stock imagery, no "dynamic montage of happy people". Respect the real
 product: name its visible distinctive features so they can be checked later.
+ANTI-SLOP RULES (image/video generators fail at these, so design around them):
+1. NO READABLE TEXT INSIDE THE SCENE. Never describe signs, labels, packaging lettering, screens with words,
+   posters, shirts with prints. All words go in on_screen_text only (it is burned in crisp later). Describe
+   products by shape, colour and material ("matte black can, white unmarked band"), never by their printed text.
+2. Generators have no memory between shots. Describe any recurring person or product IDENTICALLY in every
+   shot, in full (age, hair, clothes with colours, product shape and colours) - copy the same phrase each time.
+3. Prefer shots AI does well: macro details, silhouettes, backlit figures, hands-free product beauty shots,
+   environments, motion of light/steam/water/fabric, over-the-shoulder and wide shots. Avoid: close-ups of
+   hands doing fine tasks, people drinking/eating, faces talking, crowds, anything needing readable detail.
+4. Name concrete photographic specifics per shot: lens, light direction and colour, one honest imperfection
+   (grain, lens flare, motion blur). Avoid glossy 'perfect' symmetrical stock-photo staging.
+5. One clear idea per shot, one camera move per shot, a few strong shots beat many busy ones.
 Reply with JSON only:
 {"concepts":[{"concept":str,"format":str,"aspect_ratio":"16:9"|"9:16"|"1:1","duration_s":number,
  "style":str,"audience":str,"must_keep":[str],
