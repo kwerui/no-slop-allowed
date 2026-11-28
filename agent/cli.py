@@ -9,6 +9,7 @@ import asyncio
 import functools
 import json
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -41,7 +42,10 @@ def main(argv=None) -> int:
         jobs = [run_brief(read_brief(b), planner, mods, Path(a.out), pol, a.budget_min * 60, a.seed) for b in a.briefs]
         return await asyncio.gather(*jobs, return_exceptions=True)
 
-    results = asyncio.run(go())
+    # Not asyncio.run(): it waits for worker threads at shutdown, and a hung provider call in a thread
+    # would hold the process past the deadline even though every result is already written.
+    loop = asyncio.new_event_loop()
+    results = loop.run_until_complete(go())
     bad = 0
     for b, res in zip(a.briefs, results):
         if isinstance(res, Exception):
@@ -50,7 +54,9 @@ def main(argv=None) -> int:
         else:
             print(json.dumps({"brief": b, "video": str(res.final_video), "trace": str(res.trace_path),
                               "result": res.verdict, "score": res.score, "rounds": res.rounds}))
-    return 1 if bad else 0
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(1 if bad else 0)
 
 
 if __name__ == "__main__":

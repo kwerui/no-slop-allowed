@@ -136,3 +136,30 @@ def test_crashed_evaluator_never_wins_rollback(tmp_path):
 def test_coverage_gate_is_off_by_default():
     d = pol.decide(pol.Policy(), plan_(), "c1", vis("c1", 0.9), sem("c1", cov=0.1), can_revise=True)
     assert d.gates["brief_coverage"] is True
+
+
+def test_hung_measure_times_out_and_run_still_packages(tmp_path, monkeypatch):
+    import time as _t
+    import core.pipeline as pl
+    monkeypatch.setattr(pl, "MEASURE_TIMEOUT_S", 1.0)
+
+    def hang(**kw):
+        _t.sleep(5)
+
+    res = asyncio.run(run_brief(read_brief(BRIEF), _planner, _mods(measure_semantic=hang), tmp_path, budget_s=60,
+                                policy=pol.Policy(max_rounds=0)))
+    assert res.final_video.exists()
+    t = json.loads(res.trace_path.read_text())
+    assert any("Timeout" in r for l in t["lineage"] for r in l["decision"]["reasons"])
+
+
+def test_checkpoint_written_after_each_round(tmp_path):
+    seen = []
+
+    def render_and_peek(**kw):
+        seen.append((tmp_path / "02-nike" / "final.mp4").exists())
+        return stub_render(**kw)
+
+    asyncio.run(run_brief(read_brief(BRIEF), _planner, _mods(render=render_and_peek), tmp_path, budget_s=120,
+                          policy=pol.Policy(max_rounds=2, accept_at=0.99)))
+    assert seen[0] is False and all(seen[1:])
