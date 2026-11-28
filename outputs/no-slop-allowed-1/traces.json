@@ -1,0 +1,199 @@
+{
+ "brief": "briefs/hidden/no-slop-allowed.md",
+ "output_video": "outputs/no-slop-allowed-1/final.mp4",
+ "started_at": null,
+ "finished_at": null,
+ "note": "Run aborted after rendering: RenderTimeout in the renderer's post-render step while 12 runs shared one CPU. final.mp4 is the renderer's own output for this storyboard, unedited. Not measured/decided by core.",
+ "steps": [
+  {
+   "id": "step-creative",
+   "name": "creative",
+   "model": "fal-ai/flux/schnell -> fal-ai/ltx-video-13b-distilled + fal-ai/stable-audio",
+   "inputs": {
+    "storyboard": {
+     "brief_id": "no-slop-allowed",
+     "storyboard_id": "plan_9b5078314f26-r0",
+     "output": {
+      "width": 1080,
+      "height": 1080,
+      "fps": "30/1",
+      "fit": "cover",
+      "background": "black"
+     },
+     "shots": [
+      {
+       "shot_id": "s1",
+       "duration_s": 1.4,
+       "fit": "cover"
+      },
+      {
+       "shot_id": "s2",
+       "duration_s": 2.0,
+       "fit": "cover",
+       "on_screen_text": "ONE DAY",
+       "text_position": "bottom"
+      },
+      {
+       "shot_id": "s3",
+       "duration_s": 1.9,
+       "fit": "cover"
+      },
+      {
+       "shot_id": "s4",
+       "duration_s": 2.2,
+       "fit": "cover"
+      },
+      {
+       "shot_id": "s5",
+       "duration_s": 2.1,
+       "fit": "cover",
+       "on_screen_text": "$4,000",
+       "text_position": "bottom"
+      },
+      {
+       "shot_id": "s6",
+       "duration_s": 1.9,
+       "fit": "cover"
+      },
+      {
+       "shot_id": "s7",
+       "duration_s": 2.3,
+       "fit": "cover",
+       "on_screen_text": "NO SLOP",
+       "text_position": "bottom"
+      },
+      {
+       "shot_id": "s8",
+       "duration_s": 2.2,
+       "fit": "cover"
+      }
+     ],
+     "audio": {
+      "music": {
+       "asset_id": "music",
+       "gain_db": -6,
+       "fade_in_s": 0.3,
+       "fade_out_s": 1.0,
+       "loop": true
+      },
+      "on_missing": "none"
+     }
+    }
+   },
+   "prompt": null,
+   "tool_calls": [
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Extreme close-up: pristine white paper with 'BRIEF' in typewriter font sits on Ramen Space's battered wooden table, someone's thumb and forefinger enter frame and deliberately tear it in half vertically, exposing raw paper fibers. Camera: Handheld macro, 35mm lens, f/2.0, natural window light, locked on paper as it tears. Style: Gritty handheld verité, available light only, warm practical sources vs cold laptop glow, physicality over VFX, the brief becomes a used tool not a magic trick. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 792253315
+     },
+     "result": {
+      "asset": "s1.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "One paper half is folded into a crude tent shape and shoved under laptop to prop it at angle, we see through gap: someone's fingers typing on keyboard, fal interface visible on screen, exposed brick wall of Ramen Space behind. Camera: Ground-level profile view, 24mm lens, shallow focus on paper wedge, handheld breathing. Style: Gritty handheld verité, available light only, warm practical sources vs cold laptop glow, physicality over VFX, the brief becomes a used tool not a magic trick. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 792253316
+     },
+     "result": {
+      "asset": "s2.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Other paper half sits under a sweating coffee cup on different table, brown ring staining it, someone grabs it and scribbles 'shot duration = 1.8s' in blue pen across the stain while laptop with 36 Labs sticker sits adjacent. Camera: Top-down handheld, 50mm lens, pen enters frame and writes in real-time. Style: Gritty handheld verité, available light only, warm practical sources vs cold laptop glow, physicality over VFX, the brief becomes a used tool not a magic trick. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 792253317
+     },
+     "result": {
+      "asset": "s3.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Corner of paper gets ripped off and used to wipe ramen broth from someone's laptop keyboard, now greasy and translucent, tossed onto pile of similar scraps on table, each scrap covered in different handwritten code snippets. Camera: Close profile of hands wiping keys with paper, then toss to pile, continuous handheld motion. Style: Gritty handheld verité, available light only, warm practical sources vs cold laptop glow, physicality over VFX, the brief becomes a used tool not a magic trick. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 792253318
+     },
+     "result": {
+      "asset": "s4.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Wide shot: Ramen Space wall at end of day, six torn and stained paper fragments taped together in rough grid with clear tape, overlapping edges, stains and annotations visible, industrial string lights overhead casting shadows. Camera: Locked tripod medium shot, slightly low angle looking up at wall, available light only. Style: Gritty handheld verité, available light only, warm practical sources vs cold laptop glow, physicality over VFX, the brief becomes a used tool not a magic trick. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 792253319
+     },
+     "result": {
+      "asset": "s5.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Tight on reconstructed brief taped to wall, right side of frame, left side shows laptop monitor playing finished video (monitor screen visible but not content), someone's hand reaches in and taps the taped paper, then points at screen. Camera: Locked two-shot, 85mm lens, paper and screen both in frame, f/4 for depth. Style: Gritty handheld verité, available light only, warm practical sources vs cold laptop glow, physicality over VFX, the brief becomes a used tool not a magic trick. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 792253320
+     },
+     "result": {
+      "asset": "s6.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Push in on the taped-together brief on wall: visible coffee stains, grease spots, torn edges, annotations in multiple pen colors reading 'fal API', 'shot 3 render', 'cut at 1.8s', ramen splash, all evidence of being physically used as tool during build. Camera: Slow manual push-in, 50mm lens, locked tripod becoming handheld for final inches. Style: Gritty handheld verité, available light only, warm practical sources vs cold laptop glow, physicality over VFX, the brief becomes a used tool not a magic trick. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 792253321
+     },
+     "result": {
+      "asset": "s7.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Rack focus: foreground shows fal logo sticker on laptop lid in sharp focus, background blurs then sharpens to show team member peeling one fragment of the brief off the wall and folding it into their pocket as keepsake, Dalston neon visible through Ramen Space window behind. Camera: 85mm lens, f/2.0 to f/5.6 focus pull, handheld micro-adjustments. Style: Gritty handheld verité, available light only, warm practical sources vs cold laptop glow, physicality over VFX, the brief becomes a used tool not a magic trick. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 792253322
+     },
+     "result": {
+      "asset": "s8.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/stable-audio",
+     "arguments": {
+      "prompt": null,
+      "seed": null
+     },
+     "result": {
+      "asset": "music.wav"
+     }
+    }
+   ],
+   "outputs": {
+    "assets": [
+     "s1-img",
+     "s2-img",
+     "s3-img",
+     "s4-img",
+     "s5-img",
+     "s6-img",
+     "s7-img",
+     "s8-img",
+     "music"
+    ]
+   },
+   "duration_ms": null
+  }
+ ],
+ "final": {
+  "why": "render output, run aborted before measurement",
+  "verdict": null,
+  "score": null
+ },
+ "source_run": "hidden/no-slop-allowed-v1",
+ "source_kind": "renderer output (run aborted after render)"
+}

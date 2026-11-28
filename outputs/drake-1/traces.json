@@ -1,0 +1,203 @@
+{
+ "brief": "briefs/hidden/drake.md",
+ "output_video": "outputs/drake-1/final.mp4",
+ "started_at": null,
+ "finished_at": null,
+ "note": "Run aborted after rendering: RenderTimeout in the renderer's post-render step while 12 runs shared one CPU. final.mp4 is the renderer's own output for this storyboard, unedited. Not measured/decided by core.",
+ "steps": [
+  {
+   "id": "step-creative",
+   "name": "creative",
+   "model": "fal-ai/flux/schnell -> fal-ai/ltx-video-13b-distilled + fal-ai/stable-audio",
+   "inputs": {
+    "storyboard": {
+     "brief_id": "drake",
+     "storyboard_id": "plan_fcb2d7c93cf5-r0",
+     "output": {
+      "width": 1080,
+      "height": 1080,
+      "fps": "30/1",
+      "fit": "cover",
+      "background": "black"
+     },
+     "shots": [
+      {
+       "shot_id": "s1",
+       "duration_s": 1.3,
+       "fit": "cover"
+      },
+      {
+       "shot_id": "s2",
+       "duration_s": 2.1,
+       "fit": "cover",
+       "on_screen_text": "TAKE CARE",
+       "text_position": "bottom"
+      },
+      {
+       "shot_id": "s3",
+       "duration_s": 1.8,
+       "fit": "cover"
+      },
+      {
+       "shot_id": "s4",
+       "duration_s": 2.3,
+       "fit": "cover",
+       "on_screen_text": "VIEWS",
+       "text_position": "bottom"
+      },
+      {
+       "shot_id": "s5",
+       "duration_s": 2.0,
+       "fit": "cover",
+       "on_screen_text": "SCORPION",
+       "text_position": "bottom"
+      },
+      {
+       "shot_id": "s6",
+       "duration_s": 1.9,
+       "fit": "cover"
+      },
+      {
+       "shot_id": "s7",
+       "duration_s": 2.2,
+       "fit": "cover",
+       "on_screen_text": "HIP-HOP R&B POP",
+       "text_position": "bottom"
+      },
+      {
+       "shot_id": "s8",
+       "duration_s": 1.4,
+       "fit": "cover",
+       "on_screen_text": "DRAKERELATED.COM",
+       "text_position": "bottom"
+      }
+     ],
+     "audio": {
+      "music": {
+       "asset_id": "music",
+       "gain_db": -6,
+       "fade_in_s": 0.3,
+       "fade_out_s": 1.0,
+       "loop": true
+      },
+      "on_missing": "none"
+     }
+    }
+   },
+   "prompt": null,
+   "tool_calls": [
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Genius.com page loads showing 'Started From The Bottom' lyrics, three different user cursors appear simultaneously hovering over 'the bottom', each cursor is different OS (Mac arrow, Windows pointer, Linux hand). Camera: Direct screen recording 1920x1920, no camera movement, compression set to 85% quality to show real digital texture. Style: Raw screen recording aesthetic with actual Genius.com interface, multiple cursor battles, real user annotations fighting for dominance, compression artifacts intentional, feels like watching collaborative chaos unfold. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 279974110
+     },
+     "result": {
+      "asset": "s1.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "User 'TorontoTruth416' highlights 'the bottom' and annotation box explodes open with essay about Weston Road, immediately user 'DrizzyScholar' posts competing annotation claiming it references Degrassi salary, upvotes tick up in real-time on both (127 vs 89). Camera: Same locked screen recording, annotation boxes stack and overlap creating visual chaos. Style: Raw screen recording aesthetic with actual Genius.com interface, multiple cursor battles, real user annotations fighting for dominance, compression artifacts intentional, feels like watching collaborative chaos unfold. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 279974111
+     },
+     "result": {
+      "asset": "s2.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Quick scroll down lyrics page, cursor highlights 'Views from the 6' line, four annotations pop simultaneously each interpreting '6' differently: area code 416, six Toronto boroughs, sixth album, June (sixth month), all with citation links. Camera: Screen recording with mouse wheel scroll blur, annotations appear as overlapping browser windows. Style: Raw screen recording aesthetic with actual Genius.com interface, multiple cursor battles, real user annotations fighting for dominance, compression artifacts intentional, feels like watching collaborative chaos unfold. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 279974112
+     },
+     "result": {
+      "asset": "s3.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Split-screen appears showing two users editing same annotation in real-time: left side types 'Drake references his mother Sandi', right side simultaneously types 'this is about Sophie Brussaux', text cursor conflicts create garbled hybrid sentence before one wins. Camera: Screen recording now shows two browser windows side-by-side, text appears character-by-character with lag. Style: Raw screen recording aesthetic with actual Genius.com interface, multiple cursor battles, real user annotations fighting for dominance, compression artifacts intentional, feels like watching collaborative chaos unfold. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 279974113
+     },
+     "result": {
+      "asset": "s4.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "User highlights 'Kiki do you love me' and annotation explodes with 73 comments arguing pronunciation, spelling, identity of Kiki, comment thread scrolls rapidly showing timestamps from 2018-2024, some deleted by moderators [removed]. Camera: Screen recording zooms into comment section, scroll speed increases showing years of debate compressed. Style: Raw screen recording aesthetic with actual Genius.com interface, multiple cursor battles, real user annotations fighting for dominance, compression artifacts intentional, feels like watching collaborative chaos unfold. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 279974114
+     },
+     "result": {
+      "asset": "s5.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Genius 'Verified Annotation' badge appears on one interpretation, all other annotations gray out and collapse, downvoted annotations disappear, single golden crown icon appears next to winning user 'OVOArchivist', their profile shows 847 Drake annotations. Camera: Screen recording with UI animation of badge appearing, other elements fading, slight bloom effect on gold badge. Style: Raw screen recording aesthetic with actual Genius.com interface, multiple cursor battles, real user annotations fighting for dominance, compression artifacts intentional, feels like watching collaborative chaos unfold. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 279974115
+     },
+     "result": {
+      "asset": "s6.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Browser tabs across top show 23 open Drake song pages on Genius, cursor clicks between 'Marvin's Room', 'Hotline Bling', 'God's Plan' tabs rapidly, each shows different annotation wars in progress, some with [LOCKED] moderator notices. Camera: Screen recording focuses on browser tab bar, tabs flash as cursor clicks between them creating strobe effect. Style: Raw screen recording aesthetic with actual Genius.com interface, multiple cursor battles, real user annotations fighting for dominance, compression artifacts intentional, feels like watching collaborative chaos unfold. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 279974116
+     },
+     "result": {
+      "asset": "s7.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Final zoom out shows full desktop: 23 Genius tabs, Wikipedia page on Toronto open, Google Maps of Weston Road, YouTube playing Drake interview, drakerelated.com in address bar typed but not yet entered, cursor hovers over Enter key. Camera: Screen recording pulls back to show entire desktop workspace, cursor trembles slightly over Enter key suggesting human hesitation. Style: Raw screen recording aesthetic with actual Genius.com interface, multiple cursor battles, real user annotations fighting for dominance, compression artifacts intentional, feels like watching collaborative chaos unfold. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 279974117
+     },
+     "result": {
+      "asset": "s8.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/stable-audio",
+     "arguments": {
+      "prompt": null,
+      "seed": null
+     },
+     "result": {
+      "asset": "music.wav"
+     }
+    }
+   ],
+   "outputs": {
+    "assets": [
+     "s1-img",
+     "s2-img",
+     "s3-img",
+     "s4-img",
+     "s5-img",
+     "s6-img",
+     "s7-img",
+     "s8-img",
+     "music"
+    ]
+   },
+   "duration_ms": null
+  }
+ ],
+ "final": {
+  "why": "render output, run aborted before measurement",
+  "verdict": null,
+  "score": null
+ },
+ "source_run": "hidden/drake-v1",
+ "source_kind": "renderer output (run aborted after render)"
+}

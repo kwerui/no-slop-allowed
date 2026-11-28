@@ -1,0 +1,137 @@
+{
+ "brief": "briefs/hidden/no-slop-allowed.md",
+ "output_video": "outputs/no-slop-allowed-2/final.mp4",
+ "started_at": null,
+ "finished_at": null,
+ "note": "Run aborted after rendering: RenderTimeout in the renderer's post-render step while 12 runs shared one CPU. final.mp4 is the renderer's own output for this storyboard, unedited. Not measured/decided by core.",
+ "steps": [
+  {
+   "id": "step-creative",
+   "name": "creative",
+   "model": "fal-ai/flux/schnell -> fal-ai/ltx-video-13b-distilled + fal-ai/stable-audio",
+   "inputs": {
+    "storyboard": {
+     "brief_id": "no-slop-allowed",
+     "storyboard_id": "plan_7a33d68fb39f-r0",
+     "output": {
+      "width": 1920,
+      "height": 1080,
+      "fps": "30/1",
+      "fit": "cover",
+      "background": "black"
+     },
+     "shots": [
+      {
+       "shot_id": "s1",
+       "duration_s": 3.0,
+       "fit": "cover",
+       "on_screen_text": "No Slop Allowed",
+       "text_position": "bottom"
+      },
+      {
+       "shot_id": "s2",
+       "duration_s": 3.0,
+       "fit": "cover",
+       "on_screen_text": "What it does",
+       "text_position": "bottom"
+      },
+      {
+       "shot_id": "s3",
+       "duration_s": 3.0,
+       "fit": "cover",
+       "on_screen_text": "Made for you",
+       "text_position": "bottom"
+      },
+      {
+       "shot_id": "s4",
+       "duration_s": 3.0,
+       "fit": "cover",
+       "on_screen_text": "https://luma.com/x0qhqiyl",
+       "text_position": "bottom"
+      }
+     ],
+     "audio": {
+      "music": {
+       "asset_id": "music",
+       "gain_db": -6,
+       "fade_in_s": 0.3,
+       "fade_out_s": 1.0,
+       "loop": true
+      },
+      "on_missing": "none"
+     }
+    }
+   },
+   "prompt": null,
+   "tool_calls": [
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "No Slop Allowed: hero detail. Camera: steady. Style: clean studio light. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 16411726
+     },
+     "result": {
+      "asset": "s1.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "what it does, in one image. Camera: steady. Style: clean studio light. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 16411727
+     },
+     "result": {
+      "asset": "s2.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "who it is for. Camera: steady. Style: clean studio light. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 16411728
+     },
+     "result": {
+      "asset": "s3.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "logo and URL end card. Camera: steady. Style: clean studio light. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 16411729
+     },
+     "result": {
+      "asset": "s4.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/stable-audio",
+     "arguments": {
+      "prompt": null,
+      "seed": null
+     },
+     "result": {
+      "asset": "music.wav"
+     }
+    }
+   ],
+   "outputs": {
+    "assets": [
+     "s1-img",
+     "s2-img",
+     "s3-img",
+     "s4-img",
+     "music"
+    ]
+   },
+   "duration_ms": null
+  }
+ ],
+ "final": {
+  "why": "render output, run aborted before measurement",
+  "verdict": null,
+  "score": null
+ },
+ "source_run": "hidden-backup/no-slop-allowed-v1",
+ "source_kind": "renderer output (run aborted after render)"
+}

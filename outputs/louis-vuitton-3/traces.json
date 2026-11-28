@@ -1,0 +1,4714 @@
+{
+ "brief": "briefs/hidden/louis-vuitton.md",
+ "output_video": "outputs/louis-vuitton-3/final.mp4",
+ "run_id": "run_8f166dc4aa68",
+ "started_at": "2026-11-28T15:36:00Z",
+ "finished_at": "2026-11-28T15:44:04Z",
+ "steps": [
+  {
+   "id": "step-1",
+   "name": "plan",
+   "model": null,
+   "inputs": {
+    "brief": {
+     "schema_version": "0.1",
+     "brief_id": "louis-vuitton",
+     "path": "briefs/hidden/louis-vuitton.md",
+     "title": "Louis Vuitton",
+     "url": "https://www.louisvuitton.com/",
+     "text": "# Louis Vuitton\n\nURL: https://www.louisvuitton.com/\n\nA French fashion house founded in Paris in 1854 as a trunk maker. Its collections include luggage, handbags, clothing, shoes and accessories."
+    }
+   },
+   "prompt": null,
+   "tool_calls": [],
+   "outputs": {
+    "planner": "template",
+    "reason": "offline",
+    "plan": {
+     "schema_version": "0.1",
+     "plan_id": "plan_0e0e8ca9eaf0",
+     "brief_id": "louis-vuitton",
+     "concept": "Product-first teaser for Louis Vuitton",
+     "format": "12s 16:9 teaser",
+     "aspect_ratio": "16:9",
+     "duration_s": 12.0,
+     "style": "clean studio light",
+     "audience": "",
+     "must_keep": [
+      "Louis Vuitton"
+     ],
+     "shots": [
+      {
+       "schema_version": "0.1",
+       "shot_id": "s1",
+       "duration_s": 3.0,
+       "description": "Louis Vuitton: hero detail",
+       "camera": "",
+       "on_screen_text": "Louis Vuitton",
+       "audio": ""
+      },
+      {
+       "schema_version": "0.1",
+       "shot_id": "s2",
+       "duration_s": 3.0,
+       "description": "what it does, in one image",
+       "camera": "",
+       "on_screen_text": "What it does",
+       "audio": ""
+      },
+      {
+       "schema_version": "0.1",
+       "shot_id": "s3",
+       "duration_s": 3.0,
+       "description": "who it is for",
+       "camera": "",
+       "on_screen_text": "Made for you",
+       "audio": ""
+      },
+      {
+       "schema_version": "0.1",
+       "shot_id": "s4",
+       "duration_s": 3.0,
+       "description": "logo and URL end card",
+       "camera": "",
+       "on_screen_text": "https://www.louisvuitton.com/",
+       "audio": ""
+      }
+     ],
+     "alternatives": [],
+     "seed": 21002
+    }
+   },
+   "duration_ms": 0,
+   "started_at": "2026-11-28T15:36:00Z"
+  },
+  {
+   "id": "step-2",
+   "name": "render",
+   "model": "fal-ai/flux/schnell -> fal-ai/ltx-video-13b-distilled/image-to-video + fal-ai/stable-audio",
+   "inputs": {
+    "round": 0,
+    "feedback": null,
+    "parent_id": null
+   },
+   "prompt": "Product-first teaser for Louis Vuitton",
+   "tool_calls": [
+    {
+     "schema_version": "0.1",
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "logo and URL end card. Camera: steady. Style: clean studio light. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "image_size": "landscape_16_9",
+      "seed": 1045660009,
+      "num_images": 1
+     },
+     "result": {
+      "images": [
+       {
+        "url": "https://v3b.fal.media/files/b/0ab44bc1/nKsffQBRlNC9MLYDNkfSp.jpg",
+        "width": 1024,
+        "height": 576,
+        "content_type": "image/jpeg"
+       }
+      ],
+      "timings": {
+       "inference": 0.3542497739999817
+      },
+      "seed": 1045660009
+     },
+     "duration_ms": 173224,
+     "cost_usd": 0.003
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Louis Vuitton: hero detail. Camera: steady. Style: clean studio light. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "image_size": "landscape_16_9",
+      "seed": 1045660006,
+      "num_images": 1
+     },
+     "result": {
+      "images": [
+       {
+        "url": "https://v3b.fal.media/files/b/0ab44bc1/qvh6nTcg0d6zu9qC6ZALz.jpg",
+        "width": 1024,
+        "height": 576,
+        "content_type": "image/jpeg"
+       }
+      ],
+      "timings": {
+       "inference": 0.35057449499981885
+      },
+      "seed": 1045660006
+     },
+     "duration_ms": 174773,
+     "cost_usd": 0.003
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "what it does, in one image. Camera: steady. Style: clean studio light. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "image_size": "landscape_16_9",
+      "seed": 1045660007,
+      "num_images": 1
+     },
+     "result": {
+      "images": [
+       {
+        "url": "https://v3b.fal.media/files/b/0ab44bc1/CSSRng5zrDh6QRERmPIxe.jpg",
+        "width": 1024,
+        "height": 576,
+        "content_type": "image/jpeg"
+       }
+      ],
+      "timings": {
+       "inference": 0.35195372399994085
+      },
+      "seed": 1045660007
+     },
+     "duration_ms": 176089,
+     "cost_usd": 0.003
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "who it is for. Camera: steady. Style: clean studio light. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "image_size": "landscape_16_9",
+      "seed": 1045660008,
+      "num_images": 1
+     },
+     "result": {
+      "images": [
+       {
+        "url": "https://v3b.fal.media/files/b/0ab44bc1/fjRe2zdos3GFGYQWQpRtF.jpg",
+        "width": 1024,
+        "height": 576,
+        "content_type": "image/jpeg"
+       }
+      ],
+      "timings": {
+       "inference": 0.3540229049995105
+      },
+      "seed": 1045660008
+     },
+     "duration_ms": 176975,
+     "cost_usd": 0.003
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "fal-ai/stable-audio",
+     "arguments": {
+      "prompt": "instrumental music bed for a short ad: clean studio light. no vocals",
+      "seconds_total": 14
+     },
+     "result": {
+      "audio_file": {
+       "url": "https://v3b.fal.media/files/b/0ab44bd5/2_rLiPQrT1LL95Q0-ZfrB.wav",
+       "content_type": "audio/wav",
+       "file_name": "2_rLiPQrT1LL95Q0-ZfrB.wav",
+       "file_size": 2469678
+      }
+     },
+     "duration_ms": 371299,
+     "cost_usd": 0.05
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffprobe",
+     "arguments": {
+      "argv": [
+       "ffprobe",
+       "-v",
+       "error",
+       "-print_format",
+       "json",
+       "-show_format",
+       "-show_streams",
+       "file:s1.jpg"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 120,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-v",
+       "error",
+       "-i",
+       "file:s1.jpg",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 134,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffprobe",
+     "arguments": {
+      "argv": [
+       "ffprobe",
+       "-v",
+       "error",
+       "-print_format",
+       "json",
+       "-show_format",
+       "-show_streams",
+       "file:s2.jpg"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 124,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-v",
+       "error",
+       "-i",
+       "file:s2.jpg",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 135,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffprobe",
+     "arguments": {
+      "argv": [
+       "ffprobe",
+       "-v",
+       "error",
+       "-print_format",
+       "json",
+       "-show_format",
+       "-show_streams",
+       "file:s3.jpg"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 121,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-v",
+       "error",
+       "-i",
+       "file:s3.jpg",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 128,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffprobe",
+     "arguments": {
+      "argv": [
+       "ffprobe",
+       "-v",
+       "error",
+       "-print_format",
+       "json",
+       "-show_format",
+       "-show_streams",
+       "file:s4.jpg"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 119,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-v",
+       "error",
+       "-i",
+       "file:s4.jpg",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 130,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffprobe",
+     "arguments": {
+      "argv": [
+       "ffprobe",
+       "-v",
+       "error",
+       "-print_format",
+       "json",
+       "-show_format",
+       "-show_streams",
+       "file:music.wav"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 162,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-v",
+       "error",
+       "-i",
+       "file:music.wav",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 169,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-nostats",
+       "-v",
+       "info",
+       "-f",
+       "lavfi",
+       "-i",
+       "color=c=black:s=5760x2160:r=1:d=4",
+       "-vf",
+       "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),drawtext=textfile=m001.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,1),drawtext=textfile=m002.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,2),drawtext=textfile=m003.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,3),bbox=min_val=16",
+       "-frames:v",
+       "4",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 320,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-nostats",
+       "-v",
+       "info",
+       "-f",
+       "lavfi",
+       "-i",
+       "color=c=black:s=5760x2160:r=1:d=1",
+       "-vf",
+       "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),bbox=min_val=16",
+       "-frames:v",
+       "1",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 189,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-nostats",
+       "-v",
+       "info",
+       "-f",
+       "lavfi",
+       "-i",
+       "color=c=black:s=5760x2160:r=1:d=5",
+       "-vf",
+       "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),drawtext=textfile=m001.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,1),drawtext=textfile=m002.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,2),drawtext=textfile=m003.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,3),drawtext=textfile=m004.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,4),bbox=min_val=16",
+       "-frames:v",
+       "5",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 351,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-nostats",
+       "-v",
+       "info",
+       "-f",
+       "lavfi",
+       "-i",
+       "color=c=black:s=5760x2160:r=1:d=1",
+       "-vf",
+       "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),bbox=min_val=16",
+       "-frames:v",
+       "1",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 175,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-nostats",
+       "-v",
+       "info",
+       "-f",
+       "lavfi",
+       "-i",
+       "color=c=black:s=5760x2160:r=1:d=5",
+       "-vf",
+       "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),drawtext=textfile=m001.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,1),drawtext=textfile=m002.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,2),drawtext=textfile=m003.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,3),drawtext=textfile=m004.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,4),bbox=min_val=16",
+       "-frames:v",
+       "5",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 343,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-nostats",
+       "-v",
+       "info",
+       "-f",
+       "lavfi",
+       "-i",
+       "color=c=black:s=5760x2160:r=1:d=1",
+       "-vf",
+       "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),bbox=min_val=16",
+       "-frames:v",
+       "1",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 178,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-nostats",
+       "-v",
+       "info",
+       "-f",
+       "lavfi",
+       "-i",
+       "color=c=black:s=5760x2160:r=1:d=3",
+       "-vf",
+       "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),drawtext=textfile=m001.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,1),drawtext=textfile=m002.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,2),bbox=min_val=16",
+       "-frames:v",
+       "3",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 259,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-nostats",
+       "-v",
+       "info",
+       "-f",
+       "lavfi",
+       "-i",
+       "color=c=black:s=5760x2160:r=1:d=1",
+       "-vf",
+       "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),bbox=min_val=16",
+       "-frames:v",
+       "1",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 199,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-y",
+       "-v",
+       "error",
+       "-f",
+       "image2",
+       "-pattern_type",
+       "none",
+       "-loop",
+       "1",
+       "-framerate",
+       "30/1",
+       "-t",
+       "3.033333",
+       "-i",
+       "file:s1.jpg",
+       "-f",
+       "image2",
+       "-pattern_type",
+       "none",
+       "-loop",
+       "1",
+       "-framerate",
+       "30/1",
+       "-t",
+       "3.033333",
+       "-i",
+       "file:s2.jpg",
+       "-f",
+       "image2",
+       "-pattern_type",
+       "none",
+       "-loop",
+       "1",
+       "-framerate",
+       "30/1",
+       "-t",
+       "3.033333",
+       "-i",
+       "file:s3.jpg",
+       "-f",
+       "image2",
+       "-pattern_type",
+       "none",
+       "-loop",
+       "1",
+       "-framerate",
+       "30/1",
+       "-t",
+       "3.033333",
+       "-i",
+       "file:s4.jpg",
+       "-stream_loop",
+       "-1",
+       "-i",
+       "file:music.wav",
+       "-filter_complex",
+       "[0:v:0]fps=30/1,trim=end_frame=90,setpts=PTS-STARTPTS,scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1920:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v0];[1:v:0]fps=30/1,trim=end_frame=90,setpts=PTS-STARTPTS,scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1920:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v1];[2:v:0]fps=30/1,trim=end_frame=90,setpts=PTS-STARTPTS,scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1920:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v2];[3:v:0]fps=30/1,trim=end_frame=90,setpts=PTS-STARTPTS,scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1920:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v3];[v0][v1][v2][v3]concat=n=4:v=1:a=0[vcat];[vcat]drawtext=textfile=t000.txt:fontfile=font.ttf:fontsize=70:fontcolor=0xFFFFFF:line_spacing=18:text_align=C:expansion=none:x=704+(512-text_w)/2:y=948:box=1:boxcolor=black@0.45:boxborderw=24:enable=between(n\\,0\\,89),drawtext=textfile=t001.txt:fontfile=font.ttf:fontsize=70:fontcolor=0xFFFFFF:line_spacing=18:text_align=C:expansion=none:x=712+(496-text_w)/2:y=948:box=1:boxcolor=black@0.45:boxborderw=24:enable=between(n\\,90\\,179),drawtext=textfile=t002.txt:fontfile=font.ttf:fontsize=70:fontcolor=0xFFFFFF:line_spacing=18:text_align=C:expansion=none:x=706+(508-text_w)/2:y=934:box=1:boxcolor=black@0.45:boxborderw=24:enable=between(n\\,180\\,269),drawtext=textfile=t003.txt:fontfile=font.ttf:fontsize=70:fontcolor=0xFFFFFF:line_spacing=18:text_align=C:expansion=none:x=367+(1185-text_w)/2:y=934:box=1:boxcolor=black@0.45:boxborderw=24:enable=between(n\\,270\\,359)[vout];[4:a:0]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,atrim=end_sample=576000,volume=-6.00dB,afade=t=in:st=0:d=0.300000,afade=t=out:st=11.000000:d=1.000000,apad=whole_len=576000[a0];[a0]atrim=end_sample=576000[aout]",
+       "-map",
+       "[vout]",
+       "-map",
+       "[aout]",
+       "-c:v",
+       "libx264",
+       "-preset",
+       "medium",
+       "-crf",
+       "18",
+       "-pix_fmt",
+       "yuv420p",
+       "-profile:v",
+       "high",
+       "-tune",
+       "film",
+       "-color_range",
+       "tv",
+       "-colorspace",
+       "bt709",
+       "-color_primaries",
+       "bt709",
+       "-color_trc",
+       "bt709",
+       "-r",
+       "30/1",
+       "-frames:v",
+       "360",
+       "-c:a",
+       "aac",
+       "-b:a",
+       "192k",
+       "-ar",
+       "48000",
+       "-ac",
+       "2",
+       "-map_metadata",
+       "-1",
+       "-fflags",
+       "+bitexact",
+       "-flags:v",
+       "+bitexact",
+       "-flags:a",
+       "+bitexact",
+       "-movflags",
+       "+faststart",
+       "-f",
+       "mp4",
+       "file:final.partial.mp4"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 19490,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-nostats",
+       "-v",
+       "info",
+       "-i",
+       "file:final.mp4",
+       "-map",
+       "0:a:0",
+       "-af",
+       "loudnorm=I=-14.0:TP=-1.0:LRA=50.0:print_format=json",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 1110,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-nostats",
+       "-y",
+       "-v",
+       "info",
+       "-i",
+       "file:final.mp4",
+       "-map",
+       "0:v:0",
+       "-map",
+       "0:a:0",
+       "-c:v",
+       "copy",
+       "-af",
+       "loudnorm=I=-14.0:TP=-1.0:LRA=1.9:measured_I=-16.96:measured_TP=-5.93:measured_LRA=1.90:measured_thresh=-27.13:offset=0.13:linear=true:print_format=json",
+       "-c:a",
+       "aac",
+       "-b:a",
+       "192k",
+       "-ar",
+       "48000",
+       "-ac",
+       "2",
+       "-map_metadata",
+       "-1",
+       "-fflags",
+       "+bitexact",
+       "-flags:a",
+       "+bitexact",
+       "-movflags",
+       "+faststart",
+       "-f",
+       "mp4",
+       "file:final.loudnorm.partial.mp4"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 1418,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffprobe",
+     "arguments": {
+      "argv": [
+       "ffprobe",
+       "-v",
+       "error",
+       "-print_format",
+       "json",
+       "-show_format",
+       "-show_streams",
+       "-count_frames",
+       "file:final.mp4"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 3703,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-v",
+       "error",
+       "-i",
+       "file:final.mp4",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 2848,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-nostats",
+       "-v",
+       "info",
+       "-i",
+       "file:final.mp4",
+       "-vf",
+       "blackdetect=d=0.5:pix_th=0.10",
+       "-af",
+       "ebur128=peak=true",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 3250,
+     "cost_usd": 0.0
+    }
+   ],
+   "outputs": {
+    "candidate": {
+     "schema_version": "0.1",
+     "candidate_id": "cand_0c8db17b0ef2",
+     "brief_id": "louis-vuitton",
+     "plan_id": "plan_0e0e8ca9eaf0",
+     "parent_id": null,
+     "round": 0,
+     "kind": "video",
+     "asset_uri": "/home/pi/.openclaw/workspace/projects/hackathons/no-slop-hack-2026/repo/outputs/hidden-backup/louis-vuitton-v3/louis-vuitton/work/creative-r0/render/final.mp4",
+     "duration_s": 12.01,
+     "model": "fal-ai/flux/schnell -> fal-ai/ltx-video-13b-distilled/image-to-video + fal-ai/stable-audio",
+     "prompt": "Product-first teaser for Louis Vuitton",
+     "seed": 1045660006,
+     "params": {
+      "creative_dir": "outputs/hidden-backup/louis-vuitton-v3/louis-vuitton/work/creative-r0",
+      "regenerated": [
+       "s1",
+       "s2",
+       "s3",
+       "s4"
+      ],
+      "failed": [],
+      "render": {
+       "render_id": "rn_839e83c85c3553def270",
+       "timeline_id": "tl_c2575737bddaf2a0d03e",
+       "sha256": "66a83ec33f7d2674ea36c83aee2392ab62efae44016cf96948d2a03ae05ab14d",
+       "width": 1920,
+       "height": 1080,
+       "fps": "30/1",
+       "qc": {
+        "technical_pass": true,
+        "decision": "pending_core",
+        "note": "Technical file QC only (decode, timing, format, loudness measurements). It is not an evaluation of creative or advertising quality and does not accept the video: the decision belongs to core (Nikolay).",
+        "warnings": [],
+        "loudness": {
+         "integrated_lufs": -13.8,
+         "true_peak_dbtp": -3.0,
+         "loudness_range_lu": 0.6,
+         "target": {
+          "target_lufs": -14.0,
+          "true_peak_dbtp": -1.0,
+          "lra": null,
+          "tolerance_lu": 1.0,
+          "true_peak_tolerance_db": 0.5
+         },
+         "normalization": {
+          "applied": true,
+          "normalization_type": "linear",
+          "target": {
+           "target_lufs": -14.0,
+           "true_peak_dbtp": -1.0,
+           "lra": null,
+           "tolerance_lu": 1.0,
+           "true_peak_tolerance_db": 0.5
+          },
+          "lra_target": 1.9,
+          "pass1": {
+           "input_i": "-16.96",
+           "input_tp": "-5.93",
+           "input_lra": "1.90",
+           "input_thresh": "-27.13",
+           "target_offset": "0.13"
+          },
+          "pass2": {
+           "output_i": "-13.75",
+           "output_tp": "-2.97",
+           "output_lra": "0.60",
+           "normalization_type": "linear"
+          }
+         }
+        },
+        "failed_checks": []
+       }
+      }
+     },
+     "fal_request_ids": [],
+     "cost_usd": 0.062,
+     "latency_ms": null,
+     "tool_calls": [
+      {
+       "schema_version": "0.1",
+       "tool": "fal-ai/flux/schnell",
+       "arguments": {
+        "prompt": "logo and URL end card. Camera: steady. Style: clean studio light. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+        "image_size": "landscape_16_9",
+        "seed": 1045660009,
+        "num_images": 1
+       },
+       "result": {
+        "images": [
+         {
+          "url": "https://v3b.fal.media/files/b/0ab44bc1/nKsffQBRlNC9MLYDNkfSp.jpg",
+          "width": 1024,
+          "height": 576,
+          "content_type": "image/jpeg"
+         }
+        ],
+        "timings": {
+         "inference": 0.3542497739999817
+        },
+        "seed": 1045660009
+       },
+       "duration_ms": 173224,
+       "cost_usd": 0.003
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "fal-ai/flux/schnell",
+       "arguments": {
+        "prompt": "Louis Vuitton: hero detail. Camera: steady. Style: clean studio light. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+        "image_size": "landscape_16_9",
+        "seed": 1045660006,
+        "num_images": 1
+       },
+       "result": {
+        "images": [
+         {
+          "url": "https://v3b.fal.media/files/b/0ab44bc1/qvh6nTcg0d6zu9qC6ZALz.jpg",
+          "width": 1024,
+          "height": 576,
+          "content_type": "image/jpeg"
+         }
+        ],
+        "timings": {
+         "inference": 0.35057449499981885
+        },
+        "seed": 1045660006
+       },
+       "duration_ms": 174773,
+       "cost_usd": 0.003
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "fal-ai/flux/schnell",
+       "arguments": {
+        "prompt": "what it does, in one image. Camera: steady. Style: clean studio light. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+        "image_size": "landscape_16_9",
+        "seed": 1045660007,
+        "num_images": 1
+       },
+       "result": {
+        "images": [
+         {
+          "url": "https://v3b.fal.media/files/b/0ab44bc1/CSSRng5zrDh6QRERmPIxe.jpg",
+          "width": 1024,
+          "height": 576,
+          "content_type": "image/jpeg"
+         }
+        ],
+        "timings": {
+         "inference": 0.35195372399994085
+        },
+        "seed": 1045660007
+       },
+       "duration_ms": 176089,
+       "cost_usd": 0.003
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "fal-ai/flux/schnell",
+       "arguments": {
+        "prompt": "who it is for. Camera: steady. Style: clean studio light. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+        "image_size": "landscape_16_9",
+        "seed": 1045660008,
+        "num_images": 1
+       },
+       "result": {
+        "images": [
+         {
+          "url": "https://v3b.fal.media/files/b/0ab44bc1/fjRe2zdos3GFGYQWQpRtF.jpg",
+          "width": 1024,
+          "height": 576,
+          "content_type": "image/jpeg"
+         }
+        ],
+        "timings": {
+         "inference": 0.3540229049995105
+        },
+        "seed": 1045660008
+       },
+       "duration_ms": 176975,
+       "cost_usd": 0.003
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "fal-ai/stable-audio",
+       "arguments": {
+        "prompt": "instrumental music bed for a short ad: clean studio light. no vocals",
+        "seconds_total": 14
+       },
+       "result": {
+        "audio_file": {
+         "url": "https://v3b.fal.media/files/b/0ab44bd5/2_rLiPQrT1LL95Q0-ZfrB.wav",
+         "content_type": "audio/wav",
+         "file_name": "2_rLiPQrT1LL95Q0-ZfrB.wav",
+         "file_size": 2469678
+        }
+       },
+       "duration_ms": 371299,
+       "cost_usd": 0.05
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffprobe",
+       "arguments": {
+        "argv": [
+         "ffprobe",
+         "-v",
+         "error",
+         "-print_format",
+         "json",
+         "-show_format",
+         "-show_streams",
+         "file:s1.jpg"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 120,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-v",
+         "error",
+         "-i",
+         "file:s1.jpg",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 134,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffprobe",
+       "arguments": {
+        "argv": [
+         "ffprobe",
+         "-v",
+         "error",
+         "-print_format",
+         "json",
+         "-show_format",
+         "-show_streams",
+         "file:s2.jpg"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 124,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-v",
+         "error",
+         "-i",
+         "file:s2.jpg",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 135,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffprobe",
+       "arguments": {
+        "argv": [
+         "ffprobe",
+         "-v",
+         "error",
+         "-print_format",
+         "json",
+         "-show_format",
+         "-show_streams",
+         "file:s3.jpg"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 121,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-v",
+         "error",
+         "-i",
+         "file:s3.jpg",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 128,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffprobe",
+       "arguments": {
+        "argv": [
+         "ffprobe",
+         "-v",
+         "error",
+         "-print_format",
+         "json",
+         "-show_format",
+         "-show_streams",
+         "file:s4.jpg"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 119,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-v",
+         "error",
+         "-i",
+         "file:s4.jpg",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 130,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffprobe",
+       "arguments": {
+        "argv": [
+         "ffprobe",
+         "-v",
+         "error",
+         "-print_format",
+         "json",
+         "-show_format",
+         "-show_streams",
+         "file:music.wav"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 162,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-v",
+         "error",
+         "-i",
+         "file:music.wav",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 169,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-nostats",
+         "-v",
+         "info",
+         "-f",
+         "lavfi",
+         "-i",
+         "color=c=black:s=5760x2160:r=1:d=4",
+         "-vf",
+         "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),drawtext=textfile=m001.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,1),drawtext=textfile=m002.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,2),drawtext=textfile=m003.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,3),bbox=min_val=16",
+         "-frames:v",
+         "4",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 320,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-nostats",
+         "-v",
+         "info",
+         "-f",
+         "lavfi",
+         "-i",
+         "color=c=black:s=5760x2160:r=1:d=1",
+         "-vf",
+         "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),bbox=min_val=16",
+         "-frames:v",
+         "1",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 189,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-nostats",
+         "-v",
+         "info",
+         "-f",
+         "lavfi",
+         "-i",
+         "color=c=black:s=5760x2160:r=1:d=5",
+         "-vf",
+         "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),drawtext=textfile=m001.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,1),drawtext=textfile=m002.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,2),drawtext=textfile=m003.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,3),drawtext=textfile=m004.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,4),bbox=min_val=16",
+         "-frames:v",
+         "5",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 351,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-nostats",
+         "-v",
+         "info",
+         "-f",
+         "lavfi",
+         "-i",
+         "color=c=black:s=5760x2160:r=1:d=1",
+         "-vf",
+         "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),bbox=min_val=16",
+         "-frames:v",
+         "1",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 175,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-nostats",
+         "-v",
+         "info",
+         "-f",
+         "lavfi",
+         "-i",
+         "color=c=black:s=5760x2160:r=1:d=5",
+         "-vf",
+         "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),drawtext=textfile=m001.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,1),drawtext=textfile=m002.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,2),drawtext=textfile=m003.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,3),drawtext=textfile=m004.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,4),bbox=min_val=16",
+         "-frames:v",
+         "5",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 343,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-nostats",
+         "-v",
+         "info",
+         "-f",
+         "lavfi",
+         "-i",
+         "color=c=black:s=5760x2160:r=1:d=1",
+         "-vf",
+         "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),bbox=min_val=16",
+         "-frames:v",
+         "1",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 178,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-nostats",
+         "-v",
+         "info",
+         "-f",
+         "lavfi",
+         "-i",
+         "color=c=black:s=5760x2160:r=1:d=3",
+         "-vf",
+         "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),drawtext=textfile=m001.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,1),drawtext=textfile=m002.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,2),bbox=min_val=16",
+         "-frames:v",
+         "3",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 259,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-nostats",
+         "-v",
+         "info",
+         "-f",
+         "lavfi",
+         "-i",
+         "color=c=black:s=5760x2160:r=1:d=1",
+         "-vf",
+         "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),bbox=min_val=16",
+         "-frames:v",
+         "1",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 199,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-y",
+         "-v",
+         "error",
+         "-f",
+         "image2",
+         "-pattern_type",
+         "none",
+         "-loop",
+         "1",
+         "-framerate",
+         "30/1",
+         "-t",
+         "3.033333",
+         "-i",
+         "file:s1.jpg",
+         "-f",
+         "image2",
+         "-pattern_type",
+         "none",
+         "-loop",
+         "1",
+         "-framerate",
+         "30/1",
+         "-t",
+         "3.033333",
+         "-i",
+         "file:s2.jpg",
+         "-f",
+         "image2",
+         "-pattern_type",
+         "none",
+         "-loop",
+         "1",
+         "-framerate",
+         "30/1",
+         "-t",
+         "3.033333",
+         "-i",
+         "file:s3.jpg",
+         "-f",
+         "image2",
+         "-pattern_type",
+         "none",
+         "-loop",
+         "1",
+         "-framerate",
+         "30/1",
+         "-t",
+         "3.033333",
+         "-i",
+         "file:s4.jpg",
+         "-stream_loop",
+         "-1",
+         "-i",
+         "file:music.wav",
+         "-filter_complex",
+         "[0:v:0]fps=30/1,trim=end_frame=90,setpts=PTS-STARTPTS,scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1920:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v0];[1:v:0]fps=30/1,trim=end_frame=90,setpts=PTS-STARTPTS,scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1920:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v1];[2:v:0]fps=30/1,trim=end_frame=90,setpts=PTS-STARTPTS,scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1920:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v2];[3:v:0]fps=30/1,trim=end_frame=90,setpts=PTS-STARTPTS,scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1920:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v3];[v0][v1][v2][v3]concat=n=4:v=1:a=0[vcat];[vcat]drawtext=textfile=t000.txt:fontfile=font.ttf:fontsize=70:fontcolor=0xFFFFFF:line_spacing=18:text_align=C:expansion=none:x=704+(512-text_w)/2:y=948:box=1:boxcolor=black@0.45:boxborderw=24:enable=between(n\\,0\\,89),drawtext=textfile=t001.txt:fontfile=font.ttf:fontsize=70:fontcolor=0xFFFFFF:line_spacing=18:text_align=C:expansion=none:x=712+(496-text_w)/2:y=948:box=1:boxcolor=black@0.45:boxborderw=24:enable=between(n\\,90\\,179),drawtext=textfile=t002.txt:fontfile=font.ttf:fontsize=70:fontcolor=0xFFFFFF:line_spacing=18:text_align=C:expansion=none:x=706+(508-text_w)/2:y=934:box=1:boxcolor=black@0.45:boxborderw=24:enable=between(n\\,180\\,269),drawtext=textfile=t003.txt:fontfile=font.ttf:fontsize=70:fontcolor=0xFFFFFF:line_spacing=18:text_align=C:expansion=none:x=367+(1185-text_w)/2:y=934:box=1:boxcolor=black@0.45:boxborderw=24:enable=between(n\\,270\\,359)[vout];[4:a:0]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,atrim=end_sample=576000,volume=-6.00dB,afade=t=in:st=0:d=0.300000,afade=t=out:st=11.000000:d=1.000000,apad=whole_len=576000[a0];[a0]atrim=end_sample=576000[aout]",
+         "-map",
+         "[vout]",
+         "-map",
+         "[aout]",
+         "-c:v",
+         "libx264",
+         "-preset",
+         "medium",
+         "-crf",
+         "18",
+         "-pix_fmt",
+         "yuv420p",
+         "-profile:v",
+         "high",
+         "-tune",
+         "film",
+         "-color_range",
+         "tv",
+         "-colorspace",
+         "bt709",
+         "-color_primaries",
+         "bt709",
+         "-color_trc",
+         "bt709",
+         "-r",
+         "30/1",
+         "-frames:v",
+         "360",
+         "-c:a",
+         "aac",
+         "-b:a",
+         "192k",
+         "-ar",
+         "48000",
+         "-ac",
+         "2",
+         "-map_metadata",
+         "-1",
+         "-fflags",
+         "+bitexact",
+         "-flags:v",
+         "+bitexact",
+         "-flags:a",
+         "+bitexact",
+         "-movflags",
+         "+faststart",
+         "-f",
+         "mp4",
+         "file:final.partial.mp4"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 19490,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-nostats",
+         "-v",
+         "info",
+         "-i",
+         "file:final.mp4",
+         "-map",
+         "0:a:0",
+         "-af",
+         "loudnorm=I=-14.0:TP=-1.0:LRA=50.0:print_format=json",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 1110,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-nostats",
+         "-y",
+         "-v",
+         "info",
+         "-i",
+         "file:final.mp4",
+         "-map",
+         "0:v:0",
+         "-map",
+         "0:a:0",
+         "-c:v",
+         "copy",
+         "-af",
+         "loudnorm=I=-14.0:TP=-1.0:LRA=1.9:measured_I=-16.96:measured_TP=-5.93:measured_LRA=1.90:measured_thresh=-27.13:offset=0.13:linear=true:print_format=json",
+         "-c:a",
+         "aac",
+         "-b:a",
+         "192k",
+         "-ar",
+         "48000",
+         "-ac",
+         "2",
+         "-map_metadata",
+         "-1",
+         "-fflags",
+         "+bitexact",
+         "-flags:a",
+         "+bitexact",
+         "-movflags",
+         "+faststart",
+         "-f",
+         "mp4",
+         "file:final.loudnorm.partial.mp4"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 1418,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffprobe",
+       "arguments": {
+        "argv": [
+         "ffprobe",
+         "-v",
+         "error",
+         "-print_format",
+         "json",
+         "-show_format",
+         "-show_streams",
+         "-count_frames",
+         "file:final.mp4"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 3703,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-v",
+         "error",
+         "-i",
+         "file:final.mp4",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 2848,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-nostats",
+         "-v",
+         "info",
+         "-i",
+         "file:final.mp4",
+         "-vf",
+         "blackdetect=d=0.5:pix_th=0.10",
+         "-af",
+         "ebur128=peak=true",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 3250,
+       "cost_usd": 0.0
+      }
+     ],
+     "producer": "creative(adapter by Claude@Nikolay)",
+     "created_at": "2026-11-28T15:43:04Z"
+    }
+   },
+   "duration_ms": 423642,
+   "started_at": "2026-11-28T15:36:00Z"
+  },
+  {
+   "id": "step-3",
+   "name": "measure_visual",
+   "model": null,
+   "inputs": {
+    "candidate_id": "cand_0c8db17b0ef2"
+   },
+   "prompt": null,
+   "tool_calls": [
+    {
+     "schema_version": "0.1",
+     "tool": "ffprobe+opencv.sample",
+     "arguments": {
+      "path": "/home/pi/.openclaw/workspace/projects/hackathons/no-slop-hack-2026/repo/outputs/hidden-backup/louis-vuitton-v3/louis-vuitton/work/creative-r0/render/final.mp4",
+      "max_frames": 24
+     },
+     "result": {
+      "kind": "video",
+      "size": [
+       1920,
+       1080
+      ],
+      "fps": 30.0,
+      "duration_s": 12.0,
+      "sampled_frames": 24
+     },
+     "duration_ms": 8939,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "fal-ai/any-llm/vision",
+     "arguments": {
+      "model": "google/gemini-2.5-flash",
+      "contact_sheet": "outputs/hidden-backup/louis-vuitton-v3/louis-vuitton/work/contact-cand_0c8db.jpg"
+     },
+     "result": {
+      "error": "TimeoutError: fal fal-ai/any-llm/vision timed out after 20.0s (cancelled)"
+     },
+     "duration_ms": 21367,
+     "cost_usd": 0.0
+    }
+   ],
+   "outputs": {
+    "report": {
+     "schema_version": "0.1",
+     "candidate_id": "cand_0c8db17b0ef2",
+     "checks": [
+      {
+       "schema_version": "0.1",
+       "name": "composition",
+       "score": 0.898,
+       "severity": "info",
+       "evidence": "thirds=0.66, golden=0.85, symmetry=0.32, leading_lines=0.76, sharpness=498.2",
+       "region": null,
+       "confidence": 0.88
+      },
+      {
+       "schema_version": "0.1",
+       "name": "exposure",
+       "score": 0.8345,
+       "severity": "info",
+       "evidence": "ev_delta=+0.00, luma_mean=0.182, clip_hi=2.0%, crush_lo=23.8%, wb_cast=0.56, flicker=0.000",
+       "region": null,
+       "confidence": 0.95
+      },
+      {
+       "schema_version": "0.1",
+       "name": "framing",
+       "score": 1.0,
+       "severity": "info",
+       "evidence": "size=1920x1080 (ar=1.78 vs target=16:9), letterbox=0.0%, edge_cut=0.00",
+       "region": null,
+       "confidence": 0.94
+      },
+      {
+       "schema_version": "0.1",
+       "name": "stability",
+       "score": 0.5,
+       "severity": "warn",
+       "evidence": "shake_rms=0.00px, rot_jitter=0.00deg, jerk=0.00",
+       "region": null,
+       "confidence": 0.9
+      },
+      {
+       "schema_version": "0.1",
+       "name": "geometry",
+       "score": 0.9531,
+       "severity": "info",
+       "evidence": "horizon_tilt=+0.00deg (conf=0.61), vert_plumb_dev=5.88deg, vp_consistency=0.44",
+       "region": null,
+       "confidence": 0.85
+      },
+      {
+       "schema_version": "0.1",
+       "name": "physics",
+       "score": 0.8479,
+       "severity": "info",
+       "evidence": "status=consistent_under_model (conf=0.73), reproj_med=0.00px, warp=0.00, specular_frac=0.04",
+       "region": null,
+       "confidence": 0.7311
+      },
+      {
+       "schema_version": "0.1",
+       "name": "motion",
+       "score": 0.5,
+       "severity": "warn",
+       "evidence": "duration=12.00s (target=12.0s), shots_detected=3, frozen_ratio=1.00, jump_spikes=0",
+       "region": null,
+       "confidence": 0.92
+      }
+     ],
+     "suggested_edits": [],
+     "edited_asset_uri": null,
+     "tool_calls": [
+      {
+       "schema_version": "0.1",
+       "tool": "ffprobe+opencv.sample",
+       "arguments": {
+        "path": "/home/pi/.openclaw/workspace/projects/hackathons/no-slop-hack-2026/repo/outputs/hidden-backup/louis-vuitton-v3/louis-vuitton/work/creative-r0/render/final.mp4",
+        "max_frames": 24
+       },
+       "result": {
+        "kind": "video",
+        "size": [
+         1920,
+         1080
+        ],
+        "fps": 30.0,
+        "duration_s": 12.0,
+        "sampled_frames": 24
+       },
+       "duration_ms": 8939,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "fal-ai/any-llm/vision",
+       "arguments": {
+        "model": "google/gemini-2.5-flash",
+        "contact_sheet": "outputs/hidden-backup/louis-vuitton-v3/louis-vuitton/work/contact-cand_0c8db.jpg"
+       },
+       "result": {
+        "error": "TimeoutError: fal fal-ai/any-llm/vision timed out after 20.0s (cancelled)"
+       },
+       "duration_ms": 21367,
+       "cost_usd": 0.0
+      }
+     ],
+     "producer": "vision",
+     "created_at": "2026-11-28T15:43:53Z",
+     "physical_status": "consistent_under_model",
+     "measurements": {
+      "exposure_lighting": {
+       "linear_luma_mean": 0.18205,
+       "linear_luma_log_mean": 0.04242,
+       "luma_p5": 0.00183,
+       "luma_p95": 0.93595,
+       "highlight_clip_ratio": 0.01964,
+       "shadow_crush_ratio": 0.23824,
+       "dynamic_range_stops": 9.002,
+       "estimated_exposure_ev_delta": 0.0,
+       "wb_rg_ratio": 1.3288,
+       "wb_bg_ratio": 0.6193,
+       "color_cast_strength": 0.5571,
+       "specular_fraction": 0.03694,
+       "diffuse_temporal_flicker": 1e-05,
+       "lighting_dir_deg_mean": -125.6,
+       "lighting_dir_flip_deg_max": 0.01
+      },
+      "geometry_physics": {
+       "horizon_tilt_deg": 0.0,
+       "horizon_confidence": 0.6116,
+       "vertical_plumb_dev_deg": 5.877,
+       "vanishing_consistency": 0.4355,
+       "tracked_points_mean": 210.12,
+       "static_inlier_ratio": 1.0,
+       "reprojection_median_px": 0.0,
+       "reprojection_p90_px": 0.001,
+       "non_rigid_warp_score": 0.0,
+       "abrupt_track_drop_ratio": 0.0001,
+       "physical_status": "consistent_under_model",
+       "confidence": {
+        "model": 0.86,
+        "support": 1.0,
+        "agreement": 0.9,
+        "applicability": 0.9446,
+        "combined": 0.7311
+       }
+      },
+      "composition": {
+       "saliency_centroid_x": 0.5414,
+       "saliency_centroid_y": 0.5875,
+       "rule_of_thirds_score": 0.659,
+       "golden_ratio_score": 0.8538,
+       "vertical_symmetry_score": 0.3169,
+       "leading_lines_score": 0.7587,
+       "subject_coverage_ratio": 0.22,
+       "subject_edge_cut_ratio": 0.0,
+       "headroom_ratio": 0.0002,
+       "sharpness_laplacian": 498.2,
+       "letterbox_active_bbox": [
+        0,
+        0,
+        1920,
+        1080
+       ],
+       "letterbox_border_ratio": 0.0
+      },
+      "stability_motion": {
+       "camera_shake_rms_px": 0.0,
+       "camera_rotation_jitter_deg": 0.0,
+       "camera_jerk_score": 0.001,
+       "frozen_frame_ratio": 1.0,
+       "jump_cut_spikes": 0,
+       "shot_count": 3
+      },
+      "continuity": {
+       "reference_compared": false,
+       "luma_delta_vs_ref": 0.0,
+       "wb_cast_delta_vs_ref": 0.0,
+       "sharpness_ratio_vs_ref": 1.0
+      }
+     },
+     "shot_plan": {
+      "operations": [],
+      "target_width": 1920,
+      "target_height": 1080,
+      "active_source_bbox": [
+       0,
+       0,
+       1920,
+       1080
+      ],
+      "shots": [
+       {
+        "shot_index": 0,
+        "start_frame": 0,
+        "end_frame": 53,
+        "start_time_s": 0.0,
+        "end_time_s": 1.7667
+       },
+       {
+        "shot_index": 1,
+        "start_frame": 102,
+        "end_frame": 155,
+        "start_time_s": 3.4,
+        "end_time_s": 5.1667
+       },
+       {
+        "shot_index": 2,
+        "start_frame": 204,
+        "end_frame": 359,
+        "start_time_s": 6.8,
+        "end_time_s": 11.9667
+       }
+      ],
+      "cameras": [
+       {
+        "frame_index": 0,
+        "timestamp_s": 0.0,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 1,
+        "timestamp_s": 0.0333,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 2,
+        "timestamp_s": 0.0667,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 51,
+        "timestamp_s": 1.7,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 52,
+        "timestamp_s": 1.7333,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 53,
+        "timestamp_s": 1.7667,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 102,
+        "timestamp_s": 3.4,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 103,
+        "timestamp_s": 3.4333,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 104,
+        "timestamp_s": 3.4667,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 153,
+        "timestamp_s": 5.1,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 154,
+        "timestamp_s": 5.1333,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 155,
+        "timestamp_s": 5.1667,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 204,
+        "timestamp_s": 6.8,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 205,
+        "timestamp_s": 6.8333,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 206,
+        "timestamp_s": 6.8667,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 255,
+        "timestamp_s": 8.5,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 256,
+        "timestamp_s": 8.5333,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 257,
+        "timestamp_s": 8.5667,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 306,
+        "timestamp_s": 10.2,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 307,
+        "timestamp_s": 10.2333,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 308,
+        "timestamp_s": 10.2667,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 357,
+        "timestamp_s": 11.9,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 358,
+        "timestamp_s": 11.9333,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 359,
+        "timestamp_s": 11.9667,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7311,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       }
+      ],
+      "grades": [
+       {
+        "frame_index": 0,
+        "timestamp_s": 0.0,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 1,
+        "timestamp_s": 0.0333,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 2,
+        "timestamp_s": 0.0667,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 51,
+        "timestamp_s": 1.7,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 52,
+        "timestamp_s": 1.7333,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 53,
+        "timestamp_s": 1.7667,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 102,
+        "timestamp_s": 3.4,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 103,
+        "timestamp_s": 3.4333,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 104,
+        "timestamp_s": 3.4667,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 153,
+        "timestamp_s": 5.1,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 154,
+        "timestamp_s": 5.1333,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 155,
+        "timestamp_s": 5.1667,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 204,
+        "timestamp_s": 6.8,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 205,
+        "timestamp_s": 6.8333,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 206,
+        "timestamp_s": 6.8667,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 255,
+        "timestamp_s": 8.5,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 256,
+        "timestamp_s": 8.5333,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 257,
+        "timestamp_s": 8.5667,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 306,
+        "timestamp_s": 10.2,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 307,
+        "timestamp_s": 10.2333,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 308,
+        "timestamp_s": 10.2667,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 357,
+        "timestamp_s": 11.9,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 358,
+        "timestamp_s": 11.9333,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 359,
+        "timestamp_s": 11.9667,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0,
+        "gain_g": 1.0,
+        "gain_b": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0
+       }
+      ],
+      "mean_exposure_ev": 0.0,
+      "mean_wb_gains": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "mean_horizon_correction_deg": 0.0
+     },
+     "intent": {
+      "target_aspect_ratio": "16:9",
+      "target_resolution": null,
+      "lighting_mood": "neutral",
+      "color_style": "natural",
+      "camera_motion_intent": "any",
+      "allow_dutch_angle": false,
+      "safe_margins": [
+       0.04,
+       0.04
+      ]
+     }
+    },
+    "producer": "vision"
+   },
+   "duration_ms": 48878,
+   "started_at": "2026-11-28T15:43:04Z"
+  },
+  {
+   "id": "step-4",
+   "name": "measure_semantic",
+   "model": null,
+   "inputs": {
+    "candidate_id": "cand_0c8db17b0ef2"
+   },
+   "prompt": null,
+   "tool_calls": [],
+   "outputs": {
+    "error": "TimeoutError: "
+   },
+   "duration_ms": 60165,
+   "started_at": "2026-11-28T15:43:04Z"
+  },
+  {
+   "id": "step-5",
+   "name": "measure_text_ocr",
+   "model": null,
+   "inputs": {
+    "candidate_id": "cand_0c8db17b0ef2"
+   },
+   "prompt": null,
+   "tool_calls": [],
+   "outputs": {
+    "error": "TimeoutError: "
+   },
+   "duration_ms": 60165,
+   "started_at": "2026-11-28T15:43:04Z"
+  },
+  {
+   "id": "step-6",
+   "name": "decide",
+   "model": null,
+   "inputs": {
+    "candidate_id": "cand_0c8db17b0ef2",
+    "round": 0,
+    "time_left_s": 116,
+    "slowest_round_s": 484
+   },
+   "prompt": null,
+   "tool_calls": [],
+   "outputs": {
+    "decision": {
+     "schema_version": "0.1",
+     "decision_id": "dec_febe849f712d",
+     "candidate_id": "cand_0c8db17b0ef2",
+     "verdict": "reject",
+     "score": 0.6607907710085577,
+     "gates": {
+      "no_visual_fail": true,
+      "nothing_lost": true,
+      "brief_coverage": true
+     },
+     "dimensions": {
+      "visual": 0.7905,
+      "brief_coverage": 0.6,
+      "preservation": 0.6,
+      "engagement": 0.6
+     },
+     "reasons": [
+      "Q=0.661 < 0.72",
+      "not measured: semantic (neutral 0.6 used)",
+      "semantic: TimeoutError: "
+     ],
+     "next_action": null,
+     "policy_version": "0.1",
+     "created_at": "2026-11-28T15:44:04Z"
+    }
+   },
+   "duration_ms": 7,
+   "started_at": "2026-11-28T15:44:04Z"
+  },
+  {
+   "id": "step-7",
+   "name": "package",
+   "model": null,
+   "inputs": {
+    "candidate_id": "cand_0c8db17b0ef2",
+    "why": "best available (not accepted)"
+   },
+   "prompt": null,
+   "tool_calls": [],
+   "outputs": {
+    "path": "outputs/hidden-backup/louis-vuitton-v3/louis-vuitton/final.mp4",
+    "bytes": 1725712
+   },
+   "duration_ms": 13,
+   "started_at": "2026-11-28T15:44:04Z"
+  }
+ ],
+ "lineage": [
+  {
+   "candidate": {
+    "schema_version": "0.1",
+    "candidate_id": "cand_0c8db17b0ef2",
+    "brief_id": "louis-vuitton",
+    "plan_id": "plan_0e0e8ca9eaf0",
+    "parent_id": null,
+    "round": 0,
+    "kind": "video",
+    "asset_uri": "/home/pi/.openclaw/workspace/projects/hackathons/no-slop-hack-2026/repo/outputs/hidden-backup/louis-vuitton-v3/louis-vuitton/work/creative-r0/render/final.mp4",
+    "duration_s": 12.01,
+    "model": "fal-ai/flux/schnell -> fal-ai/ltx-video-13b-distilled/image-to-video + fal-ai/stable-audio",
+    "prompt": "Product-first teaser for Louis Vuitton",
+    "seed": 1045660006,
+    "params": {
+     "creative_dir": "outputs/hidden-backup/louis-vuitton-v3/louis-vuitton/work/creative-r0",
+     "regenerated": [
+      "s1",
+      "s2",
+      "s3",
+      "s4"
+     ],
+     "failed": [],
+     "render": {
+      "render_id": "rn_839e83c85c3553def270",
+      "timeline_id": "tl_c2575737bddaf2a0d03e",
+      "sha256": "66a83ec33f7d2674ea36c83aee2392ab62efae44016cf96948d2a03ae05ab14d",
+      "width": 1920,
+      "height": 1080,
+      "fps": "30/1",
+      "qc": {
+       "technical_pass": true,
+       "decision": "pending_core",
+       "note": "Technical file QC only (decode, timing, format, loudness measurements). It is not an evaluation of creative or advertising quality and does not accept the video: the decision belongs to core (Nikolay).",
+       "warnings": [],
+       "loudness": {
+        "integrated_lufs": -13.8,
+        "true_peak_dbtp": -3.0,
+        "loudness_range_lu": 0.6,
+        "target": {
+         "target_lufs": -14.0,
+         "true_peak_dbtp": -1.0,
+         "lra": null,
+         "tolerance_lu": 1.0,
+         "true_peak_tolerance_db": 0.5
+        },
+        "normalization": {
+         "applied": true,
+         "normalization_type": "linear",
+         "target": {
+          "target_lufs": -14.0,
+          "true_peak_dbtp": -1.0,
+          "lra": null,
+          "tolerance_lu": 1.0,
+          "true_peak_tolerance_db": 0.5
+         },
+         "lra_target": 1.9,
+         "pass1": {
+          "input_i": "-16.96",
+          "input_tp": "-5.93",
+          "input_lra": "1.90",
+          "input_thresh": "-27.13",
+          "target_offset": "0.13"
+         },
+         "pass2": {
+          "output_i": "-13.75",
+          "output_tp": "-2.97",
+          "output_lra": "0.60",
+          "normalization_type": "linear"
+         }
+        }
+       },
+       "failed_checks": []
+      }
+     }
+    },
+    "fal_request_ids": [],
+    "cost_usd": 0.062,
+    "latency_ms": null,
+    "tool_calls": [
+     {
+      "schema_version": "0.1",
+      "tool": "fal-ai/flux/schnell",
+      "arguments": {
+       "prompt": "logo and URL end card. Camera: steady. Style: clean studio light. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+       "image_size": "landscape_16_9",
+       "seed": 1045660009,
+       "num_images": 1
+      },
+      "result": {
+       "images": [
+        {
+         "url": "https://v3b.fal.media/files/b/0ab44bc1/nKsffQBRlNC9MLYDNkfSp.jpg",
+         "width": 1024,
+         "height": 576,
+         "content_type": "image/jpeg"
+        }
+       ],
+       "timings": {
+        "inference": 0.3542497739999817
+       },
+       "seed": 1045660009
+      },
+      "duration_ms": 173224,
+      "cost_usd": 0.003
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "fal-ai/flux/schnell",
+      "arguments": {
+       "prompt": "Louis Vuitton: hero detail. Camera: steady. Style: clean studio light. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+       "image_size": "landscape_16_9",
+       "seed": 1045660006,
+       "num_images": 1
+      },
+      "result": {
+       "images": [
+        {
+         "url": "https://v3b.fal.media/files/b/0ab44bc1/qvh6nTcg0d6zu9qC6ZALz.jpg",
+         "width": 1024,
+         "height": 576,
+         "content_type": "image/jpeg"
+        }
+       ],
+       "timings": {
+        "inference": 0.35057449499981885
+       },
+       "seed": 1045660006
+      },
+      "duration_ms": 174773,
+      "cost_usd": 0.003
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "fal-ai/flux/schnell",
+      "arguments": {
+       "prompt": "what it does, in one image. Camera: steady. Style: clean studio light. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+       "image_size": "landscape_16_9",
+       "seed": 1045660007,
+       "num_images": 1
+      },
+      "result": {
+       "images": [
+        {
+         "url": "https://v3b.fal.media/files/b/0ab44bc1/CSSRng5zrDh6QRERmPIxe.jpg",
+         "width": 1024,
+         "height": 576,
+         "content_type": "image/jpeg"
+        }
+       ],
+       "timings": {
+        "inference": 0.35195372399994085
+       },
+       "seed": 1045660007
+      },
+      "duration_ms": 176089,
+      "cost_usd": 0.003
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "fal-ai/flux/schnell",
+      "arguments": {
+       "prompt": "who it is for. Camera: steady. Style: clean studio light. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+       "image_size": "landscape_16_9",
+       "seed": 1045660008,
+       "num_images": 1
+      },
+      "result": {
+       "images": [
+        {
+         "url": "https://v3b.fal.media/files/b/0ab44bc1/fjRe2zdos3GFGYQWQpRtF.jpg",
+         "width": 1024,
+         "height": 576,
+         "content_type": "image/jpeg"
+        }
+       ],
+       "timings": {
+        "inference": 0.3540229049995105
+       },
+       "seed": 1045660008
+      },
+      "duration_ms": 176975,
+      "cost_usd": 0.003
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "fal-ai/stable-audio",
+      "arguments": {
+       "prompt": "instrumental music bed for a short ad: clean studio light. no vocals",
+       "seconds_total": 14
+      },
+      "result": {
+       "audio_file": {
+        "url": "https://v3b.fal.media/files/b/0ab44bd5/2_rLiPQrT1LL95Q0-ZfrB.wav",
+        "content_type": "audio/wav",
+        "file_name": "2_rLiPQrT1LL95Q0-ZfrB.wav",
+        "file_size": 2469678
+       }
+      },
+      "duration_ms": 371299,
+      "cost_usd": 0.05
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffprobe",
+      "arguments": {
+       "argv": [
+        "ffprobe",
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        "file:s1.jpg"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 120,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-v",
+        "error",
+        "-i",
+        "file:s1.jpg",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 134,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffprobe",
+      "arguments": {
+       "argv": [
+        "ffprobe",
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        "file:s2.jpg"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 124,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-v",
+        "error",
+        "-i",
+        "file:s2.jpg",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 135,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffprobe",
+      "arguments": {
+       "argv": [
+        "ffprobe",
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        "file:s3.jpg"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 121,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-v",
+        "error",
+        "-i",
+        "file:s3.jpg",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 128,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffprobe",
+      "arguments": {
+       "argv": [
+        "ffprobe",
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        "file:s4.jpg"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 119,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-v",
+        "error",
+        "-i",
+        "file:s4.jpg",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 130,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffprobe",
+      "arguments": {
+       "argv": [
+        "ffprobe",
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        "file:music.wav"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 162,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-v",
+        "error",
+        "-i",
+        "file:music.wav",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 169,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-nostats",
+        "-v",
+        "info",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=black:s=5760x2160:r=1:d=4",
+        "-vf",
+        "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),drawtext=textfile=m001.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,1),drawtext=textfile=m002.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,2),drawtext=textfile=m003.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,3),bbox=min_val=16",
+        "-frames:v",
+        "4",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 320,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-nostats",
+        "-v",
+        "info",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=black:s=5760x2160:r=1:d=1",
+        "-vf",
+        "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),bbox=min_val=16",
+        "-frames:v",
+        "1",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 189,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-nostats",
+        "-v",
+        "info",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=black:s=5760x2160:r=1:d=5",
+        "-vf",
+        "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),drawtext=textfile=m001.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,1),drawtext=textfile=m002.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,2),drawtext=textfile=m003.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,3),drawtext=textfile=m004.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,4),bbox=min_val=16",
+        "-frames:v",
+        "5",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 351,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-nostats",
+        "-v",
+        "info",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=black:s=5760x2160:r=1:d=1",
+        "-vf",
+        "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),bbox=min_val=16",
+        "-frames:v",
+        "1",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 175,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-nostats",
+        "-v",
+        "info",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=black:s=5760x2160:r=1:d=5",
+        "-vf",
+        "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),drawtext=textfile=m001.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,1),drawtext=textfile=m002.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,2),drawtext=textfile=m003.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,3),drawtext=textfile=m004.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,4),bbox=min_val=16",
+        "-frames:v",
+        "5",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 343,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-nostats",
+        "-v",
+        "info",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=black:s=5760x2160:r=1:d=1",
+        "-vf",
+        "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),bbox=min_val=16",
+        "-frames:v",
+        "1",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 178,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-nostats",
+        "-v",
+        "info",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=black:s=5760x2160:r=1:d=3",
+        "-vf",
+        "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),drawtext=textfile=m001.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,1),drawtext=textfile=m002.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,2),bbox=min_val=16",
+        "-frames:v",
+        "3",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 259,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-nostats",
+        "-v",
+        "info",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=black:s=5760x2160:r=1:d=1",
+        "-vf",
+        "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),bbox=min_val=16",
+        "-frames:v",
+        "1",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 199,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-y",
+        "-v",
+        "error",
+        "-f",
+        "image2",
+        "-pattern_type",
+        "none",
+        "-loop",
+        "1",
+        "-framerate",
+        "30/1",
+        "-t",
+        "3.033333",
+        "-i",
+        "file:s1.jpg",
+        "-f",
+        "image2",
+        "-pattern_type",
+        "none",
+        "-loop",
+        "1",
+        "-framerate",
+        "30/1",
+        "-t",
+        "3.033333",
+        "-i",
+        "file:s2.jpg",
+        "-f",
+        "image2",
+        "-pattern_type",
+        "none",
+        "-loop",
+        "1",
+        "-framerate",
+        "30/1",
+        "-t",
+        "3.033333",
+        "-i",
+        "file:s3.jpg",
+        "-f",
+        "image2",
+        "-pattern_type",
+        "none",
+        "-loop",
+        "1",
+        "-framerate",
+        "30/1",
+        "-t",
+        "3.033333",
+        "-i",
+        "file:s4.jpg",
+        "-stream_loop",
+        "-1",
+        "-i",
+        "file:music.wav",
+        "-filter_complex",
+        "[0:v:0]fps=30/1,trim=end_frame=90,setpts=PTS-STARTPTS,scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1920:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v0];[1:v:0]fps=30/1,trim=end_frame=90,setpts=PTS-STARTPTS,scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1920:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v1];[2:v:0]fps=30/1,trim=end_frame=90,setpts=PTS-STARTPTS,scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1920:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v2];[3:v:0]fps=30/1,trim=end_frame=90,setpts=PTS-STARTPTS,scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1920:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v3];[v0][v1][v2][v3]concat=n=4:v=1:a=0[vcat];[vcat]drawtext=textfile=t000.txt:fontfile=font.ttf:fontsize=70:fontcolor=0xFFFFFF:line_spacing=18:text_align=C:expansion=none:x=704+(512-text_w)/2:y=948:box=1:boxcolor=black@0.45:boxborderw=24:enable=between(n\\,0\\,89),drawtext=textfile=t001.txt:fontfile=font.ttf:fontsize=70:fontcolor=0xFFFFFF:line_spacing=18:text_align=C:expansion=none:x=712+(496-text_w)/2:y=948:box=1:boxcolor=black@0.45:boxborderw=24:enable=between(n\\,90\\,179),drawtext=textfile=t002.txt:fontfile=font.ttf:fontsize=70:fontcolor=0xFFFFFF:line_spacing=18:text_align=C:expansion=none:x=706+(508-text_w)/2:y=934:box=1:boxcolor=black@0.45:boxborderw=24:enable=between(n\\,180\\,269),drawtext=textfile=t003.txt:fontfile=font.ttf:fontsize=70:fontcolor=0xFFFFFF:line_spacing=18:text_align=C:expansion=none:x=367+(1185-text_w)/2:y=934:box=1:boxcolor=black@0.45:boxborderw=24:enable=between(n\\,270\\,359)[vout];[4:a:0]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,atrim=end_sample=576000,volume=-6.00dB,afade=t=in:st=0:d=0.300000,afade=t=out:st=11.000000:d=1.000000,apad=whole_len=576000[a0];[a0]atrim=end_sample=576000[aout]",
+        "-map",
+        "[vout]",
+        "-map",
+        "[aout]",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "medium",
+        "-crf",
+        "18",
+        "-pix_fmt",
+        "yuv420p",
+        "-profile:v",
+        "high",
+        "-tune",
+        "film",
+        "-color_range",
+        "tv",
+        "-colorspace",
+        "bt709",
+        "-color_primaries",
+        "bt709",
+        "-color_trc",
+        "bt709",
+        "-r",
+        "30/1",
+        "-frames:v",
+        "360",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
+        "-map_metadata",
+        "-1",
+        "-fflags",
+        "+bitexact",
+        "-flags:v",
+        "+bitexact",
+        "-flags:a",
+        "+bitexact",
+        "-movflags",
+        "+faststart",
+        "-f",
+        "mp4",
+        "file:final.partial.mp4"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 19490,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-nostats",
+        "-v",
+        "info",
+        "-i",
+        "file:final.mp4",
+        "-map",
+        "0:a:0",
+        "-af",
+        "loudnorm=I=-14.0:TP=-1.0:LRA=50.0:print_format=json",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 1110,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-nostats",
+        "-y",
+        "-v",
+        "info",
+        "-i",
+        "file:final.mp4",
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a:0",
+        "-c:v",
+        "copy",
+        "-af",
+        "loudnorm=I=-14.0:TP=-1.0:LRA=1.9:measured_I=-16.96:measured_TP=-5.93:measured_LRA=1.90:measured_thresh=-27.13:offset=0.13:linear=true:print_format=json",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
+        "-map_metadata",
+        "-1",
+        "-fflags",
+        "+bitexact",
+        "-flags:a",
+        "+bitexact",
+        "-movflags",
+        "+faststart",
+        "-f",
+        "mp4",
+        "file:final.loudnorm.partial.mp4"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 1418,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffprobe",
+      "arguments": {
+       "argv": [
+        "ffprobe",
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        "-count_frames",
+        "file:final.mp4"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 3703,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-v",
+        "error",
+        "-i",
+        "file:final.mp4",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 2848,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-nostats",
+        "-v",
+        "info",
+        "-i",
+        "file:final.mp4",
+        "-vf",
+        "blackdetect=d=0.5:pix_th=0.10",
+        "-af",
+        "ebur128=peak=true",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 3250,
+      "cost_usd": 0.0
+     }
+    ],
+    "producer": "creative(adapter by Claude@Nikolay)",
+    "created_at": "2026-11-28T15:43:04Z"
+   },
+   "visual": {
+    "schema_version": "0.1",
+    "candidate_id": "cand_0c8db17b0ef2",
+    "checks": [
+     {
+      "schema_version": "0.1",
+      "name": "composition",
+      "score": 0.898,
+      "severity": "info",
+      "evidence": "thirds=0.66, golden=0.85, symmetry=0.32, leading_lines=0.76, sharpness=498.2",
+      "region": null,
+      "confidence": 0.88
+     },
+     {
+      "schema_version": "0.1",
+      "name": "exposure",
+      "score": 0.8345,
+      "severity": "info",
+      "evidence": "ev_delta=+0.00, luma_mean=0.182, clip_hi=2.0%, crush_lo=23.8%, wb_cast=0.56, flicker=0.000",
+      "region": null,
+      "confidence": 0.95
+     },
+     {
+      "schema_version": "0.1",
+      "name": "framing",
+      "score": 1.0,
+      "severity": "info",
+      "evidence": "size=1920x1080 (ar=1.78 vs target=16:9), letterbox=0.0%, edge_cut=0.00",
+      "region": null,
+      "confidence": 0.94
+     },
+     {
+      "schema_version": "0.1",
+      "name": "stability",
+      "score": 0.5,
+      "severity": "warn",
+      "evidence": "shake_rms=0.00px, rot_jitter=0.00deg, jerk=0.00",
+      "region": null,
+      "confidence": 0.9
+     },
+     {
+      "schema_version": "0.1",
+      "name": "geometry",
+      "score": 0.9531,
+      "severity": "info",
+      "evidence": "horizon_tilt=+0.00deg (conf=0.61), vert_plumb_dev=5.88deg, vp_consistency=0.44",
+      "region": null,
+      "confidence": 0.85
+     },
+     {
+      "schema_version": "0.1",
+      "name": "physics",
+      "score": 0.8479,
+      "severity": "info",
+      "evidence": "status=consistent_under_model (conf=0.73), reproj_med=0.00px, warp=0.00, specular_frac=0.04",
+      "region": null,
+      "confidence": 0.7311
+     },
+     {
+      "schema_version": "0.1",
+      "name": "motion",
+      "score": 0.5,
+      "severity": "warn",
+      "evidence": "duration=12.00s (target=12.0s), shots_detected=3, frozen_ratio=1.00, jump_spikes=0",
+      "region": null,
+      "confidence": 0.92
+     }
+    ],
+    "suggested_edits": [],
+    "edited_asset_uri": null,
+    "tool_calls": [
+     {
+      "schema_version": "0.1",
+      "tool": "ffprobe+opencv.sample",
+      "arguments": {
+       "path": "/home/pi/.openclaw/workspace/projects/hackathons/no-slop-hack-2026/repo/outputs/hidden-backup/louis-vuitton-v3/louis-vuitton/work/creative-r0/render/final.mp4",
+       "max_frames": 24
+      },
+      "result": {
+       "kind": "video",
+       "size": [
+        1920,
+        1080
+       ],
+       "fps": 30.0,
+       "duration_s": 12.0,
+       "sampled_frames": 24
+      },
+      "duration_ms": 8939,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "fal-ai/any-llm/vision",
+      "arguments": {
+       "model": "google/gemini-2.5-flash",
+       "contact_sheet": "outputs/hidden-backup/louis-vuitton-v3/louis-vuitton/work/contact-cand_0c8db.jpg"
+      },
+      "result": {
+       "error": "TimeoutError: fal fal-ai/any-llm/vision timed out after 20.0s (cancelled)"
+      },
+      "duration_ms": 21367,
+      "cost_usd": 0.0
+     }
+    ],
+    "producer": "vision",
+    "created_at": "2026-11-28T15:43:53Z",
+    "physical_status": "consistent_under_model",
+    "measurements": {
+     "exposure_lighting": {
+      "linear_luma_mean": 0.18205,
+      "linear_luma_log_mean": 0.04242,
+      "luma_p5": 0.00183,
+      "luma_p95": 0.93595,
+      "highlight_clip_ratio": 0.01964,
+      "shadow_crush_ratio": 0.23824,
+      "dynamic_range_stops": 9.002,
+      "estimated_exposure_ev_delta": 0.0,
+      "wb_rg_ratio": 1.3288,
+      "wb_bg_ratio": 0.6193,
+      "color_cast_strength": 0.5571,
+      "specular_fraction": 0.03694,
+      "diffuse_temporal_flicker": 1e-05,
+      "lighting_dir_deg_mean": -125.6,
+      "lighting_dir_flip_deg_max": 0.01
+     },
+     "geometry_physics": {
+      "horizon_tilt_deg": 0.0,
+      "horizon_confidence": 0.6116,
+      "vertical_plumb_dev_deg": 5.877,
+      "vanishing_consistency": 0.4355,
+      "tracked_points_mean": 210.12,
+      "static_inlier_ratio": 1.0,
+      "reprojection_median_px": 0.0,
+      "reprojection_p90_px": 0.001,
+      "non_rigid_warp_score": 0.0,
+      "abrupt_track_drop_ratio": 0.0001,
+      "physical_status": "consistent_under_model",
+      "confidence": {
+       "model": 0.86,
+       "support": 1.0,
+       "agreement": 0.9,
+       "applicability": 0.9446,
+       "combined": 0.7311
+      }
+     },
+     "composition": {
+      "saliency_centroid_x": 0.5414,
+      "saliency_centroid_y": 0.5875,
+      "rule_of_thirds_score": 0.659,
+      "golden_ratio_score": 0.8538,
+      "vertical_symmetry_score": 0.3169,
+      "leading_lines_score": 0.7587,
+      "subject_coverage_ratio": 0.22,
+      "subject_edge_cut_ratio": 0.0,
+      "headroom_ratio": 0.0002,
+      "sharpness_laplacian": 498.2,
+      "letterbox_active_bbox": [
+       0,
+       0,
+       1920,
+       1080
+      ],
+      "letterbox_border_ratio": 0.0
+     },
+     "stability_motion": {
+      "camera_shake_rms_px": 0.0,
+      "camera_rotation_jitter_deg": 0.0,
+      "camera_jerk_score": 0.001,
+      "frozen_frame_ratio": 1.0,
+      "jump_cut_spikes": 0,
+      "shot_count": 3
+     },
+     "continuity": {
+      "reference_compared": false,
+      "luma_delta_vs_ref": 0.0,
+      "wb_cast_delta_vs_ref": 0.0,
+      "sharpness_ratio_vs_ref": 1.0
+     }
+    },
+    "shot_plan": {
+     "operations": [],
+     "target_width": 1920,
+     "target_height": 1080,
+     "active_source_bbox": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "shots": [
+      {
+       "shot_index": 0,
+       "start_frame": 0,
+       "end_frame": 53,
+       "start_time_s": 0.0,
+       "end_time_s": 1.7667
+      },
+      {
+       "shot_index": 1,
+       "start_frame": 102,
+       "end_frame": 155,
+       "start_time_s": 3.4,
+       "end_time_s": 5.1667
+      },
+      {
+       "shot_index": 2,
+       "start_frame": 204,
+       "end_frame": 359,
+       "start_time_s": 6.8,
+       "end_time_s": 11.9667
+      }
+     ],
+     "cameras": [
+      {
+       "frame_index": 0,
+       "timestamp_s": 0.0,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 1,
+       "timestamp_s": 0.0333,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 2,
+       "timestamp_s": 0.0667,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 51,
+       "timestamp_s": 1.7,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 52,
+       "timestamp_s": 1.7333,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 53,
+       "timestamp_s": 1.7667,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 102,
+       "timestamp_s": 3.4,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 103,
+       "timestamp_s": 3.4333,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 104,
+       "timestamp_s": 3.4667,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 153,
+       "timestamp_s": 5.1,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 154,
+       "timestamp_s": 5.1333,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 155,
+       "timestamp_s": 5.1667,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 204,
+       "timestamp_s": 6.8,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 205,
+       "timestamp_s": 6.8333,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 206,
+       "timestamp_s": 6.8667,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 255,
+       "timestamp_s": 8.5,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 256,
+       "timestamp_s": 8.5333,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 257,
+       "timestamp_s": 8.5667,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 306,
+       "timestamp_s": 10.2,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 307,
+       "timestamp_s": 10.2333,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 308,
+       "timestamp_s": 10.2667,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 357,
+       "timestamp_s": 11.9,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 358,
+       "timestamp_s": 11.9333,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 359,
+       "timestamp_s": 11.9667,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7311,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      }
+     ],
+     "grades": [
+      {
+       "frame_index": 0,
+       "timestamp_s": 0.0,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 1,
+       "timestamp_s": 0.0333,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 2,
+       "timestamp_s": 0.0667,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 51,
+       "timestamp_s": 1.7,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 52,
+       "timestamp_s": 1.7333,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 53,
+       "timestamp_s": 1.7667,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 102,
+       "timestamp_s": 3.4,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 103,
+       "timestamp_s": 3.4333,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 104,
+       "timestamp_s": 3.4667,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 153,
+       "timestamp_s": 5.1,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 154,
+       "timestamp_s": 5.1333,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 155,
+       "timestamp_s": 5.1667,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 204,
+       "timestamp_s": 6.8,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 205,
+       "timestamp_s": 6.8333,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 206,
+       "timestamp_s": 6.8667,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 255,
+       "timestamp_s": 8.5,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 256,
+       "timestamp_s": 8.5333,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 257,
+       "timestamp_s": 8.5667,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 306,
+       "timestamp_s": 10.2,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 307,
+       "timestamp_s": 10.2333,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 308,
+       "timestamp_s": 10.2667,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 357,
+       "timestamp_s": 11.9,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 358,
+       "timestamp_s": 11.9333,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 359,
+       "timestamp_s": 11.9667,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0,
+       "gain_g": 1.0,
+       "gain_b": 1.0,
+       "contrast": 1.0,
+       "saturation": 1.0
+      }
+     ],
+     "mean_exposure_ev": 0.0,
+     "mean_wb_gains": [
+      1.0,
+      1.0,
+      1.0
+     ],
+     "mean_horizon_correction_deg": 0.0
+    },
+    "intent": {
+     "target_aspect_ratio": "16:9",
+     "target_resolution": null,
+     "lighting_mood": "neutral",
+     "color_style": "natural",
+     "camera_motion_intent": "any",
+     "allow_dutch_angle": false,
+     "safe_margins": [
+      0.04,
+      0.04
+     ]
+    }
+   },
+   "semantic": null,
+   "decision": {
+    "schema_version": "0.1",
+    "decision_id": "dec_febe849f712d",
+    "candidate_id": "cand_0c8db17b0ef2",
+    "verdict": "reject",
+    "score": 0.6607907710085577,
+    "gates": {
+     "no_visual_fail": true,
+     "nothing_lost": true,
+     "brief_coverage": true
+    },
+    "dimensions": {
+     "visual": 0.7905,
+     "brief_coverage": 0.6,
+     "preservation": 0.6,
+     "engagement": 0.6
+    },
+    "reasons": [
+     "Q=0.661 < 0.72",
+     "not measured: semantic (neutral 0.6 used)",
+     "semantic: TimeoutError: "
+    ],
+    "next_action": null,
+    "policy_version": "0.1",
+    "created_at": "2026-11-28T15:44:04Z"
+   },
+   "errors": [
+    "semantic: TimeoutError: "
+   ]
+  }
+ ],
+ "final": {
+  "candidate_id": "cand_0c8db17b0ef2",
+  "why": "best available (not accepted)",
+  "verdict": "reject",
+  "score": 0.6607907710085577,
+  "rounds": 1,
+  "complete": true,
+  "total_cost_usd": 0.062
+ },
+ "modules": {
+  "creative.render": "creative.render",
+  "vision.measure": "vision.measure",
+  "vision.apply": "vision.apply",
+  "semantic.repair": "semantic.repair",
+  "semantic.measure": "semantic.measure"
+ },
+ "policy": {
+  "weights": {
+   "visual": 0.35,
+   "brief_coverage": 0.25,
+   "preservation": 0.25,
+   "engagement": 0.15
+  },
+  "accept_at": 0.72,
+  "min_gain": 0.02,
+  "max_rounds": 0,
+  "patience": 2,
+  "min_brief_coverage": 0.0,
+  "neutral": 0.6,
+  "version": "0.1"
+ },
+ "budget_s": 600.0,
+ "source_run": "hidden-backup/louis-vuitton-v3",
+ "source_kind": "core checkpoint"
+}

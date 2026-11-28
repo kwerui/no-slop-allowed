@@ -1,0 +1,199 @@
+{
+ "brief": "briefs/hidden/louis-vuitton.md",
+ "output_video": "outputs/louis-vuitton-2/final.mp4",
+ "started_at": null,
+ "finished_at": null,
+ "note": "Run aborted after rendering: RenderTimeout in the renderer's post-render step while 12 runs shared one CPU. final.mp4 is the renderer's own output for this storyboard, unedited. Not measured/decided by core.",
+ "steps": [
+  {
+   "id": "step-creative",
+   "name": "creative",
+   "model": "fal-ai/flux/schnell -> fal-ai/ltx-video-13b-distilled + fal-ai/stable-audio",
+   "inputs": {
+    "storyboard": {
+     "brief_id": "louis-vuitton",
+     "storyboard_id": "plan_737ba78cb824-r0",
+     "output": {
+      "width": 1920,
+      "height": 1080,
+      "fps": "30/1",
+      "fit": "cover",
+      "background": "black"
+     },
+     "shots": [
+      {
+       "shot_id": "s1",
+       "duration_s": 1.6,
+       "fit": "cover"
+      },
+      {
+       "shot_id": "s2",
+       "duration_s": 2.1,
+       "fit": "cover",
+       "on_screen_text": "Terminal C",
+       "text_position": "bottom"
+      },
+      {
+       "shot_id": "s3",
+       "duration_s": 1.8,
+       "fit": "cover"
+      },
+      {
+       "shot_id": "s4",
+       "duration_s": 2.3,
+       "fit": "cover"
+      },
+      {
+       "shot_id": "s5",
+       "duration_s": 1.4,
+       "fit": "cover"
+      },
+      {
+       "shot_id": "s6",
+       "duration_s": 2.4,
+       "fit": "cover",
+       "on_screen_text": "Still soft-sided",
+       "text_position": "bottom"
+      },
+      {
+       "shot_id": "s7",
+       "duration_s": 1.9,
+       "fit": "cover"
+      },
+      {
+       "shot_id": "s8",
+       "duration_s": 2.0,
+       "fit": "cover",
+       "on_screen_text": "Louis Vuitton",
+       "text_position": "bottom"
+      }
+     ],
+     "audio": {
+      "music": {
+       "asset_id": "music",
+       "gain_db": -6,
+       "fade_in_s": 0.3,
+       "fade_out_s": 1.0,
+       "loop": true
+      },
+      "on_missing": "none"
+     }
+    }
+   },
+   "prompt": null,
+   "tool_calls": [
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Ground-level shot: the Keepall being dragged across wet tarmac outside terminal, bottom corner scraping concrete, monogram canvas dark with rain, musician's beat-up Converse in frame, a cigarette butt getting kicked aside. Camera: Low handheld, following bag drag, puddle reflections. Style: Grainy 16mm texture, available light only (no movie lighting), asymmetric framing, slightly too-close uncomfortable intimacy, colors muted except the bag's patina amber. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 750881587
+     },
+     "result": {
+      "asset": "s1.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Harsh overhead fluorescents: the Keepall sitting on a Sbarro pizza counter while musician orders, grease-stained napkins near it, a teenager in uniform side-eyeing the bag, he shoves a stack of sauce packets on top of it to reach the register. Camera: Static wide, awkward framing cutting off heads, security-camera feel. Style: Grainy 16mm texture, available light only (no movie lighting), asymmetric framing, slightly too-close uncomfortable intimacy, colors muted except the bag's patina amber. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 750881588
+     },
+     "result": {
+      "asset": "s2.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Inside the bag: camera looking up from interior as hands dump in a greasy pizza slice still in paper plate, it lands on folded cashmere sweater, the alcantara lining now stained with coffee rings and old setlist ink. Camera: GoPro wedged in bag corner, fisheye distortion, dim interior. Style: Grainy 16mm texture, available light only (no movie lighting), asymmetric framing, slightly too-close uncomfortable intimacy, colors muted except the bag's patina amber. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 750881589
+     },
+     "result": {
+      "asset": "s3.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Security bin: the Keepall getting shoved into gray plastic tray by TSA agent's gloved hands, it's squeezed next to a laptop and shoes, goes through X-ray scanner with other people's stuff stacked on top of it, emerges unbothered. Camera: Locked shot from roller perspective, bag moving through frame on conveyor. Style: Grainy 16mm texture, available light only (no movie lighting), asymmetric framing, slightly too-close uncomfortable intimacy, colors muted except the bag's patina amber. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 750881590
+     },
+     "result": {
+      "asset": "s4.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Gate seating: Keepall on floor being used as footrest by sleeping stranger in adjacent seat, musician returns and yanks it out from under their feet without apology, the brass hardware clinking. Camera: Medium handheld, unsteady reframe as bag moves. Style: Grainy 16mm texture, available light only (no movie lighting), asymmetric framing, slightly too-close uncomfortable intimacy, colors muted except the bag's patina amber. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 750881591
+     },
+     "result": {
+      "asset": "s5.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Overhead bin battle: musician forcing Keepall into already-full bin, flight attendant pushing down on it with both hands while he shoves someone's roller bag aside, the LV canvas compressing then springing back when bin slams, bag gives zero fucks. Camera: Close handheld from aisle, cramped framing, fluorescent plane light. Style: Grainy 16mm texture, available light only (no movie lighting), asymmetric framing, slightly too-close uncomfortable intimacy, colors muted except the bag's patina amber. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 750881592
+     },
+     "result": {
+      "asset": "s6.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Cruising altitude: bathroom sink, Keepall shoved against toilet, musician washing face in tiny mirror, bag visible bottom frame with toilet paper roll fallen on top of it, vachetta handles dark with years of this exact situation. Camera: Tight overhead from ceiling, institutional lighting, mirror reflection layering. Style: Grainy 16mm texture, available light only (no movie lighting), asymmetric framing, slightly too-close uncomfortable intimacy, colors muted except the bag's patina amber. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 750881593
+     },
+     "result": {
+      "asset": "s7.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Baggage claim exterior: musician walking out into humid night, Keepall over shoulder, he drops it in a puddle while unlocking a dented 1997 Honda Civic, throws it in back seat on top of fast food bags, slams door, bag still looks like a Louis Vuitton. Camera: Wide static from parking garage column, sodium vapor lights, grainy. Style: Grainy 16mm texture, available light only (no movie lighting), asymmetric framing, slightly too-close uncomfortable intimacy, colors muted except the bag's patina amber. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "seed": 750881594
+     },
+     "result": {
+      "asset": "s8.jpg"
+     }
+    },
+    {
+     "tool": "fal-ai/stable-audio",
+     "arguments": {
+      "prompt": null,
+      "seed": null
+     },
+     "result": {
+      "asset": "music.wav"
+     }
+    }
+   ],
+   "outputs": {
+    "assets": [
+     "s1-img",
+     "s2-img",
+     "s3-img",
+     "s4-img",
+     "s5-img",
+     "s6-img",
+     "s7-img",
+     "s8-img",
+     "music"
+    ]
+   },
+   "duration_ms": null
+  }
+ ],
+ "final": {
+  "why": "render output, run aborted before measurement",
+  "verdict": null,
+  "score": null
+ },
+ "source_run": "hidden/louis-vuitton-v3",
+ "source_kind": "renderer output (run aborted after render)"
+}

@@ -1,0 +1,5289 @@
+{
+ "brief": "briefs/hidden/louis-vuitton.md",
+ "output_video": "outputs/louis-vuitton-1/final.mp4",
+ "run_id": "run_222a2c7df99d",
+ "started_at": "2026-11-28T15:30:44Z",
+ "finished_at": "2026-11-28T15:51:33Z",
+ "steps": [
+  {
+   "id": "step-1",
+   "name": "plan",
+   "model": "anthropic/claude-sonnet-4.5",
+   "inputs": {
+    "brief": {
+     "schema_version": "0.1",
+     "brief_id": "louis-vuitton",
+     "path": "briefs/hidden/louis-vuitton.md",
+     "title": "Louis Vuitton",
+     "url": "https://www.louisvuitton.com/",
+     "text": "# Louis Vuitton\n\nURL: https://www.louisvuitton.com/\n\nA French fashion house founded in Paris in 1854 as a trunk maker. Its collections include luggage, handbags, clothing, shoes and accessories."
+    }
+   },
+   "prompt": "You are the creative director of an autonomous video studio. You get a brief that says what is\npromoted and why, with no creative direction. Propose THREE concepts that differ in kind (not just\nwording): e.g. one product-macro piece, one human story, one graphic/kinetic-type piece. Each concept\nis a complete shot plan a generator can execute. Be specific and visual: say exactly what is in frame,\nlight, camera move. No generic stock imagery, no \"dynamic montage of happy people\". Respect the real\nproduct: name its visible distinctive features so they can be checked later.\nReply with JSON only:\n{\"concepts\":[{\"concept\":str,\"format\":str,\"aspect_ratio\":\"16:9\"|\"9:16\"|\"1:1\",\"duration_s\":number,\n \"style\":str,\"audience\":str,\"must_keep\":[str],\n \"shots\":[{\"duration_s\":number,\"description\":str,\"camera\":str,\"on_screen_text\":str,\"audio\":str}]}]}\nEDIT IT LIKE AN EDITOR, NOT A SLIDESHOW: 6-8 shots, each 1.2-2.5 s (vary them), total 12-18 s.\nThe first shot is a hook that makes sense in under 1 second. Every shot shows something specific to THIS\nproduct (its actual shape, material, use, place). on_screen_text: at most 3 shots, max 5 words each.\n\nBrief:\n# Louis Vuitton\n\nURL: https://www.louisvuitton.com/\n\nA French fashion house founded in Paris in 1854 as a trunk maker. Its collections include luggage, handbags, clothing, shoes and accessories.\n\nVariation seed: 2001. Make the three concepts genuinely different from each other.",
+   "tool_calls": [
+    {
+     "schema_version": "0.1",
+     "tool": "fal-ai/any-llm",
+     "arguments": {
+      "model": "anthropic/claude-sonnet-4.5",
+      "prompt": "Brief:\n# Louis Vuitton\n\nURL: https://www.louisvuitton.com/\n\nA French fashion house founded in Paris in 1854 as a trunk maker. Its collections include luggage, handbags, clothing, shoes and accessories.\n\nVariation seed: 2001. Make the three concepts genuinely different from each other."
+     },
+     "result": {
+      "output": "```json\n{\n  \"concepts\": [\n    {\n      \"concept\": \"The Monogram's Journey Through Hands\",\n      \"format\": \"Intimate product focus with human touch\",\n      \"aspect_ratio\": \"9:16\",\n      \"duration_s\": 14.5,\n      \"style\": \"Cinematic macro, shallow depth of field, warm tungsten light mixed with natural window light, handheld micro-movements\",\n      \"audience\": \"Luxury consumers 28-45, values craftsmanship and heritage\",\n      \"must_keep\": [\n        \"LV monogram canvas pattern closeup\",\n        \"Vachetta leather natural tan handles\",\n        \"Brass hardware with patina\",\n        \"Hand-stitched seams visible\"\n      ],\n      \"shots\": [\n        {\n          \"duration_s\": 1.8,\n          \"description\": \"Extreme closeup: fingertips trace across the raised LV monogram canvas texture, gold and brown pattern filling frame, shallow focus pulls from finger to fabric\",\n          \"camera\": \"Macro lens, handheld drift right to left\",\n          \"on_screen_text\": \"\",\n          \"audio\": \"Quiet fabric rustle, ambient silence\"\n        },\n        {\n          \"duration_s\": 2.2,\n          \"description\": \"Medium shot: hands lift a Speedy bag by its tan vachetta leather handles against a marble console, morning light from window right creates soft shadow, bag's curved shape and brass lock visible\",\n          \"camera\": \"Static, eye level, soft natural key light\",\n          \"on_screen_text\": \"Since 1854\",\n          \"audio\": \"Leather creak as handles lift\"\n        },\n        {\n          \"duration_s\": 1.5,\n          \"description\": \"Detail shot: hand opens the brass S-lock clasp, mechanism clicks, focus on the engraved Louis Vuitton signature on hardware with aged patina\",\n          \"camera\": \"Closeup, slight push in\",\n          \"on_screen_text\": \"\",\n          \"audio\": \"Metallic click of clasp opening\"\n        },\n        {\n          \"duration_s\": 2.4,\n          \"description\": \"Interior reveal: hand reaches inside honey-colored textile lining, interior pocket with stamped logo visible, contrast between warm lining and monogram exterior at frame edge\",\n          \"camera\": \"Top-down angle, slow pull back\",\n          \"on_screen_text\": \"\",\n          \"audio\": \"Soft fabric movement\"\n        },\n        {\n          \"duration_s\": 1.4,\n          \"description\": \"Tight shot: fingertip runs along the hand-stitched seam where vachetta meets canvas, visible waxed thread, imperfect artisan stitches\",\n          \"camera\": \"Extreme closeup, tracking along seam line\",\n          \"on_screen_text\": \"\",\n          \"audio\": \"Quiet, intimate\"\n        },\n        {\n          \"duration_s\": 2.0,\n          \"description\": \"Profile shot: bag rests on forearm of person in white linen shirt, only torso visible, natural posture, monogram pattern catches light as arm moves slightly\",\n          \"camera\": \"Medium closeup, shallow focus on bag, slow handheld drift\",\n          \"on_screen_text\": \"Crafted forever\",\n          \"audio\": \"Footstep, ambient air\"\n        },\n        {\n          \"duration_s\": 3.2,\n          \"description\": \"Wide shot: bag placed on antique wooden trunk with travel stickers, both items in three-quarter view, afternoon light streams from tall window behind, creates halo around bag's silhouette\",\n          \"camera\": \"Static wide, low angle, gradual exposure bloom\",\n          \"on_screen_text\": \"\",\n          \"audio\": \"Silence, fade to quiet\"\n        }\n      ]\n    },\n    {\n      \"concept\": \"Reverse Engineering a Trunk\",\n      \"format\": \"Stop-motion deconstruction in reverse\",\n      \"aspect_ratio\": \"1:1\",\n      \"duration_s\": 15.0,\n      \"style\": \"High-contrast studio lighting, white cyclorama, stop-motion animation reversed to show construction, industrial precision aesthetic\",\n      \"audience\": \"Design-conscious consumers 25-40, appreciates process and craft\",\n      \"must_keep\": [\n        \"Trianon canvas trunk exterior\",\n        \"Brass corner protectors and locks\",\n        \"Poplar wood slats structure\",\n        \"Interior compartments and trays\"\n      ],\n      \"shots\": [\n        {\n      "
+     },
+     "duration_ms": 221591,
+     "cost_usd": null
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "fal-ai/any-llm",
+     "arguments": {
+      "model": "anthropic/claude-sonnet-4.5",
+      "prompt": "Brief:\n# Louis Vuitton\n\nURL: https://www.louisvuitton.com/\n\nA French fashion house founded in Paris in 1854 as a trunk maker. Its collections include luggage, handbags, clothing, shoes and accessories.\n\nCandidate concepts:\n[{\"concept\": \"The Monogram's Journey Through Hands\", \"format\": \"Intimate product focus with human touch\", \"aspect_ratio\": \"9:16\", \"duration_s\": 14.5, \"style\": \"Cinematic macro, shallow depth of field, warm tungsten light mixed with natural window light, handheld micro-movements\", \"audience\": \"Luxury consumers 28-45, values craftsmanship and heritage\", \"must_keep\": [\"LV monogram canvas pattern closeup\", \"Vachetta leather natural tan handles\", \"Brass hardware with patina\", \"Hand-stitched seams visible\"], \"shots\": [{\"duration_s\": 1.8, \"description\": \"Extreme closeup: fingertips trace across the raised LV monogram canvas texture, gold and brown pattern filling frame, shallow focus pulls from finger to fabric\", \"camera\": \"Macro lens, handheld drift right to left\", \"on_screen_text\": \"\", \"audio\": \"Quiet fabric rustle, ambient silence\"}, {\"duration_s\": 2.2, \"description\": \"Medium shot: hands lift a Speedy bag by its tan vachetta leather handles against a marble console, morning light from window right creates soft shadow, bag's curved shape and brass lock visible\", \"camera\": \"Static, eye level, soft natural key light\", \"on_screen_text\": \"Since 1854\", \"audio\": \"Leather creak as handles lift\"}, {\"duration_s\": 1.5, \"description\": \"Detail shot: hand opens the brass S-lock clasp, mechanism clicks, focus on the engraved Louis Vuitton signature on hardware with aged patina\", \"camera\": \"Closeup, slight push in\", \"on_screen_text\": \"\", \"audio\": \"Metallic click of clasp opening\"}, {\"duration_s\": 2.4, \"description\": \"Interior reveal: hand reaches inside honey-colored textile lining, interior pocket with stamped logo visible, contrast between warm lining and monogram exterior at frame edge\", \"camera\": \"Top-down angle, slow pull back\", \"on_screen_text\": \"\", \"audio\": \"Soft fabric movement\"}, {\"duration_s\": 1.4, \"description\": \"Tight shot: fingertip runs along the hand-stitched seam where vachetta meets canvas, visible waxed thread, imperfect artisan stitches\", \"camera\": \"Extreme closeup, tracking along seam line\", \"on_screen_text\": \"\", \"audio\": \"Quiet, intimate\"}, {\"duration_s\": 2.0, \"description\": \"Profile shot: bag rests on forearm of person in white linen shirt, only torso visible, natural posture, monogram pattern catches light as arm moves slightly\", \"camera\": \"Medium closeup, shallow focus on bag, slow handheld drift\", \"on_screen_text\": \"Crafted forever\", \"audio\": \"Footstep, ambient air\"}, {\"duration_s\": 3.2, \"description\": \"Wide shot: bag placed on antique wooden trunk with travel stickers, both items in three-quarter view, afternoon light streams from tall window behind, creates halo around bag's silhouette\", \"camera\": \"Static wide, low angle, gradual exposure bloom\", \"on_screen_text\": \"\", \"audio\": \"Silence, fade to quiet\"}]}, {\"concept\": \"Reverse Engineering a Trunk\", \"format\": \"Stop-motion deconstruction in reverse\", \"aspect_ratio\": \"1:1\", \"duration_s\": 15.0, \"style\": \"High-contrast studio lighting, white cyclorama, stop-motion animation reversed to show construction, industrial precision aesthetic\", \"audience\": \"Design-conscious consumers 25-40, appreciates process and craft\", \"must_keep\": [\"Trianon canvas trunk exterior\", \"Brass corner protectors and locks\", \"Poplar wood slats structure\", \"Interior compartments and trays\"], \"shots\": [{\"duration_s\": 1.5, \"description\": \"Tight overhead shot: brass lock mechanism on closed trunk lid, lock tumbler suddenly springs open in reverse-motion, revealing internal mechanism\", \"camera\": \"Top-down, locked off, hard key light from 45 degrees\", \"on_screen_text\": \"How it's made\", \"audio\": \"Metallic spring sound reversed\"}, {\"duration_s\": 2.3, \"description\": \"Medium shot: trunk lid lifts open by itself in stuttered stop-motion, revealing stacked trays inside with fabric dividers, beige striped canvas lining visible\", \"camera\": \"Front view, static, centered composition\", \"on_screen_text\": \"\", \"audio\": \"Mechanical clicks, wood creak\"}, {\"duration_s\": 1.8, \"description\": \"Closeup: interior trays levitate out one by one in reverse sequence, showing construction layers, brass pulls gleam under overhead light\", \"camera\": \"Side angle 30 degrees, locked off\", \"on_screen_text\": \"\", \"audio\": \"Rhythmic extraction sounds\"}, {\"duration_s\": 2.5, \"description\": \"Detail shot: brass corner protectors detach from trunk corners simultaneously, float in mid-air briefly, reveal the dovetail joints in poplar wood underneath\", \"camera\": \"Rotating slowly around trunk at corner height\", \"on_screen_text\": \"198 pieces\", \"audio\": \"Metal sliding on wood\"}, {\"duration_s\": 1.6, \"description\": \"Macro shot: hand-nailed brass studs pull themselves out from Trianon grey canvas, tiny holes left behind in fabric weave visible in sharp focus\", \"camera\": \"Extreme closeup, shallow depth of field\", \"on_screen_text\": \"\", \"audio\": \"Metallic pops in rapid sequence\"}, {\"duration_s\": 2.1, \"description\": \"Wide shot: canvas covering peels away from wooden frame structure in sections, revealing poplar slats and internal bracing, geometric skeleton emerges\", \"camera\": \"Isometric high angle, slow push in\", \"on_screen_text\": \"\", \"audio\": \"Fabric tearing softly reversed\"}, {\"duration_s\": 1.7, \"description\": \"Medium shot: wooden slats separate and fan outward from center like opening flower, suspended in white void, each piece distinct\", \"camera\": \"Directly overhead, pieces spread radially\", \"on_screen_text\": \"\", \"audio\": \"Wood clatter building\"}, {\"duration_s\": 1.5, \"description\": \"Final frame: all components rush backward in fast-motion, reassemble into complete closed trunk in center frame, logo plate catches light flash\", \"camera\": \"Front static, components converge from all directions\", \"on_screen_text\": \"Louis Vuitton\", \"audio\": \"Satisfying slam as pieces lock together\"}]}, {\"concept\": \"Night Train to Everywhere\", \"format\": \"Atmospheric narrative film noir\", \"aspect_ratio\": \"16:9\", \"duration_s\": 13.8, \"style\": \"Cinematic 2.39:1 crop feel, moody blue-green grade, practical lighting only, rain effects, vintage luxury train setting\", \"audience\": \"Aspirational luxury travelers 30-50, romanticizes golden age travel\", \"must_keep\": [\"Keepall duffle in Monogram Eclipse canvas (black/grey)\", \"Leather luggage tag with LV embossed\", \"Yellow brass fittings contrast against dark canvas\", \"Actual train compartment environment\"], \"shots\": [{\"duration_s\": 1.2, \"description\": \"Extreme closeup: rain streams down train window glass, city lights blur past as bokeh streaks, reflection shows partial silhouette\", \"camera\": \"Locked off, shallow focus on water droplets\", \"on_screen_text\": \"\", \"audio\": \"Train rhythm, rain on glass\"}, {\"duration_s\": 2.4, \"description\": \"Medium shot: Keepall duffle in black Monogram Eclipse sits on burgundy velvet train seat, yellow brass lock gleams under single overhead reading lamp, wood paneling and curtain visible behind\", \"camera\": \"Slow dolly push toward bag, low angle\", \"on_screen_text\": \"Depart anywhere\", \"audio\": \"Train clacking continues, distant whistle\"}, {\"duration_s\": 1.6, \"description\": \"Detail shot: hand in dark wool coat sleeve reaches down, fingers grasp embossed leather luggage tag attached to handle, tilts it toward light revealing 'Louis Vuitton Paris' stamp\", \"camera\": \"Closeup, shallow depth, slight rack focus from hand to tag\", \"on_screen_text\": \"\", \"audio\": \"Leather tag swings, metal ring clinks\"}, {\"duration_s\": 2.3, \"description\": \"Profile two-shot: gloved hand lifts Keepall by rounded leather handles from seat, bag swings slightly with train movement, Art Deco lamp and window with passing lights in background\", \"camera\": \"Side angle, follows bag lift upward, handheld sway matching train\", \"on_screen_text\": \"\", \"audio\": \"Leather handles creak, train sway\"}, {\"duration_s\": 1.8, \"description\": \"Overhead shot: Keepall placed on fold-down table, hands open the zip smoothly across the monogram pattern, interior navy fabric glimpsed, brass zipper pulls catch light\", \"camera\": \"Bird's eye, static, hard light from single source\", \"on_screen_text\": \"\", \"audio\": \"Long zipper opening sound\"}, {\"duration_s\": 2.0, \"description\": \"Medium closeup: hand removes folded white shirt from bag interior, Keepall remains in lower frame showing construction depth and structured shape, blue night light from window\", \"camera\": \"Slight high angle, shallow focus on action\", \"on_screen_text\": \"\", \"audio\": \"Fabric rustle, train rhythm steady\"}, {\"duration_s\": 2.5, \"description\": \"Wide shot through compartment doorway: figure silhouetted against window with Keepall now on overhead luggage rack, rain-streaked glass shows tunnel lights approaching, red exit sign glows\", \"camera\": \"Static frame from corridor, centered composition, slow fade to overexposure as tunnel light hits\", \"on_screen_text\": \"Arrive anywhere\", \"audio\": \"Train accelerating into tunnel, sound becomes enveloping\"}]}]"
+     },
+     "result": {
+      "output": "```json\n{\n  \"scores\": [\n    {\n      \"concept\": \"The Monogram's Journey Through Hands\",\n      \"score\": 3,\n      \"cliches\": [\n        \"Fingertips tracing product texture in extreme closeup\",\n        \"Golden hour/morning window light creating soft shadows\",\n        \"Hands gently lifting/interacting with product as hero action\",\n        \"Marble/antique surfaces as luxury signifiers\",\n        \"Slow-motion fabric rustle ASMR\",\n        \"Halo/lens flare around product silhouette\",\n        \"Generic 'Since [YEAR]' heritage text\",\n        \"Product-on-forearm pose (literally works for any handbag brand)\",\n        \"Intimate hand choreography that sells nothing specific to LV\"\n      ]\n    },\n    {\n      \"concept\": \"Reverse Engineering a Trunk\",\n      \"score\": 7,\n      \"cliches\": [\n        \"White cyclorama studio void (Apple product launch aesthetic)\",\n        \"'How it's made' explainer format\",\n        \"Floating/levitating product parts\",\n        \"Satisfying reassembly finale\",\n        \"Counting components as if that equals craft\"\n      ]\n    },\n    {\n      \"concept\": \"Night Train to Everywhere\",\n      \"score\": 4,\n      \"cliches\": [\n        \"Rain on window with bokeh city lights\",\n        \"Film noir moody blue-green grade\",\n        \"Silhouetted mysterious figure\",\n        \"Golden age travel romanticism (every luxury brand does this)\",\n        \"Gloved hands for 'elegance'\",\n        \"Slow zipper opening ASMR\",\n        \"Train setting as travel metaphor\",\n        \"'Depart/Arrive anywhere' copy (airline ad template)\"\n      ]\n    }\n  ],\n  \"picked\": 1,\n  \"why\": \"Reverse Engineering has the most brand-specific constraint (actual LV trunk construction: 198 pieces, Trianon canvas, poplar slats, dovetail joints) versus generic luxury vibes. Stop-motion deconstruction is fresher than hand-fondling or noir train clichés. But it still leans on sterile studio aesthetic and explainer format. The rewrite needs to get weirder and more Vuitton-specific.\",\n  \"concept\": {\n    \"concept\": \"Trunk Archaeology in a Flooded Atelier\",\n    \"format\": \"Submerged stop-motion assembly with practical water\",\n    \"aspect_ratio\": \"1:1\",\n    \"duration_s\": 14.2,\n    \"style\": \"Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion\",\n    \"audience\": \"Design-conscious consumers 25-40, appreciates process and craft\",\n    \"must_keep\": [\n      \"Trianon canvas trunk exterior\",\n      \"Brass corner protectors and locks\",\n      \"Poplar wood slats structure\",\n      \"Interior compartments and trays\"\n    ],\n    \"shots\": [\n      {\n        \"duration_s\": 1.6,\n        \"description\": \"Underwater medium shot: brass lock mechanism rests on silted atelier floor among scattered trunk components (hinges, nails, canvas scraps), single shaft of caustic light from surface above, air bubble escapes from lock chamber\",\n        \"camera\": \"Locked off, 45-degree angle down, light dances across frame\",\n        \"on_screen_text\": \"198 pieces\",\n        \"audio\": \"Muffled underwater rumble, distant bubble trail\"\n      },\n      {\n        \"duration_s\": 2.3,\n        \"description\": \"Closeup: brass corner protector levitates off sandy bottom in stop-motion increment, rotates to reveal hand-filed dovetail notch on its interior surface where it mates with poplar wood, sediment cascades off in slow motion\",\n        \"camera\": \"Macro, rotating with object, particles backlit\",\n        \"on_screen_text\": \"\",\n        \"audio\": \"Water displacement pulse, metal hum\"\n      },\n      {\n        \"duration_s\": 1.9,\n        \"description\": \"Wide shot: six poplar slats rise vertically from floor in synchronized stop-motion, stand upright like cathedral columns, water current bends around them creating visible flow lines, Trianon grey canvas unfurls between slats like a sail catching current\",\n        \"camera\": \"Side profile, slow push through water toward slats\",\n        \"on_screen_text\": \"\",\n        \"audio\": \"Wood cr"
+     },
+     "duration_ms": 238450,
+     "cost_usd": null
+    }
+   ],
+   "outputs": {
+    "slop_critique": {
+     "scores": [
+      {
+       "concept": "The Monogram's Journey Through Hands",
+       "score": 3,
+       "cliches": [
+        "Fingertips tracing product texture in extreme closeup",
+        "Golden hour/morning window light creating soft shadows",
+        "Hands gently lifting/interacting with product as hero action",
+        "Marble/antique surfaces as luxury signifiers",
+        "Slow-motion fabric rustle ASMR",
+        "Halo/lens flare around product silhouette",
+        "Generic 'Since [YEAR]' heritage text",
+        "Product-on-forearm pose (literally works for any handbag brand)",
+        "Intimate hand choreography that sells nothing specific to LV"
+       ]
+      },
+      {
+       "concept": "Reverse Engineering a Trunk",
+       "score": 7,
+       "cliches": [
+        "White cyclorama studio void (Apple product launch aesthetic)",
+        "'How it's made' explainer format",
+        "Floating/levitating product parts",
+        "Satisfying reassembly finale",
+        "Counting components as if that equals craft"
+       ]
+      },
+      {
+       "concept": "Night Train to Everywhere",
+       "score": 4,
+       "cliches": [
+        "Rain on window with bokeh city lights",
+        "Film noir moody blue-green grade",
+        "Silhouetted mysterious figure",
+        "Golden age travel romanticism (every luxury brand does this)",
+        "Gloved hands for 'elegance'",
+        "Slow zipper opening ASMR",
+        "Train setting as travel metaphor",
+        "'Depart/Arrive anywhere' copy (airline ad template)"
+       ]
+      }
+     ],
+     "picked": 1,
+     "why": "Reverse Engineering has the most brand-specific constraint (actual LV trunk construction: 198 pieces, Trianon canvas, poplar slats, dovetail joints) versus generic luxury vibes. Stop-motion deconstruction is fresher than hand-fondling or noir train clichés. But it still leans on sterile studio aesthetic and explainer format. The rewrite needs to get weirder and more Vuitton-specific."
+    },
+    "planner": "llm+slop-critic",
+    "picked": 1,
+    "concepts": [
+     "The Monogram's Journey Through Hands",
+     "Reverse Engineering a Trunk",
+     "Night Train to Everywhere"
+    ],
+    "plan": {
+     "schema_version": "0.1",
+     "plan_id": "plan_64fc8dcc1449",
+     "brief_id": "louis-vuitton",
+     "concept": "Trunk Archaeology in a Flooded Atelier",
+     "format": "Submerged stop-motion assembly with practical water",
+     "aspect_ratio": "1:1",
+     "duration_s": 14.2,
+     "style": "Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion",
+     "audience": "Design-conscious consumers 25-40, appreciates process and craft",
+     "must_keep": [
+      "Trianon canvas trunk exterior",
+      "Brass corner protectors and locks",
+      "Poplar wood slats structure",
+      "Interior compartments and trays"
+     ],
+     "shots": [
+      {
+       "schema_version": "0.1",
+       "shot_id": "s1",
+       "duration_s": 1.6,
+       "description": "Underwater medium shot: brass lock mechanism rests on silted atelier floor among scattered trunk components (hinges, nails, canvas scraps), single shaft of caustic light from surface above, air bubble escapes from lock chamber",
+       "camera": "Locked off, 45-degree angle down, light dances across frame",
+       "on_screen_text": "198 pieces",
+       "audio": "Muffled underwater rumble, distant bubble trail"
+      },
+      {
+       "schema_version": "0.1",
+       "shot_id": "s2",
+       "duration_s": 2.3,
+       "description": "Closeup: brass corner protector levitates off sandy bottom in stop-motion increment, rotates to reveal hand-filed dovetail notch on its interior surface where it mates with poplar wood, sediment cascades off in slow motion",
+       "camera": "Macro, rotating with object, particles backlit",
+       "on_screen_text": "",
+       "audio": "Water displacement pulse, metal hum"
+      },
+      {
+       "schema_version": "0.1",
+       "shot_id": "s3",
+       "duration_s": 1.9,
+       "description": "Wide shot: six poplar slats rise vertically from floor in synchronized stop-motion, stand upright like cathedral columns, water current bends around them creating visible flow lines, Trianon grey canvas unfurls between slats like a sail catching current",
+       "camera": "Side profile, slow push through water toward slats",
+       "on_screen_text": "",
+       "audio": "Wood creaking translated through water density"
+      },
+      {
+       "schema_version": "0.1",
+       "shot_id": "s4",
+       "duration_s": 2.1,
+       "description": "Overhead shot: brass studs swim upward like tiny fish toward suspended canvas sheet, embed themselves into weave in rapid stop-motion sequence, each creates ripple ring on water surface when it penetrates fabric",
+       "camera": "Bird's eye through water column, focus racks from studs to canvas",
+       "on_screen_text": "",
+       "audio": "Metallic pings reverberating in tank"
+      },
+      {
+       "schema_version": "0.1",
+       "shot_id": "s5",
+       "duration_s": 1.7,
+       "description": "Detail shot: interior tray with beige striped lining floats down from above in exaggerated slow-motion, settles into half-assembled trunk frame, brass pulls trail tiny bubble streams, compartment fabric billows then settles",
+       "camera": "Closeup, follows tray descent, slight handheld drift mimicking water current",
+       "on_screen_text": "",
+       "audio": "Object displacing water volume, fabric settling"
+      },
+      {
+       "schema_version": "0.1",
+       "shot_id": "s6",
+       "duration_s": 2.4,
+       "description": "Medium shot: trunk lid swings shut in stop-motion underwater, creates pressure wave that disturbs sediment on all surfaces, final brass lock rotates and clicks into place, releases large air pocket that rushes upward past lens",
+       "camera": "Front static, composition centered, slight shake from pressure wave",
+       "on_screen_text": "Louis Vuitton",
+       "audio": "Deep mechanical lock thud muffled by water, bubble rush crescendo"
+      },
+      {
+       "schema_version": "0.1",
+       "shot_id": "s7",
+       "duration_s": 2.2,
+       "description": "Wide shot: completed Trianon trunk sits on atelier floor surrounded by settling particles, single work lamp on desk behind it flickers on (practical underwater light), illuminates suspended dust/bubbles around trunk like a relic in a shipwreck, caustic patterns play across its surface",
+       "camera": "Slow dolly circle around trunk, low angle worship shot",
+       "on_screen_text": "",
+       "audio": "Light electric buzz underwater, particles settling into silence"
+      }
+     ],
+     "alternatives": [
+      "The Monogram's Journey Through Hands",
+      "Night Train to Everywhere"
+     ],
+     "seed": 2001
+    }
+   },
+   "duration_ms": 460174,
+   "started_at": "2026-11-28T15:30:44Z"
+  },
+  {
+   "id": "step-2",
+   "name": "render",
+   "model": "fal-ai/flux/schnell -> fal-ai/ltx-video-13b-distilled/image-to-video + fal-ai/stable-audio",
+   "inputs": {
+    "round": 0,
+    "feedback": null,
+    "parent_id": null
+   },
+   "prompt": "Trunk Archaeology in a Flooded Atelier",
+   "tool_calls": [
+    {
+     "schema_version": "0.1",
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Wide shot: completed Trianon trunk sits on atelier floor surrounded by settling particles, single work lamp on desk behind it flickers on (practical underwater light), illuminates suspended dust/bubbles around trunk like a relic in a shipwreck, caustic patterns play across its surface. Camera: Slow dolly circle around trunk, low angle worship shot. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "image_size": "square_hd",
+      "seed": 122830540,
+      "num_images": 1
+     },
+     "result": {
+      "images": [
+       {
+        "url": "https://v3b.fal.media/files/b/0ab44bc8/Axod0ymD3WmDMDCWHQV-7.jpg",
+        "width": 1024,
+        "height": 1024,
+        "content_type": "image/jpeg"
+       }
+      ],
+      "timings": {
+       "inference": 0.5634935529997165
+      },
+      "seed": 122830540
+     },
+     "duration_ms": 100973,
+     "cost_usd": 0.003
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Closeup: brass corner protector levitates off sandy bottom in stop-motion increment, rotates to reveal hand-filed dovetail notch on its interior surface where it mates with poplar wood, sediment cascades off in slow motion. Camera: Macro, rotating with object, particles backlit. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "image_size": "square_hd",
+      "seed": 122830535,
+      "num_images": 1
+     },
+     "result": {
+      "images": [
+       {
+        "url": "https://v3b.fal.media/files/b/0ab44bc8/wGE-WbuTFKsuQwO1UVgkg.jpg",
+        "width": 1024,
+        "height": 1024,
+        "content_type": "image/jpeg"
+       }
+      ],
+      "timings": {
+       "inference": 0.5628058590009459
+      },
+      "seed": 122830535
+     },
+     "duration_ms": 102832,
+     "cost_usd": 0.003
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Overhead shot: brass studs swim upward like tiny fish toward suspended canvas sheet, embed themselves into weave in rapid stop-motion sequence, each creates ripple ring on water surface when it penetrates fabric. Camera: Bird's eye through water column, focus racks from studs to canvas. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "image_size": "square_hd",
+      "seed": 122830537,
+      "num_images": 1
+     },
+     "result": {
+      "images": [
+       {
+        "url": "https://v3b.fal.media/files/b/0ab44bc8/ksgYBg9ZlUyYo2c5StHc9.jpg",
+        "width": 1024,
+        "height": 1024,
+        "content_type": "image/jpeg"
+       }
+      ],
+      "timings": {
+       "inference": 0.5604868830014311
+      },
+      "seed": 122830537
+     },
+     "duration_ms": 104211,
+     "cost_usd": 0.003
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Medium shot: trunk lid swings shut in stop-motion underwater, creates pressure wave that disturbs sediment on all surfaces, final brass lock rotates and clicks into place, releases large air pocket that rushes upward past lens. Camera: Front static, composition centered, slight shake from pressure wave. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "image_size": "square_hd",
+      "seed": 122830539,
+      "num_images": 1
+     },
+     "result": {
+      "images": [
+       {
+        "url": "https://v3b.fal.media/files/b/0ab44bc8/PMFrg4g24vS_2eEnYGitM.jpg",
+        "width": 1024,
+        "height": 1024,
+        "content_type": "image/jpeg"
+       }
+      ],
+      "timings": {
+       "inference": 0.5974229690000357
+      },
+      "seed": 122830539
+     },
+     "duration_ms": 105608,
+     "cost_usd": 0.003
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Wide shot: six poplar slats rise vertically from floor in synchronized stop-motion, stand upright like cathedral columns, water current bends around them creating visible flow lines, Trianon grey canvas unfurls between slats like a sail catching current. Camera: Side profile, slow push through water toward slats. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "image_size": "square_hd",
+      "seed": 122830536,
+      "num_images": 1
+     },
+     "result": {
+      "images": [
+       {
+        "url": "https://v3b.fal.media/files/b/0ab44bc8/e4o_5AwmGl3qXt5gAgG_a.jpg",
+        "width": 1024,
+        "height": 1024,
+        "content_type": "image/jpeg"
+       }
+      ],
+      "timings": {
+       "inference": 0.5997889190002752
+      },
+      "seed": 122830536
+     },
+     "duration_ms": 106735,
+     "cost_usd": 0.003
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Detail shot: interior tray with beige striped lining floats down from above in exaggerated slow-motion, settles into half-assembled trunk frame, brass pulls trail tiny bubble streams, compartment fabric billows then settles. Camera: Closeup, follows tray descent, slight handheld drift mimicking water current. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "image_size": "square_hd",
+      "seed": 122830538,
+      "num_images": 1
+     },
+     "result": {
+      "images": [
+       {
+        "url": "https://v3b.fal.media/files/b/0ab44bc8/R_xQp5YlKPlO6G4m5dPs9.jpg",
+        "width": 1024,
+        "height": 1024,
+        "content_type": "image/jpeg"
+       }
+      ],
+      "timings": {
+       "inference": 0.5928831759993045
+      },
+      "seed": 122830538
+     },
+     "duration_ms": 107809,
+     "cost_usd": 0.003
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "fal-ai/flux/schnell",
+     "arguments": {
+      "prompt": "Underwater medium shot: brass lock mechanism rests on silted atelier floor among scattered trunk components (hinges, nails, canvas scraps), single shaft of caustic light from surface above, air bubble escapes from lock chamber. Camera: Locked off, 45-degree angle down, light dances across frame. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+      "image_size": "square_hd",
+      "seed": 122830534,
+      "num_images": 1
+     },
+     "result": {
+      "images": [
+       {
+        "url": "https://v3b.fal.media/files/b/0ab44bc9/3e3ki7qhoNI6rsRxtGDWy.jpg",
+        "width": 1024,
+        "height": 1024,
+        "content_type": "image/jpeg"
+       }
+      ],
+      "timings": {
+       "inference": 0.591627077999874
+      },
+      "seed": 122830534
+     },
+     "duration_ms": 109420,
+     "cost_usd": 0.003
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "fal-ai/stable-audio",
+     "arguments": {
+      "prompt": "instrumental music bed for a short ad: Muffled underwater rumble, distant bubble trail; Water displacement pulse, metal hum; Wood creaking translated through water density; Metallic pings reverberating in tank; Object displacing water volume, fabric settling; Deep mechanical lock thud muffled by water, bubble rush crescendo; Light electric buzz underwater, particles settling into silence. no vocals",
+      "seconds_total": 16
+     },
+     "result": {
+      "audio_file": {
+       "url": "https://v3b.fal.media/files/b/0ab44be1/8OT1ituZ_lZxMfLDi9hio.wav",
+       "content_type": "audio/wav",
+       "file_name": "8OT1ituZ_lZxMfLDi9hio.wav",
+       "file_size": 2822478
+      }
+     },
+     "duration_ms": 355641,
+     "cost_usd": 0.05
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffprobe",
+     "arguments": {
+      "argv": [
+       "ffprobe",
+       "-v",
+       "error",
+       "-print_format",
+       "json",
+       "-show_format",
+       "-show_streams",
+       "file:s1.jpg"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 2123,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-v",
+       "error",
+       "-i",
+       "file:s1.jpg",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 1851,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffprobe",
+     "arguments": {
+      "argv": [
+       "ffprobe",
+       "-v",
+       "error",
+       "-print_format",
+       "json",
+       "-show_format",
+       "-show_streams",
+       "file:s2.jpg"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 1507,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-v",
+       "error",
+       "-i",
+       "file:s2.jpg",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 2430,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffprobe",
+     "arguments": {
+      "argv": [
+       "ffprobe",
+       "-v",
+       "error",
+       "-print_format",
+       "json",
+       "-show_format",
+       "-show_streams",
+       "file:s3.jpg"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 2024,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-v",
+       "error",
+       "-i",
+       "file:s3.jpg",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 1958,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffprobe",
+     "arguments": {
+      "argv": [
+       "ffprobe",
+       "-v",
+       "error",
+       "-print_format",
+       "json",
+       "-show_format",
+       "-show_streams",
+       "file:s4.jpg"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 995,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-v",
+       "error",
+       "-i",
+       "file:s4.jpg",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 1949,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffprobe",
+     "arguments": {
+      "argv": [
+       "ffprobe",
+       "-v",
+       "error",
+       "-print_format",
+       "json",
+       "-show_format",
+       "-show_streams",
+       "file:s5.jpg"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 1317,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-v",
+       "error",
+       "-i",
+       "file:s5.jpg",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 845,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffprobe",
+     "arguments": {
+      "argv": [
+       "ffprobe",
+       "-v",
+       "error",
+       "-print_format",
+       "json",
+       "-show_format",
+       "-show_streams",
+       "file:s6.jpg"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 1289,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-v",
+       "error",
+       "-i",
+       "file:s6.jpg",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 1154,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffprobe",
+     "arguments": {
+      "argv": [
+       "ffprobe",
+       "-v",
+       "error",
+       "-print_format",
+       "json",
+       "-show_format",
+       "-show_streams",
+       "file:s7.jpg"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 961,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-v",
+       "error",
+       "-i",
+       "file:s7.jpg",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 1120,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffprobe",
+     "arguments": {
+      "argv": [
+       "ffprobe",
+       "-v",
+       "error",
+       "-print_format",
+       "json",
+       "-show_format",
+       "-show_streams",
+       "file:music.wav"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 1809,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-v",
+       "error",
+       "-i",
+       "file:music.wav",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 1144,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-nostats",
+       "-v",
+       "info",
+       "-f",
+       "lavfi",
+       "-i",
+       "color=c=black:s=3240x2160:r=1:d=4",
+       "-vf",
+       "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),drawtext=textfile=m001.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,1),drawtext=textfile=m002.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,2),drawtext=textfile=m003.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,3),bbox=min_val=16",
+       "-frames:v",
+       "4",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 1998,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-nostats",
+       "-v",
+       "info",
+       "-f",
+       "lavfi",
+       "-i",
+       "color=c=black:s=3240x2160:r=1:d=1",
+       "-vf",
+       "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),bbox=min_val=16",
+       "-frames:v",
+       "1",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 1595,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-nostats",
+       "-v",
+       "info",
+       "-f",
+       "lavfi",
+       "-i",
+       "color=c=black:s=3240x2160:r=1:d=4",
+       "-vf",
+       "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),drawtext=textfile=m001.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,1),drawtext=textfile=m002.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,2),drawtext=textfile=m003.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,3),bbox=min_val=16",
+       "-frames:v",
+       "4",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 1842,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-nostats",
+       "-v",
+       "info",
+       "-f",
+       "lavfi",
+       "-i",
+       "color=c=black:s=3240x2160:r=1:d=1",
+       "-vf",
+       "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),bbox=min_val=16",
+       "-frames:v",
+       "1",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 1155,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-y",
+       "-v",
+       "error",
+       "-f",
+       "image2",
+       "-pattern_type",
+       "none",
+       "-loop",
+       "1",
+       "-framerate",
+       "30/1",
+       "-t",
+       "1.633333",
+       "-i",
+       "file:s1.jpg",
+       "-f",
+       "image2",
+       "-pattern_type",
+       "none",
+       "-loop",
+       "1",
+       "-framerate",
+       "30/1",
+       "-t",
+       "2.333333",
+       "-i",
+       "file:s2.jpg",
+       "-f",
+       "image2",
+       "-pattern_type",
+       "none",
+       "-loop",
+       "1",
+       "-framerate",
+       "30/1",
+       "-t",
+       "1.933333",
+       "-i",
+       "file:s3.jpg",
+       "-f",
+       "image2",
+       "-pattern_type",
+       "none",
+       "-loop",
+       "1",
+       "-framerate",
+       "30/1",
+       "-t",
+       "2.133333",
+       "-i",
+       "file:s4.jpg",
+       "-f",
+       "image2",
+       "-pattern_type",
+       "none",
+       "-loop",
+       "1",
+       "-framerate",
+       "30/1",
+       "-t",
+       "1.733333",
+       "-i",
+       "file:s5.jpg",
+       "-f",
+       "image2",
+       "-pattern_type",
+       "none",
+       "-loop",
+       "1",
+       "-framerate",
+       "30/1",
+       "-t",
+       "2.433333",
+       "-i",
+       "file:s6.jpg",
+       "-f",
+       "image2",
+       "-pattern_type",
+       "none",
+       "-loop",
+       "1",
+       "-framerate",
+       "30/1",
+       "-t",
+       "2.233333",
+       "-i",
+       "file:s7.jpg",
+       "-stream_loop",
+       "-1",
+       "-i",
+       "file:music.wav",
+       "-filter_complex",
+       "[0:v:0]fps=30/1,trim=end_frame=48,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v0];[1:v:0]fps=30/1,trim=end_frame=69,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v1];[2:v:0]fps=30/1,trim=end_frame=57,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v2];[3:v:0]fps=30/1,trim=end_frame=63,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v3];[4:v:0]fps=30/1,trim=end_frame=51,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v4];[5:v:0]fps=30/1,trim=end_frame=72,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v5];[6:v:0]fps=30/1,trim=end_frame=66,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v6];[v0][v1][v2][v3][v4][v5][v6]concat=n=7:v=1:a=0[vcat];[vcat]drawtext=textfile=t000.txt:fontfile=font.ttf:fontsize=70:fontcolor=0xFFFFFF:line_spacing=18:text_align=C:expansion=none:x=334+(412-text_w)/2:y=934:box=1:boxcolor=black@0.45:boxborderw=24:enable=between(n\\,0\\,47),drawtext=textfile=t001.txt:fontfile=font.ttf:fontsize=70:fontcolor=0xFFFFFF:line_spacing=18:text_align=C:expansion=none:x=284+(512-text_w)/2:y=948:box=1:boxcolor=black@0.45:boxborderw=24:enable=between(n\\,288\\,359)[vout];[7:a:0]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,atrim=end_sample=681600,volume=-6.00dB,afade=t=in:st=0:d=0.300000,afade=t=out:st=13.200000:d=1.000000,apad=whole_len=681600[a0];[a0]atrim=end_sample=681600[aout]",
+       "-map",
+       "[vout]",
+       "-map",
+       "[aout]",
+       "-c:v",
+       "libx264",
+       "-preset",
+       "medium",
+       "-crf",
+       "18",
+       "-pix_fmt",
+       "yuv420p",
+       "-profile:v",
+       "high",
+       "-tune",
+       "film",
+       "-color_range",
+       "tv",
+       "-colorspace",
+       "bt709",
+       "-color_primaries",
+       "bt709",
+       "-color_trc",
+       "bt709",
+       "-r",
+       "30/1",
+       "-frames:v",
+       "426",
+       "-c:a",
+       "aac",
+       "-b:a",
+       "192k",
+       "-ar",
+       "48000",
+       "-ac",
+       "2",
+       "-map_metadata",
+       "-1",
+       "-fflags",
+       "+bitexact",
+       "-flags:v",
+       "+bitexact",
+       "-flags:a",
+       "+bitexact",
+       "-movflags",
+       "+faststart",
+       "-f",
+       "mp4",
+       "file:final.partial.mp4"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 230645,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-nostats",
+       "-v",
+       "info",
+       "-i",
+       "file:final.mp4",
+       "-map",
+       "0:a:0",
+       "-af",
+       "loudnorm=I=-14.0:TP=-1.0:LRA=50.0:print_format=json",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 4335,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-nostats",
+       "-y",
+       "-v",
+       "info",
+       "-i",
+       "file:final.mp4",
+       "-map",
+       "0:v:0",
+       "-map",
+       "0:a:0",
+       "-c:v",
+       "copy",
+       "-af",
+       "loudnorm=I=-14.0:TP=-1.0:LRA=6.3:measured_I=-23.96:measured_TP=-6.02:measured_LRA=6.30:measured_thresh=-34.27:offset=1.36:linear=true:print_format=json",
+       "-c:a",
+       "aac",
+       "-b:a",
+       "192k",
+       "-ar",
+       "48000",
+       "-ac",
+       "2",
+       "-map_metadata",
+       "-1",
+       "-fflags",
+       "+bitexact",
+       "-flags:a",
+       "+bitexact",
+       "-movflags",
+       "+faststart",
+       "-f",
+       "mp4",
+       "file:final.loudnorm.partial.mp4"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 4033,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffprobe",
+     "arguments": {
+      "argv": [
+       "ffprobe",
+       "-v",
+       "error",
+       "-print_format",
+       "json",
+       "-show_format",
+       "-show_streams",
+       "-count_frames",
+       "file:final.mp4"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 2777,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-v",
+       "error",
+       "-i",
+       "file:final.mp4",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 2335,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "ffmpeg",
+     "arguments": {
+      "argv": [
+       "ffmpeg",
+       "-nostdin",
+       "-hide_banner",
+       "-nostats",
+       "-v",
+       "info",
+       "-i",
+       "file:final.mp4",
+       "-vf",
+       "blackdetect=d=0.5:pix_th=0.10",
+       "-af",
+       "ebur128=peak=true",
+       "-f",
+       "null",
+       "-"
+      ]
+     },
+     "result": {
+      "returncode": 0
+     },
+     "duration_ms": 2707,
+     "cost_usd": 0.0
+    }
+   ],
+   "outputs": {
+    "candidate": {
+     "schema_version": "0.1",
+     "candidate_id": "cand_2057faa6096c",
+     "brief_id": "louis-vuitton",
+     "plan_id": "plan_64fc8dcc1449",
+     "parent_id": null,
+     "round": 0,
+     "kind": "video",
+     "asset_uri": "/home/pi/.openclaw/workspace/projects/hackathons/no-slop-hack-2026/repo/outputs/hidden/louis-vuitton-v2/louis-vuitton/work/creative-r0/render/final.mp4",
+     "duration_s": 14.3,
+     "model": "fal-ai/flux/schnell -> fal-ai/ltx-video-13b-distilled/image-to-video + fal-ai/stable-audio",
+     "prompt": "Trunk Archaeology in a Flooded Atelier",
+     "seed": 122830534,
+     "params": {
+      "creative_dir": "outputs/hidden/louis-vuitton-v2/louis-vuitton/work/creative-r0",
+      "regenerated": [
+       "s1",
+       "s2",
+       "s3",
+       "s4",
+       "s5",
+       "s6",
+       "s7"
+      ],
+      "failed": [],
+      "render": {
+       "render_id": "rn_9db8ba583afeae9d886a",
+       "timeline_id": "tl_36623cbca2f59f18db52",
+       "sha256": "d769a80497b79c5b6d4b1fd27d64b388d638a326cd0886895f88fea1c7d4eb65",
+       "width": 1080,
+       "height": 1080,
+       "fps": "30/1",
+       "qc": {
+        "technical_pass": false,
+        "decision": "pending_core",
+        "note": "Technical file QC only (decode, timing, format, loudness measurements). It is not an evaluation of creative or advertising quality and does not accept the video: the decision belongs to core (Nikolay).",
+        "warnings": [],
+        "loudness": {
+         "integrated_lufs": -14.8,
+         "true_peak_dbtp": -0.8,
+         "loudness_range_lu": 2.1,
+         "target": {
+          "target_lufs": -14.0,
+          "true_peak_dbtp": -1.0,
+          "lra": null,
+          "tolerance_lu": 1.0,
+          "true_peak_tolerance_db": 0.5
+         },
+         "normalization": {
+          "applied": true,
+          "normalization_type": "dynamic",
+          "target": {
+           "target_lufs": -14.0,
+           "true_peak_dbtp": -1.0,
+           "lra": null,
+           "tolerance_lu": 1.0,
+           "true_peak_tolerance_db": 0.5
+          },
+          "lra_target": 6.3,
+          "pass1": {
+           "input_i": "-23.96",
+           "input_tp": "-6.02",
+           "input_lra": "6.30",
+           "input_thresh": "-34.27",
+           "target_offset": "1.36"
+          },
+          "pass2": {
+           "output_i": "-14.82",
+           "output_tp": "-1.00",
+           "output_lra": "1.90",
+           "normalization_type": "dynamic"
+          }
+         }
+        },
+        "failed_checks": [
+         "audio_duration"
+        ]
+       }
+      }
+     },
+     "fal_request_ids": [],
+     "cost_usd": 0.071,
+     "latency_ms": null,
+     "tool_calls": [
+      {
+       "schema_version": "0.1",
+       "tool": "fal-ai/flux/schnell",
+       "arguments": {
+        "prompt": "Wide shot: completed Trianon trunk sits on atelier floor surrounded by settling particles, single work lamp on desk behind it flickers on (practical underwater light), illuminates suspended dust/bubbles around trunk like a relic in a shipwreck, caustic patterns play across its surface. Camera: Slow dolly circle around trunk, low angle worship shot. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+        "image_size": "square_hd",
+        "seed": 122830540,
+        "num_images": 1
+       },
+       "result": {
+        "images": [
+         {
+          "url": "https://v3b.fal.media/files/b/0ab44bc8/Axod0ymD3WmDMDCWHQV-7.jpg",
+          "width": 1024,
+          "height": 1024,
+          "content_type": "image/jpeg"
+         }
+        ],
+        "timings": {
+         "inference": 0.5634935529997165
+        },
+        "seed": 122830540
+       },
+       "duration_ms": 100973,
+       "cost_usd": 0.003
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "fal-ai/flux/schnell",
+       "arguments": {
+        "prompt": "Closeup: brass corner protector levitates off sandy bottom in stop-motion increment, rotates to reveal hand-filed dovetail notch on its interior surface where it mates with poplar wood, sediment cascades off in slow motion. Camera: Macro, rotating with object, particles backlit. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+        "image_size": "square_hd",
+        "seed": 122830535,
+        "num_images": 1
+       },
+       "result": {
+        "images": [
+         {
+          "url": "https://v3b.fal.media/files/b/0ab44bc8/wGE-WbuTFKsuQwO1UVgkg.jpg",
+          "width": 1024,
+          "height": 1024,
+          "content_type": "image/jpeg"
+         }
+        ],
+        "timings": {
+         "inference": 0.5628058590009459
+        },
+        "seed": 122830535
+       },
+       "duration_ms": 102832,
+       "cost_usd": 0.003
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "fal-ai/flux/schnell",
+       "arguments": {
+        "prompt": "Overhead shot: brass studs swim upward like tiny fish toward suspended canvas sheet, embed themselves into weave in rapid stop-motion sequence, each creates ripple ring on water surface when it penetrates fabric. Camera: Bird's eye through water column, focus racks from studs to canvas. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+        "image_size": "square_hd",
+        "seed": 122830537,
+        "num_images": 1
+       },
+       "result": {
+        "images": [
+         {
+          "url": "https://v3b.fal.media/files/b/0ab44bc8/ksgYBg9ZlUyYo2c5StHc9.jpg",
+          "width": 1024,
+          "height": 1024,
+          "content_type": "image/jpeg"
+         }
+        ],
+        "timings": {
+         "inference": 0.5604868830014311
+        },
+        "seed": 122830537
+       },
+       "duration_ms": 104211,
+       "cost_usd": 0.003
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "fal-ai/flux/schnell",
+       "arguments": {
+        "prompt": "Medium shot: trunk lid swings shut in stop-motion underwater, creates pressure wave that disturbs sediment on all surfaces, final brass lock rotates and clicks into place, releases large air pocket that rushes upward past lens. Camera: Front static, composition centered, slight shake from pressure wave. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+        "image_size": "square_hd",
+        "seed": 122830539,
+        "num_images": 1
+       },
+       "result": {
+        "images": [
+         {
+          "url": "https://v3b.fal.media/files/b/0ab44bc8/PMFrg4g24vS_2eEnYGitM.jpg",
+          "width": 1024,
+          "height": 1024,
+          "content_type": "image/jpeg"
+         }
+        ],
+        "timings": {
+         "inference": 0.5974229690000357
+        },
+        "seed": 122830539
+       },
+       "duration_ms": 105608,
+       "cost_usd": 0.003
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "fal-ai/flux/schnell",
+       "arguments": {
+        "prompt": "Wide shot: six poplar slats rise vertically from floor in synchronized stop-motion, stand upright like cathedral columns, water current bends around them creating visible flow lines, Trianon grey canvas unfurls between slats like a sail catching current. Camera: Side profile, slow push through water toward slats. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+        "image_size": "square_hd",
+        "seed": 122830536,
+        "num_images": 1
+       },
+       "result": {
+        "images": [
+         {
+          "url": "https://v3b.fal.media/files/b/0ab44bc8/e4o_5AwmGl3qXt5gAgG_a.jpg",
+          "width": 1024,
+          "height": 1024,
+          "content_type": "image/jpeg"
+         }
+        ],
+        "timings": {
+         "inference": 0.5997889190002752
+        },
+        "seed": 122830536
+       },
+       "duration_ms": 106735,
+       "cost_usd": 0.003
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "fal-ai/flux/schnell",
+       "arguments": {
+        "prompt": "Detail shot: interior tray with beige striped lining floats down from above in exaggerated slow-motion, settles into half-assembled trunk frame, brass pulls trail tiny bubble streams, compartment fabric billows then settles. Camera: Closeup, follows tray descent, slight handheld drift mimicking water current. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+        "image_size": "square_hd",
+        "seed": 122830538,
+        "num_images": 1
+       },
+       "result": {
+        "images": [
+         {
+          "url": "https://v3b.fal.media/files/b/0ab44bc8/R_xQp5YlKPlO6G4m5dPs9.jpg",
+          "width": 1024,
+          "height": 1024,
+          "content_type": "image/jpeg"
+         }
+        ],
+        "timings": {
+         "inference": 0.5928831759993045
+        },
+        "seed": 122830538
+       },
+       "duration_ms": 107809,
+       "cost_usd": 0.003
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "fal-ai/flux/schnell",
+       "arguments": {
+        "prompt": "Underwater medium shot: brass lock mechanism rests on silted atelier floor among scattered trunk components (hinges, nails, canvas scraps), single shaft of caustic light from surface above, air bubble escapes from lock chamber. Camera: Locked off, 45-degree angle down, light dances across frame. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+        "image_size": "square_hd",
+        "seed": 122830534,
+        "num_images": 1
+       },
+       "result": {
+        "images": [
+         {
+          "url": "https://v3b.fal.media/files/b/0ab44bc9/3e3ki7qhoNI6rsRxtGDWy.jpg",
+          "width": 1024,
+          "height": 1024,
+          "content_type": "image/jpeg"
+         }
+        ],
+        "timings": {
+         "inference": 0.591627077999874
+        },
+        "seed": 122830534
+       },
+       "duration_ms": 109420,
+       "cost_usd": 0.003
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "fal-ai/stable-audio",
+       "arguments": {
+        "prompt": "instrumental music bed for a short ad: Muffled underwater rumble, distant bubble trail; Water displacement pulse, metal hum; Wood creaking translated through water density; Metallic pings reverberating in tank; Object displacing water volume, fabric settling; Deep mechanical lock thud muffled by water, bubble rush crescendo; Light electric buzz underwater, particles settling into silence. no vocals",
+        "seconds_total": 16
+       },
+       "result": {
+        "audio_file": {
+         "url": "https://v3b.fal.media/files/b/0ab44be1/8OT1ituZ_lZxMfLDi9hio.wav",
+         "content_type": "audio/wav",
+         "file_name": "8OT1ituZ_lZxMfLDi9hio.wav",
+         "file_size": 2822478
+        }
+       },
+       "duration_ms": 355641,
+       "cost_usd": 0.05
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffprobe",
+       "arguments": {
+        "argv": [
+         "ffprobe",
+         "-v",
+         "error",
+         "-print_format",
+         "json",
+         "-show_format",
+         "-show_streams",
+         "file:s1.jpg"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 2123,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-v",
+         "error",
+         "-i",
+         "file:s1.jpg",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 1851,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffprobe",
+       "arguments": {
+        "argv": [
+         "ffprobe",
+         "-v",
+         "error",
+         "-print_format",
+         "json",
+         "-show_format",
+         "-show_streams",
+         "file:s2.jpg"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 1507,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-v",
+         "error",
+         "-i",
+         "file:s2.jpg",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 2430,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffprobe",
+       "arguments": {
+        "argv": [
+         "ffprobe",
+         "-v",
+         "error",
+         "-print_format",
+         "json",
+         "-show_format",
+         "-show_streams",
+         "file:s3.jpg"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 2024,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-v",
+         "error",
+         "-i",
+         "file:s3.jpg",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 1958,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffprobe",
+       "arguments": {
+        "argv": [
+         "ffprobe",
+         "-v",
+         "error",
+         "-print_format",
+         "json",
+         "-show_format",
+         "-show_streams",
+         "file:s4.jpg"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 995,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-v",
+         "error",
+         "-i",
+         "file:s4.jpg",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 1949,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffprobe",
+       "arguments": {
+        "argv": [
+         "ffprobe",
+         "-v",
+         "error",
+         "-print_format",
+         "json",
+         "-show_format",
+         "-show_streams",
+         "file:s5.jpg"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 1317,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-v",
+         "error",
+         "-i",
+         "file:s5.jpg",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 845,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffprobe",
+       "arguments": {
+        "argv": [
+         "ffprobe",
+         "-v",
+         "error",
+         "-print_format",
+         "json",
+         "-show_format",
+         "-show_streams",
+         "file:s6.jpg"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 1289,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-v",
+         "error",
+         "-i",
+         "file:s6.jpg",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 1154,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffprobe",
+       "arguments": {
+        "argv": [
+         "ffprobe",
+         "-v",
+         "error",
+         "-print_format",
+         "json",
+         "-show_format",
+         "-show_streams",
+         "file:s7.jpg"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 961,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-v",
+         "error",
+         "-i",
+         "file:s7.jpg",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 1120,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffprobe",
+       "arguments": {
+        "argv": [
+         "ffprobe",
+         "-v",
+         "error",
+         "-print_format",
+         "json",
+         "-show_format",
+         "-show_streams",
+         "file:music.wav"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 1809,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-v",
+         "error",
+         "-i",
+         "file:music.wav",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 1144,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-nostats",
+         "-v",
+         "info",
+         "-f",
+         "lavfi",
+         "-i",
+         "color=c=black:s=3240x2160:r=1:d=4",
+         "-vf",
+         "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),drawtext=textfile=m001.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,1),drawtext=textfile=m002.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,2),drawtext=textfile=m003.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,3),bbox=min_val=16",
+         "-frames:v",
+         "4",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 1998,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-nostats",
+         "-v",
+         "info",
+         "-f",
+         "lavfi",
+         "-i",
+         "color=c=black:s=3240x2160:r=1:d=1",
+         "-vf",
+         "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),bbox=min_val=16",
+         "-frames:v",
+         "1",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 1595,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-nostats",
+         "-v",
+         "info",
+         "-f",
+         "lavfi",
+         "-i",
+         "color=c=black:s=3240x2160:r=1:d=4",
+         "-vf",
+         "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),drawtext=textfile=m001.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,1),drawtext=textfile=m002.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,2),drawtext=textfile=m003.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,3),bbox=min_val=16",
+         "-frames:v",
+         "4",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 1842,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-nostats",
+         "-v",
+         "info",
+         "-f",
+         "lavfi",
+         "-i",
+         "color=c=black:s=3240x2160:r=1:d=1",
+         "-vf",
+         "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),bbox=min_val=16",
+         "-frames:v",
+         "1",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 1155,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-y",
+         "-v",
+         "error",
+         "-f",
+         "image2",
+         "-pattern_type",
+         "none",
+         "-loop",
+         "1",
+         "-framerate",
+         "30/1",
+         "-t",
+         "1.633333",
+         "-i",
+         "file:s1.jpg",
+         "-f",
+         "image2",
+         "-pattern_type",
+         "none",
+         "-loop",
+         "1",
+         "-framerate",
+         "30/1",
+         "-t",
+         "2.333333",
+         "-i",
+         "file:s2.jpg",
+         "-f",
+         "image2",
+         "-pattern_type",
+         "none",
+         "-loop",
+         "1",
+         "-framerate",
+         "30/1",
+         "-t",
+         "1.933333",
+         "-i",
+         "file:s3.jpg",
+         "-f",
+         "image2",
+         "-pattern_type",
+         "none",
+         "-loop",
+         "1",
+         "-framerate",
+         "30/1",
+         "-t",
+         "2.133333",
+         "-i",
+         "file:s4.jpg",
+         "-f",
+         "image2",
+         "-pattern_type",
+         "none",
+         "-loop",
+         "1",
+         "-framerate",
+         "30/1",
+         "-t",
+         "1.733333",
+         "-i",
+         "file:s5.jpg",
+         "-f",
+         "image2",
+         "-pattern_type",
+         "none",
+         "-loop",
+         "1",
+         "-framerate",
+         "30/1",
+         "-t",
+         "2.433333",
+         "-i",
+         "file:s6.jpg",
+         "-f",
+         "image2",
+         "-pattern_type",
+         "none",
+         "-loop",
+         "1",
+         "-framerate",
+         "30/1",
+         "-t",
+         "2.233333",
+         "-i",
+         "file:s7.jpg",
+         "-stream_loop",
+         "-1",
+         "-i",
+         "file:music.wav",
+         "-filter_complex",
+         "[0:v:0]fps=30/1,trim=end_frame=48,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v0];[1:v:0]fps=30/1,trim=end_frame=69,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v1];[2:v:0]fps=30/1,trim=end_frame=57,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v2];[3:v:0]fps=30/1,trim=end_frame=63,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v3];[4:v:0]fps=30/1,trim=end_frame=51,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v4];[5:v:0]fps=30/1,trim=end_frame=72,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v5];[6:v:0]fps=30/1,trim=end_frame=66,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v6];[v0][v1][v2][v3][v4][v5][v6]concat=n=7:v=1:a=0[vcat];[vcat]drawtext=textfile=t000.txt:fontfile=font.ttf:fontsize=70:fontcolor=0xFFFFFF:line_spacing=18:text_align=C:expansion=none:x=334+(412-text_w)/2:y=934:box=1:boxcolor=black@0.45:boxborderw=24:enable=between(n\\,0\\,47),drawtext=textfile=t001.txt:fontfile=font.ttf:fontsize=70:fontcolor=0xFFFFFF:line_spacing=18:text_align=C:expansion=none:x=284+(512-text_w)/2:y=948:box=1:boxcolor=black@0.45:boxborderw=24:enable=between(n\\,288\\,359)[vout];[7:a:0]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,atrim=end_sample=681600,volume=-6.00dB,afade=t=in:st=0:d=0.300000,afade=t=out:st=13.200000:d=1.000000,apad=whole_len=681600[a0];[a0]atrim=end_sample=681600[aout]",
+         "-map",
+         "[vout]",
+         "-map",
+         "[aout]",
+         "-c:v",
+         "libx264",
+         "-preset",
+         "medium",
+         "-crf",
+         "18",
+         "-pix_fmt",
+         "yuv420p",
+         "-profile:v",
+         "high",
+         "-tune",
+         "film",
+         "-color_range",
+         "tv",
+         "-colorspace",
+         "bt709",
+         "-color_primaries",
+         "bt709",
+         "-color_trc",
+         "bt709",
+         "-r",
+         "30/1",
+         "-frames:v",
+         "426",
+         "-c:a",
+         "aac",
+         "-b:a",
+         "192k",
+         "-ar",
+         "48000",
+         "-ac",
+         "2",
+         "-map_metadata",
+         "-1",
+         "-fflags",
+         "+bitexact",
+         "-flags:v",
+         "+bitexact",
+         "-flags:a",
+         "+bitexact",
+         "-movflags",
+         "+faststart",
+         "-f",
+         "mp4",
+         "file:final.partial.mp4"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 230645,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-nostats",
+         "-v",
+         "info",
+         "-i",
+         "file:final.mp4",
+         "-map",
+         "0:a:0",
+         "-af",
+         "loudnorm=I=-14.0:TP=-1.0:LRA=50.0:print_format=json",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 4335,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-nostats",
+         "-y",
+         "-v",
+         "info",
+         "-i",
+         "file:final.mp4",
+         "-map",
+         "0:v:0",
+         "-map",
+         "0:a:0",
+         "-c:v",
+         "copy",
+         "-af",
+         "loudnorm=I=-14.0:TP=-1.0:LRA=6.3:measured_I=-23.96:measured_TP=-6.02:measured_LRA=6.30:measured_thresh=-34.27:offset=1.36:linear=true:print_format=json",
+         "-c:a",
+         "aac",
+         "-b:a",
+         "192k",
+         "-ar",
+         "48000",
+         "-ac",
+         "2",
+         "-map_metadata",
+         "-1",
+         "-fflags",
+         "+bitexact",
+         "-flags:a",
+         "+bitexact",
+         "-movflags",
+         "+faststart",
+         "-f",
+         "mp4",
+         "file:final.loudnorm.partial.mp4"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 4033,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffprobe",
+       "arguments": {
+        "argv": [
+         "ffprobe",
+         "-v",
+         "error",
+         "-print_format",
+         "json",
+         "-show_format",
+         "-show_streams",
+         "-count_frames",
+         "file:final.mp4"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 2777,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-v",
+         "error",
+         "-i",
+         "file:final.mp4",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 2335,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "ffmpeg",
+       "arguments": {
+        "argv": [
+         "ffmpeg",
+         "-nostdin",
+         "-hide_banner",
+         "-nostats",
+         "-v",
+         "info",
+         "-i",
+         "file:final.mp4",
+         "-vf",
+         "blackdetect=d=0.5:pix_th=0.10",
+         "-af",
+         "ebur128=peak=true",
+         "-f",
+         "null",
+         "-"
+        ]
+       },
+       "result": {
+        "returncode": 0
+       },
+       "duration_ms": 2707,
+       "cost_usd": 0.0
+      }
+     ],
+     "producer": "creative(adapter by Claude@Nikolay)",
+     "created_at": "2026-11-28T15:49:03Z"
+    }
+   },
+   "duration_ms": 638042,
+   "started_at": "2026-11-28T15:38:25Z"
+  },
+  {
+   "id": "step-3",
+   "name": "measure_visual",
+   "model": null,
+   "inputs": {
+    "candidate_id": "cand_2057faa6096c"
+   },
+   "prompt": null,
+   "tool_calls": [
+    {
+     "schema_version": "0.1",
+     "tool": "ffprobe+opencv.sample",
+     "arguments": {
+      "path": "/home/pi/.openclaw/workspace/projects/hackathons/no-slop-hack-2026/repo/outputs/hidden/louis-vuitton-v2/louis-vuitton/work/creative-r0/render/final.mp4",
+      "max_frames": 24
+     },
+     "result": {
+      "kind": "video",
+      "size": [
+       1080,
+       1080
+      ],
+      "fps": 30.0,
+      "duration_s": 14.2,
+      "sampled_frames": 24
+     },
+     "duration_ms": 8170,
+     "cost_usd": 0.0
+    },
+    {
+     "schema_version": "0.1",
+     "tool": "fal-ai/any-llm/vision",
+     "arguments": {
+      "model": "google/gemini-2.5-flash",
+      "contact_sheet": "outputs/hidden/louis-vuitton-v2/louis-vuitton/work/contact-cand_2057f.jpg"
+     },
+     "result": {
+      "error": "TimeoutError: fal fal-ai/any-llm/vision timed out after 20.0s (cancelled)"
+     },
+     "duration_ms": 21328,
+     "cost_usd": 0.0
+    }
+   ],
+   "outputs": {
+    "report": {
+     "schema_version": "0.1",
+     "candidate_id": "cand_2057faa6096c",
+     "checks": [
+      {
+       "schema_version": "0.1",
+       "name": "composition",
+       "score": 0.8968,
+       "severity": "info",
+       "evidence": "thirds=0.72, golden=0.84, symmetry=0.52, leading_lines=0.79, sharpness=713.4",
+       "region": null,
+       "confidence": 0.88
+      },
+      {
+       "schema_version": "0.1",
+       "name": "exposure",
+       "score": 0.5936,
+       "severity": "warn",
+       "evidence": "ev_delta=+0.64, luma_mean=0.107, clip_hi=0.2%, crush_lo=28.3%, wb_cast=0.47, flicker=0.000",
+       "region": null,
+       "confidence": 0.95
+      },
+      {
+       "schema_version": "0.1",
+       "name": "framing",
+       "score": 1.0,
+       "severity": "info",
+       "evidence": "size=1080x1080 (ar=1.00 vs target=1:1), letterbox=0.0%, edge_cut=0.00",
+       "region": null,
+       "confidence": 0.94
+      },
+      {
+       "schema_version": "0.1",
+       "name": "stability",
+       "score": 0.5,
+       "severity": "warn",
+       "evidence": "shake_rms=0.00px, rot_jitter=0.00deg, jerk=0.00",
+       "region": null,
+       "confidence": 0.9
+      },
+      {
+       "schema_version": "0.1",
+       "name": "geometry",
+       "score": 0.8908,
+       "severity": "info",
+       "evidence": "horizon_tilt=-1.02deg (conf=0.36), vert_plumb_dev=8.37deg, vp_consistency=0.62",
+       "region": null,
+       "confidence": 0.45
+      },
+      {
+       "schema_version": "0.1",
+       "name": "physics",
+       "score": 0.8989,
+       "severity": "info",
+       "evidence": "status=consistent_under_model (conf=0.77), reproj_med=0.00px, warp=0.00, specular_frac=0.00",
+       "region": null,
+       "confidence": 0.7687
+      },
+      {
+       "schema_version": "0.1",
+       "name": "motion",
+       "score": 0.5,
+       "severity": "warn",
+       "evidence": "duration=14.20s (target=14.2s), shots_detected=6, frozen_ratio=1.00, jump_spikes=0",
+       "region": null,
+       "confidence": 0.92
+      }
+     ],
+     "suggested_edits": [
+      {
+       "schema_version": "0.1",
+       "op": "regrade",
+       "params": {
+        "mean_exposure_ev": 0.5836,
+        "mean_wb_gains": [
+         1.0726,
+         0.9143,
+         1.0695
+        ]
+       },
+       "expected_effect": "Normalize linear-light exposure and neutral white balance across shots"
+      }
+     ],
+     "edited_asset_uri": null,
+     "tool_calls": [
+      {
+       "schema_version": "0.1",
+       "tool": "ffprobe+opencv.sample",
+       "arguments": {
+        "path": "/home/pi/.openclaw/workspace/projects/hackathons/no-slop-hack-2026/repo/outputs/hidden/louis-vuitton-v2/louis-vuitton/work/creative-r0/render/final.mp4",
+        "max_frames": 24
+       },
+       "result": {
+        "kind": "video",
+        "size": [
+         1080,
+         1080
+        ],
+        "fps": 30.0,
+        "duration_s": 14.2,
+        "sampled_frames": 24
+       },
+       "duration_ms": 8170,
+       "cost_usd": 0.0
+      },
+      {
+       "schema_version": "0.1",
+       "tool": "fal-ai/any-llm/vision",
+       "arguments": {
+        "model": "google/gemini-2.5-flash",
+        "contact_sheet": "outputs/hidden/louis-vuitton-v2/louis-vuitton/work/contact-cand_2057f.jpg"
+       },
+       "result": {
+        "error": "TimeoutError: fal fal-ai/any-llm/vision timed out after 20.0s (cancelled)"
+       },
+       "duration_ms": 21328,
+       "cost_usd": 0.0
+      }
+     ],
+     "producer": "vision",
+     "created_at": "2026-11-28T15:49:50Z",
+     "physical_status": "consistent_under_model",
+     "measurements": {
+      "exposure_lighting": {
+       "linear_luma_mean": 0.10678,
+       "linear_luma_log_mean": 0.02502,
+       "luma_p5": 0.00156,
+       "luma_p95": 0.56867,
+       "highlight_clip_ratio": 0.00169,
+       "shadow_crush_ratio": 0.28291,
+       "dynamic_range_stops": 8.506,
+       "estimated_exposure_ev_delta": 0.637,
+       "wb_rg_ratio": 0.7074,
+       "wb_bg_ratio": 0.7227,
+       "color_cast_strength": 0.4746,
+       "specular_fraction": 0.00459,
+       "diffuse_temporal_flicker": 0.00034,
+       "lighting_dir_deg_mean": -54.71,
+       "lighting_dir_flip_deg_max": 0.02
+      },
+      "geometry_physics": {
+       "horizon_tilt_deg": -1.023,
+       "horizon_confidence": 0.3595,
+       "vertical_plumb_dev_deg": 8.369,
+       "vanishing_consistency": 0.6246,
+       "tracked_points_mean": 388.12,
+       "static_inlier_ratio": 1.0,
+       "reprojection_median_px": 0.0,
+       "reprojection_p90_px": 0.001,
+       "non_rigid_warp_score": 0.0,
+       "abrupt_track_drop_ratio": 0.0,
+       "physical_status": "consistent_under_model",
+       "confidence": {
+        "model": 0.86,
+        "support": 1.0,
+        "agreement": 0.9,
+        "applicability": 0.9931,
+        "combined": 0.7687
+       }
+      },
+      "composition": {
+       "saliency_centroid_x": 0.5001,
+       "saliency_centroid_y": 0.5246,
+       "rule_of_thirds_score": 0.7193,
+       "golden_ratio_score": 0.8416,
+       "vertical_symmetry_score": 0.5187,
+       "leading_lines_score": 0.7872,
+       "subject_coverage_ratio": 0.22,
+       "subject_edge_cut_ratio": 0.0,
+       "headroom_ratio": 0.0013,
+       "sharpness_laplacian": 713.35,
+       "letterbox_active_bbox": [
+        0,
+        0,
+        1080,
+        1080
+       ],
+       "letterbox_border_ratio": 0.0
+      },
+      "stability_motion": {
+       "camera_shake_rms_px": 0.0,
+       "camera_rotation_jitter_deg": 0.0,
+       "camera_jerk_score": 0.0,
+       "frozen_frame_ratio": 1.0,
+       "jump_cut_spikes": 0,
+       "shot_count": 6
+      },
+      "continuity": {
+       "reference_compared": false,
+       "luma_delta_vs_ref": 0.0,
+       "wb_cast_delta_vs_ref": 0.0,
+       "sharpness_ratio_vs_ref": 1.0
+      }
+     },
+     "shot_plan": {
+      "operations": [
+       "exposure",
+       "white_balance"
+      ],
+      "target_width": 1080,
+      "target_height": 1080,
+      "active_source_bbox": [
+       0,
+       0,
+       1080,
+       1080
+      ],
+      "shots": [
+       {
+        "shot_index": 0,
+        "start_frame": 0,
+        "end_frame": 2,
+        "start_time_s": 0.0,
+        "end_time_s": 0.0667
+       },
+       {
+        "shot_index": 1,
+        "start_frame": 60,
+        "end_frame": 62,
+        "start_time_s": 2.0,
+        "end_time_s": 2.0667
+       },
+       {
+        "shot_index": 2,
+        "start_frame": 120,
+        "end_frame": 122,
+        "start_time_s": 4.0,
+        "end_time_s": 4.0667
+       },
+       {
+        "shot_index": 3,
+        "start_frame": 181,
+        "end_frame": 183,
+        "start_time_s": 6.0333,
+        "end_time_s": 6.1
+       },
+       {
+        "shot_index": 4,
+        "start_frame": 241,
+        "end_frame": 243,
+        "start_time_s": 8.0333,
+        "end_time_s": 8.1
+       },
+       {
+        "shot_index": 5,
+        "start_frame": 302,
+        "end_frame": 425,
+        "start_time_s": 10.0667,
+        "end_time_s": 14.1667
+       }
+      ],
+      "cameras": [
+       {
+        "frame_index": 0,
+        "timestamp_s": 0.0,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 1,
+        "timestamp_s": 0.0333,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 2,
+        "timestamp_s": 0.0667,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 60,
+        "timestamp_s": 2.0,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 61,
+        "timestamp_s": 2.0333,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 62,
+        "timestamp_s": 2.0667,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 120,
+        "timestamp_s": 4.0,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 121,
+        "timestamp_s": 4.0333,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 122,
+        "timestamp_s": 4.0667,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 181,
+        "timestamp_s": 6.0333,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 182,
+        "timestamp_s": 6.0667,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 183,
+        "timestamp_s": 6.1,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 241,
+        "timestamp_s": 8.0333,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 242,
+        "timestamp_s": 8.0667,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 243,
+        "timestamp_s": 8.1,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 302,
+        "timestamp_s": 10.0667,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 303,
+        "timestamp_s": 10.1,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 304,
+        "timestamp_s": 10.1333,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 362,
+        "timestamp_s": 12.0667,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 363,
+        "timestamp_s": 12.1,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 364,
+        "timestamp_s": 12.1333,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 423,
+        "timestamp_s": 14.1,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 424,
+        "timestamp_s": 14.1333,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       },
+       {
+        "frame_index": 425,
+        "timestamp_s": 14.1667,
+        "cx": 0.5,
+        "cy": 0.5,
+        "crop_w": 1.0,
+        "crop_h": 1.0,
+        "rotation_deg": 0.0,
+        "tx_norm": 0.0,
+        "ty_norm": 0.0,
+        "scale": 1.0,
+        "confidence": 0.7687,
+        "saliency_retained": 1.0,
+        "cut_penalty": 0.0
+       }
+      ],
+      "grades": [
+       {
+        "frame_index": 0,
+        "timestamp_s": 0.0,
+        "exposure_ev": 1.5449,
+        "gain_r": 1.2275,
+        "gain_g": 0.9025,
+        "gain_b": 0.9579,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 1,
+        "timestamp_s": 0.0333,
+        "exposure_ev": 1.5451,
+        "gain_r": 1.2275,
+        "gain_g": 0.9025,
+        "gain_b": 0.9579,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 2,
+        "timestamp_s": 0.0667,
+        "exposure_ev": 1.5452,
+        "gain_r": 1.2275,
+        "gain_g": 0.9025,
+        "gain_b": 0.9579,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 60,
+        "timestamp_s": 2.0,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0014,
+        "gain_g": 0.9025,
+        "gain_b": 1.2275,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 61,
+        "timestamp_s": 2.0333,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0014,
+        "gain_g": 0.9025,
+        "gain_b": 1.2275,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 62,
+        "timestamp_s": 2.0667,
+        "exposure_ev": 0.0,
+        "gain_r": 1.0014,
+        "gain_g": 0.9025,
+        "gain_b": 1.2275,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 120,
+        "timestamp_s": 4.0,
+        "exposure_ev": 0.7771,
+        "gain_r": 0.8375,
+        "gain_g": 0.9553,
+        "gain_b": 1.2275,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 121,
+        "timestamp_s": 4.0333,
+        "exposure_ev": 0.7771,
+        "gain_r": 0.8375,
+        "gain_g": 0.9553,
+        "gain_b": 1.2275,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 122,
+        "timestamp_s": 4.0667,
+        "exposure_ev": 0.7771,
+        "gain_r": 0.8375,
+        "gain_g": 0.9553,
+        "gain_b": 1.2275,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 181,
+        "timestamp_s": 6.0333,
+        "exposure_ev": -0.266,
+        "gain_r": 1.2275,
+        "gain_g": 0.9025,
+        "gain_b": 0.9826,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 182,
+        "timestamp_s": 6.0667,
+        "exposure_ev": -0.266,
+        "gain_r": 1.2275,
+        "gain_g": 0.9025,
+        "gain_b": 0.9826,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 183,
+        "timestamp_s": 6.1,
+        "exposure_ev": -0.266,
+        "gain_r": 1.2275,
+        "gain_g": 0.9025,
+        "gain_b": 0.9826,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 241,
+        "timestamp_s": 8.0333,
+        "exposure_ev": 0.0983,
+        "gain_r": 0.9993,
+        "gain_g": 0.9025,
+        "gain_b": 1.1762,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 242,
+        "timestamp_s": 8.0667,
+        "exposure_ev": 0.0983,
+        "gain_r": 0.9993,
+        "gain_g": 0.9025,
+        "gain_b": 1.1762,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 243,
+        "timestamp_s": 8.1,
+        "exposure_ev": 0.0983,
+        "gain_r": 0.9993,
+        "gain_g": 0.9025,
+        "gain_b": 1.1762,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 302,
+        "timestamp_s": 10.0667,
+        "exposure_ev": 0.5621,
+        "gain_r": 1.1908,
+        "gain_g": 0.9064,
+        "gain_b": 0.8946,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 303,
+        "timestamp_s": 10.1,
+        "exposure_ev": 0.6395,
+        "gain_r": 1.1648,
+        "gain_g": 0.9091,
+        "gain_b": 0.9219,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 304,
+        "timestamp_s": 10.1333,
+        "exposure_ev": 0.7199,
+        "gain_r": 1.1377,
+        "gain_g": 0.9119,
+        "gain_b": 0.9506,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 362,
+        "timestamp_s": 12.0667,
+        "exposure_ev": 0.8003,
+        "gain_r": 1.1103,
+        "gain_g": 0.9148,
+        "gain_b": 0.9795,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 363,
+        "timestamp_s": 12.1,
+        "exposure_ev": 0.8713,
+        "gain_r": 1.0857,
+        "gain_g": 0.9174,
+        "gain_b": 1.0055,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 364,
+        "timestamp_s": 12.1333,
+        "exposure_ev": 0.9289,
+        "gain_r": 1.0652,
+        "gain_g": 0.9195,
+        "gain_b": 1.0271,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 423,
+        "timestamp_s": 14.1,
+        "exposure_ev": 0.9737,
+        "gain_r": 1.0488,
+        "gain_g": 0.9212,
+        "gain_b": 1.0444,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 424,
+        "timestamp_s": 14.1333,
+        "exposure_ev": 1.0092,
+        "gain_r": 1.0355,
+        "gain_g": 0.9226,
+        "gain_b": 1.0584,
+        "contrast": 1.0,
+        "saturation": 1.0
+       },
+       {
+        "frame_index": 425,
+        "timestamp_s": 14.1667,
+        "exposure_ev": 1.0387,
+        "gain_r": 1.0243,
+        "gain_g": 0.9238,
+        "gain_b": 1.0703,
+        "contrast": 1.0,
+        "saturation": 1.0
+       }
+      ],
+      "mean_exposure_ev": 0.5836,
+      "mean_wb_gains": [
+       1.0726,
+       0.9143,
+       1.0695
+      ],
+      "mean_horizon_correction_deg": 0.0
+     },
+     "intent": {
+      "target_aspect_ratio": "1:1",
+      "target_resolution": null,
+      "lighting_mood": "moody",
+      "color_style": "natural",
+      "camera_motion_intent": "handheld",
+      "allow_dutch_angle": false,
+      "safe_margins": [
+       0.04,
+       0.04
+      ]
+     }
+    },
+    "producer": "vision"
+   },
+   "duration_ms": 47831,
+   "started_at": "2026-11-28T15:49:03Z"
+  },
+  {
+   "id": "step-4",
+   "name": "measure_semantic",
+   "model": null,
+   "inputs": {
+    "candidate_id": "cand_2057faa6096c"
+   },
+   "prompt": null,
+   "tool_calls": [],
+   "outputs": {
+    "error": "TimeoutError: "
+   },
+   "duration_ms": 150112,
+   "started_at": "2026-11-28T15:49:03Z"
+  },
+  {
+   "id": "step-5",
+   "name": "measure_text_ocr",
+   "model": null,
+   "inputs": {
+    "candidate_id": "cand_2057faa6096c"
+   },
+   "prompt": null,
+   "tool_calls": [],
+   "outputs": {
+    "error": "TimeoutError: "
+   },
+   "duration_ms": 150111,
+   "started_at": "2026-11-28T15:49:03Z"
+  },
+  {
+   "id": "step-6",
+   "name": "decide",
+   "model": null,
+   "inputs": {
+    "candidate_id": "cand_2057faa6096c",
+    "round": 0,
+    "time_left_s": -528,
+    "slowest_round_s": 788
+   },
+   "prompt": null,
+   "tool_calls": [],
+   "outputs": {
+    "decision": {
+     "schema_version": "0.1",
+     "decision_id": "dec_74ef69ea22a4",
+     "candidate_id": "cand_2057faa6096c",
+     "verdict": "reject",
+     "score": 0.6500380075222494,
+     "gates": {
+      "no_visual_fail": true,
+      "nothing_lost": true,
+      "brief_coverage": true
+     },
+     "dimensions": {
+      "visual": 0.7543,
+      "brief_coverage": 0.6,
+      "preservation": 0.6,
+      "engagement": 0.6
+     },
+     "reasons": [
+      "Q=0.650 < 0.72",
+      "not measured: semantic (neutral 0.6 used)",
+      "semantic: TimeoutError: "
+     ],
+     "next_action": null,
+     "policy_version": "0.1",
+     "created_at": "2026-11-28T15:51:33Z"
+    }
+   },
+   "duration_ms": 0,
+   "started_at": "2026-11-28T15:51:33Z"
+  },
+  {
+   "id": "step-7",
+   "name": "package",
+   "model": null,
+   "inputs": {
+    "candidate_id": "cand_2057faa6096c",
+    "why": "best available (not accepted)"
+   },
+   "prompt": null,
+   "tool_calls": [],
+   "outputs": {
+    "path": "outputs/hidden/louis-vuitton-v2/louis-vuitton/final.mp4",
+    "bytes": 3215102
+   },
+   "duration_ms": 3,
+   "started_at": "2026-11-28T15:51:33Z"
+  }
+ ],
+ "lineage": [
+  {
+   "candidate": {
+    "schema_version": "0.1",
+    "candidate_id": "cand_2057faa6096c",
+    "brief_id": "louis-vuitton",
+    "plan_id": "plan_64fc8dcc1449",
+    "parent_id": null,
+    "round": 0,
+    "kind": "video",
+    "asset_uri": "/home/pi/.openclaw/workspace/projects/hackathons/no-slop-hack-2026/repo/outputs/hidden/louis-vuitton-v2/louis-vuitton/work/creative-r0/render/final.mp4",
+    "duration_s": 14.3,
+    "model": "fal-ai/flux/schnell -> fal-ai/ltx-video-13b-distilled/image-to-video + fal-ai/stable-audio",
+    "prompt": "Trunk Archaeology in a Flooded Atelier",
+    "seed": 122830534,
+    "params": {
+     "creative_dir": "outputs/hidden/louis-vuitton-v2/louis-vuitton/work/creative-r0",
+     "regenerated": [
+      "s1",
+      "s2",
+      "s3",
+      "s4",
+      "s5",
+      "s6",
+      "s7"
+     ],
+     "failed": [],
+     "render": {
+      "render_id": "rn_9db8ba583afeae9d886a",
+      "timeline_id": "tl_36623cbca2f59f18db52",
+      "sha256": "d769a80497b79c5b6d4b1fd27d64b388d638a326cd0886895f88fea1c7d4eb65",
+      "width": 1080,
+      "height": 1080,
+      "fps": "30/1",
+      "qc": {
+       "technical_pass": false,
+       "decision": "pending_core",
+       "note": "Technical file QC only (decode, timing, format, loudness measurements). It is not an evaluation of creative or advertising quality and does not accept the video: the decision belongs to core (Nikolay).",
+       "warnings": [],
+       "loudness": {
+        "integrated_lufs": -14.8,
+        "true_peak_dbtp": -0.8,
+        "loudness_range_lu": 2.1,
+        "target": {
+         "target_lufs": -14.0,
+         "true_peak_dbtp": -1.0,
+         "lra": null,
+         "tolerance_lu": 1.0,
+         "true_peak_tolerance_db": 0.5
+        },
+        "normalization": {
+         "applied": true,
+         "normalization_type": "dynamic",
+         "target": {
+          "target_lufs": -14.0,
+          "true_peak_dbtp": -1.0,
+          "lra": null,
+          "tolerance_lu": 1.0,
+          "true_peak_tolerance_db": 0.5
+         },
+         "lra_target": 6.3,
+         "pass1": {
+          "input_i": "-23.96",
+          "input_tp": "-6.02",
+          "input_lra": "6.30",
+          "input_thresh": "-34.27",
+          "target_offset": "1.36"
+         },
+         "pass2": {
+          "output_i": "-14.82",
+          "output_tp": "-1.00",
+          "output_lra": "1.90",
+          "normalization_type": "dynamic"
+         }
+        }
+       },
+       "failed_checks": [
+        "audio_duration"
+       ]
+      }
+     }
+    },
+    "fal_request_ids": [],
+    "cost_usd": 0.071,
+    "latency_ms": null,
+    "tool_calls": [
+     {
+      "schema_version": "0.1",
+      "tool": "fal-ai/flux/schnell",
+      "arguments": {
+       "prompt": "Wide shot: completed Trianon trunk sits on atelier floor surrounded by settling particles, single work lamp on desk behind it flickers on (practical underwater light), illuminates suspended dust/bubbles around trunk like a relic in a shipwreck, caustic patterns play across its surface. Camera: Slow dolly circle around trunk, low angle worship shot. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+       "image_size": "square_hd",
+       "seed": 122830540,
+       "num_images": 1
+      },
+      "result": {
+       "images": [
+        {
+         "url": "https://v3b.fal.media/files/b/0ab44bc8/Axod0ymD3WmDMDCWHQV-7.jpg",
+         "width": 1024,
+         "height": 1024,
+         "content_type": "image/jpeg"
+        }
+       ],
+       "timings": {
+        "inference": 0.5634935529997165
+       },
+       "seed": 122830540
+      },
+      "duration_ms": 100973,
+      "cost_usd": 0.003
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "fal-ai/flux/schnell",
+      "arguments": {
+       "prompt": "Closeup: brass corner protector levitates off sandy bottom in stop-motion increment, rotates to reveal hand-filed dovetail notch on its interior surface where it mates with poplar wood, sediment cascades off in slow motion. Camera: Macro, rotating with object, particles backlit. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+       "image_size": "square_hd",
+       "seed": 122830535,
+       "num_images": 1
+      },
+      "result": {
+       "images": [
+        {
+         "url": "https://v3b.fal.media/files/b/0ab44bc8/wGE-WbuTFKsuQwO1UVgkg.jpg",
+         "width": 1024,
+         "height": 1024,
+         "content_type": "image/jpeg"
+        }
+       ],
+       "timings": {
+        "inference": 0.5628058590009459
+       },
+       "seed": 122830535
+      },
+      "duration_ms": 102832,
+      "cost_usd": 0.003
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "fal-ai/flux/schnell",
+      "arguments": {
+       "prompt": "Overhead shot: brass studs swim upward like tiny fish toward suspended canvas sheet, embed themselves into weave in rapid stop-motion sequence, each creates ripple ring on water surface when it penetrates fabric. Camera: Bird's eye through water column, focus racks from studs to canvas. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+       "image_size": "square_hd",
+       "seed": 122830537,
+       "num_images": 1
+      },
+      "result": {
+       "images": [
+        {
+         "url": "https://v3b.fal.media/files/b/0ab44bc8/ksgYBg9ZlUyYo2c5StHc9.jpg",
+         "width": 1024,
+         "height": 1024,
+         "content_type": "image/jpeg"
+        }
+       ],
+       "timings": {
+        "inference": 0.5604868830014311
+       },
+       "seed": 122830537
+      },
+      "duration_ms": 104211,
+      "cost_usd": 0.003
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "fal-ai/flux/schnell",
+      "arguments": {
+       "prompt": "Medium shot: trunk lid swings shut in stop-motion underwater, creates pressure wave that disturbs sediment on all surfaces, final brass lock rotates and clicks into place, releases large air pocket that rushes upward past lens. Camera: Front static, composition centered, slight shake from pressure wave. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+       "image_size": "square_hd",
+       "seed": 122830539,
+       "num_images": 1
+      },
+      "result": {
+       "images": [
+        {
+         "url": "https://v3b.fal.media/files/b/0ab44bc8/PMFrg4g24vS_2eEnYGitM.jpg",
+         "width": 1024,
+         "height": 1024,
+         "content_type": "image/jpeg"
+        }
+       ],
+       "timings": {
+        "inference": 0.5974229690000357
+       },
+       "seed": 122830539
+      },
+      "duration_ms": 105608,
+      "cost_usd": 0.003
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "fal-ai/flux/schnell",
+      "arguments": {
+       "prompt": "Wide shot: six poplar slats rise vertically from floor in synchronized stop-motion, stand upright like cathedral columns, water current bends around them creating visible flow lines, Trianon grey canvas unfurls between slats like a sail catching current. Camera: Side profile, slow push through water toward slats. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+       "image_size": "square_hd",
+       "seed": 122830536,
+       "num_images": 1
+      },
+      "result": {
+       "images": [
+        {
+         "url": "https://v3b.fal.media/files/b/0ab44bc8/e4o_5AwmGl3qXt5gAgG_a.jpg",
+         "width": 1024,
+         "height": 1024,
+         "content_type": "image/jpeg"
+        }
+       ],
+       "timings": {
+        "inference": 0.5997889190002752
+       },
+       "seed": 122830536
+      },
+      "duration_ms": 106735,
+      "cost_usd": 0.003
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "fal-ai/flux/schnell",
+      "arguments": {
+       "prompt": "Detail shot: interior tray with beige striped lining floats down from above in exaggerated slow-motion, settles into half-assembled trunk frame, brass pulls trail tiny bubble streams, compartment fabric billows then settles. Camera: Closeup, follows tray descent, slight handheld drift mimicking water current. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+       "image_size": "square_hd",
+       "seed": 122830538,
+       "num_images": 1
+      },
+      "result": {
+       "images": [
+        {
+         "url": "https://v3b.fal.media/files/b/0ab44bc8/R_xQp5YlKPlO6G4m5dPs9.jpg",
+         "width": 1024,
+         "height": 1024,
+         "content_type": "image/jpeg"
+        }
+       ],
+       "timings": {
+        "inference": 0.5928831759993045
+       },
+       "seed": 122830538
+      },
+      "duration_ms": 107809,
+      "cost_usd": 0.003
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "fal-ai/flux/schnell",
+      "arguments": {
+       "prompt": "Underwater medium shot: brass lock mechanism rests on silted atelier floor among scattered trunk components (hinges, nails, canvas scraps), single shaft of caustic light from surface above, air bubble escapes from lock chamber. Camera: Locked off, 45-degree angle down, light dances across frame. Style: Underwater tank lighting, brass and wood tones against deep green water, air bubbles rising, sediment particles suspended, Renaissance painting chiaroscuro adapted for submersion. cinematic, photographic, high detail, natural light, no text, no letters, no words, no logos, no watermark",
+       "image_size": "square_hd",
+       "seed": 122830534,
+       "num_images": 1
+      },
+      "result": {
+       "images": [
+        {
+         "url": "https://v3b.fal.media/files/b/0ab44bc9/3e3ki7qhoNI6rsRxtGDWy.jpg",
+         "width": 1024,
+         "height": 1024,
+         "content_type": "image/jpeg"
+        }
+       ],
+       "timings": {
+        "inference": 0.591627077999874
+       },
+       "seed": 122830534
+      },
+      "duration_ms": 109420,
+      "cost_usd": 0.003
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "fal-ai/stable-audio",
+      "arguments": {
+       "prompt": "instrumental music bed for a short ad: Muffled underwater rumble, distant bubble trail; Water displacement pulse, metal hum; Wood creaking translated through water density; Metallic pings reverberating in tank; Object displacing water volume, fabric settling; Deep mechanical lock thud muffled by water, bubble rush crescendo; Light electric buzz underwater, particles settling into silence. no vocals",
+       "seconds_total": 16
+      },
+      "result": {
+       "audio_file": {
+        "url": "https://v3b.fal.media/files/b/0ab44be1/8OT1ituZ_lZxMfLDi9hio.wav",
+        "content_type": "audio/wav",
+        "file_name": "8OT1ituZ_lZxMfLDi9hio.wav",
+        "file_size": 2822478
+       }
+      },
+      "duration_ms": 355641,
+      "cost_usd": 0.05
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffprobe",
+      "arguments": {
+       "argv": [
+        "ffprobe",
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        "file:s1.jpg"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 2123,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-v",
+        "error",
+        "-i",
+        "file:s1.jpg",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 1851,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffprobe",
+      "arguments": {
+       "argv": [
+        "ffprobe",
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        "file:s2.jpg"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 1507,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-v",
+        "error",
+        "-i",
+        "file:s2.jpg",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 2430,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffprobe",
+      "arguments": {
+       "argv": [
+        "ffprobe",
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        "file:s3.jpg"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 2024,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-v",
+        "error",
+        "-i",
+        "file:s3.jpg",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 1958,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffprobe",
+      "arguments": {
+       "argv": [
+        "ffprobe",
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        "file:s4.jpg"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 995,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-v",
+        "error",
+        "-i",
+        "file:s4.jpg",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 1949,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffprobe",
+      "arguments": {
+       "argv": [
+        "ffprobe",
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        "file:s5.jpg"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 1317,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-v",
+        "error",
+        "-i",
+        "file:s5.jpg",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 845,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffprobe",
+      "arguments": {
+       "argv": [
+        "ffprobe",
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        "file:s6.jpg"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 1289,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-v",
+        "error",
+        "-i",
+        "file:s6.jpg",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 1154,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffprobe",
+      "arguments": {
+       "argv": [
+        "ffprobe",
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        "file:s7.jpg"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 961,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-v",
+        "error",
+        "-i",
+        "file:s7.jpg",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 1120,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffprobe",
+      "arguments": {
+       "argv": [
+        "ffprobe",
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        "file:music.wav"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 1809,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-v",
+        "error",
+        "-i",
+        "file:music.wav",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 1144,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-nostats",
+        "-v",
+        "info",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=black:s=3240x2160:r=1:d=4",
+        "-vf",
+        "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),drawtext=textfile=m001.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,1),drawtext=textfile=m002.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,2),drawtext=textfile=m003.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,3),bbox=min_val=16",
+        "-frames:v",
+        "4",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 1998,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-nostats",
+        "-v",
+        "info",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=black:s=3240x2160:r=1:d=1",
+        "-vf",
+        "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),bbox=min_val=16",
+        "-frames:v",
+        "1",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 1595,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-nostats",
+        "-v",
+        "info",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=black:s=3240x2160:r=1:d=4",
+        "-vf",
+        "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),drawtext=textfile=m001.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,1),drawtext=textfile=m002.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,2),drawtext=textfile=m003.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,3),bbox=min_val=16",
+        "-frames:v",
+        "4",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 1842,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-nostats",
+        "-v",
+        "info",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=black:s=3240x2160:r=1:d=1",
+        "-vf",
+        "drawtext=textfile=m000.txt:fontfile=font.ttf:fontsize=70:fontcolor=white:expansion=none:x=(w-text_w)/2:y=(h-text_h)/2:text_align=C:enable=eq(n\\,0),bbox=min_val=16",
+        "-frames:v",
+        "1",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 1155,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-y",
+        "-v",
+        "error",
+        "-f",
+        "image2",
+        "-pattern_type",
+        "none",
+        "-loop",
+        "1",
+        "-framerate",
+        "30/1",
+        "-t",
+        "1.633333",
+        "-i",
+        "file:s1.jpg",
+        "-f",
+        "image2",
+        "-pattern_type",
+        "none",
+        "-loop",
+        "1",
+        "-framerate",
+        "30/1",
+        "-t",
+        "2.333333",
+        "-i",
+        "file:s2.jpg",
+        "-f",
+        "image2",
+        "-pattern_type",
+        "none",
+        "-loop",
+        "1",
+        "-framerate",
+        "30/1",
+        "-t",
+        "1.933333",
+        "-i",
+        "file:s3.jpg",
+        "-f",
+        "image2",
+        "-pattern_type",
+        "none",
+        "-loop",
+        "1",
+        "-framerate",
+        "30/1",
+        "-t",
+        "2.133333",
+        "-i",
+        "file:s4.jpg",
+        "-f",
+        "image2",
+        "-pattern_type",
+        "none",
+        "-loop",
+        "1",
+        "-framerate",
+        "30/1",
+        "-t",
+        "1.733333",
+        "-i",
+        "file:s5.jpg",
+        "-f",
+        "image2",
+        "-pattern_type",
+        "none",
+        "-loop",
+        "1",
+        "-framerate",
+        "30/1",
+        "-t",
+        "2.433333",
+        "-i",
+        "file:s6.jpg",
+        "-f",
+        "image2",
+        "-pattern_type",
+        "none",
+        "-loop",
+        "1",
+        "-framerate",
+        "30/1",
+        "-t",
+        "2.233333",
+        "-i",
+        "file:s7.jpg",
+        "-stream_loop",
+        "-1",
+        "-i",
+        "file:music.wav",
+        "-filter_complex",
+        "[0:v:0]fps=30/1,trim=end_frame=48,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v0];[1:v:0]fps=30/1,trim=end_frame=69,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v1];[2:v:0]fps=30/1,trim=end_frame=57,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v2];[3:v:0]fps=30/1,trim=end_frame=63,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v3];[4:v:0]fps=30/1,trim=end_frame=51,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v4];[5:v:0]fps=30/1,trim=end_frame=72,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v5];[6:v:0]fps=30/1,trim=end_frame=66,setpts=PTS-STARTPTS,scale=1080:1080:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=1080:1080,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709,setsar=1[v6];[v0][v1][v2][v3][v4][v5][v6]concat=n=7:v=1:a=0[vcat];[vcat]drawtext=textfile=t000.txt:fontfile=font.ttf:fontsize=70:fontcolor=0xFFFFFF:line_spacing=18:text_align=C:expansion=none:x=334+(412-text_w)/2:y=934:box=1:boxcolor=black@0.45:boxborderw=24:enable=between(n\\,0\\,47),drawtext=textfile=t001.txt:fontfile=font.ttf:fontsize=70:fontcolor=0xFFFFFF:line_spacing=18:text_align=C:expansion=none:x=284+(512-text_w)/2:y=948:box=1:boxcolor=black@0.45:boxborderw=24:enable=between(n\\,288\\,359)[vout];[7:a:0]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,atrim=end_sample=681600,volume=-6.00dB,afade=t=in:st=0:d=0.300000,afade=t=out:st=13.200000:d=1.000000,apad=whole_len=681600[a0];[a0]atrim=end_sample=681600[aout]",
+        "-map",
+        "[vout]",
+        "-map",
+        "[aout]",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "medium",
+        "-crf",
+        "18",
+        "-pix_fmt",
+        "yuv420p",
+        "-profile:v",
+        "high",
+        "-tune",
+        "film",
+        "-color_range",
+        "tv",
+        "-colorspace",
+        "bt709",
+        "-color_primaries",
+        "bt709",
+        "-color_trc",
+        "bt709",
+        "-r",
+        "30/1",
+        "-frames:v",
+        "426",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
+        "-map_metadata",
+        "-1",
+        "-fflags",
+        "+bitexact",
+        "-flags:v",
+        "+bitexact",
+        "-flags:a",
+        "+bitexact",
+        "-movflags",
+        "+faststart",
+        "-f",
+        "mp4",
+        "file:final.partial.mp4"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 230645,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-nostats",
+        "-v",
+        "info",
+        "-i",
+        "file:final.mp4",
+        "-map",
+        "0:a:0",
+        "-af",
+        "loudnorm=I=-14.0:TP=-1.0:LRA=50.0:print_format=json",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 4335,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-nostats",
+        "-y",
+        "-v",
+        "info",
+        "-i",
+        "file:final.mp4",
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a:0",
+        "-c:v",
+        "copy",
+        "-af",
+        "loudnorm=I=-14.0:TP=-1.0:LRA=6.3:measured_I=-23.96:measured_TP=-6.02:measured_LRA=6.30:measured_thresh=-34.27:offset=1.36:linear=true:print_format=json",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
+        "-map_metadata",
+        "-1",
+        "-fflags",
+        "+bitexact",
+        "-flags:a",
+        "+bitexact",
+        "-movflags",
+        "+faststart",
+        "-f",
+        "mp4",
+        "file:final.loudnorm.partial.mp4"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 4033,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffprobe",
+      "arguments": {
+       "argv": [
+        "ffprobe",
+        "-v",
+        "error",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        "-count_frames",
+        "file:final.mp4"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 2777,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-v",
+        "error",
+        "-i",
+        "file:final.mp4",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 2335,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "ffmpeg",
+      "arguments": {
+       "argv": [
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-nostats",
+        "-v",
+        "info",
+        "-i",
+        "file:final.mp4",
+        "-vf",
+        "blackdetect=d=0.5:pix_th=0.10",
+        "-af",
+        "ebur128=peak=true",
+        "-f",
+        "null",
+        "-"
+       ]
+      },
+      "result": {
+       "returncode": 0
+      },
+      "duration_ms": 2707,
+      "cost_usd": 0.0
+     }
+    ],
+    "producer": "creative(adapter by Claude@Nikolay)",
+    "created_at": "2026-11-28T15:49:03Z"
+   },
+   "visual": {
+    "schema_version": "0.1",
+    "candidate_id": "cand_2057faa6096c",
+    "checks": [
+     {
+      "schema_version": "0.1",
+      "name": "composition",
+      "score": 0.8968,
+      "severity": "info",
+      "evidence": "thirds=0.72, golden=0.84, symmetry=0.52, leading_lines=0.79, sharpness=713.4",
+      "region": null,
+      "confidence": 0.88
+     },
+     {
+      "schema_version": "0.1",
+      "name": "exposure",
+      "score": 0.5936,
+      "severity": "warn",
+      "evidence": "ev_delta=+0.64, luma_mean=0.107, clip_hi=0.2%, crush_lo=28.3%, wb_cast=0.47, flicker=0.000",
+      "region": null,
+      "confidence": 0.95
+     },
+     {
+      "schema_version": "0.1",
+      "name": "framing",
+      "score": 1.0,
+      "severity": "info",
+      "evidence": "size=1080x1080 (ar=1.00 vs target=1:1), letterbox=0.0%, edge_cut=0.00",
+      "region": null,
+      "confidence": 0.94
+     },
+     {
+      "schema_version": "0.1",
+      "name": "stability",
+      "score": 0.5,
+      "severity": "warn",
+      "evidence": "shake_rms=0.00px, rot_jitter=0.00deg, jerk=0.00",
+      "region": null,
+      "confidence": 0.9
+     },
+     {
+      "schema_version": "0.1",
+      "name": "geometry",
+      "score": 0.8908,
+      "severity": "info",
+      "evidence": "horizon_tilt=-1.02deg (conf=0.36), vert_plumb_dev=8.37deg, vp_consistency=0.62",
+      "region": null,
+      "confidence": 0.45
+     },
+     {
+      "schema_version": "0.1",
+      "name": "physics",
+      "score": 0.8989,
+      "severity": "info",
+      "evidence": "status=consistent_under_model (conf=0.77), reproj_med=0.00px, warp=0.00, specular_frac=0.00",
+      "region": null,
+      "confidence": 0.7687
+     },
+     {
+      "schema_version": "0.1",
+      "name": "motion",
+      "score": 0.5,
+      "severity": "warn",
+      "evidence": "duration=14.20s (target=14.2s), shots_detected=6, frozen_ratio=1.00, jump_spikes=0",
+      "region": null,
+      "confidence": 0.92
+     }
+    ],
+    "suggested_edits": [
+     {
+      "schema_version": "0.1",
+      "op": "regrade",
+      "params": {
+       "mean_exposure_ev": 0.5836,
+       "mean_wb_gains": [
+        1.0726,
+        0.9143,
+        1.0695
+       ]
+      },
+      "expected_effect": "Normalize linear-light exposure and neutral white balance across shots"
+     }
+    ],
+    "edited_asset_uri": null,
+    "tool_calls": [
+     {
+      "schema_version": "0.1",
+      "tool": "ffprobe+opencv.sample",
+      "arguments": {
+       "path": "/home/pi/.openclaw/workspace/projects/hackathons/no-slop-hack-2026/repo/outputs/hidden/louis-vuitton-v2/louis-vuitton/work/creative-r0/render/final.mp4",
+       "max_frames": 24
+      },
+      "result": {
+       "kind": "video",
+       "size": [
+        1080,
+        1080
+       ],
+       "fps": 30.0,
+       "duration_s": 14.2,
+       "sampled_frames": 24
+      },
+      "duration_ms": 8170,
+      "cost_usd": 0.0
+     },
+     {
+      "schema_version": "0.1",
+      "tool": "fal-ai/any-llm/vision",
+      "arguments": {
+       "model": "google/gemini-2.5-flash",
+       "contact_sheet": "outputs/hidden/louis-vuitton-v2/louis-vuitton/work/contact-cand_2057f.jpg"
+      },
+      "result": {
+       "error": "TimeoutError: fal fal-ai/any-llm/vision timed out after 20.0s (cancelled)"
+      },
+      "duration_ms": 21328,
+      "cost_usd": 0.0
+     }
+    ],
+    "producer": "vision",
+    "created_at": "2026-11-28T15:49:50Z",
+    "physical_status": "consistent_under_model",
+    "measurements": {
+     "exposure_lighting": {
+      "linear_luma_mean": 0.10678,
+      "linear_luma_log_mean": 0.02502,
+      "luma_p5": 0.00156,
+      "luma_p95": 0.56867,
+      "highlight_clip_ratio": 0.00169,
+      "shadow_crush_ratio": 0.28291,
+      "dynamic_range_stops": 8.506,
+      "estimated_exposure_ev_delta": 0.637,
+      "wb_rg_ratio": 0.7074,
+      "wb_bg_ratio": 0.7227,
+      "color_cast_strength": 0.4746,
+      "specular_fraction": 0.00459,
+      "diffuse_temporal_flicker": 0.00034,
+      "lighting_dir_deg_mean": -54.71,
+      "lighting_dir_flip_deg_max": 0.02
+     },
+     "geometry_physics": {
+      "horizon_tilt_deg": -1.023,
+      "horizon_confidence": 0.3595,
+      "vertical_plumb_dev_deg": 8.369,
+      "vanishing_consistency": 0.6246,
+      "tracked_points_mean": 388.12,
+      "static_inlier_ratio": 1.0,
+      "reprojection_median_px": 0.0,
+      "reprojection_p90_px": 0.001,
+      "non_rigid_warp_score": 0.0,
+      "abrupt_track_drop_ratio": 0.0,
+      "physical_status": "consistent_under_model",
+      "confidence": {
+       "model": 0.86,
+       "support": 1.0,
+       "agreement": 0.9,
+       "applicability": 0.9931,
+       "combined": 0.7687
+      }
+     },
+     "composition": {
+      "saliency_centroid_x": 0.5001,
+      "saliency_centroid_y": 0.5246,
+      "rule_of_thirds_score": 0.7193,
+      "golden_ratio_score": 0.8416,
+      "vertical_symmetry_score": 0.5187,
+      "leading_lines_score": 0.7872,
+      "subject_coverage_ratio": 0.22,
+      "subject_edge_cut_ratio": 0.0,
+      "headroom_ratio": 0.0013,
+      "sharpness_laplacian": 713.35,
+      "letterbox_active_bbox": [
+       0,
+       0,
+       1080,
+       1080
+      ],
+      "letterbox_border_ratio": 0.0
+     },
+     "stability_motion": {
+      "camera_shake_rms_px": 0.0,
+      "camera_rotation_jitter_deg": 0.0,
+      "camera_jerk_score": 0.0,
+      "frozen_frame_ratio": 1.0,
+      "jump_cut_spikes": 0,
+      "shot_count": 6
+     },
+     "continuity": {
+      "reference_compared": false,
+      "luma_delta_vs_ref": 0.0,
+      "wb_cast_delta_vs_ref": 0.0,
+      "sharpness_ratio_vs_ref": 1.0
+     }
+    },
+    "shot_plan": {
+     "operations": [
+      "exposure",
+      "white_balance"
+     ],
+     "target_width": 1080,
+     "target_height": 1080,
+     "active_source_bbox": [
+      0,
+      0,
+      1080,
+      1080
+     ],
+     "shots": [
+      {
+       "shot_index": 0,
+       "start_frame": 0,
+       "end_frame": 2,
+       "start_time_s": 0.0,
+       "end_time_s": 0.0667
+      },
+      {
+       "shot_index": 1,
+       "start_frame": 60,
+       "end_frame": 62,
+       "start_time_s": 2.0,
+       "end_time_s": 2.0667
+      },
+      {
+       "shot_index": 2,
+       "start_frame": 120,
+       "end_frame": 122,
+       "start_time_s": 4.0,
+       "end_time_s": 4.0667
+      },
+      {
+       "shot_index": 3,
+       "start_frame": 181,
+       "end_frame": 183,
+       "start_time_s": 6.0333,
+       "end_time_s": 6.1
+      },
+      {
+       "shot_index": 4,
+       "start_frame": 241,
+       "end_frame": 243,
+       "start_time_s": 8.0333,
+       "end_time_s": 8.1
+      },
+      {
+       "shot_index": 5,
+       "start_frame": 302,
+       "end_frame": 425,
+       "start_time_s": 10.0667,
+       "end_time_s": 14.1667
+      }
+     ],
+     "cameras": [
+      {
+       "frame_index": 0,
+       "timestamp_s": 0.0,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 1,
+       "timestamp_s": 0.0333,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 2,
+       "timestamp_s": 0.0667,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 60,
+       "timestamp_s": 2.0,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 61,
+       "timestamp_s": 2.0333,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 62,
+       "timestamp_s": 2.0667,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 120,
+       "timestamp_s": 4.0,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 121,
+       "timestamp_s": 4.0333,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 122,
+       "timestamp_s": 4.0667,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 181,
+       "timestamp_s": 6.0333,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 182,
+       "timestamp_s": 6.0667,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 183,
+       "timestamp_s": 6.1,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 241,
+       "timestamp_s": 8.0333,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 242,
+       "timestamp_s": 8.0667,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 243,
+       "timestamp_s": 8.1,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 302,
+       "timestamp_s": 10.0667,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 303,
+       "timestamp_s": 10.1,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 304,
+       "timestamp_s": 10.1333,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 362,
+       "timestamp_s": 12.0667,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 363,
+       "timestamp_s": 12.1,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 364,
+       "timestamp_s": 12.1333,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 423,
+       "timestamp_s": 14.1,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 424,
+       "timestamp_s": 14.1333,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      },
+      {
+       "frame_index": 425,
+       "timestamp_s": 14.1667,
+       "cx": 0.5,
+       "cy": 0.5,
+       "crop_w": 1.0,
+       "crop_h": 1.0,
+       "rotation_deg": 0.0,
+       "tx_norm": 0.0,
+       "ty_norm": 0.0,
+       "scale": 1.0,
+       "confidence": 0.7687,
+       "saliency_retained": 1.0,
+       "cut_penalty": 0.0
+      }
+     ],
+     "grades": [
+      {
+       "frame_index": 0,
+       "timestamp_s": 0.0,
+       "exposure_ev": 1.5449,
+       "gain_r": 1.2275,
+       "gain_g": 0.9025,
+       "gain_b": 0.9579,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 1,
+       "timestamp_s": 0.0333,
+       "exposure_ev": 1.5451,
+       "gain_r": 1.2275,
+       "gain_g": 0.9025,
+       "gain_b": 0.9579,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 2,
+       "timestamp_s": 0.0667,
+       "exposure_ev": 1.5452,
+       "gain_r": 1.2275,
+       "gain_g": 0.9025,
+       "gain_b": 0.9579,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 60,
+       "timestamp_s": 2.0,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0014,
+       "gain_g": 0.9025,
+       "gain_b": 1.2275,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 61,
+       "timestamp_s": 2.0333,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0014,
+       "gain_g": 0.9025,
+       "gain_b": 1.2275,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 62,
+       "timestamp_s": 2.0667,
+       "exposure_ev": 0.0,
+       "gain_r": 1.0014,
+       "gain_g": 0.9025,
+       "gain_b": 1.2275,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 120,
+       "timestamp_s": 4.0,
+       "exposure_ev": 0.7771,
+       "gain_r": 0.8375,
+       "gain_g": 0.9553,
+       "gain_b": 1.2275,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 121,
+       "timestamp_s": 4.0333,
+       "exposure_ev": 0.7771,
+       "gain_r": 0.8375,
+       "gain_g": 0.9553,
+       "gain_b": 1.2275,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 122,
+       "timestamp_s": 4.0667,
+       "exposure_ev": 0.7771,
+       "gain_r": 0.8375,
+       "gain_g": 0.9553,
+       "gain_b": 1.2275,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 181,
+       "timestamp_s": 6.0333,
+       "exposure_ev": -0.266,
+       "gain_r": 1.2275,
+       "gain_g": 0.9025,
+       "gain_b": 0.9826,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 182,
+       "timestamp_s": 6.0667,
+       "exposure_ev": -0.266,
+       "gain_r": 1.2275,
+       "gain_g": 0.9025,
+       "gain_b": 0.9826,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 183,
+       "timestamp_s": 6.1,
+       "exposure_ev": -0.266,
+       "gain_r": 1.2275,
+       "gain_g": 0.9025,
+       "gain_b": 0.9826,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 241,
+       "timestamp_s": 8.0333,
+       "exposure_ev": 0.0983,
+       "gain_r": 0.9993,
+       "gain_g": 0.9025,
+       "gain_b": 1.1762,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 242,
+       "timestamp_s": 8.0667,
+       "exposure_ev": 0.0983,
+       "gain_r": 0.9993,
+       "gain_g": 0.9025,
+       "gain_b": 1.1762,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 243,
+       "timestamp_s": 8.1,
+       "exposure_ev": 0.0983,
+       "gain_r": 0.9993,
+       "gain_g": 0.9025,
+       "gain_b": 1.1762,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 302,
+       "timestamp_s": 10.0667,
+       "exposure_ev": 0.5621,
+       "gain_r": 1.1908,
+       "gain_g": 0.9064,
+       "gain_b": 0.8946,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 303,
+       "timestamp_s": 10.1,
+       "exposure_ev": 0.6395,
+       "gain_r": 1.1648,
+       "gain_g": 0.9091,
+       "gain_b": 0.9219,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 304,
+       "timestamp_s": 10.1333,
+       "exposure_ev": 0.7199,
+       "gain_r": 1.1377,
+       "gain_g": 0.9119,
+       "gain_b": 0.9506,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 362,
+       "timestamp_s": 12.0667,
+       "exposure_ev": 0.8003,
+       "gain_r": 1.1103,
+       "gain_g": 0.9148,
+       "gain_b": 0.9795,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 363,
+       "timestamp_s": 12.1,
+       "exposure_ev": 0.8713,
+       "gain_r": 1.0857,
+       "gain_g": 0.9174,
+       "gain_b": 1.0055,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 364,
+       "timestamp_s": 12.1333,
+       "exposure_ev": 0.9289,
+       "gain_r": 1.0652,
+       "gain_g": 0.9195,
+       "gain_b": 1.0271,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 423,
+       "timestamp_s": 14.1,
+       "exposure_ev": 0.9737,
+       "gain_r": 1.0488,
+       "gain_g": 0.9212,
+       "gain_b": 1.0444,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 424,
+       "timestamp_s": 14.1333,
+       "exposure_ev": 1.0092,
+       "gain_r": 1.0355,
+       "gain_g": 0.9226,
+       "gain_b": 1.0584,
+       "contrast": 1.0,
+       "saturation": 1.0
+      },
+      {
+       "frame_index": 425,
+       "timestamp_s": 14.1667,
+       "exposure_ev": 1.0387,
+       "gain_r": 1.0243,
+       "gain_g": 0.9238,
+       "gain_b": 1.0703,
+       "contrast": 1.0,
+       "saturation": 1.0
+      }
+     ],
+     "mean_exposure_ev": 0.5836,
+     "mean_wb_gains": [
+      1.0726,
+      0.9143,
+      1.0695
+     ],
+     "mean_horizon_correction_deg": 0.0
+    },
+    "intent": {
+     "target_aspect_ratio": "1:1",
+     "target_resolution": null,
+     "lighting_mood": "moody",
+     "color_style": "natural",
+     "camera_motion_intent": "handheld",
+     "allow_dutch_angle": false,
+     "safe_margins": [
+      0.04,
+      0.04
+     ]
+    }
+   },
+   "semantic": null,
+   "decision": {
+    "schema_version": "0.1",
+    "decision_id": "dec_74ef69ea22a4",
+    "candidate_id": "cand_2057faa6096c",
+    "verdict": "reject",
+    "score": 0.6500380075222494,
+    "gates": {
+     "no_visual_fail": true,
+     "nothing_lost": true,
+     "brief_coverage": true
+    },
+    "dimensions": {
+     "visual": 0.7543,
+     "brief_coverage": 0.6,
+     "preservation": 0.6,
+     "engagement": 0.6
+    },
+    "reasons": [
+     "Q=0.650 < 0.72",
+     "not measured: semantic (neutral 0.6 used)",
+     "semantic: TimeoutError: "
+    ],
+    "next_action": null,
+    "policy_version": "0.1",
+    "created_at": "2026-11-28T15:51:33Z"
+   },
+   "errors": [
+    "semantic: TimeoutError: "
+   ]
+  }
+ ],
+ "final": {
+  "candidate_id": "cand_2057faa6096c",
+  "why": "best available (not accepted)",
+  "verdict": "reject",
+  "score": 0.6500380075222494,
+  "rounds": 1,
+  "complete": true,
+  "total_cost_usd": 0.071
+ },
+ "modules": {
+  "creative.render": "creative.render",
+  "vision.measure": "vision.measure",
+  "vision.apply": "vision.apply",
+  "semantic.repair": "semantic.repair",
+  "semantic.measure": "semantic.measure"
+ },
+ "policy": {
+  "weights": {
+   "visual": 0.35,
+   "brief_coverage": 0.25,
+   "preservation": 0.25,
+   "engagement": 0.15
+  },
+  "accept_at": 0.72,
+  "min_gain": 0.02,
+  "max_rounds": 3,
+  "patience": 2,
+  "min_brief_coverage": 0.0,
+  "neutral": 0.6,
+  "version": "0.1"
+ },
+ "budget_s": 720.0,
+ "source_run": "hidden/louis-vuitton-v2",
+ "source_kind": "core checkpoint"
+}

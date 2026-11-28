@@ -59,9 +59,23 @@ Required environment variables (names only, no keys):
 
 | Brief | Final video | Trace |
 |---|---|---|
-<!-- filled in after the hidden-brief runs -->
+| hb-1 Louis Vuitton #1 | `outputs/louis-vuitton-1/final.mp4` | `outputs/louis-vuitton-1/traces.json` (core checkpoint, Q 0.65) |
+| hb-1 Louis Vuitton #2 | `outputs/louis-vuitton-2/final.mp4` | `outputs/louis-vuitton-2/traces.json` (renderer output (run aborted after render)) |
+| hb-1 Louis Vuitton #3 | `outputs/louis-vuitton-3/final.mp4` | `outputs/louis-vuitton-3/traces.json` (core checkpoint, Q 0.66) |
+| hb-2 No Slop Allowed #1 | `outputs/no-slop-allowed-1/final.mp4` | `outputs/no-slop-allowed-1/traces.json` (renderer output (run aborted after render)) |
+| hb-2 No Slop Allowed #2 | `outputs/no-slop-allowed-2/final.mp4` | `outputs/no-slop-allowed-2/traces.json` (renderer output (run aborted after render)) |
+| hb-3 Drake #1 | `outputs/drake-1/final.mp4` | `outputs/drake-1/traces.json` (renderer output (run aborted after render)) |
 
 ## Notes for judges
+
+- **What happened on the hidden briefs.** We ran all 6 videos at once on one Raspberry Pi 5, plus 6
+  template-plan backups in case fal's LLM queue stalled (it did: the plan step waited about 7 minutes).
+  With 12 FFmpeg renders sharing one CPU, the renderer's post-render step hit its timeout in most runs.
+  Two cuts went through the full loop: core measured and decided them (`louis-vuitton-1` Q 0.65,
+  `louis-vuitton-3` Q 0.66), but no revision fit before the deadline. The other four are the renderer's
+  own final output for the planned storyboard. Their run aborted before measurement, and their
+  `traces.json` says so (`source_kind`) and keeps the creative and rendering steps. No output was edited
+  by hand.
 
 - Every number above comes from real runs on 28 Nov. The starter-brief runs are in `traces.json`
   under each output folder.
