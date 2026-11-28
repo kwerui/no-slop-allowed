@@ -243,6 +243,68 @@ def sample_media_frames(
         cap.release()
 
 
+def sample_frames_at(
+    media_info: MediaInfo,
+    times_s: list[float],
+    analysis_max_dim: int = 640,
+) -> list[np.ndarray]:
+    """Decode one RGB frame at each requested timestamp (seek-based, clamped to the clip)."""
+    if media_info.kind == "image":
+        bgr = cv2.imread(media_info.path, cv2.IMREAD_COLOR)
+        if bgr is None:
+            raise ValueError(f"Cannot read image: {media_info.path}")
+        return [_resize_rgb(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB), analysis_max_dim) for _ in times_s]
+
+    cap = cv2.VideoCapture(media_info.path)
+    if not cap.isOpened():
+        raise ValueError(f"Cannot open video: {media_info.path}")
+    out: list[np.ndarray] = []
+    try:
+        last_ok: np.ndarray | None = None
+        limit = max(0.0, (media_info.duration_s or 0.0) - 0.05)
+        for t in times_s:
+            tt = min(max(0.0, t), limit) if limit > 0 else max(0.0, t)
+            cap.set(cv2.CAP_PROP_POS_MSEC, tt * 1000.0)
+            ok, bgr = cap.read()
+            if ok and bgr is not None:
+                last_ok = _resize_rgb(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB), analysis_max_dim)
+            if last_ok is not None:
+                out.append(last_ok)
+        if not out:
+            raise ValueError(f"Decoded 0 frames from video: {media_info.path}")
+        return out
+    finally:
+        cap.release()
+
+
+def _resize_rgb(rgb: np.ndarray, analysis_max_dim: int) -> np.ndarray:
+    h, w = rgb.shape[:2]
+    scale = min(1.0, analysis_max_dim / max(w, h, 1))
+    if scale < 1.0:
+        rgb = cv2.resize(
+            rgb,
+            (max(2, int(round(w * scale))), max(2, int(round(h * scale)))),
+            interpolation=cv2.INTER_AREA,
+        )
+    return rgb
+
+
+def shot_windows(shot_durations_s: list[float], media_duration_s: float) -> list[tuple[float, float]]:
+    """Map plan shot durations onto the real clip timeline (handles trims / freeze-tail by scaling)."""
+    total = float(sum(shot_durations_s))
+    if total <= 0 or media_duration_s <= 0:
+        return []
+    scale = media_duration_s / total
+    windows: list[tuple[float, float]] = []
+    cursor = 0.0
+    for d in shot_durations_s:
+        start = cursor
+        end = cursor + d * scale
+        windows.append((start, end))
+        cursor = end
+    return windows
+
+
 def detect_shots(frames_rgb: np.ndarray, timestamps_s: list[float], frame_indices: list[int]) -> list[ShotBoundary]:
     """Segment video into shots via HSV histogram correlation + luma step discontinuity (Doc 6 P0)."""
     t_len = int(frames_rgb.shape[0])
