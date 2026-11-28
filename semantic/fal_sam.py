@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
+from urllib.request import urlopen
 
 from .models import SemanticLayer
 
@@ -20,7 +21,7 @@ class FalClient(Protocol):
 class FalSamVideoSegmenter:
     """Turns SAM-3's temporally tracked RLE output into a protected semantic layer."""
 
-    def __init__(self, client: FalClient | None = None) -> None:
+    def __init__(self, client: FalClient | None = None, download_text: Callable[[str], str] | None = None) -> None:
         if client is None:
             if not os.environ.get("FAL_KEY"):
                 raise RuntimeError("FAL_KEY is required to run fal video segmentation")
@@ -30,6 +31,7 @@ class FalSamVideoSegmenter:
                 raise RuntimeError("install semantic/requirements.txt to use fal segmentation") from error
             client = fal_client
         self.client = client
+        self.download_text = download_text or self._download_text
 
     def segment(
         self, source_video: str | Path, *, prompt: str, tracking_id: str,
@@ -49,9 +51,10 @@ class FalSamVideoSegmenter:
         rles = self._frame_rles(result)
         return SemanticLayer.from_rles(tracking_id, prompt, rles, height, width, locked=True)
 
-    @staticmethod
-    def _frame_rles(result: dict[str, Any]) -> list[str | list[int]]:
+    def _frame_rles(self, result: dict[str, Any]) -> list[str | list[int]]:
         rle = result.get("rle")
+        if isinstance(rle, dict) and isinstance(rle.get("url"), str):
+            rle = self.download_text(rle["url"])
         if isinstance(rle, str):
             try:
                 decoded = json.loads(rle)
@@ -61,3 +64,8 @@ class FalSamVideoSegmenter:
         if isinstance(rle, list) and rle:
             return rle
         raise ValueError("fal response has no inline RLE frames; request the RLE output endpoint")
+
+    @staticmethod
+    def _download_text(url: str) -> str:
+        with urlopen(url) as response:  # nosec B310: URL is the authenticated fal output URL
+            return response.read().decode("utf-8")

@@ -36,6 +36,17 @@ class SemanticEditingTests(unittest.TestCase):
         self.assertEqual(layer.tracking_id, "watch-42")
         self.assertTrue(layer.locked)
 
+    def test_fal_segmenter_accepts_rles_returned_as_a_json_file(self):
+        class FakeFal:
+            def upload_file(self, path): return "https://uploads.example/source.mp4"
+            def subscribe(self, endpoint, arguments): return {"rle": {"url": "https://fal.example/masks.json"}}
+
+        layer = FalSamVideoSegmenter(
+            FakeFal(), download_text=lambda url: '["1 2 1", "2 2"]',
+        ).segment("source.mp4", prompt="watch", tracking_id="watch-42", height=2, width=2)
+
+        self.assertEqual(layer.masks.frame_count, 2)
+
     def test_locked_product_pixels_survive_background_replacement(self):
         original = np.zeros((4, 5, 3), dtype=np.uint8)
         original[:, :] = (12, 34, 56)
