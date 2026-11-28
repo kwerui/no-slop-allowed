@@ -1,0 +1,16 @@
+{
+  "generation_callable": "backend.adapters:core_generation",
+  "generation_requires_paid": true,
+  "decomposition_callable": "backend.owner_adapters:decompose_local",
+  "decomposition_requires_paid": false,
+  "compositor_callable": "backend.owner_adapters:decompose_export",
+  "allow_paid": false,
+  "budget_usd": null,
+  "approval_id": null,
+  "generation_resume_safe": false,
+  "decomposition_resume_safe": true,
+  "max_workers": 1,
+  "max_timeout_s": 900,
+  "font_file": null,
+  "fixture": false
+}

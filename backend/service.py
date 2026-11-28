@@ -1,0 +1,223 @@
+"""Local job supervision. Worker process groups bound cancellation and timeout."""
+
+import json
+import hashlib
+import math
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+from .store import APIError, Store, encode, uid
+
+
+DEFAULTS = {'generation_callable': 'backend.adapters:core_generation', 'generation_requires_paid': True,
+            'decomposition_callable': None, 'decomposition_requires_paid': True,
+            'compositor_callable': None, 'allow_paid': False, 'budget_usd': None, 'approval_id': None,
+            'generation_resume_safe': False, 'decomposition_resume_safe': False,
+            'max_workers': 1, 'max_timeout_s': 900, 'font_file': None,
+            'allowed_origins': ['http://127.0.0.1:4173', 'http://localhost:4173', 'http://127.0.0.1:5173'],
+            'max_upload_bytes': 50 * 1024 * 1024, 'project_quota_bytes': 512 * 1024 * 1024,
+            'fixture': False, 'creative_config': None}
+TERMINAL = {'completed', 'failed', 'blocked', 'cancelled', 'timed_out', 'interrupted'}
+
+
+class Service:
+    def __init__(self, root, settings=None):
+        supplied = settings or {}
+        if set(supplied) - set(DEFAULTS):
+            raise APIError('invalid_settings', 'Unknown backend setting')
+        self.settings = {**DEFAULTS, **supplied}
+        for name in ('max_workers', 'max_timeout_s', 'max_upload_bytes', 'project_quota_bytes'):
+            if isinstance(self.settings[name], bool) or not isinstance(self.settings[name], (int, float)) or not math.isfinite(self.settings[name]) or self.settings[name] <= 0:
+                raise APIError('invalid_settings', f'{name} must be positive')
+        if not isinstance(self.settings['max_workers'], int) or self.settings['max_workers'] > 8:
+            raise APIError('invalid_settings', 'max_workers must be an integer in [1,8]')
+        for name in ('allow_paid', 'fixture', 'generation_requires_paid', 'decomposition_requires_paid',
+                     'generation_resume_safe', 'decomposition_resume_safe'):
+            if not isinstance(self.settings[name], bool):
+                raise APIError('invalid_settings', f'{name} must be a boolean')
+        if self.settings['allow_paid']:
+            budget = self.settings['budget_usd']
+            if isinstance(budget, bool) or not isinstance(budget, (int, float)) or not math.isfinite(budget) or budget <= 0 or not isinstance(self.settings['approval_id'], str) or not self.settings['approval_id'].strip():
+                raise APIError('paid_not_authorized', 'Enabled live mode requires a positive approved budget and approval_id')
+        for name in ('generation_callable', 'decomposition_callable', 'compositor_callable'):
+            value = self.settings[name]
+            if value is not None and (not isinstance(value, str) or ':' not in value):
+                raise APIError('invalid_settings', 'Callables are server-configured module:function references')
+        self.store = Store(root)
+        self.root = self.store.root
+        self.owner = uid('service')
+        self.running = {}
+        self.lock = threading.RLock()
+        self.stopping = threading.Event()
+        self.thread = None
+        self.guard = None
+
+    def start(self):
+        self.guard = (self.root / 'service.lock').open('a+b')
+        if self.guard.tell() == 0:
+            self.guard.write(b'0')
+            self.guard.flush()
+        self.guard.seek(0)
+        try:
+            if os.name == 'nt':
+                import msvcrt
+                msvcrt.locking(self.guard.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(self.guard.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            self.guard.close()
+            raise APIError('service_already_running', 'One backend instance may own a state directory', 409) from None
+        self.store.recover()  # no automatic replay of potentially paid work
+        (self.root / (self.owner + '.heartbeat')).touch()
+        self.thread = threading.Thread(target=self._loop, name='backend-supervisor', daemon=True)
+        self.thread.start()
+
+    def close(self):
+        self.stopping.set()
+        if self.thread:
+            self.thread.join(timeout=10)
+        with self.lock:
+            for job_id, (process, _, log) in list(self.running.items()):
+                self.store.stop(job_id, 'interrupted', 'service_stopped')
+                self._kill(process)
+                log.close()
+            self.running.clear()
+        if self.guard:
+            self.guard.close()
+        (self.root / (self.owner + '.heartbeat')).unlink(missing_ok=True)
+
+    def submit(self, project_id, request, *, key=None):
+        if not isinstance(request, dict) or set(request) - {'kind', 'base_version', 'source_asset_id', 'timeout_s', 'options'}:
+            raise APIError('invalid_job', 'Unknown request fields; adapters and paths are server-owned')
+        if request.get('kind') not in ('generate', 'ingest', 'decompose', 'export'):
+            raise APIError('invalid_job', 'kind must be generate, ingest, decompose or export')
+        timeout = request.get('timeout_s', 360)
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or not 0 < timeout <= self.settings['max_timeout_s']:
+            raise APIError('invalid_timeout', 'timeout_s exceeds the configured limit')
+        project = self.store.project(project_id)
+        base = request.get('base_version', project['current_version'])
+        self.store.version(project_id, base)
+        if request.get('source_asset_id'):
+            self.store.asset(project_id, request['source_asset_id'])
+        if not isinstance(request.get('options', {}), dict) or set(request.get('options', {})) - {'output', 'loudness'}:
+            raise APIError('invalid_options', 'Only renderer output/loudness overrides are accepted; no client callables or fonts')
+        fingerprint = hashlib.sha256(encode(request).encode()).hexdigest()
+        request = {**request, 'base_version': base, 'timeout_s': timeout}
+        return self.store.job(self.store.enqueue(project_id, request, key=key, fingerprint=fingerprint))
+
+    def save(self, project_id, base_version, manifest):
+        original = self.store.version(project_id, base_version)['manifest']
+        if not isinstance(manifest, dict):
+            raise APIError('invalid_manifest', 'Manifest must be an object')
+        # External layer data remains immutable; desired layer changes live in editor.layer_edits.
+        protected = ('schema', 'assets', 'layers', 'semantic', 'provenance', 'source_asset_id', 'preview_asset_id', 'trace_asset_id')
+        if any(original.get(key) != manifest.get(key) for key in protected):
+            raise APIError('immutable_source', 'Edit storyboard or editor state; source/layer/provenance assets are immutable', 409)
+        return self.store.save(project_id, base_version, manifest)
+
+    def cancel(self, job_id):
+        with self.lock:
+            self.store.job(job_id)
+            self.store.stop(job_id, 'cancelled', 'user_cancelled')
+            if job_id in self.running:
+                self._kill(self.running[job_id][0])
+        return self.store.job(job_id)
+
+    def retry(self, job_id):
+        job = self.store.job(job_id)
+        if job['state'] not in TERMINAL - {'completed'}:
+            raise APIError('retry_not_allowed', 'Only an unsuccessful terminal job may be retried', 409)
+        resume_key = 'generation_resume_safe' if job['kind'] == 'generate' else 'decomposition_resume_safe'
+        if job['kind'] in ('generate', 'decompose') and job['started'] and not self.settings[resume_key]:
+            raise APIError('reconciliation_required', 'Reconcile provider request IDs before retrying potentially paid work', 409)
+        with self.store.db(write=True) as db:
+            try:
+                db.execute("UPDATE jobs SET state='queued',error=NULL,result=NULL,lease=NULL,finished=NULL WHERE id=?", (job_id,))
+            except Exception:
+                raise APIError('project_busy', 'Project already has an active job', 409) from None
+            self.store._event(db, job_id, 'recovery', 'queued', {'attempt': job['attempt'] + 1})
+        return self.store.job(job_id)
+
+    def _paid_blocker(self, job):
+        needs_paid = (job['kind'] == 'generate' and self.settings['generation_requires_paid']) or (
+            job['kind'] == 'decompose' and self.settings['decomposition_callable'] and self.settings['decomposition_requires_paid'])
+        if needs_paid:
+            budget = self.settings['budget_usd']
+            if not self.settings['allow_paid'] or isinstance(budget, bool) or not isinstance(budget, (int, float)) or not math.isfinite(budget) or budget <= 0 or not self.settings['approval_id']:
+                return 'paid_not_authorized'
+        return None
+
+    def _loop(self):
+        while not self.stopping.wait(.1):
+            (self.root / (self.owner + '.heartbeat')).touch()
+            try:
+                with self.lock:
+                    for job_id, (process, deadline, log) in list(self.running.items()):
+                        if process.poll() is not None:
+                            job = self.store.job(job_id)
+                            if job['state'] == 'running':
+                                self.store.stop(job_id, 'failed', 'worker_exited')
+                            log.close()
+                            del self.running[job_id]
+                        elif time.monotonic() > deadline:
+                            self.store.stop(job_id, 'timed_out', 'deadline_exceeded')
+                            self._kill(process)
+                    for job_id in self.store.queued():
+                        if len(self.running) >= self.settings['max_workers']:
+                            break
+                        self._launch(job_id)
+            except Exception:
+                # A per-job failure must not terminate supervision. Public errors contain codes only.
+                continue
+
+    def _launch(self, job_id):
+        job = self.store.job(job_id)
+        blocker = self._paid_blocker(job)
+        if blocker:
+            self.store.stop(job_id, 'blocked', blocker)
+            return
+        lease = self.store.claim(job_id)
+        directory = self.root / 'jobs' / job_id
+        directory.mkdir(parents=True, exist_ok=True)
+        settings_path = directory / 'settings.json'
+        settings_path.write_text(encode(self.settings), encoding='utf-8')
+        log = (directory / f"worker-{job['attempt'] + 1}.log").open('wb')
+        args = [sys.executable, '-m', 'backend.worker', '--root', str(self.root), '--job', job_id,
+                '--lease', lease, '--owner', self.owner, '--settings', str(settings_path)]
+        env = dict(os.environ)
+        env['PYTHONDONTWRITEBYTECODE'] = '1'
+        if not self.settings['allow_paid']:
+            for key in ('FAL_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GX10_URL'):
+                env.pop(key, None)
+        try:
+            process = subprocess.Popen(args, cwd=Path(__file__).resolve().parents[1], env=env,
+                stdout=log, stderr=log, start_new_session=os.name != 'nt',
+                creationflags=(subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW) if os.name == 'nt' else 0)
+        except Exception:
+            log.close()
+            self.store.stop(job_id, 'failed', 'worker_start_failed')
+            return
+        self.running[job_id] = (process, time.monotonic() + job['timeout_s'], log)
+
+    @staticmethod
+    def _kill(process):
+        if process.poll() is not None:
+            return
+        if os.name == 'nt':
+            subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+        else:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
