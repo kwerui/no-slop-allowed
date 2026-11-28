@@ -61,6 +61,8 @@ For a remote temporal correction, serialize `quad_masks_for_edit(...)` as a gray
 
 Kirill receives `tracking_manifest(...)` observations: frame index, timestamp, `bbox_xywh`, model score, tracking confidence, and state. Nikolay can invoke only the paths above; no orchestration schema is owned or changed by this module.
 
+For Kirill's current `vision.SubjectRegion` contract, call `vision_subject_regions(layer, fps, model_scores=None)`. It emits protected, normalized `x1/y1/x2/y2` regions with `subject_id`, frame index, and semantic tracking confidence; occluded frames are omitted rather than represented as fabricated boxes.
+
 Damir should hand off a downloaded local MP4 at the target timeline FPS with the same number of frames as the source being repaired; remote URLs and timeline retiming are rejected by `apply` to prevent accidental desynchronisation. Kirill can consume the resulting tracking manifest directly for cinematography diagnostics.
 
 ## Dependencies

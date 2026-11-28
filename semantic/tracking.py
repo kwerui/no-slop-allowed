@@ -54,3 +54,28 @@ def tracking_manifest(
         if box is not None:
             previous = mask
     return observations
+
+
+def vision_subject_regions(
+    layer: SemanticLayer, fps: float, model_scores: Sequence[float] | None = None,
+) -> list[dict[str, float | int | str | bool | None]]:
+    """Adapt semantic tracks to vision.SubjectRegion's normalized per-frame contract."""
+    height, width = layer.masks.frame(0).shape
+    regions: list[dict[str, float | int | str | bool | None]] = []
+    for observation in tracking_manifest(layer, fps, model_scores):
+        if observation.bbox_xywh is None:
+            continue
+        x, y, box_width, box_height = observation.bbox_xywh
+        regions.append({
+            "subject_id": observation.tracking_id,
+            "label": layer.name,
+            "frame_index": observation.frame_index,
+            "x1": x / width,
+            "y1": y / height,
+            "x2": (x + box_width) / width,
+            "y2": (y + box_height) / height,
+            "confidence": observation.tracking_confidence,
+            "importance": 1.0,
+            "protected": layer.locked,
+        })
+    return regions

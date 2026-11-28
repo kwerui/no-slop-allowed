@@ -9,7 +9,7 @@ from semantic.compositor import replace_background, replace_background_frames
 from semantic.video_io import composite_video
 from semantic.protection import PreservationError, feather_outside_protection, preservation_metrics, require_preservation
 from semantic.demo import run_demo
-from semantic.tracking import tracking_manifest
+from semantic.tracking import tracking_manifest, vision_subject_regions
 from semantic.targeted import FalVoidVideoInpainter, quad_masks_for_edit
 from semantic.live import load_fal_key
 from semantic.fal_sam import FalSamVideoSegmenter
@@ -49,6 +49,16 @@ class SemanticEditingTests(unittest.TestCase):
         self.assertEqual(report[0].bbox_xywh, (0, 0, 1, 1))
         self.assertEqual(report[1].state, "occluded")
         self.assertLess(report[1].tracking_confidence, 0.8)
+
+    def test_tracking_regions_match_kirill_normalized_subject_contract(self):
+        layer = SemanticLayer.from_rles("product", "product", ["5 4 7"], 4, 4, locked=True)
+
+        regions = vision_subject_regions(layer, fps=24)
+
+        self.assertEqual(regions[0]["subject_id"], "product")
+        self.assertEqual(regions[0]["frame_index"], 0)
+        self.assertTrue(regions[0]["protected"])
+        self.assertTrue(0.0 <= regions[0]["x1"] <= regions[0]["x2"] <= 1.0)
 
     def test_targeted_remote_edit_marks_locked_product_as_keep(self):
         class FakeFal:
