@@ -21,7 +21,7 @@ SHARED_CHECKPOINT = '72f719387a1c11500ad3f309f20ae7c2a76c2232'
 MODALITIES = {'generative_motion', 'still_photography', 'deterministic_graphics', 'source_footage'}
 RATINGS = ('brand_specificity', 'originality', 'message_clarity', 'emotional_potential',
            'visual_storytelling', 'technical_feasibility')
-MONEY = re.compile(r'[$£€]\s*\d[\d,]*(?:\.\d+)?')
+MONEY = re.compile(r'[$ВЈв‚¬]\s*\d[\d,]*(?:\.\d+)?')
 RISK = re.compile(r'\b(?:award[- ]winning|endorsed by|waterproof|clinically proven|guaranteed|world.s best|number one|\d+\s*(?:%|GB|MP|mAh|watts|hours|years))\b', re.I)
 
 
@@ -272,7 +272,9 @@ def compile_instructions(concept, shot):
     art=concept['art_direction']
     keyframe=f"{shot['keyframe']} Composition: {shot['composition']}. Lighting: {shot['lighting']}. Palette: {art['palette']}. Materials: {art['materials']}. Atmosphere: {art['atmosphere']}."
     motion='' if shot['modality'] in ('still_photography','deterministic_graphics') and not shot.get('subject_actions') and shot['camera_movement']=='hold' else (
-        f"Start from the approved keyframe. Subject action: {'; '.join(shot.get('subject_actions',[])) or 'none'}. Camera: {shot['camera_movement']}. End state: {shot['end_state']}.")
+        f"Start from the approved keyframe: {shot['keyframe']}. Subject action: {'; '.join(shot.get('subject_actions',[])) or 'none'}. Camera: {shot['camera_movement']}. End state: {shot['end_state']}. Duration: {shot['duration_s']:g} seconds. One continuous shot.")
+    if motion and shot.get('requires_exact_identity'):
+        motion += ' Preserve the approved subject shape, colour, proportions and materials throughout.'
     return {'keyframe':keyframe,'motion':motion,'overlays':deepcopy(shot.get('overlays',[])),
             'text_policy':'Render required copy deterministically; never ask an image/video model to spell it',
             'reference_ids':list(shot.get('reference_ids',[]))}
@@ -327,7 +329,7 @@ def instructions_for(plan, shot):
     return next((s['instructions'] for s in data.get('shots',[]) if s['shot_id']==shot.shot_id),None)
 
 
-def ensure_generation_ready(plan):
+def ensure_generation_ready(plan, *, executor=None):
     data=getattr(plan,'creative_planning',None)
     if data is None:
         if not plan.is_legacy: raise ValueError('V2 intent requires validated pre-production metadata and a route-aware executor')
@@ -335,6 +337,23 @@ def ensure_generation_ready(plan):
     if data.get('purpose')!='production': raise ValueError('Animatic/fixture plan is not authorized for production generation')
     result=validate_concept(data['selected_concept'],data['direction'],capabilities=data.get('capabilities'))
     if not result['preproduction_ready']: raise ValueError('Pre-production prerequisites unresolved: '+json.dumps(result))
-    if any(s['modality']!='generative_motion' for s in data['shots']):
-        raise ValueError('Use an explicit modality-aware executor; legacy I2V adapter cannot execute this storyboard')
-    raise ValueError('Round 1 plans require a route-aware admitted executor; generation integration remains disabled until Round 2')
+    if executor != 'modality-aware-v2':
+        raise ValueError('Plans require the route-aware admitted modality-aware executor')
+    if not math.isclose(sum(s.duration_s for s in plan.shots), plan.duration_s, abs_tol=.001):
+        raise ValueError('Plan duration differs from shot duration sum')
+    if len({s.shot_id for s in plan.shots}) != len(plan.shots):
+        raise ValueError('Duplicate shot IDs')
+    if len(plan.shots) != len(data['shots']):
+        raise ValueError('Typed storyboard length diverged from validated metadata')
+    expected = to_plan(type('BriefID', (), {'brief_id': plan.brief_id})(), data['selected_concept'],
+                       data['direction'], data['selection'], plan.seed,
+                       capabilities=data.get('capabilities'), purpose=data['purpose'])
+    # Typed intent must agree with the preflight proposal, including exact overlay copy.
+    for shot, spec, typed in zip(plan.shots, data['shots'], expected.shots):
+        if shot.shot_id != spec['shot_id'] or shot.duration_s != spec['duration_s']:
+            raise ValueError('Typed storyboard diverged from validated planning metadata')
+        if [o.text for o in shot.overlays] != [o['text'] for o in spec.get('overlays', [])]:
+            raise ValueError('Exact overlays diverged from grounded planning metadata')
+        for field in ('modality', 'motion_requirement', 'action', 'end_state', 'reference_ids', 'identity_ids', 'allowed_fallbacks'):
+            if getattr(shot, field) != getattr(typed, field):
+                raise ValueError('Typed production intent diverged: ' + field)

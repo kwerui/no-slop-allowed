@@ -266,7 +266,10 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
             used = min(dur, available)
             freeze = dur - used
             if freeze:
-                warnings.append(f"shot {sid!r}: source video is {freeze} frame(s) short; last frame is held")
+                if shot.get('strict_source_duration'):
+                    problems.append(f"shot {sid!r}: required source interval is {freeze} frame(s) short; freezing prohibited")
+                else:
+                    warnings.append(f"shot {sid!r}: source video is {freeze} frame(s) short; last frame is held")
         elif shot.get("source_in_s") not in (None, 0, "0"):
             warnings.append(f"shot {sid!r}: source_in_s ignored for image asset")
 

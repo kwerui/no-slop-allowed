@@ -96,7 +96,7 @@ def template_plan(brief: Brief, seed: int, **kw):
     return result.model_copy(update={'planner':'agent-b:grounded_fallback','creative_planning':{**result.creative_planning,'planner_mode':'grounded_fallback',
         'limitations':['Factual previsualization only; no artistic originality or live quality claim']}})
 
-def plan(*, brief: Brief, seed: int | None=None, tracer_step=None, offline=False,
+def plan_sync(*, brief: Brief, seed: int | None=None, tracer_step=None, offline=False,
          planning_request=None, critic_request=None, deadline=None, **kw):
     """One injected concept request and optional one critique, no internal retries.
 
@@ -138,4 +138,60 @@ def plan(*, brief: Brief, seed: int | None=None, tracer_step=None, offline=False
     result=to_plan(brief,selected,direction,selection,seed,capabilities=capabilities,purpose=purpose)
     result=result.model_copy(update={'creative_planning':{**result.creative_planning,'critique':critique,'planner_mode':'bounded_competition'}})
     if tracer_step: tracer_step.set(planner='bounded_competition',creative_planning=result.creative_planning,plan=result)
+    return result
+
+
+async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
+               offline=False, gateway=None, deadline=None, provider_authorized=False,
+               planning_endpoint='openrouter/router', planning_model=None,
+               critique=True, research_sources=(), **kw):
+    """Core entry point: one admitted proposal and at most one critique.
+
+    Caller authorization and an explicit route are required. Credentials alone
+    never authorize spending. Pure callbacks remain in plan_sync for fixtures.
+    """
+    from core.execution import current_gateway, current_deadline
+    from creative.research import collect_sources
+    gateway = gateway or current_gateway()
+    deadline = deadline or current_deadline()
+    seed = 0 if seed is None else seed
+    if offline or not provider_authorized or gateway is None or deadline is None or not planning_model:
+        result = template_plan(brief, seed, **kw)
+        if tracer_step:
+            tracer_step.set(planner='grounded_fallback', reason='offline_or_no_authorized_route', plan=result)
+        return result
+    sources, limitations = await collect_sources(research_sources, deadline=deadline)
+    kw['approved_sources'] = [*kw.get('approved_sources', ()), *sources]
+    direction = _direction(brief, kw)
+    async def request(system, payload, operation):
+        result = await gateway.call(planning_endpoint,
+            {'model': planning_model, 'system_prompt': system,
+             'prompt': json.dumps(payload, ensure_ascii=False), 'max_tokens': 9000},
+            operation=operation, endpoint_class='llm', requested_model=planning_model,
+            deadline=deadline, timeout_s=120)
+        if not result.ok:
+            raise ValueError('Planning request outcome: ' + result.status)
+        output = result.output or {}
+        return _parse(output.get('output', output.get('text', output)))
+    try:
+        response = await request(SYSTEM, {'direction': direction, 'capabilities': kw.get('capabilities', {}),
+                                         'variation_seed': seed}, 'plan.concepts')
+        selected, _ = select_concept(response.get('concepts'), direction,
+            capabilities=kw.get('capabilities'), purpose=kw.get('purpose', 'production'))
+    except (ValueError, TypeError, KeyError, DeadlineExceeded, TimeoutError):
+        return template_plan(brief, seed, **kw)
+    review = None
+    if critique and not deadline.expired():
+        try:
+            review = await request(SLOP, {'direction': direction, 'concept': selected}, 'plan.critique')
+        except (ValueError, TypeError, KeyError, DeadlineExceeded, TimeoutError):
+            pass
+    result = plan_sync(brief=brief, seed=seed, planning_request=lambda **_: response,
+        critic_request=(lambda **_: review) if review else None, **kw)
+    result = result.model_copy(update={'planner': 'gateway:' + planning_endpoint,
+        'creative_planning': {**result.creative_planning, 'research_limitations': limitations,
+                             'research_state': 'supplied_sources_only' if sources else 'NOT_VERIFIED',
+                             'provider_integration': 'shared_gateway'}})
+    if tracer_step:
+        tracer_step.set(planner=result.planner, plan=result)
     return result
