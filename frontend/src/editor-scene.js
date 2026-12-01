@@ -2,8 +2,37 @@ import {active,resolvedLayer} from './editor-state.js';
 import {audioEnvelope} from './editor-import.js';
 
 export class Scene {
-  constructor(canvas,assets,masks){this.canvas=canvas;this.context=canvas.getContext('2d');this.assets=assets;this.masks=masks;this.media=new Map();this.images=new Map();this.maskImages=new Map();}
-  async image(url,cache=this.images){if(!cache.has(url))cache.set(url,new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=reject;image.src=url;}));return cache.get(url);}
+  constructor(canvas,assets,masks,options={}){
+    this.canvas=canvas;this.context=canvas.getContext('2d');this.assets=assets;this.masks=masks;
+    this.media=new Map();this.images=new Map();this.maskImages=new Map();this.imageSizes=new WeakMap();this.drawVersion=0;
+    this.cacheLimits={maxImages:32,maxMaskImages:8,maxImageBytes:64*1024*1024,maxMaskBytes:16*1024*1024,...options};
+    if(Object.values(this.cacheLimits).some(value=>!Number.isSafeInteger(value)||value<1))throw new TypeError('Invalid image cache allowance.');
+  }
+  trimCache(cache){
+    const masks=cache===this.maskImages,limit=this.cacheLimits;
+    const maxCount=masks?limit.maxMaskImages:limit.maxImages,maxBytes=masks?limit.maxMaskBytes:limit.maxImageBytes;
+    const size=()=>[...cache.values()].reduce((sum,promise)=>sum+(this.imageSizes.get(promise)||0),0);
+    while(cache.size&&(cache.size>maxCount||size()>maxBytes))cache.delete(cache.keys().next().value);
+  }
+  async image(url,cache=this.images){
+    if(cache.has(url)){const hit=cache.get(url);cache.delete(url);cache.set(url,hit);return hit;}
+    let pending;
+    const loaded=new Promise((resolve,reject)=>{
+      const image=new Image();
+      const cleanup=()=>{clearTimeout(timer);image.onload=null;image.onerror=null;};
+      const timer=setTimeout(()=>{cleanup();reject(new Error('Image loading exceeded its allowance.'));},15000);
+      image.onload=()=>{cleanup();resolve(image);};
+      image.onerror=()=>{cleanup();reject(new Error('Image could not be loaded.'));};
+      image.src=url;
+    });
+    pending=loaded.then(image=>{
+      const bytes=image.naturalWidth*image.naturalHeight*4;
+      if(!Number.isFinite(bytes)||bytes<=0){if(cache.get(url)===pending)cache.delete(url);}
+      else this.imageSizes.set(pending,bytes);
+      this.trimCache(cache);return image;
+    },error=>{if(cache.get(url)===pending)cache.delete(url);throw error;});
+    cache.set(url,pending);this.trimCache(cache);return pending;
+  }
   element(layer){
     const asset=this.assets[layer.assetId];
     if(!asset||!['video','semantic','audio'].includes(layer.type))return null;
@@ -32,36 +61,49 @@ export class Scene {
     }
   }
   async draw(project,frame,{exact=true}={}){
-    const context=this.context;
+    const context=this.context,version=++this.drawVersion,current=()=>version===this.drawVersion;
     if(this.canvas.width!==project.width)this.canvas.width=project.width;
     if(this.canvas.height!==project.height)this.canvas.height=project.height;
     context.fillStyle=project.background||'#111713';context.fillRect(0,0,project.width,project.height);
     for(const layer of project.layers){
       if(!active(layer,frame)||['audio','mask'].includes(layer.type))continue;
-      let source;
+      let source,maskImage;
       if(layer.type==='image')source=await this.image(this.assets[layer.assetId].url);
       if(['video','semantic'].includes(layer.type)){
         source=this.element(layer);await this.ready(source);
+        if(!current())return false;
         if(exact){source.pause();await this.seek(source,(frame-layer.start+layer.in)/project.fps);}
       }
-      const transform=layer.transform;context.save();context.translate(transform.x,transform.y);context.rotate(transform.rotation*Math.PI/180);
+      if(layer.type==='semantic'){
+        const entry=this.maskFrame(project,layer,frame);
+        if(!entry||entry.state!=='tracked')throw new Error('Source-bound mask is unavailable for this frame.');
+        maskImage=await this.image(entry.url,this.maskImages);
+      }
+      if(!current())return false;
+      const transform=layer.transform;context.save();
+      try {
+      context.translate(transform.x,transform.y);context.rotate(transform.rotation*Math.PI/180);
       if(layer.type==='shape'){context.fillStyle=layer.color;context.fillRect(-transform.width/2,-transform.height/2,transform.width,transform.height);}
       else if(layer.type==='text'){
         const size=(layer.fontSize||48)*transform.height/(layer.textBaseHeight||80);
         context.fillStyle=layer.color||'#ffffff';context.font=`600 ${size}px Arial`;context.textAlign='center';context.textBaseline='middle';const lines=String(layer.text||'').split('\n');lines.forEach((line,index)=>context.fillText(line,0,(index-(lines.length-1)/2)*size*1.2,transform.width));
       }else if(layer.type==='semantic'){
-        const asset=this.assets[layer.assetId],mask=this.masks[layer.maskId];
-        const maskFrame=Math.min(mask.frames.length-1,Math.floor((frame-layer.start+layer.in)/project.fps*mask.fps));
-        const image=await this.image(mask.frames[maskFrame].url,this.maskImages);
+        const asset=this.assets[layer.assetId],image=maskImage;
         const offscreen=document.createElement('canvas');offscreen.width=asset.width;offscreen.height=asset.height;const cutout=offscreen.getContext('2d');cutout.drawImage(source,0,0,asset.width,asset.height);
         // The actual per-frame binary mask becomes alpha, never a pretend box.
         const maskCanvas=document.createElement('canvas');maskCanvas.width=asset.width;maskCanvas.height=asset.height;const maskContext=maskCanvas.getContext('2d');maskContext.drawImage(image,0,0);const pixels=maskContext.getImageData(0,0,asset.width,asset.height);for(let index=0;index<pixels.data.length;index+=4)pixels.data[index+3]=pixels.data[index];maskContext.putImageData(pixels,0,0);cutout.globalCompositeOperation='destination-in';cutout.drawImage(maskCanvas,0,0);context.drawImage(offscreen,-transform.width/2,-transform.height/2,transform.width,transform.height);
       }else context.drawImage(source,-transform.width/2,-transform.height/2,transform.width,transform.height);
-      context.restore();
+      } finally {context.restore();}
     }
+    return true;
   }
   localPoint(layer,x,y){const t=layer.transform,r=-t.rotation*Math.PI/180,dx=x-t.x,dy=y-t.y;return {x:(dx*Math.cos(r)-dy*Math.sin(r))/t.width+.5,y:(dx*Math.sin(r)+dy*Math.cos(r))/t.height+.5};}
-  maskFrame(project,layer,frame){const mask=this.masks[layer.maskId];if(!mask)return null;return mask.frames[Math.min(mask.frames.length-1,Math.max(0,Math.floor((frame-layer.start+layer.in)/project.fps*mask.fps)))];}
+  maskFrame(project,layer,frame){
+    const mask=this.masks[layer.maskId];
+    if(!mask||!Array.isArray(mask.frames)||!Number.isFinite(mask.fps)||mask.fps<=0||!Number.isFinite(project.fps)||project.fps<=0)return null;
+    const index=Math.floor((frame-layer.start+layer.in)/project.fps*mask.fps);
+    return index>=0&&index<mask.frames.length?mask.frames[index]:null;
+  }
   async hit(project,frame,x,y){
     for(const raw of [...project.layers].reverse()){
       const layer=resolvedLayer(project,raw);
