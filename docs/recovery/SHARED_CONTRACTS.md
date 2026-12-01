@@ -494,3 +494,124 @@ does not declare `paid = False`, so the default-deny `SpendingPolicy` records ev
 The fix is one line in B's test fake: `paid = False` beside `supports_cancel = True`. With that line, a
 temporary copy of the file plus `test_production_rendering.py` and `test_creative_planning.py` gives
 91 passed. Agent A did not edit B's file.
+
+## 11. W1 execution contracts (Master Recovery Plan, checkpoint A-W1)
+
+These additions are additive. Each existing call keeps working, except where noted under **Breaking**.
+
+### Configuration (`core/config.py`)
+`ExecutionConfig.resolve(env=None, **flags)` builds one validated, frozen configuration before any work.
+- **Validation:** non-finite or out-of-range values raise `ConfigError`, so nothing is scheduled.
+- **Paid authorization** needs a positive `max_spend_usd` and an integer `max_requests`.
+- **No secrets:** the configuration holds no credentials, and `manifest()` is written to `traces.json` under
+  `config`.
+- **Derived objects:** `cfg.spending()` and `cfg.deadline()`.
+- **Same entry point for both callers:** the CLI uses it now, and the Backend (W6) will.
+
+```python
+cfg = ExecutionConfig.resolve(budget_s=900, paid_authorized=True, max_spend_usd=3.0, max_requests=12,
+                              planning_model="<verified model id>")
+gw = ProviderGateway(FalTransport(), spending=cfg.spending(), limits=cfg.provider_limits,
+                     journal=out / ".provider-journal.jsonl")
+```
+
+New CLI flags: `--max-requests`, `--allow-unpriced`, `--planning-model`, `--max-concurrent-runs` and
+`--allow-stubs`.
+
+### Admission (`core/providers.py`, `SpendingPolicy`)
+New fields:
+- `max_requests` counts billable submissions and uploads. Request N+1 is `skipped_budget` (CORE-024).
+- `allow_unpriced` defaults to False.
+
+**Breaking (CORE-023 / AG-006 / CR-031):**
+- A paid call without `cost_estimate_usd` is now refused before submission: `skipped_budget`, "no verified
+  cost bound".
+- Pass a verified worst-case estimate per call. Alternatively, the user can opt in to pricing it at
+  `unknown_cost_usd` with `--allow-unpriced` / `SLON_ALLOW_UNPRICED=1`.
+- Offline transports (`paid = False`) are unaffected.
+
+Validation (CORE-026):
+- NaN, ±inf, negative or boolean estimates are `skipped_budget`.
+- A policy with non-finite limits raises `ValueError`.
+
+**Stable ids (CORE-025):**
+- A paid call without `logical_id` gets `default_logical_id(run_id, operation, endpoint, arguments)`, so an
+  identical repeat returns the first result instead of submitting again.
+- Pass your own id when two identical requests are genuinely intended, for example a re-roll with the same
+  seed. Use an id that includes the attempt intent.
+
+**Journal:**
+- Construct with `ProviderGateway(..., journal=path)` to append every attempt as JSONL.
+- A restarted gateway reloads the journal, and never resubmits a logical request that is unknown, submitted
+  or succeeded. It reconciles through `status`/`result` instead.
+
+**Cost ledger:** `gw.spend_breakdown()` returns
+`{confirmed_usd, estimated_usd, unknown_outcome_usd, reserved_usd, blocked_requests, admitted_requests,
+total_conservative_usd}`. Blocked requests are $0 (CORE-035). The trace records it under `spend`.
+
+### Deadlines (`core/deadline.py`, `core/execution.py`)
+- `Deadline.after`, `from_env` and `child` refuse NaN, negative and non-numeric seconds.
+- `SLON_DEADLINE_EPOCH` must be finite.
+- `clip(nan)` returns 0.
+- `execution.stage(deadline)` binds the stage's child deadline.
+- `core.modules.call(fn, deadline=d, ...)` does the binding automatically, so `current_deadline()` inside a
+  module (sync thread or async) is the stage scope, not the whole run (CORE-014). The gateway uses it.
+
+### Processes, files and downloads
+- **`core.procs.run_bounded(args, timeout_s=None, deadline=None, operation=..., check=False)`**
+  - Drains output concurrently and enforces one absolute allowance.
+  - Kills and reaps the whole process tree.
+  - An unbounded call, or one with no time left, is refused.
+  - Returns `ProcResult(ok, returncode, timed_out, reaped, stdout, stderr)` (CORE-016, VIS-009, SEM-011).
+- **`core.fileops`:**
+  - `sha256_file` streams.
+  - `assert_not_alias(dst, *sources)` covers the same path, hard links and symlinks.
+  - `temp_beside(dst)` + `publish(tmp, dst, sources=...)` publishes atomically and verifies the result is
+    non-empty (SEM-009, VIS-021, BE-037).
+- **`core.fetch.fetch(url, dst, deadline=, timeout_s=, max_bytes=, allowed_hosts=, expected_sha256=)`**
+  - HTTPS only; redirects are re-checked against the allowlist.
+  - Total-time and byte limits; streamed hash; atomic publish.
+  - URLs are redacted in errors (SEM-007, VIS-008).
+
+### Immutable child candidate (`core/lineage.py`)
+`derive_child(parent, asset_uri=, operation=, producer=, scope=, replaced_assets=, removed_asset_ids=,
+attempt_ids=, fal_request_ids=, cost_usd=, params=, geometric=None)` produces the child of every correction
+(SEM-003, VIS-001, CORE-031).
+
+What it preserves:
+- unchanged assets, attempt and request ids, and degradations;
+- cumulative cost;
+- production params. Measurement params (`evaluation`, `qc`, `clip_reports`, ...) are dropped as stale.
+
+What it records:
+- It hashes the new bytes and refuses an output that aliases the parent.
+- `params["derivation"]` holds the operation, scope, `parent_sha256`, changed and removed assets,
+  `invalidated_evidence`, `spatial_evidence_stale` (true for reframe/crop/stabilize/regenerate) and `no_op`
+  (the output bytes equal the parent's).
+- `canonical_hash(model)` is a stable content hash.
+- `spatial_evidence_valid(candidate, evidence_sha256)` checks that a mask or box was measured on these
+  exact bytes.
+
+### Output directories (CORE-018)
+- One run owns `<out>/<brief>/` through `.run.lock`, which records its pid. A lock left by a dead process is
+  taken over.
+- A concurrent run of the same brief writes to `<out>/<brief>/runs/<run_id>/`.
+- Work files are always under `work/<run_id>/`.
+
+### Modules (CORE-015 / CORE-017)
+- `load(stub=..., allow_fallback=False)` raises `ModuleUnavailable` instead of silently stubbing. The CLI
+  uses this unless `--allow-stubs` is given.
+- Live sync worker threads (active plus abandoned) are capped by `SLON_MAX_SYNC_THREADS`, default 32.
+
+### Trace (CORE-036 / CORE-037)
+- `finished_at` stays `null` while the run is running; each write sets `checkpointed_at`.
+- Before writing, the whole document passes through `core.trace.scrub`: secret-named keys, secret
+  environment values, bearer/key tokens and signed-URL queries are redacted.
+
+### What Agent B needs to do
+1. Pass a verified `cost_estimate_usd` on every paid `gateway.call` in `creative/production.py` and
+   `agent/planner.py`. Without one, live calls are refused unless the user passes `--allow-unpriced`.
+2. Use an intent-specific `logical_id` for deliberate re-rolls, and the derived default otherwise.
+3. Create repaired or regenerated candidates with `core.lineage.derive_child` (CR-001, CR-026).
+4. Use `core.procs.run_bounded` and `core.fetch.fetch` for FFmpeg and downloads in `creative/` and
+   `rendering/` (CR-007, CR-009, REN-NEW-011).

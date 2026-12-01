@@ -12,6 +12,8 @@ Whatever happens, a run with candidates ends with the best one (rollback to the 
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import json
 import importlib.metadata
 import logging
 import os
@@ -31,7 +33,7 @@ from .deadline import Deadline, StageBudgets
 from .modules import Modules, call
 from .providers import ProviderGateway, redact
 from .schemas import (CONTRACT_VERSION, Brief, Candidate, Decision, EvaluationReport, NextAction, Plan,
-                      SemanticReport, VisualReport)
+                      SemanticReport, VisualReport, new_id)
 from .trace import Step, Tracer
 
 try:
@@ -246,19 +248,87 @@ async def _bounded(s: Step, tracer: Tracer, out: _Outcome, op: str, rnd: int, fn
 async def run_brief(brief: Brief, plan_fn: Callable, modules: Modules, out_root: Path,
                     policy: pol.Policy = pol.Policy(), budget_s: float = 15 * 60, seed: int | None = None, *,
                     deadline: Deadline | None = None, budgets: StageBudgets | None = None,
-                    fallback_plan_fn: Callable | None = None, gateway: ProviderGateway | None = None) -> RunResult:
+                    fallback_plan_fn: Callable | None = None, gateway: ProviderGateway | None = None,
+                    config: dict | None = None) -> RunResult:
     env = run_env(modules)                                # git/package probes run before the clock starts
     deadline = deadline or Deadline.from_env(budget_s, clock=time.monotonic)
     b = (budgets or StageBudgets(measure_cap=MEASURE_TIMEOUT_S)).scaled(budget_s)
-    out_dir = out_root / brief.brief_id
-    work = out_dir / "work"
+    run_id = new_id("run")
+    out_dir, lock = _claim_output(out_root / brief.brief_id, run_id)
+    try:
+        return await _run_claimed(brief, plan_fn, modules, policy, budget_s, seed, deadline, b, fallback_plan_fn,
+                                  gateway, config, env, run_id, out_dir)
+    finally:
+        _release_output(lock, run_id)
+
+
+def _claim_output(brief_dir: Path, run_id: str) -> tuple[Path, Path | None]:
+    """One run owns <out>/<brief>/ at a time (CORE-018). A concurrent run of the same brief writes to
+    <out>/<brief>/runs/<run_id>/ instead of overwriting the owner's final.mp4 / traces.json. A lock left by
+    a dead process is taken over. Work files are always per run."""
+    brief_dir.mkdir(parents=True, exist_ok=True)
+    lock = brief_dir / ".run.lock"
+    for _ in range(2):
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            try:
+                owner = json.loads(lock.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                owner = {}
+            if owner.get("pid") and not _pid_alive(int(owner["pid"])):
+                with contextlib.suppress(OSError):
+                    lock.unlink()
+                continue
+            alt = brief_dir / "runs" / run_id
+            alt.mkdir(parents=True, exist_ok=True)
+            return alt, None
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"run_id": run_id, "pid": os.getpid()}, f)
+        return brief_dir, lock
+    alt = brief_dir / "runs" / run_id
+    alt.mkdir(parents=True, exist_ok=True)
+    return alt, None
+
+
+def _pid_alive(pid: int) -> bool:
+    if pid == os.getpid():
+        return True
+    try:
+        if os.name == "nt":
+            import ctypes
+            h = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
+            if not h:
+                return False
+            code = ctypes.c_ulong()
+            ctypes.windll.kernel32.GetExitCodeProcess(h, ctypes.byref(code))
+            ctypes.windll.kernel32.CloseHandle(h)
+            return code.value == 259                                      # STILL_ACTIVE
+        os.kill(pid, 0)
+        return True
+    except (OSError, AttributeError):
+        return False
+
+
+def _release_output(lock: Path | None, run_id: str) -> None:
+    if lock is None:
+        return
+    with contextlib.suppress(OSError, ValueError):
+        if json.loads(lock.read_text(encoding="utf-8")).get("run_id") == run_id:
+            lock.unlink()
+
+
+async def _run_claimed(brief, plan_fn, modules, policy, budget_s, seed, deadline, b, fallback_plan_fn, gateway,
+                       config, env, run_id, out_dir: Path) -> RunResult:
+    work = out_dir / "work" / run_id
     work.mkdir(parents=True, exist_ok=True)
-    tracer = Tracer(brief.path, path=out_dir / "traces.json")
+    tracer = Tracer(brief.path, run_id=run_id, path=out_dir / "traces.json")
     ctx = execution.RunContext(run_id=tracer.run_id, deadline=deadline, gateway=gateway,
                                on_attempt=tracer.record_attempt, loop=asyncio.get_running_loop())
     tracer.note(modules=modules.sources, policy=policy.__dict__, budget_s=budget_s, budgets=b.as_dict(),
                 deadline=deadline.snapshot(), run_env=env,
-                spending=gateway.spending.as_dict() if gateway is not None else {"provider_gateway": None})
+                spending=gateway.spending.as_dict() if gateway is not None else {"provider_gateway": None},
+                config=config or {"source": "caller defaults"}, out_dir=str(out_dir))
     tracer.checkpoint()                                   # EXE-005: a trace exists before anything can fail
 
     lineage: list[Entry] = []
@@ -497,6 +567,8 @@ def _finish(brief: Brief, out_dir: Path, tracer: Tracer, lineage: list[Entry], f
     if ctx.gateway is not None:
         tracer.doc["resources"]["open_provider_requests"] = [
             a.attempt_id for a in ctx.gateway.open_requests.values() if a.run_id == ctx.run_id]
+        # gateway-wide (approval scope) cost ledger: confirmed / estimated / unknown / reserved, blocked = $0
+        tracer.doc["spend"] = ctx.gateway.spend_breakdown()
     tracer.finish(state, out.failure, deadline={**deadline.snapshot(), "exceeded": deadline.expired()})
     trace_path = tracer.checkpoint()
     d = chosen.decision if chosen else None

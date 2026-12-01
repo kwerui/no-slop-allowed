@@ -9,6 +9,7 @@ checkpoint, never a half-written file (EXE-005, EXE-014)."""
 from __future__ import annotations
 
 import json
+import re
 import os
 import threading
 import time
@@ -28,6 +29,24 @@ def _plain(x: Any) -> Any:
         return {k: _plain(v) for k, v in x.items()}
     if isinstance(x, (list, tuple)):
         return [_plain(v) for v in x]
+    return x
+
+
+SECRET_KEYS = re.compile(r"(?i)^(api[_-]?key|fal[_-]?key|gx10[_-]?token|token|access[_-]?token|secret|password|"
+                         r"authorization|cookie|x-api-key|signature)$")
+
+
+def scrub(x: Any) -> Any:
+    """Shared redaction for everything written to traces (CORE-037): secret-named keys, known secret env
+    values, bearer/key tokens and signed-URL query strings. Ids and paths stay readable."""
+    from .providers import redact
+    if isinstance(x, dict):
+        return {k: ("[REDACTED]" if isinstance(k, str) and SECRET_KEYS.match(k) and v not in (None, "")
+                    else scrub(v)) for k, v in x.items()}
+    if isinstance(x, list):
+        return [scrub(v) for v in x]
+    if isinstance(x, str) and x:
+        return redact(x, limit=max(len(x) + 64, 500))
     return x
 
 
@@ -132,7 +151,8 @@ class Tracer:
                 c = a.get("cost_confirmed_usd")
                 confirmed += float(c or 0)
                 at_risk += float(a.get("cost_at_risk_usd") or 0)
-                if a["attempt_id"] not in referenced and a.get("state") not in ("skipped_no_time", "not_started"):
+                if a["attempt_id"] not in referenced and a.get("state") not in (
+                        "skipped_no_time", "not_started", "skipped_unauthorized", "skipped_budget"):
                     est += float(c if c is not None else (a.get("cost_estimate_usd") or 0))
             return {"estimated_usd": round(est, 4), "confirmed_usd": round(confirmed, 4),
                     "at_risk_usd": round(at_risk, 4)}
@@ -158,6 +178,11 @@ class Tracer:
 
     def write(self, path: Path):
         with self._lock:
-            self.doc["finished_at"] = now_iso()
-            text = json.dumps(_plain(self.doc), indent=2, ensure_ascii=False)
+            # finished_at is terminal only (CORE-036): a running checkpoint records checkpointed_at.
+            if self.doc.get("state") in (None, "RUNNING"):
+                self.doc["finished_at"] = None
+            elif self.doc.get("finished_at") is None:
+                self.doc["finished_at"] = now_iso()
+            self.doc["checkpointed_at"] = now_iso()
+            text = json.dumps(scrub(_plain(self.doc)), indent=2, ensure_ascii=False)
         atomic_write_text(Path(path), text)

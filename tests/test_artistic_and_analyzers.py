@@ -129,7 +129,8 @@ def test_gateway_vlm_inspects_through_authorized_gateway(tmp_path):
         an = default()
         return an.inspect_image(img, qs)
     t = VLMTransport()
-    res, gw = _in_run(t, SpendingPolicy(paid_authorized=True, uploads_authorized=True, max_total_usd=1), work)
+    res, gw = _in_run(t, SpendingPolicy(paid_authorized=True, uploads_authorized=True, max_total_usd=1,
+                                                    allow_unpriced=True), work)
     assert res["composition:subject_visible@s1"].state == "PASS"
     assert res["artifact:severe@s1"].state == "FAIL" and res["artifact:severe@s1"].region == {"bbox": [5, 5, 10, 10]}
     assert len(t.calls) == 1 and gw.spent_usd() > 0
