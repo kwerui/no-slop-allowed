@@ -50,11 +50,6 @@ def _font() -> str | None:
     return next((f for f in FONTS if f and Path(f).is_file()), None)
 
 
-STYLE_GUARD = ("shot on 35mm film, natural skin texture with pores, subtle film grain, soft natural light, "
-               "candid and imperfect, relaxed natural hands and anatomy, "
-               "no text, no letters, no words, no signage, no logos, plain unlabeled packaging, no watermark")
-
-
 def _sha(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
@@ -81,7 +76,9 @@ async def _fal(app: str, args: dict, calls: list, cost: float = 0.0) -> dict:
 
 
 def _shot_prompt(plan: Plan, shot: Shot, feedback: NextAction | None) -> str:
-    p = f"{shot.description}. Camera: {shot.camera or 'steady'}. Style: {plan.style or 'premium commercial'}. {STYLE_GUARD}"
+    from .planning import instructions_for
+    compiled = instructions_for(plan, shot)
+    p = compiled['keyframe'] if compiled else f"{shot.description}. Camera: {shot.camera or 'steady'}. Style: {plan.style or 'unspecified'}"
     if feedback:
         # Per-shot fixes from vision ('slop:s3' ... FIX: ...) go only to that shot; generic notes stay short.
         own = [ln.strip() for ln in feedback.instructions.splitlines()
@@ -91,6 +88,17 @@ def _shot_prompt(plan: Plan, shot: Shot, feedback: NextAction | None) -> str:
         else:
             p += f". Fix: {feedback.instructions[:200]}"
     return p
+
+
+def _motion_prompt(plan: Plan, shot: Shot, feedback: NextAction | None) -> str:
+    from .planning import instructions_for
+    compiled = instructions_for(plan, shot)
+    if compiled and not compiled['motion']:
+        raise ValueError('This intentional still/graphic shot does not request I2V')
+    prompt = compiled['motion'] if compiled else f"{shot.description}. Camera: {shot.camera or 'steady'}."
+    if feedback:
+        prompt += '\nTargeted correction: ' + feedback.instructions[:420]
+    return prompt
 
 
 async def _make_shot(plan: Plan, shot: Shot, feedback, d: Path, seed: int, calls: list, good: bool = True) -> list[dict]:
@@ -112,7 +120,7 @@ async def _make_shot(plan: Plan, shot: Shot, feedback, d: Path, seed: int, calls
                "uri": img_path.name, "sha256": _sha(img_path), "model": IMG_APP, "seed": seed, "prompt": prompt}]
     try:
         app = VID_APP if good else VID_FAST_APP
-        args = {"prompt": f"{shot.description}. {shot.camera}. smooth natural motion, no text", "image_url": img_url}
+        args = {"prompt": _motion_prompt(plan, shot, feedback), "image_url": img_url}
         if "kling" in app:
             args["duration"] = "10" if shot.duration_s > 5.5 else "5"
         if "hailuo" in app:
@@ -123,7 +131,7 @@ async def _make_shot(plan: Plan, shot: Shot, feedback, d: Path, seed: int, calls
     except Exception:
         try:                                    # Kling slow or failed: fast model, then the still image
             vid = await asyncio.wait_for(
-                _fal(VID_FAST_APP, {"prompt": f"{shot.description}. {shot.camera}. smooth natural motion",
+                _fal(VID_FAST_APP, {"prompt": _motion_prompt(plan, shot, feedback),
                                     "image_url": img_url}, calls, 0.02), 90)
             model = VID_FAST_APP
         except Exception:
@@ -227,6 +235,8 @@ async def _render(plan: Plan, brief: Brief, feedback, parent, workdir: Path) -> 
 
 async def render(*, plan: Plan, brief: Brief, feedback: NextAction | None = None, parent: Candidate | None = None,
                  workdir: Path, **kw) -> Candidate:
+    from .planning import ensure_generation_ready
+    ensure_generation_ready(plan)
     if not os.environ.get("FAL_KEY"):
         raise RuntimeError("FAL_KEY not set")
     return await _render(plan, brief, feedback, parent, workdir)
