@@ -29,6 +29,7 @@ from typing import Callable
 
 from . import execution
 from . import policy as pol
+from . import analyzers as an          # imported here, not inside a run: its cold import would spend the deadline
 from .deadline import Deadline, StageBudgets
 from .modules import Modules, call
 from .providers import ProviderGateway, redact
@@ -547,7 +548,6 @@ async def _evaluate(modules: Modules, tracer: Tracer, entry: Entry, plan: Plan, 
                     deadline: Deadline, b: StageBudgets) -> EvaluationReport | None:
     """Mandatory-check evaluation within what is left of the measure allowance. Failure = None, which the
     policy treats as NOT_VERIFIED (never as a pass)."""
-    from . import analyzers as an
     fn = modules.evaluate or an.default_evaluate
     allow = deadline.clip(b.measure_cap, b.package_reserve)
     cand = entry.candidate

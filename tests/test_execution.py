@@ -16,6 +16,7 @@ import json
 import os
 import threading
 import time
+import sys
 import types
 from pathlib import Path
 
@@ -70,12 +71,28 @@ def vclock(monkeypatch):
     # The deadline starts after run_env's one-off git/package probes; warm them first so the virtual
     # clock (budget assertions count from virtual 0) does not absorb ~0.2 s of cold start-up.
     cp.run_env()
+    # SLACK_V assumes ~ms scheduling. Windows' default 15.6 ms timer quantum makes each bounded asyncio wait
+    # overshoot by up to 15.6 virtual s (asyncio.sleep(0.087) measured 98.6 ms). Request a 1 ms period for
+    # this fixture only so the harness assumption holds (A-NEW-006). The asserted bounds are unchanged.
+    restore = _timer_period(1)
     clock = VClock()
     shim = AsyncioShim(clock)
     monkeypatch.setattr(cp, "time", types.SimpleNamespace(monotonic=clock.monotonic))
     monkeypatch.setattr(cp, "asyncio", shim)
     monkeypatch.setattr(cp, "textcheck", None)
-    return clock, shim
+    yield clock, shim
+    restore()
+
+
+def _timer_period(ms: int):
+    """Raise the Windows timer resolution; returns the undo callable (no-op elsewhere)."""
+    if sys.platform != "win32":
+        return lambda: None
+    import ctypes
+    winmm = ctypes.windll.winmm
+    if winmm.timeBeginPeriod(ms) != 0:
+        return lambda: None
+    return lambda: winmm.timeEndPeriod(ms)
 
 
 def assert_never_granted_past(shim: AsyncioShim, budget_v: float):
