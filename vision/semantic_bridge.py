@@ -85,7 +85,14 @@ def ingest_tracking_manifest(
 
         # Branch A: already-normalized SubjectRegion dict/object (from Kristina's vision_subject_regions)
         if _get_field(obs, "x1") is not None and _get_field(obs, "x2") is not None:
-            conf = float(_get_field(obs, "confidence", 0.9) or 0.0)
+            try:                                       # VIS-005: missing/invalid confidence is not 0.9
+                raw = _get_field(obs, "confidence", None)
+                conf = float(raw) if raw is not None and not isinstance(raw, bool) else None
+            except (TypeError, ValueError):
+                conf = None
+            if conf is None or conf != conf or not 0.0 <= conf <= 1.0:
+                id_risk += 1
+                continue
             if conf < 0.05:
                 id_risk += 1
                 continue
@@ -97,6 +104,8 @@ def ingest_tracking_manifest(
             y1 = max(0.0, min(1.0, float(_get_field(obs, "y1", 0.0))))
             x2 = max(x1, min(1.0, float(_get_field(obs, "x2", 1.0))))
             y2 = max(y1, min(1.0, float(_get_field(obs, "y2", 1.0))))
+            if x2 <= x1 or y2 <= y1:
+                continue                                   # empty box: no evidence (VIS-018)
             regions.append(
                 SubjectRegion(
                     subject_id=str(_get_field(obs, "subject_id", "semantic-obj")),
@@ -130,7 +139,14 @@ def ingest_tracking_manifest(
         if best_sample_pos is None:
             continue
 
-        conf = float(_get_field(obs, "tracking_confidence", 0.9) or 0.9)
+        raw_conf = _get_field(obs, "tracking_confidence", None)
+        try:
+            conf = float(raw_conf) if raw_conf is not None else None      # 0 stays 0 (VIS-005)
+        except (TypeError, ValueError):
+            conf = None
+        if conf is None or conf != conf or not 0.0 <= conf <= 1.0:
+            id_risk += 1                                                 # unknown/invalid: not evidence
+            continue
         if conf < 0.05:
             id_risk += 1
             continue
@@ -142,6 +158,8 @@ def ingest_tracking_manifest(
         x2 = max(x1, min(1.0, (x + bw) / source_width))
         y2 = max(y1, min(1.0, (y + bh) / source_height))
 
+        if x2 <= x1 or y2 <= y1:
+            continue                                       # empty box: no evidence (VIS-018)
         regions.append(
             SubjectRegion(
                 subject_id=tid,

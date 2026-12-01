@@ -48,15 +48,39 @@ Rules:
 
 @dataclass(frozen=True)
 class VlmCritique:
-    physical_plausibility: float
-    composition_appeal: float
-    severe_slop: bool
+    """A VLM opinion. None means *not measured* (missing field, invalid value or failed request): it is never
+    replaced by an optimistic default (VIS-003/004). `state` is MEASURED, PARTIAL or NOT_VERIFIED."""
+    physical_plausibility: float | None
+    composition_appeal: float | None
+    severe_slop: bool | None
     defects: list[str]
     contact_sheet_path: str
     tool_call: dict[str, Any]
     # Per-shot verdicts: [{"shot_id": "s3", "score": 0.4, "issues": [...], "fix": "..."}]
     shots: list[dict[str, Any]] = field(default_factory=list)
     character_consistency: float | None = None
+    state: str = "MEASURED"
+    error: str | None = None
+
+
+def _unit(v: Any) -> float | None:
+    """A finite score in [0, 1], else None (no clamping of garbage into a valid-looking score)."""
+    if isinstance(v, bool) or not isinstance(v, (int, float, str)):
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if 0.0 <= f <= 1.0 else None
+
+
+def _flag(v: Any) -> bool | None:
+    return v if isinstance(v, bool) else None
+
+
+def _not_verified(sheet_p, tool_call: dict, error: str) -> "VlmCritique":
+    return VlmCritique(physical_plausibility=None, composition_appeal=None, severe_slop=None, defects=[],
+                       contact_sheet_path=str(sheet_p), tool_call=tool_call, state="NOT_VERIFIED", error=error)
 
 
 SLOP_SYSTEM_PROMPT = """You are a ruthless senior creative-director reviewing AI-generated commercial footage for 'AI slop'.
@@ -138,11 +162,8 @@ def run_vlm_shot_slop_critic(
         m = re.search(r"\{.*\}", raw_out, re.S)
         parsed = json.loads(m.group(0) if m else raw_out)
 
-        def _f(key: str, default: float) -> float:
-            try:
-                return float(max(0.0, min(1.0, float(parsed.get(key, default)))))
-            except Exception:
-                return default
+        def _f(key: str, default: float | None = None) -> float | None:
+            return _unit(parsed.get(key))
 
         valid_ids = {s for s, _ in shot_frames}
         shots: list[dict[str, Any]] = []
@@ -150,25 +171,29 @@ def run_vlm_shot_slop_critic(
             sid = str(item.get("shot_id", "")).lower().strip()
             if sid not in valid_ids:
                 continue
-            try:
-                score = float(max(0.0, min(1.0, float(item.get("score", 0.7)))))
-            except Exception:
-                score = 0.7
+            score = _unit(item.get("score"))
+            if score is None:
+                continue                                      # no score for this shot: not measured
             shots.append({
                 "shot_id": sid,
                 "score": round(score, 3),
                 "issues": [str(i) for i in (item.get("issues") or []) if str(i).strip()][:3],
                 "fix": str(item.get("fix") or "").strip()[:240],
             })
-        phys, comp = _f("physical_plausibility", 0.8), _f("composition_appeal", 0.8)
-        cc = _f("character_consistency", 1.0)
-        severe = bool(parsed.get("severe_slop", False))
+        phys, comp = _f("physical_plausibility"), _f("composition_appeal")
+        cc = _f("character_consistency")
+        severe = _flag(parsed.get("severe_slop"))
         defects = [f"{s['shot_id']}: {s['issues'][0]}" for s in shots if s["issues"] and s["score"] < 0.65][:5]
         if not defects:
             defects = [str(d) for d in (parsed.get("defects") or []) if str(d).strip()][:5]
+        missing = [k for k, v in (("physical_plausibility", phys), ("composition_appeal", comp),
+                                  ("character_consistency", cc), ("severe_slop", severe)) if v is None]
         return VlmCritique(
-            physical_plausibility=round(phys, 4), composition_appeal=round(comp, 4), severe_slop=severe,
-            defects=defects, contact_sheet_path=str(sheet_p), shots=shots, character_consistency=round(cc, 3),
+            physical_plausibility=None if phys is None else round(phys, 4),
+            composition_appeal=None if comp is None else round(comp, 4), severe_slop=severe,
+            defects=defects, contact_sheet_path=str(sheet_p), shots=shots,
+            character_consistency=None if cc is None else round(cc, 3),
+            state="PARTIAL" if missing else "MEASURED", error=("missing: " + ", ".join(missing)) if missing else None,
             tool_call={"tool": VLM_ENDPOINT, "arguments": {"model": VLM_MODEL, "contact_sheet": str(sheet_p), "shots": len(shot_frames)},
                        "result": {"shots": shots, "character_consistency": cc, "physical_plausibility": phys,
                                   "composition_appeal": comp, "severe_slop": severe},
@@ -176,12 +201,10 @@ def run_vlm_shot_slop_critic(
         )
     except Exception as exc:
         dur_ms = int(round((time.perf_counter() - t0) * 1000))
-        return VlmCritique(
-            physical_plausibility=0.8, composition_appeal=0.8, severe_slop=False, defects=[],
-            contact_sheet_path=str(sheet_p),
-            tool_call={"tool": VLM_ENDPOINT, "arguments": {"model": VLM_MODEL, "contact_sheet": str(sheet_p)},
-                       "result": {"error": f"{type(exc).__name__}: {exc}"}, "duration_ms": dur_ms},
-        )
+        err = f"{type(exc).__name__}: {exc}"
+        return _not_verified(sheet_p, {"tool": VLM_ENDPOINT, "arguments": {"model": VLM_MODEL,
+                                                                           "contact_sheet": str(sheet_p)},
+                                       "result": {"error": err}, "duration_ms": dur_ms}, err)
 
 
 def build_contact_sheet(
@@ -271,9 +294,9 @@ def run_vlm_contact_sheet_critic(
         m = re.search(r"\{.*\}", raw_out, re.S)
         parsed = json.loads(m.group(0) if m else raw_out)
 
-        phys = float(max(0.0, min(1.0, float(parsed.get("physical_plausibility", 0.8)))))
-        comp = float(max(0.0, min(1.0, float(parsed.get("composition_appeal", 0.8)))))
-        severe = bool(parsed.get("severe_slop", False))
+        phys = _unit(parsed.get("physical_plausibility"))
+        comp = _unit(parsed.get("composition_appeal"))
+        severe = _flag(parsed.get("severe_slop"))
         defects = [str(d) for d in (parsed.get("defects") or []) if str(d).strip()][:5]
 
         tc = {
@@ -287,22 +310,28 @@ def run_vlm_contact_sheet_critic(
             },
             "duration_ms": dur_ms,
         }
+        missing = [k for k, v in (("physical_plausibility", phys), ("composition_appeal", comp),
+                                  ("severe_slop", severe)) if v is None]
         return VlmCritique(
-            physical_plausibility=round(phys, 4),
-            composition_appeal=round(comp, 4),
+            physical_plausibility=None if phys is None else round(phys, 4),
+            composition_appeal=None if comp is None else round(comp, 4),
             severe_slop=severe,
             defects=defects,
             contact_sheet_path=str(sheet_p),
             tool_call=tc,
+            state="PARTIAL" if missing else "MEASURED",
+            error=("missing: " + ", ".join(missing)) if missing else None,
         )
     except Exception as exc:
         dur_ms = int(round((time.perf_counter() - t0) * 1000))
         return VlmCritique(
-            physical_plausibility=0.8,
-            composition_appeal=0.8,
-            severe_slop=False,
+            physical_plausibility=None,
+            composition_appeal=None,
+            severe_slop=None,
             defects=[],
             contact_sheet_path=str(sheet_p),
+            state="NOT_VERIFIED",
+            error=f"{type(exc).__name__}: {exc}",
             tool_call={
                 "tool": VLM_ENDPOINT,
                 "arguments": {"model": VLM_MODEL, "contact_sheet": str(sheet_p)},

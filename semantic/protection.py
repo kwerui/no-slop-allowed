@@ -65,6 +65,8 @@ def preservation_metrics(
 
 
 def require_preservation(metrics: PreservationMetrics, max_channel_delta: int = 0) -> None:
+    if metrics.protected_pixels <= 0:                  # SEM-006: an empty mask protects nothing
+        raise PreservationError("no protected pixels: preservation cannot be certified")
     if metrics.max_channel_delta > max_channel_delta:
         raise PreservationError(
             f"protected pixels changed (max channel delta {metrics.max_channel_delta}, allowed {max_channel_delta})"

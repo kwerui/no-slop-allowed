@@ -526,8 +526,9 @@ New fields:
 **Breaking (CORE-023 / AG-006 / CR-031):**
 - A paid call without `cost_estimate_usd` is now refused before submission: `skipped_budget`, "no verified
   cost bound".
-- Pass a verified worst-case estimate per call. Alternatively, the user can opt in to pricing it at
-  `unknown_cost_usd` with `--allow-unpriced` / `SLON_ALLOW_UNPRICED=1`.
+- Pass a verified worst-case estimate per call. **Superseded in W2 (§12):** unpriced admission at
+  `unknown_cost_usd` exists only for runs explicitly marked `diagnostic` or `test`; production never admits
+  an unpriced call.
 - Offline transports (`paid = False`) are unaffected.
 
 Validation (CORE-026):
@@ -610,8 +611,87 @@ What it records:
 
 ### What Agent B needs to do
 1. Pass a verified `cost_estimate_usd` on every paid `gateway.call` in `creative/production.py` and
-   `agent/planner.py`. Without one, live calls are refused unless the user passes `--allow-unpriced`.
+   `agent/planner.py`. Without one, production live calls are refused (see §12).
 2. Use an intent-specific `logical_id` for deliberate re-rolls, and the derived default otherwise.
 3. Create repaired or regenerated candidates with `core.lineage.derive_child` (CR-001, CR-026).
 4. Use `core.procs.run_bounded` and `core.fetch.fetch` for FFmpeg and downloads in `creative/` and
    `rendering/` (CR-007, CR-009, REN-NEW-011).
+
+
+## 12. W2 evaluation contracts (checkpoint A-W2, `33aba18`)
+
+All changes are in Agent A files. Items marked **B** need a change in Agent B's code.
+
+### Complete mandatory inventory (CORE-030)
+`core.requirements.expected_inventory(plan)` lists every mandatory check id an advertisement report must
+contain. `evaluate_advertisement` stores it, together with technical/delivery/motion/audio ids, in
+`EvaluationReport.expected_checks`. A missing id makes the verdict NOT_VERIFIED (FAIL if anything failed),
+so `report.eligible` is False and `policy.decide` never accepts. The inventory contains:
+- per overlay: `fact:spec:<overlay>@<shot>` and `text:rendered:<overlay>@<shot>`;
+- per supplied required fact (`required and not inferred`): `fact:coverage:<fact_id>`. A required fact that
+  no overlay carries is NOT_VERIFIED (**B**: the planner must place every required supplied fact in an
+  `OverlaySpec` with `fact_ids`, or mark it `required=False` with the brief's justification);
+- per `must_keep` item: `preservation:<item>`;
+- per shot with `identity_ids`/`reference_ids`: `identity@<shot>` from hash-bound clip/keyframe evidence;
+- per generative shot (`generated_video`, `generated_still`, `unspecified`): `text:unexpected@<shot>`.
+
+Duplicate check ids are resolved to the worst state.
+
+### Hash-bound evidence (CORE-001/027/028)
+- Clip and keyframe reports go in `candidate.params["clip_reports"]` (legacy `shot_reports` is still read).
+- A report counts only when `report.plan_id == plan.plan_id` and `report.subject_sha256` equals the sha256
+  of the candidate asset for that shot: `MediaAsset(stage="motion")` for clips,
+  `stage in ("keyframe","still","image")` for keyframes. **B:** set `MediaAsset.sha256` on every produced
+  asset.
+- Each report is consumed once (`report_id`).
+
+### Initial compliance vs revision preservation (SEM-001/002)
+- An initial candidate (`parent_id is None`) has no parent to preserve: its `must_keep` items are
+  NOT_APPLICABLE when an identity/reference requirement covers them, NOT_VERIFIED otherwise.
+- Revisions (created with `derive_child`) need parent preservation evidence as before.
+- Text/fact `must_keep` items (`must_keep_kind(item, plan) == "text"`) are verified by OCR overlay checks,
+  never by a segmentation mask.
+
+### Exact text (CORE-029/032/033/034, TXT-001)
+`core.textmatch.match(expected, observed)` keeps currency (symbol or unambiguous ISO code; `¥` only equals
+itself), percent, (word, number) associations and Unicode words. A wrong amount in any sampled frame fails
+the overlay; a fade frame that merely lacks words does not.
+
+### Unexpected text and OCR admission (TXT-005)
+- **B (planner):** new `Shot.permitted_text: list[str]` for lettering the generated picture may legitimately
+  show (packaging, signage, brand marks). Anything else read inside a generative shot outside an overlay
+  interval FAILs `text:unexpected@<shot>` with a `regenerate_motion`/`regenerate_keyframe` suggestion.
+- `ocr_sample_plan(plan, max_frames)` returns `(admitted, refused)` frame times: overlay samples first, then
+  one midpoint for each generative shot that no overlay frame covers. `SLON_MAX_OCR_FRAMES` (default 24;
+  garbage = 0) caps distinct frames per evaluated cut. Refused frames leave their checks NOT_VERIFIED, and
+  `read_text` reports `"OCR admission: N frame(s) not admitted"`.
+- fal OCR price comes only from the operator-declared `SLON_OCR_COST_USD`. Without it the call carries no
+  estimate and production refuses it. GX10 OCR needs `SLON_GX10_AUTHORIZED=1`.
+- **Deferred:** live paid OCR/GX10 execution, until the pilot request caps are authorized.
+
+### Unpriced admission: diagnostic/test only (CORE-023)
+- `SpendingPolicy.purpose` and `ExecutionConfig.purpose`: `production` (default), `diagnostic` or `test`.
+- `allow_unpriced=True` with purpose `production` raises (`ValueError` / `ConfigError`), so production fails
+  closed when a verified cost bound is unavailable.
+- CLI: `--allow-unpriced` requires `--diagnostic`. Env: `SLON_ALLOW_UNPRICED=1` requires
+  `SLON_RUN_PURPOSE=diagnostic|test`. `config.manifest()["purpose"]` is recorded in the trace.
+- Tests that exercise unpriced admission construct `SpendingPolicy(..., allow_unpriced=True, purpose="test")`.
+
+### Other evaluation behaviour
+- `compare_candidates` (CORE-013) picks no winner unless eligible reports share evaluator version, plan hash
+  and mandatory inventory, and each has `subject_sha256`.
+- `Shot.audio_intent` (CORE-012): `music|voice|sound|silence|unspecified`. Intentional silence is verified
+  (no audio track, or peak <= -50 dBFS).
+- Vision (VIS-003/004/005/014/015/018): a failed or partial VLM answer yields `None` fields and
+  `state="NOT_VERIFIED"|"PARTIAL"`, never 0.8 defaults. Missing/invalid tracking confidence is rejected and
+  0 stays 0. No inlier data gives `static_inlier_ratio=None` and `physical_status="abstain"`. Fewer than two
+  FoV measurements gives `fov_delta_deg=None` with `fov_delta_reason`. `SubjectRegion` boxes must be ordered.
+
+### What Agent B needs to do (W2)
+1. Planner: declare `modality`, `motion_requirement`, `audio_intent` and `permitted_text` per shot. Carry
+   every required supplied fact in an overlay with `fact_ids`.
+2. Production: set `MediaAsset.sha256` on each asset, and store clip/keyframe reports with `plan_id` and
+   `subject_sha256` in `params["clip_reports"]`.
+3. Remove any reliance on `--allow-unpriced` in production paths. Give verified per-call estimates.
+4. Tests: the `FakeTransport.paid = False` mocks are unaffected. Paid mocks that rely on unpriced admission
+   need `purpose="test"`.

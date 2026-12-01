@@ -122,7 +122,7 @@ def test_unpriced_paid_call_is_refused_before_submission():
 @pytest.mark.parametrize("est", [float("nan"), float("inf"), -0.1])
 def test_invalid_cost_estimate_is_refused(est):
     t = Paid()
-    gw = ProviderGateway(t, spending=SpendingPolicy(**AUTH, allow_unpriced=True))
+    gw = ProviderGateway(t, spending=SpendingPolicy(**AUTH, allow_unpriced=True, purpose="test"))
     r = go(gw.call("fal-ai/x", {}, operation="op", timeout_s=1, cost_estimate_usd=est))
     assert r.status == "skipped_budget" and t.submits == 0 and math.isfinite(gw.spent_usd())
 

@@ -51,15 +51,23 @@ def sem(cid="c", coverage=1.0, pres=None, **extra):
     return r.model_copy(update=extra) if extra else r
 
 
+CLIP_SHA = "c" * 64            # the clip report is bound to the candidate's motion asset bytes (CORE-027)
+
+
 def clip_pass():
-    return EvaluationReport(kind="clip", subject_uri="clip.mp4", shot_ids=["s1"], checks=[
+    return EvaluationReport(kind="clip", subject_uri="clip.mp4", shot_ids=["s1"], plan_id="p",
+                            subject_sha256=CLIP_SHA, checks=[
         CheckResult(check_id="action:s1", family="action", mandatory=True, state="PASS"),
         CheckResult(check_id="deformation:s1", family="deformation", mandatory=True, state="PASS")])
 
 
 def decide_with(cut, v=None, s=None, *, reads=(TextRead("$4,000 in prizes", 0.9, time_s=1.0),), err=None,
                 cand_update=None, shots=None):
-    cand = Candidate(candidate_id="c", brief_id="b", plan_id="p", asset_uri=str(cut))
+    from core.schemas import MediaAsset
+    # a revision (parent "c0"): must_keep preservation applies to revisions (SEM-001)
+    cand = Candidate(candidate_id="c", brief_id="b", plan_id="p", asset_uri=str(cut), parent_id="c0",
+                     assets=[MediaAsset(asset_id="m1", shot_id="s1", stage="motion", uri="clip.mp4", sha256=CLIP_SHA,
+                                        actual_media_type="video")])
     if cand_update:
         cand = cand.model_copy(update=cand_update)
     ev = evaluate_advertisement(candidate=cand, plan=PLAN, visual=v, semantic=s,
