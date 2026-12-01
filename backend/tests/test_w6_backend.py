@@ -421,3 +421,109 @@ def test_worker_diagnostic_redacts_secrets_and_signed_urls(monkeypatch):
                                           'https://v3.fal.media/x.mp4?X-Goog-Signature=SIGCANARY Bearer tok-canary-99'))
     for canary in ('sk-or-canary', 'fal-canary', 'SIGCANARY', 'tok-canary'):
         assert canary not in text, (canary, text)
+
+
+# ── BE-011: concurrent reservations cannot jointly exceed the quota ─────────────────────────────────
+def test_byte_reservations_are_atomic_and_released(tmp_path):
+    import threading
+    store = _store(tmp_path)
+    project = store.create_project({'text': 'q'})
+    granted, refused = [], []
+
+    def reserve():
+        try:
+            granted.append(store.reserve_bytes(project['id'], 40, quota=100))
+        except APIError as error:
+            refused.append(error.code)
+    threads = [threading.Thread(target=reserve) for _ in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(granted) == 2 and refused == ['project_quota'] * 4
+    store.release(granted[0])
+    store.reserve_bytes(project['id'], 40, quota=100)                  # released bytes are usable again
+
+
+# ── BE-022: every registration (generated, mask, export) shares the project quota ─────────────────────
+def test_internal_registration_counts_against_the_quota(tmp_path):
+    store = _store(tmp_path)
+    project = store.create_project({'text': 'q'})
+    store.quota_bytes = 10
+    f = tmp_path / 'g.bin'
+    f.write_bytes(b'x' * 8)
+    store.register_file(project['id'], f, metadata={'role': 'generation_asset'})
+    with pytest.raises(APIError) as e:
+        store.register_file(project['id'], f, metadata={'role': 'layer_asset'})
+    assert e.value.code == 'project_quota'
+    assert len(list((store.root / 'projects' / project['id'] / 'assets').iterdir())) == 1   # copy removed
+
+
+# ── BE-021: a database failure after the copy leaves no orphan file; restart reconciles ─────────────
+def test_db_failure_after_copy_removes_the_copy_and_restart_reconciles(tmp_path):
+    store = _store(tmp_path)
+    project = store.create_project({'text': 'q'})
+    f = tmp_path / 'a.bin'
+    f.write_bytes(b'data')
+    assets = store.root / 'projects' / project['id'] / 'assets'
+    real_db = store.db
+    calls = {'n': 0}
+
+    def failing_db(*a, **kw):
+        if kw.get('write'):
+            calls['n'] += 1
+            raise RuntimeError('sqlite disk I/O error')
+        return real_db(*a, **kw)
+    with patch.object(store, 'db', failing_db):
+        with pytest.raises(RuntimeError):
+            store.register_file(project['id'], f)
+    assert calls['n'] == 1 and not any(assets.iterdir())
+    (assets / 'a_orphan.bin').write_bytes(b'crash leftover')               # simulated crash between copy and row
+    store.reserve_bytes(project['id'], 5, quota=100)
+    assert store.reconcile_storage() == ['a_orphan.bin']
+    with store.db() as db:
+        assert db.execute('SELECT COUNT(*) FROM reservations').fetchone()[0] == 0
+
+
+# ── BE-023: symbolic links are refused before resolution ────────────────────────────────────────────
+def test_symlinked_sources_and_stored_assets_are_refused(tmp_path):
+    store = _store(tmp_path)
+    project = store.create_project({'text': 's'})
+    target = tmp_path / 'secret.txt'
+    target.write_text('outside')
+    link = tmp_path / 'link.bin'
+    try:
+        link.symlink_to(target)
+    except OSError:
+        pytest.skip('symbolic links need privileges on this host')
+    with pytest.raises(APIError) as e:
+        store.register_file(project['id'], link)
+    assert e.value.code == 'unsafe_asset'
+    real = tmp_path / 'ok.bin'
+    real.write_bytes(b'ok')
+    asset = store.register_file(project['id'], real)
+    stored = store.root / store.asset(project['id'], asset['id'])['path']
+    stored.unlink()
+    stored.symlink_to(target)
+    with pytest.raises(APIError) as e:
+        store.asset_path(project['id'], asset['id'])
+    assert e.value.code == 'unsafe_asset'
+
+
+def test_symlink_check_precedes_resolution_without_link_privileges(tmp_path):
+    """Same BE-023 contract where creating links needs privileges: a path reported as a link is refused
+    before resolve() could follow it."""
+    store = _store(tmp_path)
+    project = store.create_project({'text': 's'})
+    real = tmp_path / 'ok.bin'
+    real.write_bytes(b'ok')
+    asset = store.register_file(project['id'], real)
+    stored = store.root / store.asset(project['id'], asset['id'])['path']
+    original = Path.is_symlink
+    with patch.object(Path, 'is_symlink', lambda self: self in (real, stored) or original(self)):
+        with pytest.raises(APIError) as e:
+            store.register_file(project['id'], real)
+        assert e.value.code == 'unsafe_asset'
+        with pytest.raises(APIError) as e:
+            store.asset_path(project['id'], asset['id'])
+        assert e.value.code == 'unsafe_asset'

@@ -101,9 +101,6 @@ class Handler(BaseHTTPRequestHandler):
         service = self.server.service
         service.store.project(project_id)
         length = self._body_length(service.settings['max_upload_bytes'])
-        used = sum(asset['size'] for asset in service.store.assets(project_id))
-        if used + length > service.settings['project_quota_bytes']:
-            raise APIError('project_quota', 'Project media quota exceeded', 413)
         if length == 0:
             raise APIError('empty_asset', 'Empty assets are not accepted')
         mime = self.headers.get('Content-Type', 'application/octet-stream').split(';')[0]
@@ -112,6 +109,14 @@ class Handler(BaseHTTPRequestHandler):
         name = query.get('filename', ['reference.bin'])[0]
         directory = service.root / 'uploads'
         directory.mkdir(exist_ok=True)
+        # reserve before receiving: concurrent uploads cannot jointly exceed the quota (BE-011)
+        reservation = service.store.reserve_bytes(project_id, length, service.settings['project_quota_bytes'])
+        try:
+            return self._receive(service, project_id, directory, length, name, mime, reservation)
+        finally:
+            service.store.release(reservation)
+
+    def _receive(self, service, project_id, directory, length, name, mime, reservation):
         with tempfile.NamedTemporaryFile(dir=directory, delete=False) as upload:
             path = Path(upload.name)
             try:
@@ -125,7 +130,8 @@ class Handler(BaseHTTPRequestHandler):
                     self._request_remaining = remaining
                 upload.flush()
                 upload.close()
-                return service.store.register_file(project_id, path, name=name, mime=mime, metadata={'role': 'reference'})
+                return service.store.register_file(project_id, path, name=name, mime=mime, metadata={'role': 'reference'},
+                                                   reservation=reservation)
             finally:
                 upload.close()
                 path.unlink(missing_ok=True)

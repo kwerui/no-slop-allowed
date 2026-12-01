@@ -69,6 +69,7 @@ class Service:
             if value is not None and (not isinstance(value, str) or ':' not in value):
                 raise APIError('invalid_settings', 'Callables are server-configured module:function references')
         self.store = Store(root)
+        self.store.quota_bytes = self.settings['project_quota_bytes']
         self.root = self.store.root
         self.owner = uid('service')
         self.running = {}
@@ -95,6 +96,7 @@ class Service:
             self.guard.close()
             raise APIError('service_already_running', 'One backend instance may own a state directory', 409) from None
         self.store.recover(ambiguous=self._needs_paid)  # no automatic replay of potentially paid work (BE-028)
+        self.store.reconcile_storage()                   # stale reservations, orphan files (BE-021)
         (self.root / (self.owner + '.heartbeat')).touch()
         self.thread = threading.Thread(target=self._loop, name='backend-supervisor', daemon=True)
         self.thread.start()

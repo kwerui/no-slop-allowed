@@ -22,6 +22,7 @@ from .store import APIError, Store
 class Context:
     def __init__(self, root, job_id, lease, settings):
         self.store = Store(root, initialize=False)
+        self.store.quota_bytes = settings.get('project_quota_bytes')     # generated assets share the quota (BE-022)
         self.job = self.store.job(job_id)
         self.project_id, self.job_id, self.lease = self.job['project_id'], job_id, lease
         self.settings = settings

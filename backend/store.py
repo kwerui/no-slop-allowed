@@ -65,6 +65,8 @@ CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,job_id T
  at REAL NOT NULL,stage TEXT NOT NULL,state TEXT NOT NULL,data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS idempotency(project_id TEXT NOT NULL,key TEXT NOT NULL,
  fingerprint TEXT NOT NULL,job_id TEXT NOT NULL,PRIMARY KEY(project_id,key));
+CREATE TABLE IF NOT EXISTS reservations(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,bytes INTEGER NOT NULL,
+ created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS spend(job_id TEXT NOT NULL,attempt INTEGER NOT NULL,approval_id TEXT NOT NULL,
  reserved REAL NOT NULL,actual REAL,created REAL NOT NULL,settled REAL,PRIMARY KEY(job_id,attempt));
 '''
@@ -173,10 +175,50 @@ class Store:
         # Layer structures belong to the decomposition owner; editor state is losslessly persisted.
         # They are not interpreted as transforms or accepted as executable paths by the renderer.
 
-    def register_file(self, project_id, source, *, name=None, mime=None, metadata=None):
+    quota_bytes = None                     # per-project media quota; set by Service / worker Context (BE-022)
+
+    def _used(self, db, project_id, exclude_reservation=None):
+        stored = db.execute('SELECT COALESCE(SUM(size),0) FROM assets WHERE project_id=?', (project_id,)).fetchone()[0]
+        reserved = db.execute('SELECT COALESCE(SUM(bytes),0) FROM reservations WHERE project_id=? AND id IS NOT ?',
+                              (project_id, exclude_reservation)).fetchone()[0]
+        return stored + reserved
+
+    def reserve_bytes(self, project_id, size, quota=None):
+        """Atomically reserve `size` bytes of the project quota before receiving them (BE-011)."""
+        quota = self.quota_bytes if quota is None else quota
+        reservation = uid('r')
+        with self.db(write=True) as db:
+            if quota is not None and self._used(db, project_id) + size > quota:
+                raise APIError('project_quota', 'Project media quota exceeded', 413)
+            db.execute('INSERT INTO reservations VALUES(?,?,?,?)', (reservation, project_id, int(size), time.time()))
+        return reservation
+
+    def release(self, reservation):
+        with self.db(write=True) as db:
+            db.execute('DELETE FROM reservations WHERE id=?', (reservation,))
+
+    def reconcile_storage(self):
+        """Crash recovery (BE-021): drop stale reservations and delete asset files no row refers to."""
+        with self.db(write=True) as db:
+            db.execute('DELETE FROM reservations')
+            known = {row[0] for row in db.execute('SELECT path FROM assets')}
+        removed = []
+        for path in (self.root / 'projects').glob('*/assets/*'):
+            if path.is_file() and not path.is_symlink() and path.relative_to(self.root).as_posix() not in known:
+                path.unlink(missing_ok=True)
+                removed.append(path.name)
+        return removed
+
+    def register_file(self, project_id, source, *, name=None, mime=None, metadata=None, reservation=None):
+        """Copy a regular file into the project's immutable store. Every registration (upload, generated,
+        mask, export) counts against the same project quota (BE-022); a failure after the copy removes the
+        copy (BE-021); symbolic links are refused before resolution (BE-023)."""
         self.project(project_id)
-        source = Path(source).resolve()
-        if not source.is_file() or source.is_symlink():
+        original = Path(source)
+        if original.is_symlink():
+            raise APIError('unsafe_asset', 'Asset source may not be a symbolic link')
+        source = original.resolve()
+        if not source.is_file():
             raise APIError('missing_asset', 'Asset source must be an existing regular file')
         asset_id = uid('a')
         filename = (name or source.name).replace('\\', '/').split('/')[-1][:180] or 'asset'
@@ -187,16 +229,24 @@ class Store:
         directory.mkdir(parents=True, exist_ok=True)
         destination = directory / (asset_id + suffix)
         hasher, size = hashlib.sha256(), 0
-        with source.open('rb') as src, destination.open('xb') as dst:
-            for block in iter(lambda: src.read(1024 * 1024), b''):
-                dst.write(block)
-                hasher.update(block)
-                size += len(block)
-        with self.db(write=True) as db:
-            db.execute('INSERT INTO assets VALUES(?,?,?,?,?,?,?,?,?)', (asset_id, project_id,
-                destination.relative_to(self.root).as_posix(), filename,
-                mime or mimetypes.guess_type(filename)[0] or 'application/octet-stream',
-                hasher.hexdigest(), size, encode(metadata or {}), time.time()))
+        try:
+            with source.open('rb') as src, destination.open('xb') as dst:
+                for block in iter(lambda: src.read(1024 * 1024), b''):
+                    dst.write(block)
+                    hasher.update(block)
+                    size += len(block)
+            with self.db(write=True) as db:
+                if self.quota_bytes is not None and self._used(db, project_id, reservation) + size > self.quota_bytes:
+                    raise APIError('project_quota', 'Project media quota exceeded', 413)
+                db.execute('INSERT INTO assets VALUES(?,?,?,?,?,?,?,?,?)', (asset_id, project_id,
+                    destination.relative_to(self.root).as_posix(), filename,
+                    mime or mimetypes.guess_type(filename)[0] or 'application/octet-stream',
+                    hasher.hexdigest(), size, encode(metadata or {}), time.time()))
+                if reservation is not None:
+                    db.execute('DELETE FROM reservations WHERE id=?', (reservation,))
+        except BaseException:
+            destination.unlink(missing_ok=True)              # compensating cleanup: no orphan file (BE-021)
+            raise
         return self.asset(project_id, asset_id)
 
     def asset(self, project_id, asset_id):
@@ -209,7 +259,10 @@ class Store:
 
     def asset_path(self, project_id, asset_id):
         asset = self.asset(project_id, asset_id)
-        path = (self.root / asset['path']).resolve()
+        stored = self.root / asset['path']
+        if stored.is_symlink():                              # checked before resolve() (BE-023)
+            raise APIError('unsafe_asset', 'Registered media was replaced by a symbolic link', 410)
+        path = stored.resolve()
         if not path.is_relative_to(self.root) or not path.is_file():
             raise APIError('missing_asset', 'Registered media is missing', 410)
         return path
