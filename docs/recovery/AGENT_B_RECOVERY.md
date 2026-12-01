@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: OPEN=82, PARTIAL=6, VERIFIED=22.
+Status totals: OPEN=80, PARTIAL=7, VERIFIED=23.
 
 ## Checkpoints
 
@@ -75,13 +75,20 @@ Tested source SHA: `adac972e52e511a492fdf34f3d624ebd801c8e7e`. Result: **40 Node
 - Legacy browser-server contour remains FE-045/046/058; this result does not establish complete production Backend integration.
 - Registered new scene regressions in npm test.
 
+### Diagnostic fallback cannot pass as finished creative production
+
+Tested source SHA: `2e3349ffd7327e2c9b5f1f2d77cb86dfa05a611e`. Result: **115 offline tests passed**.
+- Existing Core mandatory provenance gate rejects the declared diagnostic degradation; no policy thresholds changed.
+- A legitimate intentionally static concept built through ordinary to_plan is not marked diagnostic merely for being still or graphical.
+- Unpriced production planning remains blocked with an explicit retained reason; no spending occurred.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
 |---|---|---|---|
 | AG-005 | VERIFIED | `agent/planner.py:106` | Advisory comparison is not empirical artistic-quality evidence. |
-| AG-006 | OPEN | `agent/planner.py` (line unverified) | Current source anchor and applicability require verification |
-| AG-007 | OPEN | `agent/planner.py` (line unverified) | Current source anchor and applicability require verification |
+| AG-006 | PARTIAL | `agent/planner.py:227` | Verified planner pricing/maximum token cost and configuration interface are still required before real planning admission. |
+| AG-007 | VERIFIED | `agent/planner.py:105` | Fallback remains available for diagnostic previsualization; no automatic new paid recovery attempts added. |
 | AG-008 | OPEN | `agent/planner.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-001 | VERIFIED | `creative/production.py:124` | No paid model capability or artistic improvement claimed. Cache invalidation is conservative when any plan requirement changes. |
 | CR-002 | OPEN | `creative/animatic.py` (line unverified) | Current source anchor and applicability require verification |
@@ -201,6 +208,26 @@ Current source: `agent/planner.py:106`. Implementation commit: `03a551107ceba002
 - Regression: `tests/test_creative_planning.py`
 - Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
 - Remaining: Advisory comparison is not empirical artistic-quality evidence.
+
+### AG-006 — PARTIAL
+
+Current source: `agent/planner.py:227`. Implementation commit: `2e3349ffd7327e2c9b5f1f2d77cb86dfa05a611e`.
+- Reproduction: At 5a3ab37, diagnostic fallback Candidate.degraded was empty; new regression failed before the fix.; A paid-classified fake planner with no cost bound is refused before transport submission and retains the skipped_budget failure and attempt ID.
+- Root cause: Fallback status was private planner metadata only, disconnected from mandatory candidate provenance gates; planner call still lacks verified route pricing.
+- Implementation: Mark template output DEGRADED_DIAGNOSTIC and propagate plan:diagnostic_grounded_fallback into Candidate.degraded; retain redacted planner blocker and shared attempt IDs. W2 gateway continues refusing unpriced paid production calls.
+- Regression: `tests/test_creative_production.py`, `tests/test_creative_planning.py`
+- Actual result: 115 offline planning/production tests passed in 7.94s.
+- Remaining: Verified planner pricing/maximum token cost and configuration interface are still required before real planning admission.
+
+### AG-007 — VERIFIED
+
+Current source: `agent/planner.py:105`. Implementation commit: `2e3349ffd7327e2c9b5f1f2d77cb86dfa05a611e`.
+- Reproduction: At 5a3ab37, diagnostic fallback Candidate.degraded was empty; new regression failed before the fix.; A paid-classified fake planner with no cost bound is refused before transport submission and retains the skipped_budget failure and attempt ID.
+- Root cause: Fallback status was private planner metadata only, disconnected from mandatory candidate provenance gates; planner call still lacks verified route pricing.
+- Implementation: Mark template output DEGRADED_DIAGNOSTIC and propagate plan:diagnostic_grounded_fallback into Candidate.degraded; retain redacted planner blocker and shared attempt IDs. W2 gateway continues refusing unpriced paid production calls.
+- Regression: `tests/test_creative_production.py`, `tests/test_creative_planning.py`
+- Actual result: 115 offline planning/production tests passed in 7.94s.
+- Remaining: Fallback remains available for diagnostic previsualization; no automatic new paid recovery attempts added.
 
 ### CR-001 — VERIFIED
 

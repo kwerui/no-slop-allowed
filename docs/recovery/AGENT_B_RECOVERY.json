@@ -33,38 +33,50 @@
     {
       "id": "AG-006",
       "priority": "P0",
-      "status": "OPEN",
+      "status": "PARTIAL",
       "baseline_source": "`agent/planner.py:167–171`",
       "current_file": "agent/planner.py",
-      "current_line": null,
+      "current_line": 227,
       "observation": "Planning request lacks verified cost upper bound.",
       "required_change": "Route pricing with verified units and conservative bound; unknown cost blocked absent safe explicit policy.",
       "acceptance": "Over-cap/unknown priced paid call not submitted.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "At 5a3ab37, diagnostic fallback Candidate.degraded was empty; new regression failed before the fix.",
+        "A paid-classified fake planner with no cost bound is refused before transport submission and retains the skipped_budget failure and attempt ID."
+      ],
+      "root_cause": "Fallback status was private planner metadata only, disconnected from mandatory candidate provenance gates; planner call still lacks verified route pricing.",
+      "implementation": "Mark template output DEGRADED_DIAGNOSTIC and propagate plan:diagnostic_grounded_fallback into Candidate.degraded; retain redacted planner blocker and shared attempt IDs. W2 gateway continues refusing unpriced paid production calls.",
+      "regression_test_paths": [
+        "tests/test_creative_production.py",
+        "tests/test_creative_planning.py"
+      ],
+      "actual_test_result": "115 offline planning/production tests passed in 7.94s.",
+      "commit_sha": "2e3349ffd7327e2c9b5f1f2d77cb86dfa05a611e",
+      "remaining_limitation": "Verified planner pricing/maximum token cost and configuration interface are still required before real planning admission."
     },
     {
       "id": "AG-007",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`agent/planner.py` fallback",
       "current_file": "agent/planner.py",
-      "current_line": null,
+      "current_line": 105,
       "observation": "Four generic text cards can be confused with creative success.",
       "required_change": "Mark diagnostic/degraded fallback; recover within bounded budget if possible.",
       "acceptance": "Failed live planning never masquerades as accepted polished ad.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "At 5a3ab37, diagnostic fallback Candidate.degraded was empty; new regression failed before the fix.",
+        "A paid-classified fake planner with no cost bound is refused before transport submission and retains the skipped_budget failure and attempt ID."
+      ],
+      "root_cause": "Fallback status was private planner metadata only, disconnected from mandatory candidate provenance gates; planner call still lacks verified route pricing.",
+      "implementation": "Mark template output DEGRADED_DIAGNOSTIC and propagate plan:diagnostic_grounded_fallback into Candidate.degraded; retain redacted planner blocker and shared attempt IDs. W2 gateway continues refusing unpriced paid production calls.",
+      "regression_test_paths": [
+        "tests/test_creative_production.py",
+        "tests/test_creative_planning.py"
+      ],
+      "actual_test_result": "115 offline planning/production tests passed in 7.94s.",
+      "commit_sha": "2e3349ffd7327e2c9b5f1f2d77cb86dfa05a611e",
+      "remaining_limitation": "Fallback remains available for diagnostic previsualization; no automatic new paid recovery attempts added."
     },
     {
       "id": "AG-008",
@@ -2221,6 +2233,16 @@
         "Existing browser suite: 10 passed in 34.7s using isolated K verification worktree and local Edge.",
         "Legacy browser-server contour remains FE-045/046/058; this result does not establish complete production Backend integration.",
         "Registered new scene regressions in npm test."
+      ]
+    },
+    {
+      "package": "Diagnostic fallback cannot pass as finished creative production",
+      "tested_sha": "2e3349ffd7327e2c9b5f1f2d77cb86dfa05a611e",
+      "result": "115 offline tests passed",
+      "evidence": [
+        "Existing Core mandatory provenance gate rejects the declared diagnostic degradation; no policy thresholds changed.",
+        "A legitimate intentionally static concept built through ordinary to_plan is not marked diagnostic merely for being still or graphical.",
+        "Unpriced production planning remains blocked with an explicit retained reason; no spending occurred."
       ]
     }
   ],
