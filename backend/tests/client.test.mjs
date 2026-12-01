@@ -46,3 +46,95 @@ test('blocked job remains an error rather than simulated video success',async()=
     await assert.rejects(new BackendClient().wait('j_blocked'),error=>error.code==='paid_not_authorized');
   } finally {globalThis.fetch=previous;}
 });
+
+test('BE-040 polling has an absolute local deadline and carries a resume cursor',async()=>{
+  const previous=globalThis.fetch,controller=new AbortController();
+  const safety=setTimeout(()=>controller.abort(),150);
+  globalThis.fetch=async url=>new URL(url).pathname.endsWith('/events')?
+    json({events:[],next_cursor:9}):json({state:'running'});
+  try {
+    await assert.rejects(new BackendClient().wait('j_wait',{signal:controller.signal,timeoutMs:25,pollIntervalMs:2,after:7}),
+      error=>error.code==='client_wait_timeout'&&error.jobId==='j_wait'&&error.cursor===9&&error.remoteState==='not_cancelled');
+  } finally {clearTimeout(safety);globalThis.fetch=previous;}
+});
+
+test('BE-040 wait resumes from the supplied event cursor',async()=>{
+  const previous=globalThis.fetch,queries=[];
+  globalThis.fetch=async url=>{
+    const parsed=new URL(url);queries.push(parsed.search);
+    return parsed.pathname.endsWith('/events')?json({events:[],next_cursor:7}):json({state:'completed'});
+  };
+  try {
+    await new BackendClient().wait('j_resume',{after:7});
+    assert.equal(queries[0],'?after=7');
+  } finally {globalThis.fetch=previous;}
+});
+
+test('BE-041 cancellation failures remain observable on the aborted wait',async()=>{
+  const previous=globalThis.fetch,controller=new AbortController();
+  globalThis.fetch=async(url,options={})=>{
+    const path=new URL(url).pathname;
+    if(path.endsWith('/cancel'))return new Response(JSON.stringify({error:{code:'cancel_unavailable',message:'Fixture cancel refused'}}),{status:503});
+    if(path.endsWith('/events'))return json({events:[],next_cursor:3});
+    queueMicrotask(()=>controller.abort());
+    return json({state:'running'});
+  };
+  try {
+    await assert.rejects(new BackendClient().wait('j_cancel',{signal:controller.signal,pollIntervalMs:1}),
+      error=>error.name==='AbortError'&&error.cancelOutcome?.state==='failed'&&error.cancelOutcome.error.code==='cancel_unavailable');
+  } finally {globalThis.fetch=previous;}
+});
+
+test('BE-040 individual HTTP requests also have a bounded allowance',async()=>{
+  const previous=globalThis.fetch,controller=new AbortController();
+  const safety=setTimeout(()=>controller.abort(),150);
+  globalThis.fetch=async(url,{signal})=>new Promise((_,reject)=>{
+    if(signal.aborted)return reject(signal.reason);
+    signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+  });
+  try {
+    await assert.rejects(new BackendClient().request('/fixture',{signal:controller.signal,timeoutMs:20}),
+      error=>error.code==='client_request_timeout');
+  } finally {clearTimeout(safety);globalThis.fetch=previous;}
+});
+
+test('BE-041 a cancel acknowledgement never claims remote termination',async()=>{
+  const previous=globalThis.fetch,controller=new AbortController(),client=new BackendClient();
+  globalThis.fetch=async url=>{
+    const path=new URL(url).pathname;
+    if(path.endsWith('/cancel'))return json({state:'cancelling'});
+    if(path.endsWith('/events'))return json({events:[],next_cursor:1});
+    queueMicrotask(()=>controller.abort());return json({state:'running'});
+  };
+  try {
+    await assert.rejects(client.wait('j_cancel',{signal:controller.signal}),error=>
+      error.cancelOutcome?.state==='acknowledged'&&error.cancelOutcome.remoteState==='NOT_VERIFIED');
+    assert.equal(client.lastCancellationOutcome.state,'acknowledged');
+  } finally {globalThis.fetch=previous;}
+});
+
+test('BE-041 cancellation request failure has its own bounded allowance',async()=>{
+  const previous=globalThis.fetch,controller=new AbortController();
+  globalThis.fetch=async(url,{signal}={})=>{
+    const path=new URL(url).pathname;
+    if(path.endsWith('/cancel'))return new Promise((_,reject)=>{
+      signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+    });
+    if(path.endsWith('/events'))return json({events:[],next_cursor:2});
+    queueMicrotask(()=>controller.abort());return json({state:'running'});
+  };
+  try {
+    await assert.rejects(new BackendClient().wait('j_cancel',{signal:controller.signal,cancelTimeoutMs:20}),
+      error=>error.cancelOutcome?.state==='failed'&&error.cancelOutcome.error.code==='client_request_timeout');
+  } finally {globalThis.fetch=previous;}
+});
+
+test('BE-040 a malformed or backward event cursor fails with recoverable context',async()=>{
+  const previous=globalThis.fetch;
+  globalThis.fetch=async()=>json({events:[],next_cursor:3});
+  try {
+    await assert.rejects(new BackendClient().wait('j_cursor',{after:7}),error=>
+      error.code==='client_event_protocol'&&error.cursor===7&&error.jobId==='j_cursor');
+    for(const timeoutMs of [0,-1,Infinity,NaN])await assert.rejects(new BackendClient().wait('j_bad',{timeoutMs}),TypeError);
+  } finally {globalThis.fetch=previous;}
+});
