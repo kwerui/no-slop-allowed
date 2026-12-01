@@ -14,7 +14,7 @@ from pathlib import Path
 import re
 from core.execution import current_gateway, current_deadline
 from core.schemas import Candidate, EvaluationReport, MediaAsset
-from .media import digest, fingerprint, inspect_media, materialize, process
+from .media import digest, fingerprint, inspect_media, materialize, process, offload, copy_local, write_json
 from .planning import ensure_generation_ready, instructions_for
 
 
@@ -197,18 +197,20 @@ async def evaluate(asset, shot, plan, evaluator, deadline):
     if cached and cached.get('evaluator_version')==version and getattr(asset,'evaluation_intent_hash',None)==evaluation_intent(shot,plan):
         # Exact bytes are re-inspected by the caller. Reuse only the same evaluator,
         # intent and approved reference ledger; no paid remeasurement of unchanged media.
-        return validate_report(cached,asset,shot,plan)
+        return await offload(validate_report, deadline=deadline, operation='creative.evidence.bind',
+            raw=cached, asset=asset, shot=shot, plan=plan)
     raw = await evaluator(asset=asset, shot=shot, plan=plan, deadline=deadline)
-    return validate_report(raw,asset,shot,plan)
+    return await offload(validate_report, deadline=deadline, operation='creative.evidence.bind',
+        raw=raw, asset=asset, shot=shot, plan=plan)
 
 
-def _copy_verified(asset, root):
+def _copy_verified(asset, root, deadline):
     source = Path(asset.uri)
     if not source.is_file() or not asset.sha256 or digest(source) != asset.sha256:
         raise ValueError('Cached asset integrity failure')
     destination = root / (asset.sha256 + source.suffix)
     if destination != source:
-        destination.write_bytes(source.read_bytes())
+        copy_local(source, destination, deadline=deadline, expected_sha256=asset.sha256)
     return asset.model_copy(update={'uri': str(destination), 'parent_asset_id': asset.asset_id})
 
 
@@ -229,7 +231,8 @@ def _reference_payload(refs, *, allow_reference_upload):
 
 
 async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, deadline,
-                    provider_authorized, allow_reference_upload, download_hosts, evaluate_asset, plan):
+                    provider_authorized, allow_reference_upload, download_hosts, evaluate_asset, plan,
+                    local_result_roots=()):
     if not provider_authorized or gateway is None:
         raise ValueError('Provider work not authorized or shared Gateway unavailable')
     if stage == 'motion':
@@ -243,7 +246,8 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
     args['prompt'] = prompt
     if inputs:
         # Both approved references and the generated anchor require explicit transfer authorization.
-        values = _reference_payload(inputs, allow_reference_upload=allow_reference_upload)
+        values = await offload(_reference_payload, deadline=deadline, operation='creative.reference_payload',
+            refs=inputs, allow_reference_upload=allow_reference_upload)
         args[route.reference_field] = values if route.reference_field.endswith('s') else values[0]
     result = await gateway.call(route.endpoint, args, operation=f'creative.{stage}:{shot.shot_id}',
         endpoint_class='video' if stage == 'motion' else 'image', requested_model=route.endpoint,
@@ -258,7 +262,8 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
         raise ValueError('Provider returned no media location')
     kind = 'video' if stage == 'motion' else 'image'
     destination = root / (fingerprint([shot.shot_id, stage, result.request_id, len(list(root.iterdir()))]) + ('.mp4' if kind == 'video' else '.png'))
-    await materialize(uri, destination, deadline=deadline, allowed_hosts=download_hosts)
+    await materialize(uri, destination, deadline=deadline, allowed_hosts=download_hosts,
+        allowed_local_roots=local_result_roots if not gateway.paid else ())
     meta = await inspect_media(destination, kind, deadline=deadline)
     asset = MediaAsset(shot_id=shot.shot_id, stage=stage, uri=str(destination), sha256=meta['sha256'],
         intended_media_type=kind, actual_media_type=kind, intended_modality=shot.modality,
@@ -277,7 +282,8 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
 
 async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=None, gateway=None,
                  routes=None, provider_authorized=None, allow_reference_upload=None,
-                 evaluate_asset=None, analyzers=None, download_hosts=(), render_fn=None, **kw):
+                 evaluate_asset=None, analyzers=None, download_hosts=(), render_fn=None,
+                 local_result_roots=(), **kw):
     from rendering import render_storyboard
     from . import _font, _shot_prompt, _motion_prompt
     deadline = deadline or current_deadline()
@@ -300,14 +306,14 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         raise ValueError('Legacy intent is unknown; explicitly plan modalities before production')
     scope = revision_scope(plan, feedback, parent)
     verify_preservation(plan, parent, scope)
-    refs_by_shot = {s.shot_id: locked_references(plan, s) for s in plan.shots}
+    refs_by_shot = {s.shot_id: await offload(locked_references, deadline=deadline,
+        operation='creative.references', plan=plan, shot=s) for s in plan.shots}
     if routes is None:
         from .routes import configured_routes
         routes = configured_routes(plan)
     if evaluate_asset is None and analyzers is None:
         from core.analyzers import default
-        import asyncio
-        analyzers = await asyncio.to_thread(default)
+        analyzers = await offload(default, deadline=deadline, operation='creative.analyzers')
     if evaluate_asset is None and analyzers is not None and analyzers.inspect_image is not None:
         from .evaluation_adapter import asset_evaluator
         evaluate_asset = asset_evaluator(analyzers)
@@ -371,7 +377,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                 if parent and not ({'keyframe','motion'} & stages):
                     if prior is None:
                         raise ValueError('Missing unchanged graphic asset')
-                    asset = _copy_verified(prior,root)
+                    asset = await offload(_copy_verified, deadline=deadline, operation='creative.copy',
+                        asset=prior, root=root, pass_deadline=True)
                 else:
                     from rendering.tools import require_tool
                     path = root / (fingerprint([shot.shot_id, shot.action, shot.duration_s]) + '.mp4')
@@ -403,7 +410,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
             if parent is not None and not invalidated and prior is None:
                 raise ValueError('Missing parent asset cannot broaden the requested repair stage')
             if prior and not invalidated:
-                asset = _copy_verified(prior, root)
+                asset = await offload(_copy_verified, deadline=deadline, operation='creative.copy',
+                    asset=prior, root=root, pass_deadline=True)
                 if asset.reference_hashes != [r.sha256 for r in refs]:
                     raise ValueError('Unchanged asset reference lock changed')
             elif shot.modality.startswith('source_'):
@@ -415,7 +423,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     intended_media_type=kind, actual_media_type=kind, intended_modality=shot.modality,
                     reference_hashes=[r.sha256 for r in refs], source_hashes=[r.sha256 for r in refs],
                     actual_model='source:approved', validation='PASS', metadata=meta)
-                asset = _copy_verified(asset, root)
+                asset = await offload(_copy_verified, deadline=deadline, operation='creative.copy',
+                    asset=asset, root=root, pass_deadline=True)
             else:
                 route = routes.get(shot.shot_id + ':' + wanted, routes.get(wanted))
                 if route is None:
@@ -429,7 +438,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     'repair': feedback.model_dump(mode='json') if invalidated and feedback else None})
                 asset = cached.get(key)
                 if asset:
-                    asset = _copy_verified(asset, root)
+                    asset = await offload(_copy_verified, deadline=deadline, operation='creative.copy',
+                        asset=asset, root=root, pass_deadline=True)
                     await inspect_media(asset.uri, 'video' if wanted == 'motion' else 'image', deadline=deadline)
                     # Cache never substitutes a stale quality decision for current evaluation.
                     report = await evaluate(asset, shot, plan, evaluate_asset, deadline)
@@ -439,11 +449,13 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     asset = await _generate(shot=shot, stage=wanted, prompt=prompt, route=route, refs=refs,
                         source=source, root=root, gateway=gateway, deadline=deadline,
                         provider_authorized=provider_authorized, allow_reference_upload=allow_reference_upload,
-                        download_hosts=download_hosts, evaluate_asset=evaluate_asset, plan=plan)
+                        download_hosts=download_hosts, evaluate_asset=evaluate_asset, plan=plan,
+                        local_result_roots=local_result_roots)
                     asset = asset.model_copy(update={'cache_key': key})
             assets.append(asset)
             final = asset
-            cache_path.write_text(json.dumps({'assets': [a.model_dump(mode='json') for a in assets]}, indent=2))
+            await offload(write_json, deadline=deadline, operation='creative.cache.publish',
+                destination=cache_path, value={'assets': [a.model_dump(mode='json') for a in assets]})
         meta = await inspect_media(final.uri, kind, deadline=deadline)
         if kind == 'video':
             report = await evaluate(final, shot, plan, evaluate_asset, deadline)
@@ -458,15 +470,18 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     audio_config = {'on_missing': 'none'}
     prior_audio = previous.get((None, 'audio'))
     if prior_audio:
-        assets.append(_copy_verified(prior_audio, root))
-        if not audio or digest(audio['path']) != prior_audio.sha256:
+        assets.append(await offload(_copy_verified, deadline=deadline, operation='creative.copy',
+            asset=prior_audio, root=root, pass_deadline=True))
+        if not audio or await offload(digest, deadline=deadline, operation='creative.audio.hash', path=audio['path']) != prior_audio.sha256:
             raise ValueError('Unchanged audio source mismatch')
     elif audio:
-        if audio.get('approval') != 'approved' or digest(audio['path']) != audio.get('sha256'):
+        if audio.get('approval') != 'approved' or await offload(digest, deadline=deadline, operation='creative.audio.hash', path=audio['path']) != audio.get('sha256'):
             raise ValueError('Audio not approved/hash-locked')
         await inspect_media(audio['path'], 'audio', deadline=deadline)
-        assets.append(_copy_verified(MediaAsset(stage='audio', uri=audio['path'], sha256=audio['sha256'],
-            intended_media_type='audio', actual_media_type='audio', actual_model='source:approved', validation='PASS'), root))
+        assets.append(await offload(_copy_verified, deadline=deadline, operation='creative.copy', root=root,
+            asset=MediaAsset(stage='audio', uri=audio['path'], sha256=audio['sha256'],
+            intended_media_type='audio', actual_media_type='audio', actual_model='source:approved', validation='PASS'),
+            pass_deadline=True))
     if audio:
         audio_config['music'] = {'asset_id': assets[-1].asset_id, 'gain_db': audio.get('gain_db', -6),
             'fade_in_s': .25, 'fade_out_s': .8, 'loop': False}
@@ -474,12 +489,14 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
              'output': output, 'shots': board_shots, 'audio': audio_config}
     manifest = {'schema': '0.1', 'assets': [dict(asset_id=a.asset_id, shot_id=a.shot_id,
         kind=a.actual_media_type, uri=a.uri, sha256=a.sha256, model=a.actual_model) for a in assets]}
-    (root / 'storyboard.json').write_text(json.dumps(board, indent=2), encoding='utf-8')
-    (root / 'assets.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
+    await offload(write_json, deadline=deadline, operation='creative.storyboard.publish',
+        destination=root/'storyboard.json', value=board)
+    await offload(write_json, deadline=deadline, operation='creative.manifest.publish',
+        destination=root/'assets.json', value=manifest)
     # Existing renderer bounds every subprocess using its own cap clipped to the run deadline.
-    import asyncio
     allowance = deadline.admit('creative.edit', min_s=1, cap_s=180)
-    artifact = await asyncio.to_thread(render_fn or render_storyboard, storyboard=board, assets=manifest,
+    artifact = await offload(render_fn or render_storyboard, deadline=deadline, operation='creative.edit',
+        max_s=allowance, storyboard=board, assets=manifest,
         assets_base_dir=root, out_dir=root / 'render', timeout_s=allowance,
         typography={'font_file': _font(), 'box_opacity': design.get('box_opacity',0),
                     'color': design.get('text_color','#FFFFFF')} if _font() else None,

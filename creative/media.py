@@ -9,14 +9,11 @@ import hashlib
 import json
 from pathlib import Path
 from urllib.parse import urlsplit
+from core.fileops import sha256_file, assert_not_alias, temp_beside, publish
 
 
 def digest(path):
-    h = hashlib.sha256()
-    with Path(path).open('rb') as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b''):
-            h.update(block)
-    return h.hexdigest()
+    return sha256_file(path)
 
 
 def fingerprint(value):
@@ -24,21 +21,28 @@ def fingerprint(value):
                                      allow_nan=False).encode()).hexdigest()
 
 
+async def offload(fn, *, deadline, operation, max_s=None, pass_deadline=False, **kwargs):
+    """Use W1's tracked, capped workers; cancellation is not reported as worker termination."""
+    from core.modules import call
+    allowance = deadline.admit(operation, min_s=.05, cap_s=max_s)
+    def work(*, deadline):
+        deadline.admit(operation, min_s=.01)
+        if pass_deadline:
+            kwargs['deadline'] = deadline
+        return fn(**kwargs)
+    return await asyncio.wait_for(call(work, deadline=deadline), allowance)
+
+
 async def process(argv, timeout_s):
-    if timeout_s <= 0:
-        raise TimeoutError('No media operation allowance')
-    child = await asyncio.create_subprocess_exec(*map(str, argv), stdout=asyncio.subprocess.PIPE,
-                                                 stderr=asyncio.subprocess.PIPE)
-    try:
-        out, err = await asyncio.wait_for(child.communicate(), timeout_s)
-        if child.returncode:
-            raise ValueError('Media command failed')  # never leak signed URLs from stderr
-        return out
-    except BaseException:
-        if child.returncode is None:
-            child.kill()
-        await child.communicate()
-        raise
+    from core import procs
+    from core.deadline import Deadline
+    from core.execution import current_deadline
+    deadline = current_deadline() or Deadline.after(timeout_s)
+    result = await offload(procs.run_bounded, deadline=deadline, operation='creative.media.process',
+        max_s=timeout_s, args=list(map(str, argv)), timeout_s=timeout_s, pass_deadline=True)
+    if not result.ok or not result.reaped:
+        raise ValueError('Media command failed or timed out')  # no provider URLs from stderr
+    return result.stdout
 
 
 async def inspect_media(path, kind, *, deadline, max_s=30):
@@ -67,7 +71,7 @@ async def inspect_media(path, kind, *, deadline, max_s=30):
     # Probe metadata alone does not establish decodability. Decode the entire bounded clip.
     await process([require_tool('ffmpeg'), '-nostdin', '-v', 'error', '-xerror', '-i', path,
                    '-map', '0:a:0' if kind == 'audio' else '0:v:0', '-f', 'null', '-'], allowance())
-    return {'sha256': digest(path), 'duration_s': duration or None,
+    return {'sha256': await offload(digest, deadline=deadline, operation='media.hash', path=path), 'duration_s': duration or None,
             'width': visual.get('width') if visual else None,
             'height': visual.get('height') if visual else None,
             'fps': visual.get('avg_frame_rate') if visual else None}
@@ -98,15 +102,60 @@ async def fetch_bytes(url, *, deadline, allowed_hosts, max_bytes, max_s=30):
         raise ValueError('Bounded download failed') from None
 
 
-async def materialize(uri, destination, *, deadline, allowed_hosts=()):
+def copy_local(source, destination, *, deadline, max_bytes=256 * 1024 * 1024, expected_sha256=None):
+    """Stream into a sibling temporary file, then publish without ever overwriting a source."""
+    source, destination = Path(source), Path(destination)
+    assert_not_alias(destination, source)
+    if not source.is_file() or not 0 < source.stat().st_size <= max_bytes:
+        raise ValueError('Invalid local media result')
+    tmp = temp_beside(destination)
+    try:
+        n, sha = 0, hashlib.sha256()
+        with source.open('rb') as src, tmp.open('wb') as dst:
+            while block := src.read(1024 * 1024):
+                deadline.admit('media.copy', min_s=.01)
+                n += len(block)
+                if n > max_bytes:
+                    raise ValueError('Local media exceeds byte limit')
+                sha.update(block)
+                dst.write(block)
+        if expected_sha256 is not None and sha.hexdigest() != expected_sha256:
+            raise ValueError('Copied media hash mismatch')
+        deadline.admit('media.publish', min_s=.01)
+        return publish(tmp, destination, sources=(source,))
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def write_json(destination, value):
+    """Atomic cache/manifest publication; an interrupted write keeps the previous valid document."""
+    tmp = temp_beside(destination)
+    try:
+        tmp.write_text(json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False), encoding='utf-8')
+        return publish(tmp, destination)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+async def materialize(uri, destination, *, deadline, allowed_hosts=(), allowed_local_roots=()):
     destination = Path(destination)
     if str(uri).startswith('https://'):
-        data = await fetch_bytes(uri, deadline=deadline, allowed_hosts=allowed_hosts,
-                                 max_bytes=256 * 1024 * 1024)
-        destination.write_bytes(data)
+        from core.fetch import fetch
+        parts = urlsplit(uri)
+        if parts.username or parts.password:
+            raise ValueError('Unapproved HTTPS credentials')
+        # The shared fetch streams, bounds redirects/bytes/time and atomically publishes.
+        await offload(fetch, deadline=deadline, operation='media.download', max_s=120,
+            url=uri, dst=destination, allowed_hosts=tuple(allowed_hosts),
+            max_bytes=256 * 1024 * 1024, pass_deadline=True)
     else:
-        source = Path(uri)
-        if not source.is_file() or source.stat().st_size > 256 * 1024 * 1024:
-            raise ValueError('Invalid local media result')
-        destination.write_bytes(source.read_bytes())
+        # Local provider results exist only for explicit offline fixtures. Never trust a
+        # provider-returned filename merely because the file exists on this machine.
+        if '://' in str(uri) or str(uri).startswith(('data:', 'file:')):
+            raise ValueError('Provider results require approved HTTPS or explicit local fixtures')
+        source = Path(uri).resolve()
+        if not any(source.is_relative_to(Path(root).resolve()) for root in allowed_local_roots):
+            raise ValueError('Unapproved local provider result')
+        await offload(copy_local, deadline=deadline, operation='media.copy', source=source,
+            destination=destination, pass_deadline=True)
     return destination

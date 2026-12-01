@@ -97,7 +97,7 @@ def setup(tmp_path, monkeypatch):
               'motion': ModelRoute('mock/motion', 'motion', 'mock:API-schema', 'image_url', 1,arguments={'duration':5})}
     async def execute(p, **kwargs):
         return await render(plan=p, brief=brief, workdir=tmp_path/'work', deadline=Deadline.after(60),
-            gateway=ProviderGateway(transport,spending=SpendingPolicy(uploads_authorized=True)), routes=routes, render_fn=renderer,
+            gateway=ProviderGateway(transport,spending=SpendingPolicy(uploads_authorized=True)), routes=routes, render_fn=renderer, local_result_roots=(tmp_path,),
             evaluate_asset=kwargs.pop('evaluate_asset', fake_evaluator),
             provider_authorized=kwargs.pop('provider_authorized', True),
             allow_reference_upload=kwargs.pop('allow_reference_upload', True), **kwargs)
@@ -315,7 +315,7 @@ def test_core_runs_async_planner_and_production_with_one_gateway(setup,monkeypat
     async def production(**kw):
         assert current_gateway() is gateway and kw['deadline'].end_monotonic<=current_deadline().end_monotonic
         return await render(**kw,routes=s.routes,provider_authorized=True,allow_reference_upload=True,
-                            evaluate_asset=fake_evaluator,render_fn=s.renderer)
+                            evaluate_asset=fake_evaluator,render_fn=s.renderer,local_result_roots=(s.tmp_path,))
     modules=Modules(render=production,measure_visual=None,apply_visual=None,measure_semantic=None,sources={})
     result=run(pipeline.run_brief(s.brief,planner,modules,s.tmp_path/'core',Policy(max_rounds=0),
                                  budget_s=120,gateway=gateway))
@@ -391,7 +391,7 @@ def test_inline_references_cannot_override_shared_upload_denial(setup):
     with pytest.raises(ValueError,match='transfer not authorized'):
         run(render(plan=s.make(),brief=s.brief,workdir=s.tmp_path/'denied',deadline=Deadline.after(30),
             gateway=ProviderGateway(s.transport),routes=s.routes,provider_authorized=True,
-            allow_reference_upload=True,evaluate_asset=fake_evaluator,render_fn=s.renderer))
+            allow_reference_upload=True,evaluate_asset=fake_evaluator,render_fn=s.renderer,local_result_roots=(s.tmp_path,)))
     assert not s.transport.calls
 
 
@@ -403,7 +403,7 @@ def test_production_cannot_override_shared_spending_policy(setup,authorized,maxi
     with pytest.raises(ValueError,match=expected):
         run(render(plan=s.make(),brief=s.brief,workdir=s.tmp_path/'policy',deadline=Deadline.after(30),
             gateway=gateway,routes=s.routes,provider_authorized=True,
-            allow_reference_upload=True,evaluate_asset=fake_evaluator,render_fn=s.renderer))
+            allow_reference_upload=True,evaluate_asset=fake_evaluator,render_fn=s.renderer,local_result_roots=(s.tmp_path,)))
     assert not s.transport.calls and gateway.attempts[-1].state==expected
 
 
@@ -411,9 +411,23 @@ def test_default_flags_consume_shared_authorization_policy(setup):
     s=setup;gateway=ProviderGateway(s.transport,spending=SpendingPolicy(paid_authorized=True,
         uploads_authorized=True,max_total_usd=1))
     result=run(render(plan=s.make(),brief=s.brief,workdir=s.tmp_path/'inferred',deadline=Deadline.after(30),
-        gateway=gateway,routes=s.routes,evaluate_asset=fake_evaluator,render_fn=s.renderer))
+        gateway=gateway,routes=s.routes,evaluate_asset=fake_evaluator,render_fn=s.renderer,local_result_roots=(s.tmp_path,)))
     assert result.asset_uri and len(s.transport.calls)==2
     assert result.params['clip_reports'][0]['kind']=='clip'
+
+
+def test_cr_009_paid_provider_cannot_enable_local_fixture_results(setup):
+    from dataclasses import replace
+    s=setup
+    s.transport.paid=True  # fake transport is deliberately classified paid for this policy regression
+    gateway=ProviderGateway(s.transport,spending=SpendingPolicy(paid_authorized=True,
+        uploads_authorized=True,max_total_usd=1,max_requests=2))
+    routes={key:replace(route,cost_estimate_usd=.1) for key,route in s.routes.items()}
+    with pytest.raises(ValueError,match='Unapproved local'):
+        run(render(plan=s.make(),brief=s.brief,workdir=s.tmp_path/'paid-local',deadline=Deadline.after(30),
+            gateway=gateway,routes=routes,evaluate_asset=fake_evaluator,render_fn=s.renderer,
+            local_result_roots=(s.tmp_path,)))
+    assert [endpoint for endpoint,_ in s.transport.calls]==['mock/image']
 
 
 def test_unknown_motion_submission_is_not_resubmitted_on_resume(setup):
@@ -429,7 +443,7 @@ def test_unknown_motion_submission_is_not_resubmitted_on_resume(setup):
     async def attempt():
         return await render(plan=p,brief=s.brief,workdir=s.tmp_path/'resume',deadline=Deadline.after(30),
             gateway=gateway,routes=s.routes,provider_authorized=True,allow_reference_upload=True,
-            evaluate_asset=fake_evaluator,render_fn=s.renderer)
+            evaluate_asset=fake_evaluator,render_fn=s.renderer,local_result_roots=(s.tmp_path,))
     for _ in range(2):
         with pytest.raises(ValueError,match='unknown'):run(attempt())
     assert [e for e,_ in s.transport.calls]==['mock/image','mock/motion']
