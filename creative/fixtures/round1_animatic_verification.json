@@ -1,0 +1,54 @@
+{
+  "label": "OFFLINE ANIMATIC \u2014 NOT A FINISHED AI-GENERATED AD",
+  "duration_s": 14,
+  "source_reference": {
+    "id": "ref:synthetic-yellow-product",
+    "path": "outputs/semantic-demo/original.mp4",
+    "sha256": "ffb87f1d06abb0be8b98bc819322f634ff88d6561ff711d78d99ecd25ee0ca6e",
+    "approval": "approved",
+    "allowed_uses": [
+      "offline_animatic"
+    ],
+    "kind": "product",
+    "provenance": "Repository synthetic colored rectangle; semantic/demo.py run_demo, offline fixture only"
+  },
+  "source_unchanged": true,
+  "mp4_sha256": "c356c8a68cb30ef3d6959a64cf2e21f4823a928dc4f01113b53cd9b9bfab5bd5",
+  "renderer": {
+    "render_id": "rn_f72210c97ae0daffb2cd",
+    "qc": {
+      "technical_pass": true,
+      "decision": "pending_core",
+      "note": "Technical file QC only (decode, timing, format, loudness measurements). It is not an evaluation of creative or advertising quality and does not accept the video: the decision belongs to core (Nikolay).",
+      "warnings": [],
+      "loudness": {
+        "integrated_lufs": -50.0,
+        "true_peak_dbtp": -49.1,
+        "loudness_range_lu": 0.1,
+        "target": null
+      },
+      "failed_checks": []
+    },
+    "width": 640,
+    "height": 360,
+    "fps": "24/1"
+  },
+  "limits": [
+    "Synthetic geometric object, no approved LV/product photo",
+    "No generation or commercial realism",
+    "Test tone is not a music or sound-design evaluation",
+    "Held source images are intentional; annotations describe that intent",
+    "No pan/zoom/transition capability was added to renderer"
+  ],
+  "independent_probe": {
+    "codec_name": "h264",
+    "width": 640,
+    "height": 360,
+    "avg_frame_rate": "24/1",
+    "nb_frames": "336",
+    "duration": "14.000000"
+  },
+  "paid_calls": 0,
+  "pilot_executed": false,
+  "visual_inspection": "Post-render contact frames inspected at 1.5, 5, 9 and 12.5 seconds; typography and aspect-preserving source layouts checked"
+}

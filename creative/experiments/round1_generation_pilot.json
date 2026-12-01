@@ -1,0 +1,102 @@
+{
+  "status": "SPECIFICATION_ONLY_NOT_EXECUTED",
+  "purpose": "First small motion/identity route comparison on one synthetic recurring product; not a professional-ad quality benchmark",
+  "brief_path": "creative/fixtures/planning_product.md",
+  "recurring_identity": "UNFLAT TEST PRODUCT: the repository synthetic yellow rectangular form",
+  "reference": {
+    "source_uri": "outputs/semantic-demo/original.mp4",
+    "source_sha256": "ffb87f1d06abb0be8b98bc819322f634ff88d6561ff711d78d99ecd25ee0ca6e",
+    "frame_index": 6,
+    "native_resolution": [
+      96,
+      64
+    ],
+    "current_allowed_uses": [
+      "offline_animatic"
+    ],
+    "upload_and_paid_inference_approval": "NOT_VERIFIED; requires separate user authorization",
+    "requirements": [
+      "Hash-bound extracted frame with no invented detail",
+      "Explicit approval for provider upload and experiment",
+      "Acknowledge low-resolution geometric fixture limitation; do not claim real-brand realism",
+      "Same reference bytes for both routes and both shots"
+    ]
+  },
+  "shots": [
+    {
+      "shot_id": "pilot-s1",
+      "narrative_purpose": "Approach a single stable identity",
+      "keyframe": "The approved yellow rectangular form centered in its original blue-green field; no added words or logos",
+      "motion": "Keep the object shape, color and orientation fixed. Make one slow camera push toward the form. End on a modestly tighter framing with the full object inside the canvas.",
+      "required_subject_action": "none",
+      "camera_action": "slow push in",
+      "end_state": "Same form, visibly tighter framing, no invented detail or shape change",
+      "display_duration_s": 3,
+      "modality": "generated_video",
+      "motion_requirement": "camera",
+      "allowed_fallbacks": []
+    },
+    {
+      "shot_id": "pilot-s2",
+      "narrative_purpose": "Release into negative space while retaining the same identity",
+      "keyframe": "Use the identical approved reference, not a new independently generated object",
+      "motion": "Keep the object shape, color and orientation fixed. Make one slow camera pull back. End with more negative space and the complete form visible.",
+      "required_subject_action": "none",
+      "camera_action": "slow pull out",
+      "end_state": "Same form, visibly wider framing; no new surfaces or objects invented",
+      "display_duration_s": 3,
+      "modality": "generated_video",
+      "motion_requirement": "camera",
+      "allowed_fallbacks": []
+    }
+  ],
+  "candidate_routes": [
+    {
+      "endpoint": "fal-ai/ltx-video-13b-distilled/image-to-video",
+      "capability_status": "NOT_VERIFIED for current schema and required reference/action controls",
+      "provenance": "Historical repository route, not a current recommendation"
+    },
+    {
+      "endpoint": "fal-ai/minimax/hailuo-02/standard/image-to-video",
+      "capability_status": "NOT_VERIFIED for current schema and required reference/action controls",
+      "provenance": "Historical repository route; superiority not established"
+    }
+  ],
+  "controls": {
+    "reference_and_semantic_instructions": "Identical per shot across routes; document any schema-specific parameter mapping before admission",
+    "seed": 19,
+    "seed_limit": "Same seed across model families does not imply equal latent inputs; record unsupported controls",
+    "native_clip_duration_s": null,
+    "native_duration_rule": "Verify supported duration before submission; score a predefined first-three-second window and record full native clip, do not hide a late action onset",
+    "image_generation_requests": 0,
+    "video_requests_max": 4,
+    "request_count_rule": "Two shots times two routes, one attempt each; no retries, fallback models, music or extra image calls",
+    "estimated_cost_usd": null,
+    "cost_status": "UNKNOWN; endpoint prices, native duration and Agent A admission required before execution",
+    "paid_calls_this_round": 0
+  },
+  "evaluation": [
+    "Decode, frame rate, dimensions and actual media-type validation",
+    "Actual camera movement reaches declared end state; still substitution fails",
+    "Shape/color/identity consistency against the approved source and across the two shots",
+    "No generated copy, invented parts or altered geometry",
+    "Independent blind comparison of reference plus start/middle/end and normal-speed playback",
+    "Record all failures and actual model/attempt lineage; internal Q alone is insufficient",
+    "No overall model superiority conclusion from a single low-resolution synthetic product"
+  ],
+  "failure_criteria": [
+    "Missing reference/upload/spending approval",
+    "Unverified or unsupported endpoint controls",
+    "Unknown cost without an admitted budget",
+    "Invalid/corrupt media",
+    "No required camera movement",
+    "Identity or color drift",
+    "Silent fallback",
+    "Request count exceeds four"
+  ],
+  "next_real_brand_step": "An approved high-resolution LV luggage product reference and SKU/source facts are needed before claiming real-brand generation readiness. Do not substitute generic stock photos.",
+  "exact_brief": {
+    "text": "# UNFLAT TEST PRODUCT\n\nA fictional yellow rectangular product used only as a synthetic planning fixture. The source image is the repository's colored rectangle demonstration, not Louis Vuitton or any real consumer product. No price, performance, material, endorsement or award is claimed.\n\nThe creative study uses one unchanged source form at different framing scales. Delivery: 14 seconds, 16:9. All identity references are authorized only for offline previsualization.\n",
+    "sha256": "02c4faf74d30c5119bd3171afd76f81bc19d3a77a2effadf2a1bdcc0b0095c03"
+  }
+}

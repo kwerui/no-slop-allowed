@@ -14,7 +14,9 @@ import math
 from pathlib import Path
 import re
 
-from core.schemas import Plan, Shot
+from core.schemas import BriefFact, ReferenceAsset, OverlaySpec, Plan, Shot
+
+SHARED_CHECKPOINT = '72f719387a1c11500ad3f309f20ae7c2a76c2232'
 
 MODALITIES = {'generative_motion', 'still_photography', 'deterministic_graphics', 'source_footage'}
 RATINGS = ('brand_specificity', 'originality', 'message_clarity', 'emotional_potential',
@@ -27,7 +29,11 @@ def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def ground_brief(brief, *, references=(), approved_sources=(), duration_s=12, aspect_ratio='16:9'):
+def ground_brief(brief, *, references=(), approved_sources=(), duration_s=None, aspect_ratio=None):
+    supplied_duration=re.search(r'\b(?:Delivery|Duration|Delivery duration):\s*(\d+(?:\.\d+)?)\s*(?:seconds?|s)\b',brief.text,re.I)
+    supplied_aspect=re.search(r'\b(?:Delivery|Format|Aspect(?: ratio)?):[^\n]*?\b(16:9|9:16|1:1)\b',brief.text,re.I)
+    duration_s=duration_s if duration_s is not None else float(supplied_duration.group(1)) if supplied_duration else 12
+    aspect_ratio=aspect_ratio or (supplied_aspect.group(1) if supplied_aspect else '16:9')
     if not isinstance(duration_s, (int, float)) or isinstance(duration_s, bool) or not 6 <= duration_s <= 30:
         raise ValueError('Planning delivery must be 6..30 seconds')
     if aspect_ratio not in ('16:9', '9:16', '1:1'):
@@ -52,13 +58,32 @@ def ground_brief(brief, *, references=(), approved_sources=(), duration_s=12, as
     if brief.title not in brief.text:
         raise ValueError('Brief title must occur in supplied text')
     mandatory = [brief.title, *dict.fromkeys(MONEY.findall(brief.text))]
+    for match in MONEY.finditer(brief.text):
+        facts.append({'id':f'f{len(facts)+1}','text':match.group(),'source_id':'brief',
+                      'start':match.start(),'end':match.end(),'status':'SUPPLIED'})
+    for match in re.finditer(r'^(?:Mandatory text|Required text|Mandatory branding|Must include):\s*(.+)$',brief.text,re.M|re.I):
+        value=match.group(1).strip();start=brief.text.index(value,match.start(1))
+        mandatory.append(value)
+        facts.append({'id':f'f{len(facts)+1}','text':value,'source_id':'brief','start':start,'end':start+len(value),'status':'SUPPLIED'})
+    mandatory=list(dict.fromkeys(mandatory))
     body = [f for f in facts if f['text'] != brief.title]
+    def field(names, fallback, status):
+        match=re.search(r'^(?:'+names+r'):\s*(.+)$',brief.text,re.M|re.I)
+        if not match:
+            result={'value':fallback,'status':status}
+            if status=='SUPPLIED':
+                result['fact_ids']=[f['id'] for f in facts if fallback in f['text']]
+            return result
+        value=match.group(1).strip()
+        start=match.start(1)+len(match.group(1))-len(match.group(1).lstrip())
+        return {'value':value,'status':'SUPPLIED','source_id':'brief',
+                'start':start,'end':start+len(value),
+                'fact_ids':[f['id'] for f in facts if f['source_id']=='brief' and value in f['text']]}
     return {'advertised_identity': brief.title, 'what_is_advertised': body[0]['text'] if body else brief.title,
-            'campaign_objective': {'value': 'Make the supplied proposition understandable and memorable', 'status': 'INFERRED'},
-            'audience': {'value': 'People interested in the supplied category; demographic unspecified', 'status': 'INFERRED'},
-            'central_message': {'value': body[0]['text'] if body else brief.title, 'status': 'SUPPLIED',
-                                'fact_ids': [body[0]['id']] if body else [facts[0]['id']]},
-            'desired_emotion': {'value': 'Curiosity', 'status': 'CREATIVE_ASSUMPTION'},
+            'campaign_objective': field('Objective|Campaign objective','Make the supplied proposition understandable and memorable','INFERRED'),
+            'audience': field('Audience|Intended audience','People interested in the supplied category; demographic unspecified','INFERRED'),
+            'central_message': field('Message|Central message',body[0]['text'] if body else brief.title,'SUPPLIED'),
+            'desired_emotion': field('Emotion|Desired emotional response','Curiosity','CREATIVE_ASSUMPTION'),
             'sources': sources, 'facts': facts, 'mandatory_copy': mandatory,
             'references': deepcopy(list(references)), 'constraints': ['No unsupported commercial claims', 'Exact factual overlays'],
             'delivery': {'duration_s': duration_s, 'aspect_ratio': aspect_ratio},
@@ -93,6 +118,7 @@ def reference_state(ref, *, purpose='production'):
 
 def validate_concept(concept, direction, *, capabilities=None, purpose='production'):
     """Return errors/unknowns; unresolved evidence never becomes production readiness."""
+    if not isinstance(concept,dict):raise ValueError('Concept must be a structured object')
     issues = []
     def add(code, message, state='FAIL', sid=None): issues.append(_issue(code,message,state,sid))
     if concept.get('advertised_identity') != direction['advertised_identity']:
@@ -102,16 +128,21 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
             add('CONCEPT_STRUCTURE', f'Missing {key}')
     if concept.get('generic') is True:
         add('GENERIC_CONCEPT', 'Concept explicitly marked interchangeable')
+    if concept.get('central_idea','').strip().casefold() in {'dynamic montage of happy people','unlock your potential','floating product on a gradient'}:
+        add('GENERIC_CONCEPT','An interchangeable stock idea needs a brand-specific narrative mechanism')
     if not concept.get('brand_fact_ids') or not set(concept.get('brand_fact_ids', [])) <= {f['id'] for f in direction['facts']}:
         add('BRAND_GROUNDING', 'Concept needs valid brand-specific supplied fact IDs')
     style = concept.get('art_direction', {})
+    if not isinstance(style,dict):raise ValueError('Art direction must be a structured object')
     for key in ('identity','palette','materials','lighting','composition','camera_language','typography','continuity','atmosphere'):
         if not style.get(key): add('ART_DIRECTION', f'Missing art direction {key}')
     if style.get('identity') != direction['advertised_identity']:
         add('ART_IDENTITY', 'Art direction must bind the advertised identity')
     facts = {f['id']: f for f in direction['facts']}
     sources = {s['id']:s['text'] for s in direction['sources']}
-    for claim in concept.get('claims', []):
+    claims=concept.get('claims',[])
+    if not isinstance(claims,list) or any(not isinstance(c,dict) for c in claims):raise ValueError('Claims must be structured objects')
+    for claim in claims:
         fact = facts.get(claim.get('fact_id'))
         if not fact or not isinstance(claim.get('text'), str) or claim['text'] not in fact['text']:
             add('UNSUPPORTED_FACT', 'Claims must be literal spans of an approved supplied fact')
@@ -131,6 +162,7 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
     ids, durations, overlays = [], [], []
     refs={r.get('id'):r for r in direction['references']}
     for shot in shots:
+        if not isinstance(shot,dict):raise ValueError('Shot must be a structured object')
         sid=shot.get('shot_id'); ids.append(sid)
         for key in ('narrative_purpose','subject','brand_link','composition','lighting','camera_movement','end_state','keyframe'):
             if not isinstance(shot.get(key), str) or not shot[key].strip(): add('SHOT_STRUCTURE',f'Missing {key}',sid=sid)
@@ -146,6 +178,8 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
         if modality not in MODALITIES: add('MODALITY','Unknown intended modality',sid=sid)
         if not isinstance(action,list) or len(action)>1 or not all(isinstance(x,str) and x for x in action):
             add('COMPLEXITY','At most one explicit subject action per shot',sid=sid)
+        if isinstance(action,list) and any(re.search(r'\b(?:while|simultaneously|then|transforms? into)\b',a,re.I) for a in action if isinstance(a,str)):
+            add('COMPLEXITY','Split multi-event action descriptions into simple shots in Round 1',sid=sid)
         if modality=='still_photography' and (action or shot.get('camera_movement')!='hold'):
             add('MODALITY','A held photograph cannot deliver subject/camera motion',sid=sid)
         if modality=='generative_motion' and not action and shot.get('camera_movement')=='hold':
@@ -166,6 +200,8 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
             add('REFERENCE_MISSING','Exact recurring identity requires an approved reference','NOT_VERIFIED',sid)
         if modality=='source_footage' and not required_refs:
             add('REFERENCE_MISSING','Source footage must be supplied and approved','NOT_VERIFIED',sid)
+        if shot.get('use_source_reference') and not required_refs:
+            add('REFERENCE_MISSING','Source photography needs a supplied approved source','NOT_VERIFIED',sid)
         for rid in required_refs:
             state,msg=reference_state(refs[rid],purpose=purpose) if rid in refs else ('NOT_VERIFIED','Reference ID unavailable')
             if state!='PASS': add('REFERENCE',msg,state,sid)
@@ -175,7 +211,9 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
                 add('CAPABILITY','No verified capability evidence for intended action/route','NOT_VERIFIED',sid)
             elif modality not in capability.get('modalities',[]) or not set(action)<=set(capability.get('actions',[])) or shot.get('camera_movement') not in capability.get('camera_moves',[]):
                 add('CAPABILITY','Declared operation exceeds supplied capability evidence',sid=sid)
-        for overlay in shot.get('overlays', []):
+        shot_overlays=shot.get('overlays',[])
+        if not isinstance(shot_overlays,list) or any(not isinstance(o,dict) for o in shot_overlays):raise ValueError('Overlays must be structured objects')
+        for overlay in shot_overlays:
             if not isinstance(overlay.get('text'),str) or not overlay['text']: add('OVERLAY','Exact nonempty overlay required',sid=sid); continue
             overlays.append(overlay['text'])
             text=overlay['text']; fact=facts.get(overlay.get('fact_id'))
@@ -192,23 +230,26 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
     if len(shots)>1 and len({s.get('narrative_purpose') for s in shots})==1:
         add('NARRATIVE','Repeated identical purposes do not establish development')
     return {'state':'FAIL' if any(i['state']=='FAIL' for i in issues) else 'NOT_VERIFIED' if issues else 'PASS',
-            'generation_ready':not issues,'issues':issues,
+            'preproduction_ready':not issues,'generation_ready':False,
+            'execution_status':'NOT_VERIFIED: Round 2 modality-aware executor and admission are required','issues':issues,
             'artistic_quality':'NOT_VERIFIED; deterministic structure checks are not proof of originality or audience response'}
 
 
 def select_concept(concepts, direction, *, capabilities=None, purpose='production'):
     if not isinstance(concepts,list) or not 1<=len(concepts)<=3:
         raise ValueError('Bounded competition requires 1..3 concepts')
+    if any(not isinstance(c,dict) for c in concepts):raise ValueError('Concepts must be structured objects')
     assessed=[]
     for i,concept in enumerate(concepts):
         result=validate_concept(concept,direction,capabilities=capabilities,purpose=purpose)
         if any(duplicate(concept,old) for old in concepts[:i]):
             result['issues'].append(_issue('DUPLICATE_CONCEPT','Central idea duplicates another direction'))
-            result.update(state='FAIL',generation_ready=False)
+            result.update(state='FAIL',preproduction_ready=False,generation_ready=False)
         scores=concept.get('assessment',{})
+        if not isinstance(scores,dict):raise ValueError('Assessment must be a structured object')
         values=[scores.get(k,0) for k in RATINGS]
         if any(isinstance(v,bool) or not isinstance(v,(float,int)) or not math.isfinite(v) or not 0<=v<=5 for v in values):
-            result['issues'].append(_issue('ASSESSMENT','Ratings must be bounded 0..5')); result.update(state='FAIL',generation_ready=False)
+            result['issues'].append(_issue('ASSESSMENT','Ratings must be bounded 0..5')); result.update(state='FAIL',preproduction_ready=False,generation_ready=False)
             values=[0]*len(RATINGS)
         assessed.append({'index':i,'name':concept.get('name'),'validation':result,'advisory_ratings':dict(zip(RATINGS,values)),
                          'rating_status':'model_or_fixture_advisory_not_calibrated','reference_ids':sorted({r for s in concept.get('shots',[]) for r in s.get('reference_ids',[])}),
@@ -219,7 +260,7 @@ def select_concept(concepts, direction, *, capabilities=None, purpose='productio
     # Novelty is only a tie-breaker, not a scientifically validated objective function.
     def rank(item):
         s=item['advisory_ratings']
-        return (item['validation']['generation_ready'],min(s['brand_specificity'],s['message_clarity'],s['technical_feasibility']),
+        return (item['validation']['preproduction_ready'],min(s['brand_specificity'],s['message_clarity'],s['technical_feasibility']),
                 s['visual_storytelling'],s['emotional_potential'],s['originality'],-item['index'])
     winner=max(candidates,key=rank)
     return deepcopy(concepts[winner['index']]), {'selected_index':winner['index'],'concepts':assessed,
@@ -244,29 +285,56 @@ def to_plan(brief, concept, direction, selection, seed, *, capabilities=None, pu
     for s in concept['shots']:
         compiled=compile_instructions(concept,s)
         shot_specs.append({**deepcopy(s),'instructions':compiled})
+        modality={'generative_motion':'generated_video','still_photography':'generated_still',
+                  'source_footage':'source_video','deterministic_graphics':'motion_graphic' if s.get('subject_actions') or s['camera_movement']!='hold' else 'title_card'}[s['modality']]
+        if s.get('use_source_reference') and s['modality']=='still_photography': modality='source_photo'
+        has_action=bool(s.get('subject_actions')); has_camera=s['camera_movement']!='hold'
+        motion=('graphic' if modality=='motion_graphic' else 'subject_and_camera' if has_action and has_camera else
+                'subject' if has_action else 'camera' if has_camera else 'none')
+        overlay_specs=[]
+        for i,o in enumerate(s.get('overlays',[])):
+            fact_ids=([o['fact_id']] if o.get('fact_id') else [])
+            fact_ids+= [f['id'] for f in direction['facts'] if f['text'] in direction['mandatory_copy'] and f['text'] in o['text']]
+            overlay_specs.append(OverlaySpec(overlay_id=f"{s['shot_id']}:o{i+1}",text=o['text'],fact_ids=list(dict.fromkeys(fact_ids)),
+                                              start_s=0,end_s=s['duration_s'],position='center'))
         shots.append(Shot(shot_id=s['shot_id'],duration_s=s['duration_s'],description=s['keyframe'],
                           camera=s['camera_movement'],on_screen_text='\n'.join(o['text'] for o in s.get('overlays',[])),
-                          audio=s.get('audio_intent','')))
-    return Plan(brief_id=brief.brief_id,concept=concept['name'],format=concept.get('format','directed advertisement'),
+                          audio=s.get('audio_intent',''),purpose=s['narrative_purpose'],modality=modality,
+                          motion_requirement=motion,action='; '.join(s.get('subject_actions',[])) or (s['camera_movement'] if has_camera else ''),
+                          end_state=s['end_state'],reference_ids=s.get('reference_ids',[]),
+                          identity_ids=[f"identity:{direction['advertised_identity']}"] if s.get('requires_exact_identity') else [],
+                          overlays=overlay_specs,allowed_fallbacks=[]))
+    return Plan(brief_id=brief.brief_id,concept=concept['name'],format=concept.get('format',f"{direction['delivery']['duration_s']:g}s {direction['delivery']['aspect_ratio']} directed advertisement"),
                 aspect_ratio=direction['delivery']['aspect_ratio'],duration_s=sum(s.duration_s for s in shots),
                 style=json.dumps(concept['art_direction'],ensure_ascii=False),audience=direction['audience']['value'],
                 must_keep=direction['mandatory_copy'],shots=shots,seed=seed,
+                objective=direction['campaign_objective']['value'],objective_inferred=direction['campaign_objective']['status']=='INFERRED',
+                audience_inferred=direction['audience']['status']=='INFERRED',planner='agent-b:bounded-preproduction',
+                facts=[BriefFact(fact_id=f['id'],value=f['text'],source_id=f"{f['source_id']}:{brief.brief_id}#chars={f['start']}:{f['end']}",
+                                 inferred=False,required=f['text'] in direction['mandatory_copy']) for f in direction['facts']],
+                references=[ReferenceAsset(reference_id=r['id'],uri=r.get('path',r.get('uri','')),sha256=r.get('sha256'),
+                                           kind=r.get('kind','other'),provenance=r.get('provenance','supplied'),
+                                           approved=r.get('approval')=='approved' and 'production' in r.get('allowed_uses',[]),
+                                           allowed_uses=r.get('allowed_uses',[])) for r in direction['references']],
                 alternatives=[x['name'] for x in selection['concepts'] if x['index']!=selection['selected_index']],
                 creative_planning={'version':'agent-b-preproduction/1','direction':direction,'selected_concept':concept,
                      'selection':selection,'shots':shot_specs,'validation':validation,'purpose':purpose,
-                     'capabilities':deepcopy(capabilities or {}),'shared_contract_checkpoint':None})
+                     'capabilities':deepcopy(capabilities or {}),'shared_contract_checkpoint':SHARED_CHECKPOINT})
 
 
 def instructions_for(plan, shot):
-    data=getattr(plan,'creative_planning',{})
+    data=getattr(plan,'creative_planning',{}) or {}
     return next((s['instructions'] for s in data.get('shots',[]) if s['shot_id']==shot.shot_id),None)
 
 
 def ensure_generation_ready(plan):
     data=getattr(plan,'creative_planning',None)
-    if data is None: return  # legacy adapter compatibility; not a new legacy certification
+    if data is None:
+        if not plan.is_legacy: raise ValueError('V2 intent requires validated pre-production metadata and a route-aware executor')
+        return  # legacy adapter compatibility; not a new legacy certification
     if data.get('purpose')!='production': raise ValueError('Animatic/fixture plan is not authorized for production generation')
     result=validate_concept(data['selected_concept'],data['direction'],capabilities=data.get('capabilities'))
-    if not result['generation_ready']: raise ValueError('Pre-production prerequisites unresolved: '+json.dumps(result))
+    if not result['preproduction_ready']: raise ValueError('Pre-production prerequisites unresolved: '+json.dumps(result))
     if any(s['modality']!='generative_motion' for s in data['shots']):
         raise ValueError('Use an explicit modality-aware executor; legacy I2V adapter cannot execute this storyboard')
+    raise ValueError('Round 1 plans require a route-aware admitted executor; generation integration remains disabled until Round 2')

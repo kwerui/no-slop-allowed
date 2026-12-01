@@ -70,6 +70,14 @@ def test_generic_concept_rejected(inputs):
     _,d,c=inputs;c['generic']=True
     assert 'GENERIC_CONCEPT' in codes(c,d)
 
+def test_interchangeable_stock_idea_rejected_without_self_label(inputs):
+    _,d,c=inputs;c['central_idea']='Dynamic montage of happy people'
+    assert 'GENERIC_CONCEPT' in codes(c,d)
+
+def test_multi_event_string_cannot_evade_action_limit(inputs):
+    _,d,c=inputs;c['shots'][0]['subject_actions']=['The parts rise while fabric wraps them']
+    assert 'COMPLEXITY' in codes(c,d)
+
 def test_feasibility_beats_novelty(inputs):
     _,d,c=inputs; impossible=deepcopy(c)
     impossible['name']='Underwater assembly'; impossible['central_idea']='Assemble a machine under water'
@@ -159,3 +167,93 @@ def test_invalid_model_output_falls_back_without_retry(inputs):
     brief,_,_=inputs;calls=[]
     result=plan(brief=brief,planning_request=lambda **kw:(calls.append(1) or '{bad json'))
     assert calls==[1] and result.creative_planning['planner_mode']=='grounded_fallback'
+
+def test_published_contracts_are_populated(inputs):
+    from core.schemas import BriefFact,OverlaySpec
+    brief,_,_=inputs; result=template_plan(brief,1)
+    assert not result.is_legacy and all(s.intent_declared for s in result.shots)
+    assert all(isinstance(f,BriefFact) for f in result.facts)
+    assert any(f.value=='$4,000' and not f.inferred and f.required for f in result.facts)
+    assert all(isinstance(o,OverlaySpec) for s in result.shots for o in s.overlays)
+    assert result.objective_inferred and result.audience_inferred
+    assert result.creative_planning['shared_contract_checkpoint']=='72f719387a1c11500ad3f309f20ae7c2a76c2232'
+
+def test_shared_deadline_skips_critic_after_slow_concept(inputs):
+    from core.deadline import Deadline
+    brief,_,c=inputs; now=[0]; calls=[]
+    deadline=Deadline.after(1,clock=lambda:now[0])
+    def request(**kw):
+        assert kw['deadline'] is deadline
+        calls.append('concept'); now[0]=2; return {'concepts':[c]}
+    result=plan(brief=brief,planning_request=request,critic_request=lambda **kw:calls.append('critic'),deadline=deadline)
+    assert calls==['concept'] and result.creative_planning['critique']['state']=='skipped_no_time'
+
+def test_expired_deadline_submits_nothing(inputs):
+    from core.deadline import Deadline
+    brief,_,_=inputs
+    def forbidden(**kw):raise AssertionError('No request can start')
+    result=plan(brief=brief,planning_request=forbidden,deadline=Deadline.after(0))
+    assert result.planner=='agent-b:grounded_fallback'
+
+def test_authored_event_competition_is_explicit_about_missing_inputs(inputs):
+    from creative.planning_examples import event_competition
+    brief,d,_=inputs; response=event_competition(d)
+    result=plan(brief=brief,planning_request=lambda **kw:response)
+    assert result.concept=='The brief is the stage'
+    assert result.creative_planning['selection']['concepts'][1]['validation']['state']=='NOT_VERIFIED'
+    assert result.creative_planning['selection']['concepts'][2]['validation']['state']=='FAIL'
+    assert any(o.text=='$4,000' and o.fact_ids for s in result.shots for o in s.overlays)
+    assert all(s.modality=='title_card' and s.motion_requirement=='none' for s in result.shots)
+
+def test_fixture_reference_never_becomes_production_approved():
+    from creative.planning_examples import fixture_reference,fixture_concept
+    from creative.planning import to_plan
+    brief=read_brief(ROOT/'creative/fixtures/planning_product.md'); ref=fixture_reference(ROOT)
+    d=ground_brief(brief,references=[ref],duration_s=14)
+    c=fixture_concept(d);chosen,selection=select_concept([c],d,purpose='offline_animatic')
+    result=to_plan(brief,chosen,d,selection,1,purpose='offline_animatic')
+    assert result.references[0].sha256==ref['sha256'] and not result.references[0].approved
+    assert all(s.modality=='source_photo' and s.motion_requirement=='none' for s in result.shots)
+    with pytest.raises(ValueError):ensure_generation_ready(result)
+
+def test_v2_intent_cannot_bypass_preproduction_with_missing_metadata():
+    p=Plan(brief_id='b',concept='c',format='ad',duration_s=2,shots=[Shot(shot_id='s1',duration_s=2,description='product',modality='generated_video',motion_requirement='subject')])
+    with pytest.raises(ValueError,match='V2 intent'):ensure_generation_ready(p)
+
+def test_explicit_objective_and_audience_are_supplied_not_inferred():
+    from core.schemas import Brief
+    brief=Brief(brief_id='b',path='b',title='Example',text='# Example\nA fictional example.\nObjective: Invite visitors\nAudience: Makers\nMessage: A fictional example\nEmotion: Curiosity')
+    result=template_plan(brief,1)
+    assert result.objective=='Invite visitors' and not result.objective_inferred
+    assert result.audience=='Makers' and not result.audience_inferred
+    assert result.creative_planning['direction']['desired_emotion']['status']=='SUPPLIED'
+
+def test_source_photography_cannot_claim_readiness_without_source(inputs):
+    _,d,c=inputs;c['shots'][0].update(modality='still_photography',use_source_reference=True)
+    assert validate_concept(c,d)['state']=='NOT_VERIFIED'
+
+def test_oversized_structured_response_is_bounded(inputs):
+    brief,_,c=inputs;c['name']='x'*100_001
+    assert plan(brief=brief,planning_request=lambda **kw:{'concepts':[c]}).planner=='agent-b:grounded_fallback'
+
+def test_explicit_mandatory_copy_survives_fallback():
+    from core.schemas import Brief
+    brief=Brief(brief_id='b',path='b',title='Example',text='# Example\nA fictional object.\nMandatory text: MAKE A CHOICE')
+    result=template_plan(brief,1)
+    assert 'MAKE A CHOICE' in result.shots[-1].on_screen_text
+    assert any(f.value=='MAKE A CHOICE' and f.required for f in result.facts)
+
+def test_explicit_delivery_is_honored_without_extra_kwargs():
+    from core.schemas import Brief
+    brief=Brief(brief_id='b',path='b',title='Example',text='# Example\nA fictional object.\nDelivery: 15 seconds, 9:16')
+    result=template_plan(brief,1)
+    assert result.duration_s==15 and result.aspect_ratio=='9:16'
+
+@pytest.mark.parametrize('field',['concept','art_direction','assessment'])
+def test_malformed_structured_response_falls_back_once(inputs,field):
+    brief,_,c=inputs
+    if field=='concept':c='unstructured concept'
+    else:c[field]='unstructured'
+    calls=[]
+    result=plan(brief=brief,planning_request=lambda **kw:(calls.append(1) or {'concepts':[c]}))
+    assert calls==[1] and result.planner=='agent-b:grounded_fallback'

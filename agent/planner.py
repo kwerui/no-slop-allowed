@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import re
 from core.schemas import Brief
+from core.deadline import DeadlineExceeded
 from creative.planning import ground_brief, select_concept, to_plan, validate_concept
 
 SYSTEM = """Return JSON {concepts:[...]} with 1..3 distinct advertising ideas.
@@ -42,7 +43,9 @@ def read_brief(path: str | Path) -> Brief:
     return Brief(brief_id=p.stem,path=str(path),title=title,url=match.group(1) if match else None,text=text.strip())
 
 def _parse(raw):
-    if isinstance(raw,dict): return raw
+    if isinstance(raw,dict):
+        if len(json.dumps(raw,allow_nan=False))>100_000:raise ValueError('Planning object exceeds bounded size')
+        return raw
     if not isinstance(raw,str) or len(raw)>100_000: raise ValueError('Bounded JSON response required')
     text=raw.strip()
     if text.startswith('```'):
@@ -84,17 +87,17 @@ def fallback_concept(direction):
 
 def _direction(brief, kw):
     return ground_brief(brief,references=kw.get('references',()),approved_sources=kw.get('approved_sources',()),
-        duration_s=kw.get('duration_s',12),aspect_ratio=kw.get('aspect_ratio','16:9'))
+        duration_s=kw.get('duration_s'),aspect_ratio=kw.get('aspect_ratio'))
 
 def template_plan(brief: Brief, seed: int, **kw):
     direction=_direction(brief,kw); concept=fallback_concept(direction)
     chosen,selection=select_concept([concept],direction,purpose=kw.get('purpose','production'))
     result=to_plan(brief,chosen,direction,selection,seed,purpose=kw.get('purpose','production'))
-    return result.model_copy(update={'creative_planning':{**result.creative_planning,'planner_mode':'grounded_fallback',
+    return result.model_copy(update={'planner':'agent-b:grounded_fallback','creative_planning':{**result.creative_planning,'planner_mode':'grounded_fallback',
         'limitations':['Factual previsualization only; no artistic originality or live quality claim']}})
 
 def plan(*, brief: Brief, seed: int | None=None, tracer_step=None, offline=False,
-         planning_request=None, critic_request=None, **kw):
+         planning_request=None, critic_request=None, deadline=None, **kw):
     """One injected concept request and optional one critique, no internal retries.
 
     Callbacks accept prompt/system and return JSON dict/string. Caller owns execution
@@ -108,25 +111,29 @@ def plan(*, brief: Brief, seed: int | None=None, tracer_step=None, offline=False
     direction=_direction(brief,kw); capabilities=kw.get('capabilities'); purpose=kw.get('purpose','production')
     request={'direction':direction,'capabilities':capabilities or {},'variation_seed':seed}
     try:
-        response=_parse(planning_request(prompt=json.dumps(request,ensure_ascii=False),system=SYSTEM))
+        if deadline is not None: deadline.admit('plan.concepts',min_s=1)
+        response=_parse(planning_request(prompt=json.dumps(request,ensure_ascii=False),system=SYSTEM,deadline=deadline))
         selected,selection=select_concept(response.get('concepts'),direction,capabilities=capabilities,purpose=purpose)
-    except (ValueError,TypeError,KeyError) as error:
+    except (ValueError,TypeError,KeyError,DeadlineExceeded,TimeoutError) as error:
         if tracer_step: tracer_step.set(planner='grounded_fallback',reason=f'invalid_concept_response: {type(error).__name__}')
         return template_plan(brief,seed,**kw)
     critique={'state':'not_requested'}
-    if critic_request is not None:
+    if critic_request is not None and deadline is not None and deadline.expired():
+        critique={'state':'skipped_no_time','reason':'Shared deadline expired; retained validated draft'}
+    elif critic_request is not None:
         try:
-            review=_parse(critic_request(prompt=json.dumps({'direction':direction,'concept':selected},ensure_ascii=False),system=SLOP))
+            if deadline is not None: deadline.admit('plan.critique',min_s=1)
+            review=_parse(critic_request(prompt=json.dumps({'direction':direction,'concept':selected},ensure_ascii=False),system=SLOP,deadline=deadline))
             rewrite=review.get('concept')
             if rewrite:
                 validation=validate_concept(rewrite,direction,capabilities=capabilities,purpose=purpose)
                 old=validate_concept(selected,direction,capabilities=capabilities,purpose=purpose)
-                if validation['state']=='FAIL' or (old['generation_ready'] and not validation['generation_ready']):
+                if validation['state']=='FAIL' or (old['preproduction_ready'] and not validation['preproduction_ready']):
                     critique={'state':'rejected_rewrite','issues':validation['issues']}
                 else:
                     selected=deepcopy(rewrite); critique={'state':'validated_rewrite','reason':review.get('reason','')}
             else: critique={'state':'retained_draft','reason':review.get('reason','')}
-        except (ValueError,TypeError,KeyError) as error:
+        except (ValueError,TypeError,KeyError,DeadlineExceeded,TimeoutError) as error:
             critique={'state':'retained_draft','reason':f'invalid_critic_response: {type(error).__name__}'}
     result=to_plan(brief,selected,direction,selection,seed,capabilities=capabilities,purpose=purpose)
     result=result.model_copy(update={'creative_planning':{**result.creative_planning,'critique':critique,'planner_mode':'bounded_competition'}})
