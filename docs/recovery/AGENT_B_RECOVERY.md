@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: OPEN=95, PARTIAL=3, VERIFIED=12.
+Status totals: OPEN=90, PARTIAL=5, VERIFIED=15.
 
 ## Checkpoints
 
@@ -39,6 +39,15 @@ Tested source SHA: `bbfb5d27111c612f1c0da0c34d6737cdf7987c87`. Result: **102 Pyt
 - W1 deliberately blocks paid requests without a verified cost bound; planner pricing and FLUX edit bounds remain unavailable. No authorization is implied by this checkpoint.
 - Handoff published on this branch; no direct Agent A chat transport available in this session.
 
+### W1 production I/O integration and W2 merge
+
+Tested source SHA: `c09da776f7e5a9aa81fa2bcbf82ad704051ffb90`. Result: **211 owned tests passed; merged W2: 176 focused tests passed**.
+- Shared W2 implementation 33aba18 with published contract documentation 39bfb7517daa902a77f9364ab2ac1aaeaa08dc0b merged cleanly.
+- Python 3.11.15; test media on K task verification root; no paid inference/uploads/GX10.
+- W2 integration command: pytest tests/test_creative_planning.py tests/test_creative_production.py tests/test_creative_io.py tests/test_w2_evaluation.py tests/test_w2b_inventory.py -q; 176 passed in 11.57s.
+- Remaining B adaptations: explicit audio intent/permitted text, preserve keyframe reports, full requirement cache binding and W1 child-candidate factory.
+- Core W2 does not establish complete temporal action ranges; B must not treat a sampled time_s as proof a trim preserves the complete action.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -49,13 +58,13 @@ Tested source SHA: `bbfb5d27111c612f1c0da0c34d6737cdf7987c87`. Result: **102 Pyt
 | AG-008 | OPEN | `agent/planner.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-001 | OPEN | `creative/__init__.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-002 | OPEN | `creative/animatic.py` (line unverified) | Current source anchor and applicability require verification |
-| CR-003 | OPEN | `creative/evaluation_adapter.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-003 | PARTIAL | `creative/media.py:24` | Renderer process-tree helper adaptation remains outstanding; small synchronous cache reads remain. |
 | CR-004 | OPEN | `creative/experiments/prepare_flower_pilot.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-005 | OPEN | `creative/experiments/prepare_flower_pilot.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-006 | PARTIAL | `creative/experiments/round2-flower-pilot.json:127` | Spec already distinguishes evaluator invocations from provider calls; executable worst-case enumeration remains open. |
-| CR-007 | OPEN | `creative/media.py` (line unverified) | Current source anchor and applicability require verification |
-| CR-008 | OPEN | `creative/media.py` (line unverified) | Current source anchor and applicability require verification |
-| CR-009 | OPEN | `creative/media.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-007 | VERIFIED | `creative/media.py:140` | HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed. |
+| CR-008 | PARTIAL | `creative/media.py:105` | Renderer process-tree helper adaptation remains outstanding; small synchronous cache reads remain. |
+| CR-009 | VERIFIED | `creative/media.py:140` | HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed. |
 | CR-010 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-011 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-012 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
@@ -67,7 +76,7 @@ Tested source SHA: `bbfb5d27111c612f1c0da0c34d6737cdf7987c87`. Result: **102 Pyt
 | CR-018 | VERIFIED | `creative/production.py:350` | Artistic composition and intentional framing are separate checks. |
 | CR-019 | PARTIAL | `creative/production.py:191` | Hash/intent/evaluator-bound reuse already exists, but W1 requirement/applicability identity must still be consumed. |
 | CR-020 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
-| CR-021 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-021 | VERIFIED | `creative/media.py:130` | HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed. |
 | CR-022 | PARTIAL | `creative/production.py:251` | Stable in-process IDs and unknown-outcome nonresubmission are tested; persisted restart journal depends on W1. |
 | CR-023 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-024 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
@@ -166,6 +175,16 @@ Current source: `agent/planner.py:106`. Implementation commit: `03a551107ceba002
 - Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
 - Remaining: Advisory comparison is not empirical artistic-quality evidence.
 
+### CR-003 — PARTIAL
+
+Current source: `creative/media.py:24`. Implementation commit: `c09da776f7e5a9aa81fa2bcbf82ad704051ffb90`.
+- Reproduction: Three new regressions failed at c3e4144 before the fix: arbitrary local result accepted, buffered media fetch used, shared process helper bypassed.; Added fault injection for interrupted/invalid JSON publication, hash-mismatched copies, worker cap, disallowed protocols and paid-classified fake local results.
+- Root cause: Creative media/process operations bypassed published W1 helpers; provider local filenames were implicitly trusted; cache writes replaced valid data directly.
+- Implementation: Consume core.modules.call, core.procs.run_bounded, core.fetch.fetch and core.fileops for capped tracked workers, streamed/hash-verified atomic files and explicit offline-only local fixture roots.
+- Regression: `tests/test_creative_io.py`, `tests/test_creative_production.py`
+- Actual result: 211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension.
+- Remaining: Renderer process-tree helper adaptation remains outstanding; small synchronous cache reads remain.
+
 ### CR-006 — PARTIAL
 
 Current source: `creative/experiments/round2-flower-pilot.json:127`. Implementation commit: `ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945`.
@@ -175,6 +194,36 @@ Current source: `creative/experiments/round2-flower-pilot.json:127`. Implementat
 - Regression: `tests/test_creative_production.py`
 - Actual result: 50 production tests passed within the 175-test W0 suite
 - Remaining: Spec already distinguishes evaluator invocations from provider calls; executable worst-case enumeration remains open.
+
+### CR-007 — VERIFIED
+
+Current source: `creative/media.py:140`. Implementation commit: `c09da776f7e5a9aa81fa2bcbf82ad704051ffb90`.
+- Reproduction: Three new regressions failed at c3e4144 before the fix: arbitrary local result accepted, buffered media fetch used, shared process helper bypassed.; Added fault injection for interrupted/invalid JSON publication, hash-mismatched copies, worker cap, disallowed protocols and paid-classified fake local results.
+- Root cause: Creative media/process operations bypassed published W1 helpers; provider local filenames were implicitly trusted; cache writes replaced valid data directly.
+- Implementation: Consume core.modules.call, core.procs.run_bounded, core.fetch.fetch and core.fileops for capped tracked workers, streamed/hash-verified atomic files and explicit offline-only local fixture roots.
+- Regression: `tests/test_creative_io.py`, `tests/test_creative_production.py`
+- Actual result: 211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension.
+- Remaining: HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed.
+
+### CR-008 — PARTIAL
+
+Current source: `creative/media.py:105`. Implementation commit: `c09da776f7e5a9aa81fa2bcbf82ad704051ffb90`.
+- Reproduction: Three new regressions failed at c3e4144 before the fix: arbitrary local result accepted, buffered media fetch used, shared process helper bypassed.; Added fault injection for interrupted/invalid JSON publication, hash-mismatched copies, worker cap, disallowed protocols and paid-classified fake local results.
+- Root cause: Creative media/process operations bypassed published W1 helpers; provider local filenames were implicitly trusted; cache writes replaced valid data directly.
+- Implementation: Consume core.modules.call, core.procs.run_bounded, core.fetch.fetch and core.fileops for capped tracked workers, streamed/hash-verified atomic files and explicit offline-only local fixture roots.
+- Regression: `tests/test_creative_io.py`, `tests/test_creative_production.py`
+- Actual result: 211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension.
+- Remaining: Renderer process-tree helper adaptation remains outstanding; small synchronous cache reads remain.
+
+### CR-009 — VERIFIED
+
+Current source: `creative/media.py:140`. Implementation commit: `c09da776f7e5a9aa81fa2bcbf82ad704051ffb90`.
+- Reproduction: Three new regressions failed at c3e4144 before the fix: arbitrary local result accepted, buffered media fetch used, shared process helper bypassed.; Added fault injection for interrupted/invalid JSON publication, hash-mismatched copies, worker cap, disallowed protocols and paid-classified fake local results.
+- Root cause: Creative media/process operations bypassed published W1 helpers; provider local filenames were implicitly trusted; cache writes replaced valid data directly.
+- Implementation: Consume core.modules.call, core.procs.run_bounded, core.fetch.fetch and core.fileops for capped tracked workers, streamed/hash-verified atomic files and explicit offline-only local fixture roots.
+- Regression: `tests/test_creative_io.py`, `tests/test_creative_production.py`
+- Actual result: 211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension.
+- Remaining: HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed.
 
 ### CR-015 — VERIFIED
 
@@ -205,6 +254,16 @@ Current source: `creative/production.py:191`. Implementation commit: `ac69a8f7ce
 - Regression: `tests/test_creative_production.py`
 - Actual result: 50 production tests passed within the 175-test W0 suite
 - Remaining: Hash/intent/evaluator-bound reuse already exists, but W1 requirement/applicability identity must still be consumed.
+
+### CR-021 — VERIFIED
+
+Current source: `creative/media.py:130`. Implementation commit: `c09da776f7e5a9aa81fa2bcbf82ad704051ffb90`.
+- Reproduction: Three new regressions failed at c3e4144 before the fix: arbitrary local result accepted, buffered media fetch used, shared process helper bypassed.; Added fault injection for interrupted/invalid JSON publication, hash-mismatched copies, worker cap, disallowed protocols and paid-classified fake local results.
+- Root cause: Creative media/process operations bypassed published W1 helpers; provider local filenames were implicitly trusted; cache writes replaced valid data directly.
+- Implementation: Consume core.modules.call, core.procs.run_bounded, core.fetch.fetch and core.fileops for capped tracked workers, streamed/hash-verified atomic files and explicit offline-only local fixture roots.
+- Regression: `tests/test_creative_io.py`, `tests/test_creative_production.py`
+- Actual result: 211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension.
+- Remaining: HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed.
 
 ### CR-022 — PARTIAL
 

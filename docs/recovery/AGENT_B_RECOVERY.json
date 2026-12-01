@@ -123,20 +123,26 @@
     {
       "id": "CR-003",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "PARTIAL",
       "baseline_source": "`creative/evaluation_adapter.py`",
-      "current_file": "creative/evaluation_adapter.py",
-      "current_line": null,
+      "current_file": "creative/media.py",
+      "current_line": 24,
       "observation": "`asyncio.to_thread` cancellation leaves work running.",
       "required_change": "Bounded shared executor with deadline and residual tracking.",
       "acceptance": "Cancelled evaluator cannot create unlimited residual workers.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Three new regressions failed at c3e4144 before the fix: arbitrary local result accepted, buffered media fetch used, shared process helper bypassed.",
+        "Added fault injection for interrupted/invalid JSON publication, hash-mismatched copies, worker cap, disallowed protocols and paid-classified fake local results."
+      ],
+      "root_cause": "Creative media/process operations bypassed published W1 helpers; provider local filenames were implicitly trusted; cache writes replaced valid data directly.",
+      "implementation": "Consume core.modules.call, core.procs.run_bounded, core.fetch.fetch and core.fileops for capped tracked workers, streamed/hash-verified atomic files and explicit offline-only local fixture roots.",
+      "regression_test_paths": [
+        "tests/test_creative_io.py",
+        "tests/test_creative_production.py"
+      ],
+      "actual_test_result": "211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension.",
+      "commit_sha": "c09da776f7e5a9aa81fa2bcbf82ad704051ffb90",
+      "remaining_limitation": "Renderer process-tree helper adaptation remains outstanding; small synchronous cache reads remain."
     },
     {
       "id": "CR-004",
@@ -199,56 +205,74 @@
     {
       "id": "CR-007",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`creative/media.py`",
       "current_file": "creative/media.py",
-      "current_line": null,
+      "current_line": 140,
       "observation": "Bytearray to bytes to disk increases memory.",
       "required_change": "Stream into bounded temporary file with incremental hash.",
       "acceptance": "Large fake media bounded memory; oversize rejected.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Three new regressions failed at c3e4144 before the fix: arbitrary local result accepted, buffered media fetch used, shared process helper bypassed.",
+        "Added fault injection for interrupted/invalid JSON publication, hash-mismatched copies, worker cap, disallowed protocols and paid-classified fake local results."
+      ],
+      "root_cause": "Creative media/process operations bypassed published W1 helpers; provider local filenames were implicitly trusted; cache writes replaced valid data directly.",
+      "implementation": "Consume core.modules.call, core.procs.run_bounded, core.fetch.fetch and core.fileops for capped tracked workers, streamed/hash-verified atomic files and explicit offline-only local fixture roots.",
+      "regression_test_paths": [
+        "tests/test_creative_io.py",
+        "tests/test_creative_production.py"
+      ],
+      "actual_test_result": "211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension.",
+      "commit_sha": "c09da776f7e5a9aa81fa2bcbf82ad704051ffb90",
+      "remaining_limitation": "HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed."
     },
     {
       "id": "CR-008",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "PARTIAL",
       "baseline_source": "`creative/media.py`",
       "current_file": "creative/media.py",
-      "current_line": null,
+      "current_line": 105,
       "observation": "Blocking file operations in async path.",
       "required_change": "Use bounded I/O executor or async streams.",
       "acceptance": "Concurrent deadline-sensitive task remains responsive.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Three new regressions failed at c3e4144 before the fix: arbitrary local result accepted, buffered media fetch used, shared process helper bypassed.",
+        "Added fault injection for interrupted/invalid JSON publication, hash-mismatched copies, worker cap, disallowed protocols and paid-classified fake local results."
+      ],
+      "root_cause": "Creative media/process operations bypassed published W1 helpers; provider local filenames were implicitly trusted; cache writes replaced valid data directly.",
+      "implementation": "Consume core.modules.call, core.procs.run_bounded, core.fetch.fetch and core.fileops for capped tracked workers, streamed/hash-verified atomic files and explicit offline-only local fixture roots.",
+      "regression_test_paths": [
+        "tests/test_creative_io.py",
+        "tests/test_creative_production.py"
+      ],
+      "actual_test_result": "211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension.",
+      "commit_sha": "c09da776f7e5a9aa81fa2bcbf82ad704051ffb90",
+      "remaining_limitation": "Renderer process-tree helper adaptation remains outstanding; small synchronous cache reads remain."
     },
     {
       "id": "CR-009",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`creative/media.py`",
       "current_file": "creative/media.py",
-      "current_line": null,
+      "current_line": 140,
       "observation": "Non-HTTPS result treated as local path.",
       "required_change": "Accept only authorized HTTPS sources and trusted registered local assets/mock paths.",
       "acceptance": "Unexpected local or redirect target blocked.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Three new regressions failed at c3e4144 before the fix: arbitrary local result accepted, buffered media fetch used, shared process helper bypassed.",
+        "Added fault injection for interrupted/invalid JSON publication, hash-mismatched copies, worker cap, disallowed protocols and paid-classified fake local results."
+      ],
+      "root_cause": "Creative media/process operations bypassed published W1 helpers; provider local filenames were implicitly trusted; cache writes replaced valid data directly.",
+      "implementation": "Consume core.modules.call, core.procs.run_bounded, core.fetch.fetch and core.fileops for capped tracked workers, streamed/hash-verified atomic files and explicit offline-only local fixture roots.",
+      "regression_test_paths": [
+        "tests/test_creative_io.py",
+        "tests/test_creative_production.py"
+      ],
+      "actual_test_result": "211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension.",
+      "commit_sha": "c09da776f7e5a9aa81fa2bcbf82ad704051ffb90",
+      "remaining_limitation": "HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed."
     },
     {
       "id": "CR-010",
@@ -464,20 +488,26 @@
     {
       "id": "CR-021",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`creative/production.py`",
-      "current_file": "creative/production.py",
-      "current_line": null,
+      "current_file": "creative/media.py",
+      "current_line": 130,
       "observation": "Nonatomic production cache writes.",
       "required_change": "Reuse atomic trace/cache publication with verified hashes.",
       "acceptance": "Interrupted write never destroys valid prior entry.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Three new regressions failed at c3e4144 before the fix: arbitrary local result accepted, buffered media fetch used, shared process helper bypassed.",
+        "Added fault injection for interrupted/invalid JSON publication, hash-mismatched copies, worker cap, disallowed protocols and paid-classified fake local results."
+      ],
+      "root_cause": "Creative media/process operations bypassed published W1 helpers; provider local filenames were implicitly trusted; cache writes replaced valid data directly.",
+      "implementation": "Consume core.modules.call, core.procs.run_bounded, core.fetch.fetch and core.fileops for capped tracked workers, streamed/hash-verified atomic files and explicit offline-only local fixture roots.",
+      "regression_test_paths": [
+        "tests/test_creative_io.py",
+        "tests/test_creative_production.py"
+      ],
+      "actual_test_result": "211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension.",
+      "commit_sha": "c09da776f7e5a9aa81fa2bcbf82ad704051ffb90",
+      "remaining_limitation": "HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed."
     },
     {
       "id": "CR-022",
@@ -2095,7 +2125,19 @@
         "W1 deliberately blocks paid requests without a verified cost bound; planner pricing and FLUX edit bounds remain unavailable. No authorization is implied by this checkpoint.",
         "Handoff published on this branch; no direct Agent A chat transport available in this session."
       ]
+    },
+    {
+      "package": "W1 production I/O integration and W2 merge",
+      "tested_sha": "c09da776f7e5a9aa81fa2bcbf82ad704051ffb90",
+      "result": "211 owned tests passed; merged W2: 176 focused tests passed",
+      "evidence": [
+        "Shared W2 implementation 33aba18 with published contract documentation 39bfb7517daa902a77f9364ab2ac1aaeaa08dc0b merged cleanly.",
+        "Python 3.11.15; test media on K task verification root; no paid inference/uploads/GX10.",
+        "W2 integration command: pytest tests/test_creative_planning.py tests/test_creative_production.py tests/test_creative_io.py tests/test_w2_evaluation.py tests/test_w2b_inventory.py -q; 176 passed in 11.57s.",
+        "Remaining B adaptations: explicit audio intent/permitted text, preserve keyframe reports, full requirement cache binding and W1 child-candidate factory.",
+        "Core W2 does not establish complete temporal action ranges; B must not treat a sampled time_s as proof a trim preserves the complete action."
+      ]
     }
   ],
-  "shared_contract_checkpoint": "7d9ea67d050d36d582da4811130a0164e75f8b0f"
+  "shared_contract_checkpoint": "39bfb7517daa902a77f9364ab2ac1aaeaa08dc0b"
 }
