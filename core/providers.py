@@ -127,6 +127,25 @@ class SpendingPolicy:
     max_total_usd: float | None = 0.0   # None = no limit (only with paid_authorized)
     max_call_usd: float | None = None
     unknown_cost_usd: float = 1.0
+    max_requests: int | None = None     # billable submissions + uploads admitted by this gateway (CORE-024)
+    allow_unpriced: bool = False        # admit a call without a verified price at unknown_cost_usd (CORE-023)
+
+    def __post_init__(self):
+        """Strict finite, non-negative values (CORE-026): NaN/inf/negative fail closed."""
+        import math
+        for name in ("max_total_usd", "max_call_usd", "unknown_cost_usd"):
+            v = getattr(self, name)
+            if v is None:
+                continue
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0:
+                raise ValueError(f"SpendingPolicy.{name} must be a finite non-negative number, got {v!r}")
+        if self.unknown_cost_usd <= 0:
+            raise ValueError("SpendingPolicy.unknown_cost_usd must be > 0 (conservative)")
+        if self.max_requests is not None and (isinstance(self.max_requests, bool)
+                                              or not isinstance(self.max_requests, int) or self.max_requests < 0):
+            raise ValueError("SpendingPolicy.max_requests must be a non-negative integer")
+        if self.paid_authorized and self.max_total_usd is None:
+            raise ValueError("paid authorization needs a finite max_total_usd")
 
     @classmethod
     def from_env(cls, **override) -> "SpendingPolicy":
@@ -139,6 +158,11 @@ class SpendingPolicy:
         unk = _env_float("SLON_UNKNOWN_COST_USD")
         if unk is not None:
             kw["unknown_cost_usd"] = unk
+        req = _env_float("SLON_MAX_REQUESTS")
+        if req is not None:
+            kw["max_requests"] = int(req) if req == req and req >= 0 and req == int(req) else -1
+        if _env_bool("SLON_ALLOW_UNPRICED"):
+            kw["allow_unpriced"] = True
         kw.update({k: v for k, v in override.items() if v is not None})
         if kw.get("max_total_usd") is None and not kw.get("paid_authorized"):
             kw["max_total_usd"] = 0.0
@@ -147,7 +171,8 @@ class SpendingPolicy:
     def as_dict(self) -> dict:
         return {"paid_authorized": self.paid_authorized, "uploads_authorized": self.uploads_authorized,
                 "max_total_usd": self.max_total_usd, "max_call_usd": self.max_call_usd,
-                "unknown_cost_usd": self.unknown_cost_usd}
+                "unknown_cost_usd": self.unknown_cost_usd, "max_requests": self.max_requests,
+                "allow_unpriced": self.allow_unpriced}
 
 
 def charged_usd(a: ProviderAttempt, unknown_cost: float) -> float:
@@ -228,7 +253,7 @@ class ProviderGateway:
     def __init__(self, transport: ProviderTransport, *, limits: dict[str, int] | None = None,
                  default_limit: int = 4, cancel_timeout_s: float = 10.0, spending: SpendingPolicy | None = None,
                  clock: Callable[[], float] = time.monotonic, sleep=asyncio.sleep,
-                 rng: Callable[[], float] = random.random):
+                 rng: Callable[[], float] = random.random, journal: str | Path | None = None):
         self.transport = transport
         self.paid = bool(getattr(transport, "paid", True))
         self.spending = spending or SpendingPolicy()
@@ -245,6 +270,64 @@ class ProviderGateway:
         self._reserved_usd = 0.0                                  # admitted, not yet recorded
         self.inflight: dict[str, int] = {}
         self.max_inflight: dict[str, int] = {}
+        self.admitted_requests = 0                                # billable submissions + uploads (CORE-024)
+        self.journal = Path(journal) if journal else None         # restart-safe submission record (CORE-025)
+        if self.journal is not None and self.journal.exists():
+            self._load_journal()
+
+    # journal -----------------------------------------------------------------------------------
+    def _load_journal(self) -> None:
+        """Previous submissions of this approval scope: unknown/submitted/succeeded logical requests are
+        never resubmitted after a restart; they are reconciled through the transport instead."""
+        for line in self.journal.read_text(encoding="utf-8").splitlines():
+            try:
+                att = ProviderAttempt.model_validate_json(line)
+            except Exception:                         # noqa: BLE001 - a torn last line is ignored
+                continue
+            self.attempts = [a for a in self.attempts if a.attempt_id != att.attempt_id] + [att]
+            if att.endpoint_class != "upload":
+                self._logical[att.logical_id] = att
+                if att.state in ("submitted", "unknown"):
+                    self.open_requests[att.attempt_id] = att
+                    self._open_endpoint[att.attempt_id] = att.endpoint
+                else:
+                    self.open_requests.pop(att.attempt_id, None)
+        latest = {a.attempt_id: a for a in self.attempts}
+        self.admitted_requests = sum(1 for a in latest.values() if a.state not in (
+            "not_started", "skipped_no_time", "skipped_unauthorized", "skipped_budget"))
+
+    def _journal(self, att: ProviderAttempt) -> None:
+        if self.journal is None:
+            return
+        self.journal.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.journal, "a", encoding="utf-8") as f:
+            f.write(att.model_dump_json() + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+
+    def spend_breakdown(self) -> dict:
+        """Separate confirmed, estimated, unknown-outcome and reserved cost; blocked requests cost 0 (CORE-035)."""
+        latest = {a.attempt_id: a for a in self.attempts}.values()
+        out = {"confirmed_usd": 0.0, "estimated_usd": 0.0, "unknown_outcome_usd": 0.0,
+               "reserved_usd": self._reserved_usd if self.paid else 0.0, "blocked_requests": 0,
+               "admitted_requests": self.admitted_requests, "paid_transport": self.paid}
+        for a in latest:
+            if a.state in ("skipped_unauthorized", "skipped_budget", "skipped_no_time"):
+                out["blocked_requests"] += 1
+                continue
+            if not self.paid:
+                continue
+            c = charged_usd(a, self.spending.unknown_cost_usd)
+            if a.cost_confirmed_usd is not None:
+                out["confirmed_usd"] += c
+            elif a.state in ("unknown", "submitted") or (a.state in ("cancelled", "timeout")
+                                                          and not a.cancel_confirmed):
+                out["unknown_outcome_usd"] += c
+            else:
+                out["estimated_usd"] += c
+        out["total_conservative_usd"] = round(out["confirmed_usd"] + out["estimated_usd"]
+                                              + out["unknown_outcome_usd"] + out["reserved_usd"], 6)
+        return out
 
     # public ------------------------------------------------------------------------------------
     def spent_usd(self) -> float:
@@ -259,9 +342,13 @@ class ProviderGateway:
                    requested_model: str | None = None, cost_estimate_usd: float | None = None,
                    retry: RetryPolicy = RetryPolicy(), logical_id: str | None = None) -> ProviderResult:
         ctx = execution.current()
-        deadline = deadline or (ctx.deadline if ctx else None)
+        deadline = deadline or execution.current_deadline()
         run_id = ctx.run_id if ctx else None
-        lid = logical_id or new_id("op")    # pass a stable logical_id to make repeat calls idempotent
+        # Paid operations always get a *stable* logical id (CORE-025): an explicit one, or one derived from
+        # run, operation, endpoint and arguments, so a repeat/restart never duplicates paid work.
+        # Offline transports keep per-call ids unless the caller passes one.
+        lid = logical_id or (default_logical_id(run_id, operation, endpoint, arguments) if self.paid
+                             else new_id("op"))
         base = dict(logical_id=lid, run_id=run_id, operation=operation, endpoint=endpoint,
                     endpoint_class=endpoint_class, requested_model=requested_model,
                     cost_estimate_usd=cost_estimate_usd)
@@ -285,6 +372,8 @@ class ProviderGateway:
                 attempts.append(last)
                 break
             charge = self._charge(cost_estimate_usd)
+            if self.paid:
+                self.admitted_requests += 1
             self._reserved_usd += charge
             try:
                 last, output = await self._attempt(base, n, arguments, allowance)
@@ -308,12 +397,17 @@ class ProviderGateway:
                      timeout_s: float = 120.0) -> ProviderResult:
         """Upload a local file to the provider (external exposure: needs uploads_authorized)."""
         ctx = execution.current()
-        deadline = deadline or (ctx.deadline if ctx else None)
+        deadline = deadline or execution.current_deadline()
         base = dict(logical_id=new_id("upl"), run_id=ctx.run_id if ctx else None, operation=operation,
                     endpoint="upload", endpoint_class="upload")
         if not self.spending.uploads_authorized:
             att = self._emit(ProviderAttempt(**base, state="skipped_unauthorized", ended_at=now_iso(),
                                              error="uploading assets to an external provider is not authorized"))
+            return self._result(att, None, [att])
+        if self.paid and self.spending.max_requests is not None \
+                and self.admitted_requests >= self.spending.max_requests:
+            att = self._emit(ProviderAttempt(**base, state="skipped_budget", ended_at=now_iso(),
+                                             error=f"request limit {self.spending.max_requests} reached"))
             return self._result(att, None, [att])
         up = getattr(self.transport, "upload", None)
         if up is None:
@@ -325,6 +419,8 @@ class ProviderGateway:
             att = self._emit(ProviderAttempt(**base, state="skipped_no_time", ended_at=now_iso(),
                                              error="no admissible time remaining before the deadline"))
             return self._result(att, None, [att])
+        if self.paid:
+            self.admitted_requests += 1
         t0 = self._clock()
         try:
             url = await asyncio.wait_for(up(str(path)), allowance)
@@ -384,7 +480,21 @@ class ProviderGateway:
             return self._emit(ProviderAttempt(**base, attempt=n, state="skipped_unauthorized", ended_at=now_iso(),
                                               error="paid provider operations are not authorized "
                                                     "(--authorize-paid / SLON_PAID_AUTHORIZED=1)"))
-        cost = self._charge(base["cost_estimate_usd"])
+        est = base["cost_estimate_usd"]
+        if est is not None and (isinstance(est, bool) or not isinstance(est, (int, float))
+                                or est != est or est in (float("inf"), float("-inf")) or est < 0):
+            return self._emit(ProviderAttempt(**{**base, "cost_estimate_usd": None}, attempt=n,
+                                              state="skipped_budget", ended_at=now_iso(),
+                                              error=f"invalid cost estimate {est!r}: must be finite and >= 0"))
+        if est is None and not sp.allow_unpriced:
+            return self._emit(ProviderAttempt(**base, attempt=n, state="skipped_budget", ended_at=now_iso(),
+                                              error="no verified cost bound for this request; refused (give a "
+                                                    "verified cost_estimate_usd, or SLON_ALLOW_UNPRICED=1 to "
+                                                    "admit it at unknown_cost_usd)"))
+        if sp.max_requests is not None and self.admitted_requests >= sp.max_requests:
+            return self._emit(ProviderAttempt(**base, attempt=n, state="skipped_budget", ended_at=now_iso(),
+                                              error=f"request limit {sp.max_requests} reached"))
+        cost = self._charge(est)
         if sp.max_call_usd is not None and cost > sp.max_call_usd:
             return self._emit(ProviderAttempt(**base, attempt=n, state="skipped_budget", ended_at=now_iso(),
                                               error=f"call estimate ${cost:.2f} exceeds per-call limit "
@@ -404,7 +514,7 @@ class ProviderGateway:
             out, model = self._results[lid]
             return ProviderResult(status="succeeded", output=out, actual_model=model,
                                   request_id=prev.provider_request_id, attempts=[prev])
-        if prev.state not in ("submitted", "unknown"):
+        if prev.state not in ("submitted", "unknown", "succeeded"):
             return None                                   # definite outcome: a new attempt is allowed
         rid = prev.provider_request_id
         if rid:                                           # reconcile instead of resubmitting
@@ -413,6 +523,8 @@ class ProviderGateway:
             try:
                 st = await asyncio.wait_for(status(prev.endpoint, rid), min(allowance or 10.0, 10.0)) \
                     if status else None
+                if prev.state == "succeeded":
+                    st = "completed"                      # restored from the journal: fetch, never resubmit
                 if st in ("completed", None) and (allowance is None or allowance > 0):
                     raw = await asyncio.wait_for(self.transport.result(prev.endpoint, rid),
                                                  min(allowance or 30.0, 30.0))
@@ -464,6 +576,10 @@ class ProviderGateway:
         if replace:
             self.attempts = [a for a in self.attempts if a.attempt_id != att.attempt_id]
         self.attempts.append(att)
+        try:
+            self._journal(att)
+        except OSError:
+            pass
         ctx = execution.current()
         if ctx and ctx.on_attempt and (att.run_id is None or att.run_id == ctx.run_id):
             try:

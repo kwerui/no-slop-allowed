@@ -60,7 +60,7 @@ class Fake:
         return f"https://cdn/up/{Path(path).name}"
 
 
-AUTH = SpendingPolicy(paid_authorized=True, uploads_authorized=True, max_total_usd=10.0)
+AUTH = SpendingPolicy(paid_authorized=True, uploads_authorized=True, max_total_usd=10.0, allow_unpriced=True)
 
 
 def go(coro):

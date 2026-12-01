@@ -167,8 +167,10 @@ def test_deadline_from_env_earliest_end_wins():
     clk, wall = FakeClock(0.0), FakeClock(1_000_000.0)
     d = Deadline.from_env(900, clock=clk, wall=wall, env={"SLON_DEADLINE_EPOCH": str(1_000_000 + 300)})
     assert d.remaining() == 300
-    d = Deadline.from_env(900, clock=clk, wall=wall, env={"SLON_DEADLINE_EPOCH": "garbage"})
-    assert d.remaining() == 900
+    # CORE-010: a malformed supervisor deadline is rejected before scheduling (it used to be ignored,
+    # which silently extended the run past the supervisor's intended end)
+    with pytest.raises(ValueError):
+        Deadline.from_env(900, clock=clk, wall=wall, env={"SLON_DEADLINE_EPOCH": "garbage"})
 
 
 def test_stage_budgets_serialise():

@@ -20,8 +20,9 @@ import os
 import sys
 from pathlib import Path
 
+from core.config import ConfigError, ExecutionConfig
 from core.deadline import Deadline
-from core.modules import load
+from core.modules import ModuleUnavailable, load
 from core.pipeline import run_brief, run_env
 from core.policy import Policy
 from core.providers import FalTransport, ProviderGateway, SpendingPolicy
@@ -46,16 +47,37 @@ def main(argv=None) -> int:
     r.add_argument("--max-call-usd", type=float, help="refuse any single call estimated above this")
     r.add_argument("--authorize-uploads", action="store_true", default=None,
                    help="allow uploading local reference/candidate assets to the provider")
+    r.add_argument("--max-requests", type=int, help="hard limit on billable requests + uploads (needed with paid)")
+    r.add_argument("--allow-unpriced", action="store_true", default=None,
+                   help="admit paid calls without a verified price at SLON_UNKNOWN_COST_USD each")
+    r.add_argument("--planning-model", help="authorized live planning model (else SLON_PLANNING_MODEL)")
+    r.add_argument("--max-concurrent-runs", type=int, default=None, help="briefs running at once (default 4)")
+    r.add_argument("--allow-stubs", action="store_true",
+                   help="allow stub modules when a real module cannot be imported (diagnostic runs only)")
     a = ap.parse_args(argv)
-    spending = SpendingPolicy.from_env(paid_authorized=a.authorize_paid, uploads_authorized=a.authorize_uploads,
-                                       max_total_usd=a.max_spend_usd, max_call_usd=a.max_call_usd)
-    if spending.paid_authorized and spending.max_total_usd is None:
-        ap.error("--authorize-paid needs --max-spend-usd (or SLON_MAX_SPEND_USD): no unbounded spending")
+    try:                                              # one validated configuration before any work (AG-004)
+        cfg = ExecutionConfig.resolve(
+            budget_s=a.budget_min * 60, max_rounds=a.max_rounds, paid_authorized=a.authorize_paid,
+            uploads_authorized=a.authorize_uploads, max_spend_usd=a.max_spend_usd, max_call_usd=a.max_call_usd,
+            max_requests=a.max_requests, allow_unpriced=a.allow_unpriced, planning_model=a.planning_model,
+            offline_planner=a.offline_planner or None, stub=a.stub, seed=a.seed,
+            max_concurrent_runs=a.max_concurrent_runs)
+    except (ConfigError, ValueError) as e:
+        ap.error(str(e))
+    spending = cfg.spending()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 
-    mods = load(stub={s for s in a.stub.split(",") if s})
-    pol = Policy(max_rounds=a.max_rounds) if a.max_rounds is not None else Policy()
-    planner = functools.partial(plan, offline=a.offline_planner)
+    try:                                              # no silent production stub (AG-002 / CORE-017)
+        mods = load(stub=set(cfg.stub), allow_fallback=a.allow_stubs)
+    except ModuleUnavailable as e:
+        print(json.dumps({"error": str(e), "hint": "install the module dependencies, or --allow-stubs for a "
+                                                     "diagnostic run"}))
+        return 1
+    pol = Policy(max_rounds=cfg.max_rounds) if cfg.max_rounds is not None else Policy()
+    # The planner receives the authorized live route explicitly (AG-001); without authorization or a model
+    # it uses its grounded offline template and says so in the trace.
+    planner = functools.partial(plan, offline=cfg.offline_planner, planning_model=cfg.planning_model,
+                                planning_endpoint=cfg.planning_endpoint)
 
     def fallback_plan(*, brief, seed=0, **kw):        # deterministic, no provider call (EXE-001)
         return template_plan(brief, seed)
@@ -64,11 +86,19 @@ def main(argv=None) -> int:
         # One deadline for every brief of this invocation (SLON_DEADLINE_EPOCH can make it earlier), one
         # gateway so provider concurrency is bounded process-wide. Adapters migrate to it in Round 2.
         run_env(mods)                                 # provenance probes (git) before the clock starts
-        deadline = Deadline.from_env(a.budget_min * 60)
-        gateway = ProviderGateway(FalTransport(), limits=_limits(), default_limit=4, spending=spending)
-        jobs = [asyncio.ensure_future(run_brief(read_brief(b), planner, mods, Path(a.out), pol, a.budget_min * 60,
-                                                a.seed, deadline=deadline, fallback_plan_fn=fallback_plan,
-                                                gateway=gateway)) for b in a.briefs]
+        deadline = cfg.deadline()
+        # journal: submissions of this approval scope survive a restart and are never resubmitted (CORE-025)
+        journal = Path(a.out) / ".provider-journal.jsonl" if spending.paid_authorized else None
+        gateway = ProviderGateway(FalTransport(), limits=cfg.provider_limits, default_limit=4, spending=spending,
+                                  journal=journal)
+        gate = asyncio.Semaphore(cfg.max_concurrent_runs)      # bounded run-level parallelism (AG-003)
+
+        async def one(b):
+            async with gate:
+                return await run_brief(read_brief(b), planner, mods, Path(a.out), pol, cfg.budget_s, cfg.seed,
+                                       deadline=deadline, fallback_plan_fn=fallback_plan, gateway=gateway,
+                                       config=cfg.manifest())
+        jobs = [asyncio.ensure_future(one(b)) for b in a.briefs]
         try:
             return await asyncio.gather(*jobs, return_exceptions=True)
         finally:

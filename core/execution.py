@@ -29,6 +29,9 @@ class RunContext:
 
 
 _CTX: contextvars.ContextVar[RunContext | None] = contextvars.ContextVar("slon_run", default=None)
+# The deadline of the stage currently executing (CORE-014). Nested consumers that ask for "the deadline"
+# get the stage's child scope, never the whole run's, so they cannot spend the export/measure reserve.
+_STAGE: contextvars.ContextVar["Deadline | None"] = contextvars.ContextVar("slon_stage_deadline", default=None)
 
 
 def current() -> RunContext | None:
@@ -36,8 +39,27 @@ def current() -> RunContext | None:
 
 
 def current_deadline() -> "Deadline | None":
+    st = _STAGE.get()
+    if st is not None:
+        return st
     c = _CTX.get()
     return c.deadline if c else None
+
+
+@contextmanager
+def stage(deadline: "Deadline | None"):
+    """Bind a stage's child deadline for everything called inside (tasks and sync threads inherit it)."""
+    if deadline is None:
+        yield None
+        return
+    outer = current_deadline()
+    if outer is not None and deadline.end_monotonic > outer.end_monotonic:
+        deadline = outer                                    # a stage can never outlive its parent
+    token = _STAGE.set(deadline)
+    try:
+        yield deadline
+    finally:
+        _STAGE.reset(token)
 
 
 def current_gateway() -> "ProviderGateway | None":

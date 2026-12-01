@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import execution
+from .procs import ProcessFailed, run_bounded
 from .schemas import (Brief, Candidate, NextAction, Plan, Preservation, SemanticReport, ToolCall, VisualCheck,
                       VisualReport)
 
@@ -40,6 +41,11 @@ log = logging.getLogger("core.modules")
 UNTERMINATED: list[dict] = []        # process-wide record of abandoned sync calls (cannot be killed)
 _ABANDONED: list[threading.Thread] = []
 MAX_ABANDONED = int(os.environ.get("SLON_MAX_ABANDONED_THREADS", "8"))
+# Active + abandoned sync worker threads alive at once, process-wide (CORE-015). Cancellation cannot stop
+# a Python thread, so the bound must count threads that are still running, not only abandoned ones.
+MAX_LIVE = int(os.environ.get("SLON_MAX_SYNC_THREADS", "32"))
+_LIVE: set[threading.Thread] = set()
+_LIVE_LOCK = threading.Lock()
 
 
 class TooManyAbandonedCalls(RuntimeError):
@@ -51,6 +57,17 @@ def abandoned_alive() -> int:
     return len(_ABANDONED)
 
 
+def live_threads() -> int:
+    with _LIVE_LOCK:
+        for t in [t for t in _LIVE if not t.is_alive()]:
+            _LIVE.discard(t)
+        return len(_LIVE)
+
+
+class ModuleUnavailable(RuntimeError):
+    """A production module is missing and stubs were not explicitly allowed (CORE-017)."""
+
+
 async def call(fn: Callable, **kw) -> Any:
     """Await an async module function, or run a sync one on its OWN daemon thread.
 
@@ -58,14 +75,20 @@ async def call(fn: Callable, **kw) -> Any:
     a slot that later work needs (EXE-009). Python cannot stop a running thread: if the awaiting task is
     cancelled while the thread is alive, the call is recorded as unterminated (here and in the run
     context), never reported as stopped. The run context is copied into the thread."""
+    stage_deadline = kw.get("deadline") if hasattr(kw.get("deadline"), "end_monotonic") else None
     if inspect.iscoroutinefunction(fn):
-        return await fn(**kw)
+        with execution.stage(stage_deadline):
+            return await fn(**kw)
     if abandoned_alive() >= MAX_ABANDONED:
         raise TooManyAbandonedCalls(f"{len(_ABANDONED)} abandoned sync calls still running (limit {MAX_ABANDONED}); "
                                     "not starting another")
+    if live_threads() >= MAX_LIVE:
+        raise TooManyAbandonedCalls(f"{MAX_LIVE} sync worker threads already alive (active + abandoned); "
+                                    "not starting another")
     loop = asyncio.get_running_loop()
     fut: asyncio.Future = loop.create_future()
-    ctx = contextvars.copy_context()
+    with execution.stage(stage_deadline):
+        ctx = contextvars.copy_context()          # the thread inherits the stage deadline (CORE-014)
     name = getattr(fn, "__qualname__", None) or getattr(getattr(fn, "func", None), "__qualname__", None) or repr(fn)
 
     def deliver(ok: bool, value: Any):
@@ -86,6 +109,8 @@ async def call(fn: Callable, **kw) -> Any:
 
     th = threading.Thread(target=runner, name=f"slon-call:{name}", daemon=True)
     started = time.monotonic()
+    with _LIVE_LOCK:
+        _LIVE.add(th)
     th.start()
     try:
         return await fut
@@ -123,22 +148,31 @@ def _load(pkg: str, fn: str) -> Callable | None:
     return getattr(m, fn, None)
 
 
-def load(stub: set[str] | None = None) -> Modules:
-    """stub = names forced to the stub ('creative', 'vision', 'semantic'), e.g. for tests."""
+def load(stub: set[str] | None = None, *, allow_fallback: bool = True) -> Modules:
+    """stub = names forced to the stub ('creative', 'vision', 'semantic'), e.g. for tests.
+
+    allow_fallback=False (production CLI/Backend): a required module that cannot be imported raises
+    ModuleUnavailable instead of silently becoming a stub; only names in `stub` use stubs (CORE-017)."""
     stub = stub or set()
     src: dict[str, str] = {}
+    missing: list[str] = []
 
     def pick(pkg, fn, fallback):
         real = None if pkg in stub else _load(pkg, fn)
+        if real is None and fallback is not None and pkg not in stub and not allow_fallback:
+            missing.append(f"{pkg}.{fn}")
         src[f"{pkg}.{fn}"] = f"{pkg}.{fn}" if real else (f"stub.{fn}" if fallback else "missing")
         return real or fallback
 
-    return Modules(render=pick("creative", "render", stub_render),
+    mods = Modules(render=pick("creative", "render", stub_render),
                    measure_visual=pick("vision", "measure", stub_measure_visual),
                    apply_visual=pick("vision", "apply", None),
                    repair_semantic=pick("semantic", "repair", None),
                    measure_semantic=pick("semantic", "measure", stub_measure_semantic),
                    sources=src)
+    if missing:
+        raise ModuleUnavailable("production modules unavailable (no silent stub): " + ", ".join(missing))
+    return mods
 
 
 # ── stubs: honest placeholders, clearly marked in their output ──────────────────────────────────
@@ -160,16 +194,21 @@ def stub_render(*, plan: Plan, brief: Brief, feedback: NextAction | None = None,
                "-i", f"color=c=0x{(37 * (i + 1) + 40 * rnd) % 200 + 30:02x}2030:s={w}x{h}:d={s.duration_s}"]
         tail = ["-r", "24", "-pix_fmt", "yuv420p", str(p)]
         try:
-            subprocess.run(src + ["-vf", f"drawtext=text='{txt}':fontcolor=white:fontsize={h // 18}"
-                                         f":x=(w-text_w)/2:y=(h-text_h)/2"] + tail, check=True, timeout=60)
-        except subprocess.CalledProcessError:
+            run_bounded(src + ["-vf", f"drawtext=text='{txt}':fontcolor=white:fontsize={h // 18}"
+                                      f":x=(w-text_w)/2:y=(h-text_h)/2"] + tail, timeout_s=60,
+                        deadline=execution.current_deadline(), operation="stub.card", check=True)
+        except ProcessFailed as e:
+            if e.result.timed_out:
+                raise
             # some ffmpeg builds (e.g. Windows without fontconfig) crash in drawtext: plain colour card
-            subprocess.run(src + tail, check=True, timeout=60)
+            run_bounded(src + tail, timeout_s=60, deadline=execution.current_deadline(), operation="stub.card",
+                        check=True)
         parts.append(p)
     lst = Path(workdir) / f"stub-r{rnd}.txt"
     lst.write_text("".join(f"file '{p.name}'\n" for p in parts))
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst.name,
-                    "-c", "copy", out.name], check=True, cwd=workdir)
+    run_bounded(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst.name,
+                 "-c", "copy", out.name], timeout_s=60, deadline=execution.current_deadline(),
+                operation="stub.concat", cwd=str(workdir), check=True)
     return Candidate(brief_id=plan.brief_id, plan_id=plan.plan_id, parent_id=parent.candidate_id if parent else None,
                      round=rnd, asset_uri=str(out), duration_s=sum(s.duration_s for s in plan.shots),
                      model="stub/ffmpeg-title-cards", prompt=feedback.instructions if feedback else plan.concept,
@@ -187,9 +226,10 @@ def stub_measure_visual(*, candidate: Candidate, plan: Plan, workdir: Path, **kw
     ok = Path(candidate.asset_uri).exists() if not candidate.asset_uri.startswith("http") else True
     probe = {}
     if ok and shutil.which("ffprobe") and not candidate.asset_uri.startswith("http"):
-        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
-                              candidate.asset_uri], capture_output=True, text=True)
-        probe["duration_s"] = float(out.stdout.strip() or 0)
+        out = run_bounded(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                           candidate.asset_uri], timeout_s=30, deadline=execution.current_deadline(),
+                          operation="stub.ffprobe")
+        probe["duration_s"] = float(out.stdout.decode().strip() or 0) if out.ok else None
     base = 0.55 + 0.1 * candidate.round
     checks = [VisualCheck(name=n, score=min(1.0, round(base + r.uniform(-0.1, 0.15), 3)), severity="info",
                           evidence="STUB score, not measured") for n in ("composition", "exposure", "stability")]

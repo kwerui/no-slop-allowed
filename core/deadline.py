@@ -31,6 +31,16 @@ class DeadlineExceeded(Exception):
         self.operation, self.needed_s, self.remaining_s = operation, needed_s, remaining_s
 
 
+def _seconds(name: str, v, *, allow_inf: bool = False) -> float:
+    """Finite, non-negative seconds (CORE-010): NaN, negative, bool and non-numbers are refused."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        raise ValueError(f"{name} must be a number of seconds, got {type(v).__name__}")
+    v = float(v)
+    if math.isnan(v) or v < 0 or (math.isinf(v) and not allow_inf):
+        raise ValueError(f"{name} must be finite and >= 0, got {v}")
+    return v
+
+
 class Deadline:
     """Absolute end time on a monotonic clock. Immutable; children are never later than their parent."""
 
@@ -46,24 +56,31 @@ class Deadline:
     # construction ------------------------------------------------------------------------------
     @classmethod
     def after(cls, budget_s: float, *, clock: Clock = time.monotonic, name: str = "run") -> "Deadline":
-        return cls(clock() + max(0.0, float(budget_s)), clock=clock, budget_s=float(budget_s), name=name)
+        budget_s = _seconds("budget_s", budget_s)
+        return cls(clock() + budget_s, clock=clock, budget_s=budget_s, name=name)
 
     @classmethod
     def from_env(cls, budget_s: float, *, clock: Clock = time.monotonic, wall: Clock = time.time,
                  env: dict | None = None) -> "Deadline":
         """min(now + budget_s, SLON_DEADLINE_EPOCH) — the earlier end always wins."""
         env = os.environ if env is None else env
-        end = clock() + max(0.0, float(budget_s))
+        budget_s = _seconds("budget_s", budget_s)
+        end = clock() + budget_s
         epoch = env.get("SLON_DEADLINE_EPOCH", "").strip()
         if epoch:
             try:
-                end = min(end, clock() + (float(epoch) - wall()))
+                e = float(epoch)
             except ValueError:
-                pass                                            # malformed value: ignore, keep the budget
+                raise ValueError(f"SLON_DEADLINE_EPOCH={epoch!r} is not a number") from None
+            if not math.isfinite(e):
+                raise ValueError(f"SLON_DEADLINE_EPOCH must be finite, got {epoch!r}")
+            end = min(end, clock() + (e - wall()))
         return cls(end, clock=clock, budget_s=float(budget_s))
 
     def child(self, cap_s: float, *, reserve_s: float = 0.0, name: str = "child") -> "Deadline":
         """A sub-deadline for one stage: at most cap_s from now and never past parent minus reserve."""
+        _seconds("cap_s", cap_s, allow_inf=True)
+        _seconds("reserve_s", reserve_s)
         return Deadline(self._clock() + self.clip(cap_s, reserve_s), clock=self._clock, budget_s=cap_s, name=name)
 
     # queries -----------------------------------------------------------------------------------
@@ -82,6 +99,8 @@ class Deadline:
 
     def clip(self, cap_s: float | None = None, reserve_s: float = 0.0) -> float:
         """Allowance for an operation starting now: max(0, min(cap_s, remaining - reserve_s))."""
+        if reserve_s != reserve_s or (cap_s is not None and cap_s != cap_s):
+            return 0.0                                          # NaN never grants time
         left = self.remaining() - max(0.0, reserve_s)
         if cap_s is not None and not math.isinf(cap_s):
             left = min(left, cap_s)
