@@ -11,7 +11,7 @@ def reference_keyframe_route():
     return ModelRoute('fal-ai/flux-2/edit', 'keyframe',
         'https://fal.ai/models/fal-ai/flux-2/edit/api', 'image_urls', 4,
         arguments={'image_size': {'width':1280, 'height':720}, 'num_images':1,
-                   'output_format':'png', 'enable_prompt_expansion':False})
+                   'output_format':'png', 'enable_prompt_expansion':False}, requires_references=True)
 
 
 def motion_comparison_routes():

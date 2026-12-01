@@ -1,0 +1,73 @@
+{
+  "kind": "OFFLINE_REFERENCE_EDIT_NOT_AI_GENERATED",
+  "source_sha256": "0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451",
+  "video_sha256": "80adeed59689cf7093aa70ac0f39835180df69b1740da8a1a1427f2c60b73d61",
+  "duration_s": 14.0,
+  "frames": 336,
+  "width": 960,
+  "height": 540,
+  "fps": "24/1",
+  "codecs": [
+    "h264",
+    "aac"
+  ],
+  "qc": {
+    "technical_pass": true,
+    "decision": "pending_core",
+    "note": "Technical file QC only (decode, timing, format, loudness measurements). It is not an evaluation of creative or advertising quality and does not accept the video: the decision belongs to core (Nikolay).",
+    "warnings": [],
+    "loudness": {
+      "integrated_lufs": -16.2,
+      "true_peak_dbtp": -5.8,
+      "loudness_range_lu": 4.4,
+      "target": {
+        "target_lufs": -16.0,
+        "true_peak_dbtp": -1.5,
+        "lra": null,
+        "tolerance_lu": 1.0,
+        "true_peak_tolerance_db": 0.5
+      },
+      "normalization": {
+        "applied": true,
+        "normalization_type": "linear",
+        "target": {
+          "target_lufs": -16.0,
+          "true_peak_dbtp": -1.5,
+          "lra": null,
+          "tolerance_lu": 1.0,
+          "true_peak_tolerance_db": 0.5
+        },
+        "lra_target": 5.0,
+        "pass1": {
+          "input_i": "-32.06",
+          "input_tp": "-21.83",
+          "input_lra": "5.00",
+          "input_thresh": "-42.31",
+          "target_offset": "0.64"
+        },
+        "pass2": {
+          "output_i": "-16.21",
+          "output_tp": "-5.77",
+          "output_lra": "5.00",
+          "normalization_type": "linear"
+        }
+      }
+    },
+    "failed_checks": []
+  },
+  "evaluation_contract": "2.1",
+  "evaluation_checkpoint": "c2f8adabb6a6499b58f89d352c801291c32384a3",
+  "evaluation_limitations": [
+    "A2 contract consumed; offline fixture judgements only, no independent perceptual certification",
+    "No live AI generation quality evidence",
+    "CC0 source is not an approved brand/product reference",
+    "Audio composed locally; not a professionally mastered music library asset"
+  ],
+  "tests": {
+    "combined": "210 passed, 1 warning (71.79s)",
+    "final_focused": "166 passed, 1 warning (31.30s)"
+  },
+  "video_committed": false,
+  "paid_requests": 0,
+  "external_uploads": 0
+}

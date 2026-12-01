@@ -17,7 +17,7 @@ import wave
 from PIL import Image, ImageDraw, ImageFont
 from agent.planner import read_brief, fallback_concept
 from core.deadline import Deadline
-from core.schemas import DefectEvidence
+from core.schemas import EvaluationReport, CheckResult, UsableInterval
 from .media import digest, process
 from .planning import ground_brief, select_concept, to_plan
 from .production import render
@@ -136,10 +136,18 @@ async def build(out):
         'production_output': {'width': 960, 'height': 540, 'fps': '24/1'}})
     # This is explicitly a local fixture adapter, not Agent A's unshipped visual evaluator.
     async def local_fixture_evaluator(*, asset, shot, **_):
-        common = dict(candidate_sha256=asset.sha256, shot_ids=[shot.shot_id], stage=asset.stage,
-            state='PASS', confidence=1, evidence_refs=[str(source)], method='offline-source-provenance-fixture; not independent AI identity evaluation')
-        return [DefectEvidence(requirement_ids=[f'technical:{asset.asset_id}', f'identity:{shot.shot_id}', f'motion:{shot.shot_id}'],
-            observed={'usable_intervals': [{'start_s': 0, 'end_s': 4, 'action_range_s': [0,4], 'quality': 0}]}, **common)]
+        checks = [CheckResult(check_id=cid,family=family,mandatory=True,state='PASS',
+            shot_ids=[shot.shot_id],confidence=1,evidence=[str(source)],
+            time_s=(0,4) if family=='action' else None,
+            method='offline-source-fixture; not independent AI identity evaluation')
+            for cid,family in [('technical:decode','technical'),('identity@'+shot.shot_id,'identity'),
+                               ('action:'+shot.shot_id,'action')]]
+        return EvaluationReport(kind='clip' if asset.stage=='motion' else 'keyframe',subject_uri=asset.uri,
+            subject_sha256=asset.sha256,plan_id=plan.plan_id,shot_ids=[shot.shot_id],checks=checks,
+            reference_hashes={r.reference_id:r.sha256 for r in plan.references if r.reference_id in shot.reference_ids},
+            usable_intervals=[UsableInterval(start_s=0,end_s=4,action_state='PASS',
+                action_evidence='Offline fixture source progression, no generated quality claim')],
+            evaluator_version='OFFLINE_SOURCE_FIXTURE_A2')
     candidate = await render(plan=plan, brief=brief, workdir=out/'work', deadline=Deadline.after(180),
                              evaluate_asset=local_fixture_evaluator)
     shutil.copyfile(candidate.asset_uri, out/'flower-reference-edit.mp4')
@@ -147,7 +155,7 @@ async def build(out):
     (out/'concepts.json').write_text(json.dumps({'concepts': proposals, 'selection': selection}, indent=2), encoding='utf-8')
     (out/'verification.json').write_text(json.dumps({'kind': 'OFFLINE_REFERENCE_EDIT_NOT_AI_GENERATED',
         'source_sha256': digest(source), 'references': refs, 'candidate': candidate.model_dump(mode='json'),
-        'limitations': ['A2 evaluator unavailable; fixture adapter only', 'No live AI generation quality evidence',
+        'limitations': ['A2 contract consumed; offline fixture judgements only, no independent perceptual certification', 'No live AI generation quality evidence',
                         'CC0 source is not an approved brand/product reference', 'Audio composed locally; not a professionally mastered music library asset']}, indent=2), encoding='utf-8')
     # Actual rendered frames, rather than a pre-render storyboard illustration.
     sheet = Image.new('RGB', (960, 540))

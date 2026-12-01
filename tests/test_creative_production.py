@@ -9,7 +9,7 @@ from PIL import Image
 from agent.planner import plan as async_plan, fallback_concept
 from core.deadline import Deadline
 from core.providers import ProviderGateway, TransportResult
-from core.schemas import Brief, DefectEvidence, NextAction, RepairTarget
+from core.schemas import Brief, EvaluationReport, CheckResult, UsableInterval, NextAction, RepairTarget
 from creative.media import digest, inspect_media
 from creative.planning import ground_brief, select_concept, to_plan
 from creative.production import ModelRoute, render, revision_scope, select_interval
@@ -37,11 +37,17 @@ class FakeTransport:
         return True
 
 
-async def fake_evaluator(*, asset, shot, **kw):
-    return [DefectEvidence(state='PASS', candidate_sha256=asset.sha256, shot_ids=[shot.shot_id], stage=asset.stage,
-        requirement_ids=[f'technical:{asset.asset_id}', f'identity:{shot.shot_id}', f'motion:{shot.shot_id}'],
-        evidence_refs=['mock:evaluator-not-real-quality'], confidence=1, method='MOCK',
-        observed={'usable_intervals': [{'start_s': 0, 'end_s': 5, 'action_range_s': [1,2], 'quality': .8}]})]
+async def fake_evaluator(*, asset, shot, plan, **kw):
+    checks=[CheckResult(check_id=cid,family=family,mandatory=True,state='PASS',shot_ids=[shot.shot_id],
+        confidence=1,evidence=['mock:not-real-quality'],method='MOCK',
+        time_s=(1,2) if family=='action' else None)
+        for cid,family in [('technical:decode','technical'),('identity@'+shot.shot_id,'identity'),
+                           ('action:'+shot.shot_id,'action'),('camera:'+shot.shot_id,'camera')]]
+    return EvaluationReport(kind='clip' if asset.stage=='motion' else 'keyframe',subject_uri=asset.uri,
+        subject_sha256=asset.sha256,plan_id=plan.plan_id,shot_ids=[shot.shot_id],
+        reference_hashes={r.reference_id:r.sha256 for r in plan.references if r.reference_id in shot.reference_ids},
+        checks=checks,usable_intervals=[UsableInterval(start_s=0,end_s=5,action_state='PASS',
+            action_evidence='MOCK localized action',confidence=1)],evaluator_version='MOCK_A2')
 
 
 @pytest.fixture
@@ -84,7 +90,7 @@ def setup(tmp_path, monkeypatch):
         return to_plan(brief, chosen, direction, selected, 4, capabilities=caps)
     transport = FakeTransport(image, video)
     routes = {'keyframe': ModelRoute('mock/image', 'keyframe', 'mock:API-schema', 'image_urls', 4),
-              'motion': ModelRoute('mock/motion', 'motion', 'mock:API-schema', 'image_url', 1)}
+              'motion': ModelRoute('mock/motion', 'motion', 'mock:API-schema', 'image_url', 1,arguments={'duration':5})}
     async def execute(p, **kwargs):
         return await render(plan=p, brief=brief, workdir=tmp_path/'work', deadline=Deadline.after(60),
             gateway=ProviderGateway(transport), routes=routes, render_fn=renderer,
@@ -129,7 +135,9 @@ def test_reference_prerequisites(setup, failure):
 
 def test_keyframe_evaluation_blocks_animation(setup):
     s=setup
-    async def reject(**kw):return []
+    async def reject(**kw):
+        report=await fake_evaluator(**kw)
+        return report.model_copy(update={'checks':[CheckResult(check_id='technical:decode',family='technical',mandatory=True,state='FAIL')]})
     with pytest.raises(ValueError,match='required asset check'):
         run(s.execute(s.make(),evaluate_asset=reject))
     assert [x[0] for x in s.transport.calls]==['mock/image']
@@ -174,6 +182,8 @@ def test_modalities_use_only_required_provider_stages(setup, mode, requests):
         assert c.assets[0].reference_hashes==[digest(s.image)]
     if mode=='generated_video':
         assert c.assets[1].source_hashes==[c.assets[0].sha256]
+        assert c.assets[1].conditioning['input_hashes']==[c.assets[0].sha256]
+        assert c.assets[0].conditioning['input_ids']==['ref-flower']
         assert 'image_url' in s.transport.calls[1][1]
         assert s.boards[0]['storyboard']['shots'][0]['source_in_s']==0
 
@@ -234,7 +244,13 @@ def test_cache_integrity_and_verified_reuse(setup):
 
 def test_interval_must_contain_action_and_fit_duration(setup):
     s=setup;shot=s.make().shots[0]
-    def report(intervals):return [DefectEvidence(state='PASS',requirement_ids=['motion:s1'],observed={'usable_intervals':intervals})]
+    def report(intervals):
+        interval=intervals[0]
+        return EvaluationReport(kind='clip',subject_uri='mock',
+            checks=[CheckResult(check_id='action:s1',family='action',mandatory=True,state='PASS',
+                time_s=interval.get('action_range_s'))],
+            usable_intervals=[UsableInterval(start_s=interval['start_s'],end_s=interval['end_s'],
+                action_state='PASS',action_evidence='MOCK fixture')])
     assert select_interval(shot,8,report([{'start_s':2,'end_s':7,'action_range_s':[4,5],'quality':1}]))==2
     for interval in [{'start_s':0,'end_s':2,'action_range_s':[0,1]},
                      {'start_s':0,'end_s':5,'action_range_s':[0,5]},
@@ -246,9 +262,9 @@ def test_interval_must_contain_action_and_fit_duration(setup):
 def test_hash_mismatched_evaluation_is_rejected(setup):
     s=setup
     async def stale(**kwargs):
-        reports=await fake_evaluator(**kwargs)
-        return [d.model_copy(update={'candidate_sha256':'wrong'}) for d in reports]
-    with pytest.raises(ValueError,match='required asset'):run(s.execute(s.make(),evaluate_asset=stale))
+        report=await fake_evaluator(**kwargs)
+        return report.model_copy(update={'subject_sha256':'wrong'})
+    with pytest.raises(ValueError,match='binding mismatch'):run(s.execute(s.make(),evaluate_asset=stale))
 
 
 def test_final_technical_qc_failure_is_not_a_candidate(setup):
@@ -333,3 +349,33 @@ def test_unchanged_graphic_asset_is_preserved(setup):
     child=run(s.execute(p,parent=parent,feedback=f))
     assert child.assets[0].sha256==parent.assets[0].sha256
     assert child.assets[0].parent_asset_id==parent.assets[0].asset_id
+
+
+def test_published_a2_evaluator_adapter_uses_real_local_keyframe_checks(setup):
+    from core.evaluation import Analyzers, Judgement
+    from core.schemas import MediaAsset
+    from creative.evaluation_adapter import asset_evaluator
+    from creative.production import evaluate
+    s=setup;p=s.make();shot=p.shots[0]
+    image=Path(__file__).resolve().parents[1]/'creative/fixtures/flower-reference-start.jpg'
+    asset=MediaAsset(shot_id=shot.shot_id,stage='keyframe',uri=str(image),sha256=digest(image),
+        intended_media_type='image',actual_media_type='image')
+    def judge(*args,**kw):
+        return Judgement('PASS',confidence=1,evidence=('MOCK perception only',),method='MOCK')
+    analyzers=Analyzers(ocr=lambda *a,**k:[],identity=judge,
+        inspect_image=lambda path,questions,**kw:{q.question_id:judge() for q in questions})
+    report=run(evaluate(asset,shot,p,asset_evaluator(analyzers),Deadline.after(30)))
+    assert report.eligible and report.evaluator_version=='unflat-eval/2.1.0'
+    assert any(c.check_id=='technical:decode' and c.method!='MOCK' for c in report.checks)
+    with pytest.raises(ValueError,match='required asset check'):
+        run(evaluate(asset,shot,p,asset_evaluator(Analyzers()),Deadline.after(30)))
+
+
+def test_route_requires_real_reference_and_sufficient_duration(setup):
+    from creative.routes import reference_keyframe_route
+    s=setup
+    with pytest.raises(ValueError,match='requires reference'):
+        reference_keyframe_route().validate('keyframe',[])
+    s.routes['motion']=ModelRoute('mock/motion','motion','mock:API','image_url',1,arguments={'duration':2})
+    with pytest.raises(ValueError,match='duration is insufficient'):run(s.execute(s.make()))
+    assert not s.transport.calls

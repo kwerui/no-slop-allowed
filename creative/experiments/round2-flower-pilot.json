@@ -92,7 +92,8 @@
       "output_format": "png",
       "enable_prompt_expansion": false
     },
-    "cost_estimate_usd": null
+    "cost_estimate_usd": null,
+    "requires_references": true
   },
   "motion_routes": {
     "kling-2.5-turbo": {
@@ -104,7 +105,8 @@
       "arguments": {
         "duration": "5"
       },
-      "cost_estimate_usd": 0.35
+      "cost_estimate_usd": 0.35,
+      "requires_references": false
     },
     "h3-max": {
       "endpoint": "minimax/h3-max/image-to-video",
@@ -117,7 +119,8 @@
         "resolution": "768P",
         "prompt_expansion_mode": "disabled"
       },
-      "cost_estimate_usd": 0.15
+      "cost_estimate_usd": 0.15,
+      "requires_references": false
     }
   },
   "comparison": "Same two accepted keyframe byte hashes, prompts and 5s request duration on both routes. Record different native resolutions; normalize viewing canvas only. Randomize blind route labels. No superiority claim before results.",
@@ -172,12 +175,14 @@
   "acceptance": "Both motion shots pass every mandatory check. Only eligible clips enter a 14s edit. Independent review finds no critical defect and clear progression; Agent A owns final acceptance.",
   "stop_conditions": [
     "No paid/upload authorization",
-    "Missing A2 evaluator or authoritative financial admission",
+    "Missing configured A2 perception or authoritative financial admission",
     "Rejected keyframe: stop this initial pilot; no additional regeneration requests",
     "Unknown submission/timeout: retain record and stop, never automatically resubmit",
     "No suitable interval: fail route/shot rather than freeze or substitute still",
     "Unknown cost or unenforceable cap: stop before submission"
   ],
   "capability_status": "API input support verified; actual identity/action quality NOT_VERIFIED",
-  "offline_reference_edit": "python -m creative.reference_edit --out <local-directory>; filmed-footage edit, not AI quality evidence"
+  "offline_reference_edit": "python -m creative.reference_edit --out <local-directory>; filmed-footage edit, not AI quality evidence",
+  "evaluation_checkpoint_consumed": "c2f8adabb6a6499b58f89d352c801291c32384a3",
+  "required_action_localization": "A2 action/camera CheckResult.time_s or observed.action_range_s must bound the complete required action before trimming. A global action PASS alone is insufficient."
 }

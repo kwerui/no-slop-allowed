@@ -2,7 +2,7 @@
 
 Selectively restores 116f031's reference mapping, immutable media, verified cache
 and exact repair targeting. Does not restore its independent provider scheduler.
-Evaluation hook uses Core DefectEvidence; A2 adapter remains a named dependency.
+Evaluation uses the published Core 2.1 EvaluationReport and usable-interval contract.
 """
 from __future__ import annotations
 import base64
@@ -13,7 +13,7 @@ from fractions import Fraction
 from pathlib import Path
 import re
 from core.execution import current_gateway, current_deadline
-from core.schemas import Candidate, DefectEvidence, MediaAsset
+from core.schemas import Candidate, EvaluationReport, MediaAsset
 from .media import digest, fingerprint, inspect_media, materialize, process
 from .planning import ensure_generation_ready, instructions_for
 
@@ -27,12 +27,15 @@ class ModelRoute:
     max_references: int = 0
     arguments: dict = field(default_factory=dict)
     cost_estimate_usd: float | None = None
+    requires_references: bool = False
 
     def validate(self, stage, references):
         if self.stage != stage or not self.endpoint or not self.evidence_url:
             raise ValueError('Route lacks stage/capability evidence')
         if references and (not self.reference_field or len(references) > self.max_references):
             raise ValueError('Route cannot condition on required references')
+        if self.requires_references and not references:
+            raise ValueError('Route requires reference input')
 
 
 def locked_references(plan, shot):
@@ -122,52 +125,63 @@ def stage_feedback(feedback, sid, stage):
     return feedback.model_copy(update={'instructions':'\n'.join(own) or feedback.instructions})
 
 
-def select_interval(shot, duration_s, reports, *, fps=24):
-    """Choose one continuous evaluated window containing the full required action."""
-    requirement = f'motion:{shot.shot_id}'
-    evidence = [d for d in reports if requirement in d.requirement_ids and d.state == 'PASS']
+def select_interval(shot, duration_s, report, *, fps=24):
+    """Use A2 intervals; cropping additionally needs localized complete-action evidence.
+
+    A global action PASS alone does not prove that an arbitrary crop retains it.
+    time_s/observed.action_range_s are existing CheckResult fields, not a new schema.
+    """
+    ranges = []
+    for check in report.checks:
+        if check.family in {'action','camera'} and check.state == 'PASS':
+            value = check.observed.get('action_range_s') or check.time_s
+            if value and len(value) == 2:
+                ranges.append(value)
     windows = []
-    for report in evidence:
-        for interval in report.observed.get('usable_intervals', []):
-            start, end = interval.get('start_s'), interval.get('end_s')
-            action = interval.get('action_range_s')
-            quality = interval.get('quality', 0)
-            numbers = [start, end, quality, *(action or [])]
-            if any(isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) for x in numbers):
-                continue
-            if not 0 <= start < end <= duration_s or end - start + 1e-6 < shot.duration_s:
-                continue
-            # No temporal crop may discard action onset/completion, including camera action.
-            if not action or len(action) != 2 or not start <= action[0] <= action[1] <= end:
-                continue
-            low, high = max(start, action[1] - shot.duration_s), min(action[0], end - shot.duration_s)
-            start_tick = math.ceil(low * fps - 1e-8)
-            end_tick = math.floor(high * fps + 1e-8)
-            if start_tick <= end_tick:
-                aligned = start_tick / fps
-                windows.append((quality, -aligned, aligned))
+    for interval in report.usable_intervals:
+        if interval.action_state != 'PASS' or not interval.action_evidence:
+            continue
+        start, end = interval.start_s, interval.end_s
+        action = (min(r[0] for r in ranges),max(r[1] for r in ranges)) if ranges else None
+        if action is None and start == 0 and abs(duration_s-shot.duration_s) < 1e-6:
+            action = (0,duration_s)  # no temporal crop at all
+        numbers = [start,end,*(action or [])]
+        if any(isinstance(x,bool) or not isinstance(x,(int,float)) or not math.isfinite(x) for x in numbers):
+            continue
+        if not 0 <= start < end <= duration_s + 1e-6 or end-start + 1e-6 < shot.duration_s:
+            continue
+        if not action or not start <= action[0] <= action[1] <= end:
+            continue
+        low,high = max(start,action[1]-shot.duration_s),min(action[0],end-shot.duration_s)
+        first,last = math.ceil(low*fps-1e-8),math.floor(high*fps+1e-8)
+        if first <= last:
+            aligned=first/fps
+            windows.append((-len(interval.defects),interval.confidence or 0,-aligned,aligned))
     if not windows:
-        raise ValueError('No continuous usable interval preserves required action; targeted regeneration needed')
-    return max(windows)[2]
+        raise ValueError('No continuous usable interval preserves required action; targeted regeneration or localized evaluation needed')
+    return max(windows)[-1]
 
 
 async def evaluate(asset, shot, plan, evaluator, deadline):
     if evaluator is None:
-        raise ValueError('NOT_VERIFIED: A2 asset evaluation adapter required')
+        raise ValueError('NOT_VERIFIED: configured A2 asset evaluator required')
     raw = await evaluator(asset=asset, shot=shot, plan=plan, deadline=deadline)
-    reports = [d if isinstance(d, DefectEvidence) else DefectEvidence.model_validate(d) for d in raw]
-    required = [f'technical:{asset.asset_id}']
-    if shot.identity_ids:
-        required.append(f'identity:{shot.shot_id}')
-    if asset.stage == 'motion' and shot.motion_requirement not in {'none', 'unspecified'}:
-        required.append(f'motion:{shot.shot_id}')
-    for rid in required:
-        checks = [d for d in reports if rid in d.requirement_ids]
-        if not checks or any(d.state != 'PASS' or d.candidate_sha256 != asset.sha256 or
-            d.stage != asset.stage or shot.shot_id not in d.shot_ids or not d.evidence_refs or
-            d.confidence is None or d.confidence <= 0 for d in checks):
-            raise ValueError('NOT_VERIFIED/FAIL required asset check: ' + rid)
-    return reports
+    report = raw if isinstance(raw,EvaluationReport) else EvaluationReport.model_validate(raw)
+    expected_kind = 'clip' if asset.stage == 'motion' else 'keyframe'
+    expected_refs = {r.reference_id:r.sha256 for r in locked_references(plan,shot)}
+    if report.kind != expected_kind or report.subject_sha256 != asset.sha256 or report.plan_id != plan.plan_id or report.shot_ids != [shot.shot_id] or report.reference_hashes != expected_refs:
+        raise ValueError('NOT_VERIFIED: A2 evaluation hash/plan/reference binding mismatch')
+    required = ['technical:decode']
+    if shot.identity_ids or shot.reference_ids:
+        required.append('identity@'+shot.shot_id)
+    if asset.stage == 'motion' and shot.motion_requirement in {'subject','subject_and_camera'}:
+        required.append('action:'+shot.shot_id)
+    if asset.stage == 'motion' and shot.motion_requirement in {'camera','subject_and_camera'}:
+        required.append('camera:'+shot.shot_id)
+    checks = {c.check_id:c for c in report.checks}
+    if not report.eligible or any(rid not in checks or checks[rid].state!='PASS' or not checks[rid].mandatory for rid in required):
+        raise ValueError('NOT_VERIFIED/FAIL required asset check: '+','.join(c.check_id for c in report.blocking))
+    return report
 
 
 def _copy_verified(asset, root):
@@ -232,14 +246,18 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
         requested_model=route.endpoint, actual_model=result.actual_model,
         attempt_ids=[a.attempt_id for a in result.attempts],
         source_hashes=[source.sha256] if source else [], reference_hashes=[r.sha256 for r in refs],
-        provider_request_id=result.request_id, metadata=meta)
-    reports = await evaluate(asset, shot, plan, evaluate_asset, deadline)
-    return asset.model_copy(update={'validation': 'PASS', 'evaluation': [d.model_dump(mode='json') for d in reports]})
+        provider_request_id=result.request_id, metadata=meta, keyframe_uri=source.uri if source else None,
+        parent_asset_id=source.asset_id if source else None,
+        conditioning={'mode':'validated_keyframe' if source else 'approved_references',
+            'input_hashes':[item.sha256 for item in inputs],
+            'input_ids':['asset:'+source.asset_id] if source else [r.reference_id for r in refs]})
+    report = await evaluate(asset, shot, plan, evaluate_asset, deadline)
+    return asset.model_copy(update={'validation': 'PASS', 'evaluation': report.model_dump(mode='json')})
 
 
 async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=None, gateway=None,
                  routes=None, provider_authorized=False, allow_reference_upload=False,
-                 evaluate_asset=None, download_hosts=(), render_fn=None, **kw):
+                 evaluate_asset=None, analyzers=None, download_hosts=(), render_fn=None, **kw):
     from rendering import render_storyboard
     from . import _font, _shot_prompt, _motion_prompt
     deadline = deadline or current_deadline()
@@ -257,6 +275,9 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     verify_preservation(plan, parent, scope)
     refs_by_shot = {s.shot_id: locked_references(plan, s) for s in plan.shots}
     routes = routes or {}
+    if evaluate_asset is None and analyzers is not None:
+        from .evaluation_adapter import asset_evaluator
+        evaluate_asset = asset_evaluator(analyzers)
     generated = [s for s in plan.shots if s.modality in {'generated_still', 'generated_video'} and
                  ({'keyframe','motion'} & scope.get(s.shot_id,set()))]
     if generated and (not provider_authorized or gateway is None):
@@ -271,6 +292,13 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
             if route is None:
                 raise ValueError('Missing explicit model route: ' + stage)
             route.validate(stage, refs_by_shot[shot.shot_id] if stage == 'keyframe' else [True])
+            if stage == 'motion':
+                try:
+                    requested_duration = float(route.arguments['duration'])
+                except (KeyError,TypeError,ValueError):
+                    raise ValueError('Motion route requires an explicit supported duration') from None
+                if not math.isfinite(requested_duration) or requested_duration < shot.duration_s:
+                    raise ValueError('Motion route duration is insufficient; freezing is prohibited')
         for ref in refs_by_shot[shot.shot_id]:
             await inspect_media(ref.uri, 'image', deadline=deadline)
     if parent and any('audio' in stages for stages in scope.values()):
@@ -280,7 +308,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     root.mkdir(parents=True, exist_ok=True)
     old_attempts = {a.attempt_id for a in gateway.attempts} if gateway else set()
     previous = {(a.shot_id, a.stage): a for a in parent.assets} if parent else {}
-    assets, board_shots = [], []
+    assets, board_shots, shot_reports = [], [], []
     cache_path = root / 'production.json'
     cache = json.loads(cache_path.read_text()) if cache_path.is_file() else {'assets': []}
     cached = {a['cache_key']: MediaAsset.model_validate(a) for a in cache['assets'] if a.get('cache_key')}
@@ -370,8 +398,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     asset = _copy_verified(asset, root)
                     await inspect_media(asset.uri, 'video' if wanted == 'motion' else 'image', deadline=deadline)
                     # Cache never substitutes a stale quality decision for current evaluation.
-                    reports = await evaluate(asset, shot, plan, evaluate_asset, deadline)
-                    asset = asset.model_copy(update={'evaluation': [d.model_dump(mode='json') for d in reports]})
+                    report = await evaluate(asset, shot, plan, evaluate_asset, deadline)
+                    asset = asset.model_copy(update={'evaluation': report.model_dump(mode='json')})
                 else:
                     asset = await _generate(shot=shot, stage=wanted, prompt=prompt, route=route, refs=refs,
                         source=source, root=root, gateway=gateway, deadline=deadline,
@@ -383,8 +411,9 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
             cache_path.write_text(json.dumps({'assets': [a.model_dump(mode='json') for a in assets]}, indent=2))
         meta = await inspect_media(final.uri, kind, deadline=deadline)
         if kind == 'video':
-            reports = await evaluate(final, shot, plan, evaluate_asset, deadline)
-            spec['source_in_s'] = select_interval(shot, meta['duration_s'], reports, fps=float(Fraction(output['fps']))) if shot.motion_requirement != 'none' else 0
+            report = await evaluate(final, shot, plan, evaluate_asset, deadline)
+            shot_reports.append(report.model_dump(mode='json'))
+            spec['source_in_s'] = select_interval(shot, meta['duration_s'], report, fps=float(Fraction(output['fps']))) if shot.motion_requirement != 'none' else 0
             if spec['source_in_s'] + shot.duration_s > meta['duration_s'] + 1e-6:
                 raise ValueError('Source clip too short; freezing is prohibited')
         spec['asset_id'] = final.asset_id
@@ -431,6 +460,6 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         tool_calls=[a.to_tool_call() for a in (gateway.attempts if gateway else [])
                     if a.attempt_id not in old_attempts and a.attempt_id in {i for x in assets for i in x.attempt_ids}],
         params={'creative_dir': str(root), 'repair_scope': {k: sorted(v) for k, v in scope.items()},
-                'plan_snapshot': plan.model_dump(mode='json'),
-                'render': result, 'evaluation_contract': 'Core DefectEvidence; A2 binding required'},
+                'plan_snapshot': plan.model_dump(mode='json'), 'shot_reports': shot_reports,
+                'render': result, 'evaluation_contract': '2.1', 'evaluation_checkpoint':'c2f8adabb6a6499b58f89d352c801291c32384a3'},
         producer='creative:modality-aware-v2')

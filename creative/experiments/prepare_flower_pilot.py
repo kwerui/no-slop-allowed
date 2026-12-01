@@ -62,13 +62,15 @@ async def prepare(directory):
         'independent_protocol':'Three blinded reviewers compare identity, action, composition, continuity and story usefulness against the same brief/reference frames. Record individual timestamped categorical findings. No fabricated preference statistics. Ties/insufficient evidence remain inconclusive.',
         'artistic_rubric':['specificity','originality','narrative clarity','cinematography','rhythm','typography','sound design','emotional effect'],
         'acceptance':'Both motion shots pass every mandatory check. Only eligible clips enter a 14s edit. Independent review finds no critical defect and clear progression; Agent A owns final acceptance.',
-        'stop_conditions':['No paid/upload authorization','Missing A2 evaluator or authoritative financial admission',
+        'stop_conditions':['No paid/upload authorization','Missing configured A2 perception or authoritative financial admission',
             'Rejected keyframe: stop this initial pilot; no additional regeneration requests',
             'Unknown submission/timeout: retain record and stop, never automatically resubmit',
             'No suitable interval: fail route/shot rather than freeze or substitute still',
             'Unknown cost or unenforceable cap: stop before submission'],
         'capability_status':'API input support verified; actual identity/action quality NOT_VERIFIED',
         'offline_reference_edit':'python -m creative.reference_edit --out <local-directory>; filmed-footage edit, not AI quality evidence'}
+    spec['evaluation_checkpoint_consumed']='c2f8adabb6a6499b58f89d352c801291c32384a3'
+    spec['required_action_localization']='A2 CheckResult.time_s or observed.action_range_s bounds the complete required action before trimming; global action PASS alone is insufficient.'
     (directory/'round2-flower-pilot.json').write_text(json.dumps(spec,indent=2),encoding='utf-8')
     print(json.dumps({'directory':str(directory),'references':references},indent=2))
 
