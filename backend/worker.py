@@ -129,6 +129,12 @@ def generated(context):
             registered = context.register(path, metadata={'role': 'generation_asset', 'owner_asset_id': item['asset_id']})
             entries.append({**item, 'backend_asset_id': registered['id'], 'uri': registered['url']})
         manifest.update(storyboard=board, assets=entries)
+        manifest['provenance']['storyboard_source'] = 'creative'
+    else:
+        # no production storyboard: the cut is exposed as ONE flattened clip and labelled as such, so it is
+        # never mistaken for the creative's shot structure (BE-033)
+        manifest['provenance']['storyboard_source'] = ('ingested_media' if context.job['kind'] == 'ingest'
+                                                       else 'flattened_generated_cut')
     if output.get('trace_path'):
         trace = context.register(output['trace_path'], mime='application/json', metadata={'role': 'trace'})
         manifest['trace_asset_id'] = trace['id']
@@ -190,6 +196,31 @@ def decomposed(context):
                          result={'layers': len(ids), 'source_asset_id': source_id})
 
 
+QC_PROBE_KEYS = ('width', 'height', 'nb_frames', 'video_codec')
+
+
+def verify_external_qc(artifact, path):
+    """An externally produced QC certifies only the file it measured (BE-036): it must come from the
+    renderer artifact schema, name the checked file, carry its probe measurements, and those measurements
+    must equal a fresh probe of THIS file. Stale or borrowed QC is rejected."""
+    from rendering.api import ARTIFACT_SCHEMA
+    qc = artifact['qc']
+    probe = (qc.get('measurements') or {}).get('probe') if isinstance(qc.get('measurements'), dict) else None
+    if artifact.get('schema') != ARTIFACT_SCHEMA or not isinstance(probe, dict) or not qc.get('checked_file'):
+        raise APIError('compositor_contract', 'External QC needs the renderer artifact schema, checked_file and probe measurements')
+    if Path(qc['checked_file']).name != Path(path).name:
+        raise APIError('stale_qc', 'External QC was measured on a different file')
+    actual = media_info(path)
+    for key in QC_PROBE_KEYS:
+        if probe.get(key) != actual.get(key):
+            raise APIError('stale_qc', f'External QC measurement {key} does not match the delivered file')
+    try:
+        if abs(float(probe.get('duration_s')) - float(actual.get('duration_s'))) > 0.05:
+            raise APIError('stale_qc', 'External QC duration does not match the delivered file')
+    except (TypeError, ValueError):
+        raise APIError('stale_qc', 'External QC duration is missing') from None
+
+
 def exported(context):
     from rendering import render_storyboard
     manifest = context.manifest
@@ -210,6 +241,7 @@ def exported(context):
                 raise APIError('compositor_integrity', 'Owner renderer artifact SHA-256 does not match actual output')
             if not isinstance(artifact.get('qc'), dict) or not isinstance(artifact['qc'].get('technical_pass'), bool):
                 raise APIError('compositor_contract', 'Owner artifact must include actual renderer technical QC')
+            verify_external_qc(artifact, path)
         else:
             if not adapted.get('storyboard') or not adapted.get('assets'):
                 raise APIError('compositor_contract', 'Compositor adapter must return renderer storyboard/assets or RenderArtifact')

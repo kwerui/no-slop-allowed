@@ -231,9 +231,11 @@ def test_invalid_manifest_is_rejected_in_the_finish_transaction(tmp_path):
     store = _store(tmp_path)
     project, job_id = _job(store)
     lease = store.claim(job_id)
-    for bad in ({'assets': 'x'}, {'assets': [{'uri': 'no-id'}]}, {'source_asset_id': 3}, {'x': float('inf')}):
+    base = store.version(project['id'], store.job(job_id)['base_version'])['manifest']
+    for bad in ({'assets': 'x'}, {'assets': [{'uri': 'no-id'}]}, {'source_asset_id': 3}, {'x': float('inf')},
+                {'schema': 'other'}):
         with pytest.raises(APIError) as e:
-            store.finish(job_id, lease, manifest=bad, result={'source_asset_id': 'a'})
+            store.finish(job_id, lease, manifest={**base, **bad}, result={'source_asset_id': 'a'})
         assert e.value.code == 'invalid_manifest'
     assert store.job(job_id)['state'] == 'running' and store.project(project['id'])['current_version'] is not None
 
@@ -243,7 +245,8 @@ def test_child_decomposition_gets_remaining_time_or_is_skipped(tmp_path):
     store = _store(tmp_path)
     _, job_id = _job(store, timeout=60)
     lease = store.claim(job_id)
-    store.finish(job_id, lease, manifest={'assets': [], 'layers': []}, result={'source_asset_id': 'a'})
+    manifest = store.version(store.job(job_id)['project_id'], store.job(job_id)['base_version'])['manifest']
+    store.finish(job_id, lease, manifest=manifest, result={'source_asset_id': 'a'})
     child = store.job(store.job(job_id)['result']['decomposition_job_id'])
     assert 0 < child['timeout_s'] < 60
 
@@ -251,7 +254,8 @@ def test_child_decomposition_gets_remaining_time_or_is_skipped(tmp_path):
     lease = store.claim(late)
     with store.db(write=True) as db:                                      # the workflow already used 58 s
         db.execute('UPDATE jobs SET started=? WHERE id=?', (time.time() - 58, late))
-    store.finish(late, lease, manifest={'assets': [], 'layers': []}, result={'source_asset_id': 'a'})
+    manifest = store.version(store.job(late)['project_id'], store.job(late)['base_version'])['manifest']
+    store.finish(late, lease, manifest=manifest, result={'source_asset_id': 'a'})
     result = store.job(late)['result']
     assert 'decomposition_job_id' not in result and result['decomposition_skipped']['code'] == 'insufficient_time'
 
@@ -635,3 +639,176 @@ def test_integrity_hash_streams_large_files(tmp_path):
         for block in iter(lambda: f.read(1 << 20), b''):
             digest.update(block)
     assert found['sha256'] == digest.hexdigest() and path.stat().st_size == 24 * 1024 * 1024
+
+
+# ── BE-020: manifest entries are bound to this project's registered assets, unique and hash-exact ───
+def test_manifest_relations_are_validated(tmp_path):
+    store = _store(tmp_path)
+    project = store.create_project({'text': 'm'})
+    other = store.create_project({'text': 'o'})
+    f = tmp_path / 'x.bin'
+    f.write_bytes(b'x')
+    mine = store.register_file(project['id'], f)
+    theirs = store.register_file(other['id'], f)
+    current = store.project(project['id'])['current_version']
+    base = store.version(project['id'], current)['manifest']
+    entry = {'asset_id': 'e1', 'backend_asset_id': mine['id'], 'sha256': mine['sha256'], 'kind': 'video'}
+    store.save(project['id'], current, {**base, 'assets': [entry], 'source_asset_id': mine['id']})
+    current = store.project(project['id'])['current_version']
+    for bad in ({'assets': [entry, dict(entry)]},                                        # duplicate id
+                {'assets': [{**entry, 'sha256': 'f' * 64}]},                              # wrong hash
+                {'assets': [{**entry, 'backend_asset_id': theirs['id']}]},                # other project
+                {'source_asset_id': theirs['id']},
+                {'layers': [{'layer_id': 'L'}, {'layer_id': 'L'}]}):
+        with pytest.raises(APIError):
+            store.save(project['id'], current, {**base, 'assets': [entry], **bad})
+
+
+# ── BE-036: external QC certifies only the file it measured ─────────────────────────────────────────
+def test_external_qc_must_match_the_delivered_file(tmp_path):
+    import shutil
+    from rendering.api import ARTIFACT_SCHEMA
+    from backend.worker import verify_external_qc
+    out = tmp_path / 'final.mp4'
+    shutil.copy(ROOT / 'outputs/semantic-demo/original.mp4', out)
+    good = {'schema': ARTIFACT_SCHEMA, 'qc': {'technical_pass': True, 'checked_file': 'final.mp4',
+                                             'measurements': {'probe': adapters.media_info(out)}}}
+    verify_external_qc(good, out)
+    stale_probe = {**adapters.media_info(out), 'width': 1920}
+    for bad, code in (({**good, 'schema': None}, 'compositor_contract'),
+                      ({**good, 'qc': {**good['qc'], 'checked_file': 'other.mp4'}}, 'stale_qc'),
+                      ({**good, 'qc': {**good['qc'], 'measurements': {'probe': stale_probe}}}, 'stale_qc'),
+                      ({**good, 'qc': {'technical_pass': True, 'checked_file': 'final.mp4'}}, 'compositor_contract')):
+        with pytest.raises(APIError) as e:
+            verify_external_qc(bad, out)
+        assert e.value.code == code
+
+
+# ── BE-012: declared MIME must match content; images are bounded before decode ──────────────────────
+def test_upload_content_must_match_declared_type(tmp_path):
+    from PIL import Image
+    from backend.sniff import verify_upload
+    png = tmp_path / 'ok.png'
+    Image.new('RGB', (8, 6)).save(png)
+    assert verify_upload(png, 'image/png') == {'width': 8, 'height': 6}
+    assert verify_upload(ROOT / 'outputs/semantic-demo/original.mp4', 'video/mp4') == {}
+    script = tmp_path / 'x.png'
+    script.write_bytes(b'<script>alert(1)</script>')
+    huge = tmp_path / 'huge.png'
+    Image.new('1', (9000, 9000)).save(huge)                 # 81 MP: tiny file, huge decode
+    bad_json = tmp_path / 'b.json'
+    bad_json.write_text('{nope')
+    for path, mime, code in ((script, 'image/png', 'invalid_media'), (png, 'video/mp4', 'invalid_media'),
+                             (huge, 'image/png', 'image_too_large'), (bad_json, 'application/json', 'invalid_media'),
+                             (png, 'image/svg+xml', 'unsupported_media')):
+        with pytest.raises(APIError) as e:
+            verify_upload(path, mime)
+        assert e.value.code == code, (path.name, mime)
+
+
+# ── BE-033: a cut without a creative storyboard is labelled flattened ───────────────────────────────
+def test_missing_storyboard_is_labelled_flattened(tmp_path, monkeypatch):
+    import shutil
+    from backend import worker
+    store, context = _context(tmp_path, {'generation_requires_paid': False})
+    video = context.workdir / 'cut.mp4'
+    shutil.copy(ROOT / 'outputs/semantic-demo/original.mp4', video)
+    monkeypatch.setattr(worker, 'invoke', lambda ref, **kw: {'video_path': str(video), 'provenance': {}})
+    worker.generated(context)
+    job = store.job(context.job_id)
+    manifest = store.version(context.project_id, job['result']['version_id'])['manifest']
+    assert manifest['provenance']['storyboard_source'] == 'flattened_generated_cut'
+    assert [s['shot_id'] for s in manifest['storyboard']['shots']] == ['generated-cut']
+
+
+# ── BE-026: list queries are bounded: one query per page, not one per row ───────────────────────────
+def test_list_queries_do_not_scale_with_rows(tmp_path):
+    store = _store(tmp_path)
+    project = store.create_project({'text': 'many'})
+    f = tmp_path / 'a.bin'
+    for i in range(25):
+        f.write_bytes(b'%d' % i)
+        store.register_file(project['id'], f)
+    for i in range(7):
+        store.create_project({'text': f'p{i}'})
+    opened = []
+    real = store.db
+
+    def counting(*a, **kw):
+        opened.append(kw.get('write', False))
+        return real(*a, **kw)
+    with patch.object(store, 'db', counting):
+        assets = store.assets(project['id'])
+        page = store.projects(limit=3, offset=2)
+    assert len(assets) == 25 and len(opened) == 3 and len(page) == 3        # project check + assets + projects
+    assert [p['id'] for p in store.projects(limit=500)][2:5] == [p['id'] for p in page]
+
+
+# ── BE-025: orphan records cannot be inserted; an existing database is migrated on open ─────────────
+def test_referential_integrity_on_new_and_migrated_databases(tmp_path):
+    import sqlite3
+    old = tmp_path / 'old'
+    old.mkdir()
+    with sqlite3.connect(old / 'state.sqlite3') as db:              # pre-W6 schema: no triggers, no indices
+        db.executescript("""CREATE TABLE projects(id TEXT PRIMARY KEY,brief TEXT NOT NULL,current_version TEXT,
+ created REAL NOT NULL,updated REAL NOT NULL);
+CREATE TABLE versions(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,parent_id TEXT,
+ revision INTEGER NOT NULL,manifest TEXT NOT NULL,reason TEXT NOT NULL,created REAL NOT NULL,
+ UNIQUE(project_id,revision));
+INSERT INTO projects VALUES('p_old','{"text":"legacy"}',NULL,0,0);""")
+    for root in (tmp_path / 'new', old):
+        store = Store(root)
+        with pytest.raises(sqlite3.IntegrityError, match='foreign key'):
+            with store.db(write=True) as db:
+                db.execute("INSERT INTO assets VALUES('a1','missing','p','n','m','h',1,'{}',0)")
+        with pytest.raises(sqlite3.IntegrityError, match='foreign key'):
+            with store.db(write=True) as db:
+                db.execute("INSERT INTO events(job_id,at,stage,state,data) VALUES('nojob',0,'s','x','{}')")
+    store = Store(old)
+    assert store.project('p_old')['brief'] == {'text': 'legacy'}
+    project = store.create_project({'text': 'new'})
+    with pytest.raises(sqlite3.IntegrityError, match='restricted'):
+        with store.db(write=True) as db:
+            db.execute('DELETE FROM projects WHERE id=?', (project['id'],))
+
+
+# ── BE-014: paid mode is never served without a bearer token; local unpaid mode stays explicit ──────
+def test_paid_server_requires_a_strong_token(tmp_path):
+    from backend.http import Server
+    paid = Service(tmp_path / 'p', PAID)
+    for token in (None, '', 'short'):
+        with pytest.raises(APIError) as e:
+            Server(('127.0.0.1', 0), paid, token=token)
+        assert e.value.code == 'auth_required'
+    ok = Server(('127.0.0.1', 0), paid, token='t' * 32)
+    ok.server_close()
+    local = Server(('127.0.0.1', 0), Service(tmp_path / 'l'))            # unpaid local mode: token optional
+    local.server_close()
+
+
+# ── BE-016: the server mirrors the editor's own validation plus registered-asset and graph links ────
+def test_editor_project_validation_mirrors_frontend_and_checks_relations():
+    from backend.editor_schema import validate_editor_project
+    clip = {'id': 'c1', 'type': 'video', 'assetId': 'a1', 'start': 0, 'in': 0, 'duration': 30, 'volume': 1,
+            'transform': {'x': 640, 'y': 360, 'width': 1280, 'height': 720, 'rotation': 0}}
+    text = {'id': 't1', 'type': 'text', 'start': 0, 'in': 0, 'duration': 10, 'volume': 1, 'color': '#ffffff',
+            'text': 'Hi', 'fontSize': 48, 'transform': {'x': 1, 'y': 1, 'width': 10, 'height': 10, 'rotation': 0}}
+    mask = {'id': 'm1', 'type': 'mask', 'assetId': 'a1', 'parentClipId': 'c1', 'start': 0, 'in': 0, 'duration': 1,
+            'volume': 1, 'transform': {'x': 1, 'y': 1, 'width': 1, 'height': 1, 'rotation': 0}}
+    good = {'schema': 'unflat.editor/1', 'width': 1280, 'height': 720, 'fps': 30, 'layers': [clip, text, mask]}
+    assert validate_editor_project(good, {'a1'})
+    bad = [
+        {**good, 'schema': 'x'}, {**good, 'width': 4000}, {**good, 'fps': float('nan')},
+        {**good, 'layers': [clip, dict(clip)]},                                                  # duplicate id
+        {**good, 'layers': [{**clip, 'assetId': 'not-registered'}]},                             # asset relation
+        {**good, 'layers': [{**clip, 'transform': {**clip['transform'], 'x': float('inf')}}]},   # coordinates
+        {**good, 'layers': [{**clip, 'transform': {**clip['transform'], 'width': 0}}]},
+        {**good, 'layers': [clip, {**mask, 'parentClipId': 'ghost'}]},                           # graph link
+        {**good, 'layers': [{**text, 'color': 'red'}]}, {**good, 'layers': [{**text, 'fontSize': 2}]},
+        {**good, 'layers': [{**clip, 'duration': 30 * 121}]},                                    # > 2 minutes
+        {**good, 'ducking': {'duckDb': 5, 'ramp': 1}},
+    ]
+    for project in bad:
+        with pytest.raises(APIError) as e:
+            validate_editor_project(project, {'a1'})
+        assert e.value.code == 'editor_schema'

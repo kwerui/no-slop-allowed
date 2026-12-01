@@ -13,6 +13,8 @@ import tempfile
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .service import Service
+from .sniff import verify_upload
+from .editor_schema import validate_editor_project
 from .store import APIError, encode
 
 
@@ -38,6 +40,7 @@ def reject_constant(value):
     raise ValueError('Non-finite JSON number')
 
 
+MIN_TOKEN_CHARS = 24
 MAX_HANDLERS = 32                 # concurrent request threads (BE-013)
 UPLOAD_DEADLINE_S = 300.0         # whole-body deadline for one upload, on top of the per-read socket timeout
 
@@ -47,6 +50,10 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = True
 
     def __init__(self, address, service, *, token=None, max_handlers=MAX_HANDLERS):
+        # Paid operations are never served unauthenticated (BE-014); unpaid local mode may stay token-free.
+        if service.settings['allow_paid'] and (not isinstance(token, str) or len(token) < MIN_TOKEN_CHARS):
+            raise APIError('auth_required', f'Paid mode requires UNFLAT_BACKEND_TOKEN of at least {MIN_TOKEN_CHARS} '
+                           'characters', 409)
         self.service, self.token = service, token
         self.slots = threading.BoundedSemaphore(max_handlers)
         super().__init__(address, Handler)
@@ -194,8 +201,9 @@ class Handler(BaseHTTPRequestHandler):
                     self._request_remaining = remaining
                 upload.flush()
                 upload.close()
-                return service.store.register_file(project_id, path, name=name, mime=mime, metadata={'role': 'reference'},
-                                                   reservation=reservation)
+                verified = verify_upload(path, mime)            # signature/decode, not the client's word (BE-012)
+                return service.store.register_file(project_id, path, name=name, mime=mime,
+                                                   metadata={'role': 'reference', **verified}, reservation=reservation)
             finally:
                 upload.close()
                 path.unlink(missing_ok=True)
@@ -267,7 +275,13 @@ class Handler(BaseHTTPRequestHandler):
             if method == 'POST':
                 return self._json(201, store.create_project(self._body().get('brief')))
             if method == 'GET':
-                return self._json(200, {'projects': store.projects()})
+                try:
+                    limit = int(query.get('limit', ['100'])[0])
+                    offset = int(query.get('offset', ['0'])[0])
+                except ValueError:
+                    raise APIError('invalid_query', 'limit and offset must be integers') from None
+                return self._json(200, {'projects': store.projects(limit=limit, offset=offset),
+                                        'limit': max(1, min(limit, 500)), 'offset': max(0, offset)})
         if len(parts) >= 3 and parts[:2] == ['api', 'projects']:
             project_id = parts[2]
             store.project(project_id)
@@ -289,8 +303,7 @@ class Handler(BaseHTTPRequestHandler):
                 if method == 'PUT':
                     body = self._body()
                     native = body.get('project')
-                    if not isinstance(native, dict) or native.get('schema') != 'unflat.editor/1':
-                        raise APIError('editor_schema', 'Expected the frontend-owned unflat.editor/1 project')
+                    validate_editor_project(native, {a['id'] for a in store.assets(project_id)})   # BE-016
                     base = store.version(project_id, body.get('base_version'))
                     base['manifest']['editor']['project'] = native
                     return self._json(201, service.save(project_id, body.get('base_version'), base['manifest']))

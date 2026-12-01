@@ -28,25 +28,6 @@ def encode(value):
 MIN_CHILD_TIMEOUT_S = 5.0      # below this a decomposition cannot even start its worker (BE-027)
 
 
-def validate_manifest(manifest):
-    """Structural invariants every stored version must satisfy (BE-019); checked inside finish()."""
-    if not isinstance(manifest, dict):
-        raise APIError('invalid_manifest', 'Manifest must be an object')
-    try:
-        encode(manifest)
-    except (TypeError, ValueError):
-        raise APIError('invalid_manifest', 'Manifest must be finite JSON') from None
-    for key in ('assets', 'layers'):
-        if key in manifest and not isinstance(manifest[key], list):
-            raise APIError('invalid_manifest', f'{key} must be a list')
-    for key in ('source_asset_id', 'preview_asset_id', 'trace_asset_id'):
-        if manifest.get(key) is not None and not isinstance(manifest[key], str):
-            raise APIError('invalid_manifest', f'{key} must be an asset id')
-    for entry in manifest.get('assets') or []:
-        if not isinstance(entry, dict) or not isinstance(entry.get('asset_id'), str):
-            raise APIError('invalid_manifest', 'Every asset entry needs an asset_id')
-
-
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,brief TEXT NOT NULL,current_version TEXT,
  created REAL NOT NULL,updated REAL NOT NULL);
@@ -65,10 +46,59 @@ CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,job_id T
  at REAL NOT NULL,stage TEXT NOT NULL,state TEXT NOT NULL,data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS idempotency(project_id TEXT NOT NULL,key TEXT NOT NULL,
  fingerprint TEXT NOT NULL,job_id TEXT NOT NULL,PRIMARY KEY(project_id,key));
+CREATE INDEX IF NOT EXISTS assets_by_project ON assets(project_id, created);
+CREATE INDEX IF NOT EXISTS jobs_by_project ON jobs(project_id, created);
+CREATE INDEX IF NOT EXISTS jobs_by_state ON jobs(state, created);
+CREATE INDEX IF NOT EXISTS events_by_job ON events(job_id, seq);
+CREATE INDEX IF NOT EXISTS projects_by_created ON projects(created);
 CREATE TABLE IF NOT EXISTS reservations(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,bytes INTEGER NOT NULL,
  created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS spend(job_id TEXT NOT NULL,attempt INTEGER NOT NULL,approval_id TEXT NOT NULL,
  reserved REAL NOT NULL,actual REAL,created REAL NOT NULL,settled REAL,PRIMARY KEY(job_id,attempt));
+-- referential integrity for existing and new databases (BE-025): SQLite cannot add FOREIGN KEY
+-- constraints to existing tables, so equivalent triggers reject orphans and restrict deletion.
+CREATE TRIGGER IF NOT EXISTS fk_versions_project_id BEFORE INSERT ON versions
+ WHEN NOT EXISTS (SELECT 1 FROM projects WHERE id=NEW.project_id)
+ BEGIN SELECT RAISE(ABORT, 'foreign key: versions.project_id -> projects'); END;
+CREATE TRIGGER IF NOT EXISTS fk_versions_parent_id BEFORE INSERT ON versions
+ WHEN NEW.parent_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM versions WHERE id=NEW.parent_id)
+ BEGIN SELECT RAISE(ABORT, 'foreign key: versions.parent_id -> versions'); END;
+CREATE TRIGGER IF NOT EXISTS fk_assets_project_id BEFORE INSERT ON assets
+ WHEN NOT EXISTS (SELECT 1 FROM projects WHERE id=NEW.project_id)
+ BEGIN SELECT RAISE(ABORT, 'foreign key: assets.project_id -> projects'); END;
+CREATE TRIGGER IF NOT EXISTS fk_jobs_project_id BEFORE INSERT ON jobs
+ WHEN NOT EXISTS (SELECT 1 FROM projects WHERE id=NEW.project_id)
+ BEGIN SELECT RAISE(ABORT, 'foreign key: jobs.project_id -> projects'); END;
+CREATE TRIGGER IF NOT EXISTS fk_jobs_base_version BEFORE INSERT ON jobs
+ WHEN NEW.base_version IS NOT NULL AND NOT EXISTS (SELECT 1 FROM versions WHERE id=NEW.base_version)
+ BEGIN SELECT RAISE(ABORT, 'foreign key: jobs.base_version -> versions'); END;
+CREATE TRIGGER IF NOT EXISTS fk_events_job_id BEFORE INSERT ON events
+ WHEN NOT EXISTS (SELECT 1 FROM jobs WHERE id=NEW.job_id)
+ BEGIN SELECT RAISE(ABORT, 'foreign key: events.job_id -> jobs'); END;
+CREATE TRIGGER IF NOT EXISTS fk_idempotency_job_id BEFORE INSERT ON idempotency
+ WHEN NOT EXISTS (SELECT 1 FROM jobs WHERE id=NEW.job_id)
+ BEGIN SELECT RAISE(ABORT, 'foreign key: idempotency.job_id -> jobs'); END;
+CREATE TRIGGER IF NOT EXISTS fk_spend_job_id BEFORE INSERT ON spend
+ WHEN NOT EXISTS (SELECT 1 FROM jobs WHERE id=NEW.job_id)
+ BEGIN SELECT RAISE(ABORT, 'foreign key: spend.job_id -> jobs'); END;
+CREATE TRIGGER IF NOT EXISTS fk_reservations_project_id BEFORE INSERT ON reservations
+ WHEN NOT EXISTS (SELECT 1 FROM projects WHERE id=NEW.project_id)
+ BEGIN SELECT RAISE(ABORT, 'foreign key: reservations.project_id -> projects'); END;
+CREATE TRIGGER IF NOT EXISTS keep_projects_versions BEFORE DELETE ON projects
+ WHEN EXISTS (SELECT 1 FROM versions WHERE project_id=OLD.id)
+ BEGIN SELECT RAISE(ABORT, 'restricted: projects has versions'); END;
+CREATE TRIGGER IF NOT EXISTS keep_projects_assets BEFORE DELETE ON projects
+ WHEN EXISTS (SELECT 1 FROM assets WHERE project_id=OLD.id)
+ BEGIN SELECT RAISE(ABORT, 'restricted: projects has assets'); END;
+CREATE TRIGGER IF NOT EXISTS keep_projects_jobs BEFORE DELETE ON projects
+ WHEN EXISTS (SELECT 1 FROM jobs WHERE project_id=OLD.id)
+ BEGIN SELECT RAISE(ABORT, 'restricted: projects has jobs'); END;
+CREATE TRIGGER IF NOT EXISTS keep_jobs_events BEFORE DELETE ON jobs
+ WHEN EXISTS (SELECT 1 FROM events WHERE job_id=OLD.id)
+ BEGIN SELECT RAISE(ABORT, 'restricted: jobs has events'); END;
+CREATE TRIGGER IF NOT EXISTS keep_jobs_spend BEFORE DELETE ON jobs
+ WHEN EXISTS (SELECT 1 FROM spend WHERE job_id=OLD.id)
+ BEGIN SELECT RAISE(ABORT, 'restricted: jobs has spend'); END;
 '''
 
 
@@ -103,9 +133,13 @@ class Store:
             raise APIError('project_not_found', 'Project does not exist', 404)
         return {**dict(row), 'brief': json.loads(row['brief'])}
 
-    def projects(self):
+    def projects(self, *, limit=100, offset=0):
+        """One page of projects, newest first, in one query (BE-026)."""
+        limit = max(1, min(int(limit), 500))
+        offset = max(0, int(offset))
         with self.db() as db:
-            return [dict(row) | {'brief': json.loads(row['brief'])} for row in db.execute('SELECT * FROM projects ORDER BY created DESC')]
+            return [dict(row) | {'brief': json.loads(row['brief'])} for row in db.execute(
+                'SELECT * FROM projects ORDER BY created DESC, id LIMIT ? OFFSET ?', (limit, offset))]
 
     def create_project(self, brief):
         if not isinstance(brief, dict) or not isinstance(brief.get('text'), str) or not brief['text'].strip():
@@ -161,17 +195,49 @@ class Store:
             version_id = self._version(db, project_id, base_version, manifest, reason, activate=True)
         return self.version(project_id, version_id)
 
-    def validate_manifest(self, project_id, manifest):
+    def validate_manifest(self, project_id, manifest, *, db=None):
+        """The one validator for every stored version: editor saves and worker results (BE-019, inside
+        finish()'s transaction when `db` is given). Beyond the envelope it enforces finite JSON, unique
+        manifest asset ids and layer ids, entries bound to registered assets of THIS project with their exact
+        SHA-256, and registered source/preview/trace references (BE-020)."""
         if not isinstance(manifest, dict) or manifest.get('schema') != 'unflat.backend.project/0.1':
             raise APIError('invalid_manifest', 'Use the backend project envelope; owner-specific schemas remain nested')
+        try:
+            encode(manifest)
+        except (TypeError, ValueError):
+            raise APIError('invalid_manifest', 'Manifest must be finite JSON') from None
         if not isinstance(manifest.get('assets'), list) or not isinstance(manifest.get('layers'), list):
             raise APIError('invalid_manifest', 'assets and layers must be arrays')
         if not isinstance(manifest.get('editor'), dict) or (manifest.get('storyboard') is not None and not isinstance(manifest['storyboard'], dict)):
             raise APIError('invalid_manifest', 'editor must be an object; storyboard must be an object or null')
+
+        def registered(asset_id):
+            if db is None:
+                return self.asset(project_id, asset_id)
+            row = db.execute('SELECT id,sha256 FROM assets WHERE id=? AND project_id=?', (asset_id, project_id)).fetchone()
+            if row is None:
+                raise APIError('invalid_manifest', 'Manifest references an asset that is not registered in this project')
+            return dict(row)
+        seen = set()
         for asset in manifest['assets']:
             if not isinstance(asset, dict) or not isinstance(asset.get('backend_asset_id'), str):
                 raise APIError('invalid_manifest', 'Every media entry needs a registered backend_asset_id')
-            self.asset(project_id, asset['backend_asset_id'])
+            key = asset.get('asset_id', asset['backend_asset_id'])
+            if not isinstance(key, str) or key in seen:
+                raise APIError('invalid_manifest', 'Manifest asset ids must be unique strings')
+            seen.add(key)
+            row = registered(asset['backend_asset_id'])
+            if asset.get('sha256') is not None and asset['sha256'] != row['sha256']:
+                raise APIError('invalid_manifest', 'Manifest asset hash differs from the registered asset')
+        for name in ('source_asset_id', 'preview_asset_id', 'trace_asset_id'):
+            value = manifest.get(name)
+            if value is not None:
+                if not isinstance(value, str):
+                    raise APIError('invalid_manifest', f'{name} must be a registered asset id')
+                registered(value)
+        layer_ids = [layer.get('layer_id') for layer in manifest['layers'] if isinstance(layer, dict) and 'layer_id' in layer]
+        if len(layer_ids) != len(set(map(str, layer_ids))):
+            raise APIError('invalid_manifest', 'Layer ids must be unique')
         # Layer structures belong to the decomposition owner; editor state is losslessly persisted.
         # They are not interpreted as transforms or accepted as executable paths by the renderer.
 
@@ -269,9 +335,10 @@ class Store:
 
     def assets(self, project_id):
         self.project(project_id)
-        with self.db() as db:
-            ids = [row[0] for row in db.execute('SELECT id FROM assets WHERE project_id=? ORDER BY created', (project_id,))]
-        return [self.asset(project_id, asset_id) for asset_id in ids]
+        with self.db() as db:                                # one query, not one per asset (BE-026)
+            rows = db.execute('SELECT * FROM assets WHERE project_id=? ORDER BY created, id', (project_id,)).fetchall()
+        return [{**dict(row), 'metadata': json.loads(row['metadata']),
+                 'url': f'/api/projects/{project_id}/assets/{row["id"]}/media'} for row in rows]
 
     def job(self, job_id):
         with self.db() as db:
@@ -390,7 +457,7 @@ class Store:
             self._assert_lease(db, job_id, lease)
             job = db.execute('SELECT * FROM jobs WHERE id=?', (job_id,)).fetchone()
             if manifest is not None:
-                validate_manifest(manifest)                   # inside the transaction (BE-019)
+                self.validate_manifest(job['project_id'], manifest, db=db)     # inside the transaction (BE-019)
             if spend_usd is not None:
                 # settle only a known, finite spend; an unknown one stays charged at the reservation (BE-008)
                 if isinstance(spend_usd, bool) or not isinstance(spend_usd, (int, float)) or not math.isfinite(spend_usd) or spend_usd < 0:
