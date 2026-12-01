@@ -1,0 +1,170 @@
+{
+  "kind": "REAL_LOCAL_RENDER_NO_GENERATION",
+  "quality_limit": "Technical rendering and preservation only; no independent artistic acceptance or model generation.",
+  "source_report": "K:\\Codex\\Data\\.codex\\visualizations\\2026\\12\\01\\01a23202-16e9-7610-bd17-b4c6e1efc9dd\\unflat-w0\\pytest-real-overlay-repair\\test_w4_real_overlay_child_pre0\\preservation-proof.json",
+  "cuts": {
+    "parent": {
+      "candidate_id": "cand_94ffec53ed6e",
+      "parent_id": null,
+      "asset_uri": "K:\\Codex\\Data\\.codex\\visualizations\\2026\\12\\01\\01a23202-16e9-7610-bd17-b4c6e1efc9dd\\unflat-w0\\pytest-real-overlay-repair\\test_w4_real_overlay_child_pre0\\cuts\\creative-11748473a53b812e591a\\render\\final.mp4",
+      "sha256": "5f08149e250289b68c243e7e72a54e81f867f25e56951c547da9a4c37aefa628",
+      "duration_s": 6.0,
+      "attempt_ids": [],
+      "frames": 144,
+      "width": 320,
+      "height": 180,
+      "qc": {
+        "technical_pass": true,
+        "decision": "pending_core",
+        "note": "Technical file QC only (decode, timing, format, loudness measurements). It is not an evaluation of creative or advertising quality and does not accept the video: the decision belongs to core (Nikolay).",
+        "warnings": [
+          "1.46s of near-black video detected"
+        ],
+        "loudness": {
+          "integrated_lufs": -15.7,
+          "true_peak_dbtp": -5.9,
+          "loudness_range_lu": 2.0,
+          "target": {
+            "target_lufs": -16.0,
+            "true_peak_dbtp": -1.5,
+            "lra": null,
+            "tolerance_lu": 1.0,
+            "true_peak_tolerance_db": 0.5
+          },
+          "normalization": {
+            "applied": true,
+            "normalization_type": "linear",
+            "target": {
+              "target_lufs": -16.0,
+              "true_peak_dbtp": -1.5,
+              "lra": null,
+              "tolerance_lu": 1.0,
+              "true_peak_tolerance_db": 0.5
+            },
+            "lra_target": 2.1,
+            "pass1": {
+              "input_i": "-32.00",
+              "input_tp": "-21.87",
+              "input_lra": "2.10",
+              "input_thresh": "-42.40",
+              "target_offset": "0.64"
+            },
+            "pass2": {
+              "output_i": "-15.64",
+              "output_tp": "-5.87",
+              "output_lra": "2.10",
+              "normalization_type": "linear"
+            }
+          }
+        },
+        "failed_checks": []
+      },
+      "assets": [
+        {
+          "asset_id": "asset_bfb15fe11be0",
+          "stage": "keyframe",
+          "sha256": "66c45f3a7a924099d0002bbb010d1d0e72fa501392a72582ad661d899d4b7969"
+        },
+        {
+          "asset_id": "asset_b34b8dc42135",
+          "stage": "audio",
+          "sha256": "44ac8d43e7b4adf1fb5ffc981a1732ee3e7e664235a6c7076e9f4ae34aebb80c"
+        }
+      ]
+    },
+    "child": {
+      "candidate_id": "cand_7347b1acd1d1",
+      "parent_id": "cand_94ffec53ed6e",
+      "asset_uri": "K:\\Codex\\Data\\.codex\\visualizations\\2026\\12\\01\\01a23202-16e9-7610-bd17-b4c6e1efc9dd\\unflat-w0\\pytest-real-overlay-repair\\test_w4_real_overlay_child_pre0\\cuts\\creative-b7f01bb1f63a4664921c\\render\\final.mp4",
+      "sha256": "c825f1081aa6f3e50458f1140d4cc9fb1d763286abb23c932cd90f35dc106ce7",
+      "duration_s": 6.0,
+      "attempt_ids": [],
+      "frames": 144,
+      "width": 320,
+      "height": 180,
+      "qc": {
+        "technical_pass": true,
+        "decision": "pending_core",
+        "note": "Technical file QC only (decode, timing, format, loudness measurements). It is not an evaluation of creative or advertising quality and does not accept the video: the decision belongs to core (Nikolay).",
+        "warnings": [
+          "1.46s of near-black video detected"
+        ],
+        "loudness": {
+          "integrated_lufs": -15.7,
+          "true_peak_dbtp": -5.9,
+          "loudness_range_lu": 2.0,
+          "target": {
+            "target_lufs": -16.0,
+            "true_peak_dbtp": -1.5,
+            "lra": null,
+            "tolerance_lu": 1.0,
+            "true_peak_tolerance_db": 0.5
+          },
+          "normalization": {
+            "applied": true,
+            "normalization_type": "linear",
+            "target": {
+              "target_lufs": -16.0,
+              "true_peak_dbtp": -1.5,
+              "lra": null,
+              "tolerance_lu": 1.0,
+              "true_peak_tolerance_db": 0.5
+            },
+            "lra_target": 2.1,
+            "pass1": {
+              "input_i": "-32.00",
+              "input_tp": "-21.87",
+              "input_lra": "2.10",
+              "input_thresh": "-42.40",
+              "target_offset": "0.64"
+            },
+            "pass2": {
+              "output_i": "-15.64",
+              "output_tp": "-5.87",
+              "output_lra": "2.10",
+              "normalization_type": "linear"
+            }
+          }
+        },
+        "failed_checks": []
+      },
+      "assets": [
+        {
+          "asset_id": "asset_bfb15fe11be0",
+          "stage": "keyframe",
+          "sha256": "66c45f3a7a924099d0002bbb010d1d0e72fa501392a72582ad661d899d4b7969"
+        },
+        {
+          "asset_id": "asset_b34b8dc42135",
+          "stage": "audio",
+          "sha256": "44ac8d43e7b4adf1fb5ffc981a1732ee3e7e664235a6c7076e9f4ae34aebb80c"
+        }
+      ]
+    }
+  },
+  "derivation": {
+    "operation": "correct_overlay",
+    "scope": {
+      "s3": [
+        "overlay"
+      ]
+    },
+    "parent_candidate_id": "cand_94ffec53ed6e",
+    "parent_sha256": "5f08149e250289b68c243e7e72a54e81f867f25e56951c547da9a4c37aefa628",
+    "changed_asset_ids": [],
+    "removed_asset_ids": [],
+    "invalidated_evidence": [
+      "all reports bound to parent_sha256"
+    ],
+    "spatial_evidence_stale": false,
+    "no_op": false,
+    "history": [
+      {
+        "candidate_id": "cand_94ffec53ed6e",
+        "sha256": "5f08149e250289b68c243e7e72a54e81f867f25e56951c547da9a4c37aefa628",
+        "producer": "creative:modality-aware-v2",
+        "operation": "initial"
+      }
+    ]
+  }
+}

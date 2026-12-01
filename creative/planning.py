@@ -16,7 +16,7 @@ import re
 
 from core.schemas import BriefFact, ReferenceAsset, OverlaySpec, Plan, Shot
 
-SHARED_CHECKPOINT = '72f719387a1c11500ad3f309f20ae7c2a76c2232'
+SHARED_CHECKPOINT = '39bfb7517daa902a77f9364ab2ac1aaeaa08dc0b'
 
 MODALITIES = {'generative_motion', 'still_photography', 'deterministic_graphics', 'source_footage'}
 RATINGS = ('brand_specificity', 'originality', 'message_clarity', 'emotional_potential',
@@ -176,6 +176,11 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
             add('DURATION','Shot duration must be finite, .5..8 seconds',sid=sid)
         else: durations.append(dur)
         modality=shot.get('modality'); action=shot.get('subject_actions', [])
+        if shot.get('audio_mode','unspecified') not in {'music','voice','sound','silence','unspecified'}:
+            add('AUDIO_INTENT','Audio mode must use the published W2 intent values',sid=sid)
+        permitted=shot.get('permitted_text',[])
+        if not isinstance(permitted,list) or len(permitted)>20 or any(not isinstance(t,str) or not t.strip() or len(t)>300 for t in permitted):
+            add('PERMITTED_TEXT','Permitted lettering must be a bounded exact string list',sid=sid)
         if modality not in MODALITIES: add('MODALITY','Unknown intended modality',sid=sid)
         if not isinstance(action,list) or len(action)>1 or not all(isinstance(x,str) and x for x in action):
             add('COMPLEXITY','At most one explicit subject action per shot',sid=sid)
@@ -307,7 +312,8 @@ def to_plan(brief, concept, direction, selection, seed, *, capabilities=None, pu
                                               size_scale=o.get('size_scale',1),y_fraction=o.get('y_fraction',{'top':.18,'center':.5,'bottom':.84}.get(o.get('position','center')))))
         shots.append(Shot(shot_id=s['shot_id'],duration_s=s['duration_s'],description=s['keyframe'],
                           camera=s['camera_movement'],on_screen_text='\n'.join(o['text'] for o in s.get('overlays',[])),
-                          audio=s.get('audio_intent',''),purpose=s['narrative_purpose'],modality=modality,
+                          audio=s.get('audio_intent',''),audio_intent=s.get('audio_mode','unspecified'),
+                          permitted_text=s.get('permitted_text',[]),purpose=s['narrative_purpose'],modality=modality,
                           motion_requirement=motion,action='; '.join(s.get('subject_actions',[])) or (s['camera_movement'] if has_camera else ''),
                           end_state=s['end_state'],reference_ids=s.get('reference_ids',[]),background=s.get('background'),
                           identity_ids=[f"identity:{direction['advertised_identity']}"] if s.get('requires_exact_identity') else [],
@@ -372,6 +378,6 @@ def ensure_generation_ready(plan, *, executor=None):
             raise ValueError('Typed storyboard diverged from validated planning metadata')
         if [o.text for o in shot.overlays] != [o['text'] for o in spec.get('overlays', [])]:
             raise ValueError('Exact overlays diverged from grounded planning metadata')
-        for field in ('description', 'camera', 'on_screen_text', 'modality', 'motion_requirement', 'action', 'end_state', 'reference_ids', 'identity_ids', 'allowed_fallbacks', 'overlays', 'background'):
+        for field in ('description', 'camera', 'on_screen_text', 'modality', 'motion_requirement', 'action', 'end_state', 'reference_ids', 'identity_ids', 'allowed_fallbacks', 'overlays', 'background', 'audio', 'audio_intent', 'permitted_text'):
             if getattr(shot, field, None) != getattr(typed, field, None):
                 raise ValueError('Typed production intent diverged: ' + field)

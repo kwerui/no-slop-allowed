@@ -22,7 +22,9 @@ assessment {brand_specificity,originality,message_clarity,emotional_potential,vi
 shots (2..8). Each shot: shot_id,narrative_purpose,subject,subject_identity,brand_link,fact_ids,
 modality (generative_motion|still_photography|deterministic_graphics|source_footage),subject_actions (0..1),
 camera_movement,composition,lighting,reference_ids,requires_exact_identity,duration_s,end_state,keyframe,
-audio_intent,complexity (1..2),permitted_fallback (fail|retry_same_stage|hold_as_designed),
+audio_intent (description),audio_mode (music|voice|sound|silence|unspecified),
+permitted_text (exact approved lettering allowed inside generated imagery; otherwise []),
+complexity (1..2),permitted_fallback (fail|retry_same_stage|hold_as_designed),
 overlays [{text,role: factual|brand|creative_label,fact_id?}]. Sum shot durations to delivery exactly.
 Facts and factual overlays must be literal source spans. Keep every mandatory copy item exact.
 Keyframes describe START images; motion describes change to a visible end state.
@@ -77,7 +79,8 @@ def fallback_concept(direction):
             'composition':'Large type, generous negative space','lighting':'Flat graphic treatment',
             'reference_ids':[],'requires_exact_identity':False,'duration_s':direction['delivery']['duration_s']/4,
             'end_state':'Factual card remains readable throughout','keyframe':'Graphic field reserved for deterministic type',
-            'audio_intent':'Intentional silence; no sound design supplied','complexity':1,'permitted_fallback':'hold_as_designed',
+            'audio_intent':'Intentional silence; no sound design supplied','audio_mode':'silence',
+            'permitted_text':[],'complexity':1,'permitted_fallback':'hold_as_designed',
             'overlays':[{'text':copy[i],'role':roles[i],**({'fact_id':first['id']} if i==1 else {})}]})
     return {'name':f'{identity} — factual typographic study','advertised_identity':identity,
         'central_idea':f'One supplied fact about {identity} occupies the frame without invented imagery',

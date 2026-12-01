@@ -74,3 +74,48 @@ def test_cr_018_default_production_format_is_verified_on_real_media(tmp_path,asp
     assert (result['width'],result['height'])==expected
     assert result['frames']==144 and result['duration_s']==6 and result['qc']['technical_pass']
     assert candidate.producer=='creative:modality-aware-v2' and not candidate.attempt_ids
+
+
+def test_w4_real_overlay_child_preserves_source_and_audio_bytes(tmp_path):
+    """Real decoding/rendering evidence only; no perception model or artistic gate is simulated."""
+    from core.schemas import Brief,NextAction,RepairTarget
+    from core.deadline import Deadline
+    from agent.planner import fallback_concept
+    from creative.planning import ground_brief,select_concept,to_plan
+    from creative.production import render
+    from creative.media import digest
+    from creative.reference_edit import compose_audio
+    source=Path(__file__).resolve().parents[1]/'creative/fixtures/flower-reference-start.jpg'
+    audio=tmp_path/'authored-score.wav';compose_audio(audio)
+    brief=Brief(brief_id='local-repair',path='authored-offline-fixture',title='Flower Study',
+        text='# Flower Study\nPromote a local flower study.\nDelivery: 6 seconds, 16:9.')
+    ref={'id':'flower','path':str(source),'sha256':digest(source),'kind':'product',
+        'approval':'approved','allowed_uses':['production'],'provenance':'Local MDN CC0 derivative; fixture README documents rights'}
+    direction=ground_brief(brief,references=[ref]);concept=fallback_concept(direction)
+    concept['shots'][0].update(modality='still_photography',use_source_reference=True,reference_ids=['flower'])
+    for s in concept['shots']:s.update(audio_mode='music',audio_intent='Locally authored instrumental study')
+    def make(c,plan_id=None):
+        chosen,selection=select_concept([c],direction)
+        p=to_plan(brief,chosen,direction,selection,1).model_copy(update={
+            'production_audio':{'path':str(audio),'sha256':digest(audio),'approval':'approved'},
+            'production_output':{'width':320,'height':180,'fps':'24/1'}})
+        return p.model_copy(update={'plan_id':plan_id}) if plan_id else p
+    async def execute():
+        parent=await render(plan=make(concept),brief=brief,workdir=tmp_path/'cuts',deadline=Deadline.after(60))
+        parent_snapshot=parent.model_dump(mode='json')
+        revised=deepcopy(concept);revised['shots'][2]['overlays'][0]['text']='Independent local study'
+        child=await render(plan=make(revised,parent.plan_id),brief=brief,workdir=tmp_path/'cuts',
+            parent=parent,feedback=NextAction(route_to='creative',instructions='Correct this exact overlay',
+                repair_targets=[RepairTarget(shot_ids=['s3'],stage='overlay')]),deadline=Deadline.after(60))
+        assert parent.model_dump(mode='json')==parent_snapshot
+        return parent,child
+    parent,child=asyncio.run(execute())
+    assert parent.sha256!=child.sha256 and parent.parent_id is None and child.parent_id==parent.candidate_id
+    assert child.params['render']['frames']==144 and child.params['render']['qc']['technical_pass']
+    assert child.params['derivation']['operation']=='correct_overlay'
+    assert child.params['derivation']['changed_asset_ids']==[] and not child.params['derivation']['spatial_evidence_stale']
+    assert [(a.asset_id,a.sha256) for a in child.assets]==[(a.asset_id,a.sha256) for a in parent.assets]
+    assert all(digest(a.uri)==a.sha256 for a in parent.assets+child.assets)
+    assert not parent.attempt_ids and not child.attempt_ids
+    (tmp_path/'preservation-proof.json').write_text(json.dumps({'kind':'REAL_LOCAL_RENDER_NO_GENERATION',
+        'parent':parent.model_dump(mode='json'),'child':child.model_dump(mode='json')},indent=2),encoding='utf-8')

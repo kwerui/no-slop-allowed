@@ -10,10 +10,12 @@ from dataclasses import asdict, dataclass, field
 import json
 import math
 from fractions import Fraction
+from functools import partial
 from pathlib import Path
 import re
 from core.execution import current_gateway, current_deadline
 from core.schemas import Candidate, EvaluationReport, MediaAsset
+from core.lineage import derive_child
 from .media import digest, fingerprint, inspect_media, materialize, process, offload, copy_local, write_json
 from .planning import ensure_generation_ready, instructions_for
 
@@ -122,23 +124,36 @@ def verify_preservation(plan, parent, scope):
 def stage_feedback(feedback, sid, stage):
     if not feedback or not feedback.repair_targets:
         return feedback
-    own = [t.instructions for t in feedback.repair_targets if t.instructions and
-           (t.full_cut or sid in t.shot_ids) and t.stage in {stage,'full_cut'}]
-    return feedback.model_copy(update={'instructions':'\n'.join(own) or feedback.instructions})
+    targets = [t for t in feedback.repair_targets if
+               (t.full_cut or sid in t.shot_ids) and t.stage in {stage,'full_cut'}]
+    own = '\n'.join(t.instructions for t in targets if t.instructions)
+    # A single exact target can use the legacy global instruction. A mixed-stage
+    # summary has no defensible mapping to a blank target and must not leak into it.
+    if not own and targets and len(feedback.repair_targets)==1:
+        own=feedback.instructions
+    return feedback.model_copy(update={'instructions':own})
 
 
 def select_interval(shot, duration_s, report, *, fps=24):
     """Use A2 intervals; cropping additionally needs localized complete-action evidence.
 
     A global action PASS alone does not prove that an arbitrary crop retains it.
-    time_s/observed.action_range_s are existing CheckResult fields, not a new schema.
+    observed.action_range_s is explicit complete-action evidence. time_s alone
+    may only name sampled frames and cannot authorize a temporal crop.
     """
-    ranges = []
+    required = ({'action','camera'} if shot.motion_requirement=='subject_and_camera' else
+                {'camera'} if shot.motion_requirement=='camera' else {'action'})
+    ranges, seen = [], set()
     for check in report.checks:
-        if check.family in {'action','camera'} and check.state == 'PASS':
-            value = check.observed.get('action_range_s') or check.time_s
-            if value and len(value) == 2:
+        if check.family in required and check.state == 'PASS':
+            value = check.observed.get('action_range_s')
+            if isinstance(value,(list,tuple)) and len(value) == 2 and all(
+                not isinstance(v,bool) and isinstance(v,(int,float)) and math.isfinite(v) for v in value
+            ) and value[0] < value[1]:
                 ranges.append(value)
+                seen.add(check.family)
+    if seen != required:
+        ranges=[]
     windows = []
     for interval in report.usable_intervals:
         if interval.action_state != 'PASS' or not interval.action_evidence:
@@ -165,8 +180,9 @@ def select_interval(shot, duration_s, report, *, fps=24):
 
 
 def evaluation_intent(shot,plan):
-    fields=('description','camera','modality','motion_requirement','action','end_state','reference_ids','identity_ids','duration_s')
-    return fingerprint({'shot':{k:getattr(shot,k) for k in fields},'aspect':plan.aspect_ratio,'style':plan.style})
+    from core.evaluation import plan_hash
+    return fingerprint({'shot_id':shot.shot_id,'plan_hash':plan_hash(plan),
+        'evaluation_checkpoint':'33aba18'})
 
 
 def validate_report(raw,asset,shot,plan):
@@ -271,7 +287,7 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
         attempt_ids=[a.attempt_id for a in result.attempts],
         source_hashes=[source.sha256] if source else [], reference_hashes=[r.sha256 for r in refs],
         provider_request_id=result.request_id, metadata=meta, keyframe_uri=source.uri if source else None,
-        parent_asset_id=source.asset_id if source else None,
+        keyframe_asset_id=source.asset_id if source else None,
         conditioning={'mode':'validated_keyframe' if source else 'approved_references',
             'input_hashes':[item.sha256 for item in inputs],
             'input_ids':['asset:'+source.asset_id] if source else [r.reference_id for r in refs]})
@@ -346,10 +362,11 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         feedback.model_dump(mode='json') if feedback else None])[:20])
     root.mkdir(parents=True, exist_ok=True)
     old_attempts = {a.attempt_id for a in gateway.attempts} if gateway else set()
+    initial_spend = gateway.spent_usd() if gateway else 0.0
     previous = {(a.shot_id, a.stage): a for a in parent.assets} if parent else {}
     assets, board_shots, shot_reports = [], [], []
     cache_path = root / 'production.json'
-    cache = json.loads(cache_path.read_text()) if cache_path.is_file() else {'assets': []}
+    cache = json.loads(cache_path.read_text(encoding='utf-8')) if cache_path.is_file() else {'assets': []}
     cached = {a['cache_key']: MediaAsset.model_validate(a) for a in cache['assets'] if a.get('cache_key')}
     design = getattr(plan, 'production_design', {})
     from .routes import image_dimensions
@@ -453,6 +470,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                         local_result_roots=local_result_roots)
                     asset = asset.model_copy(update={'cache_key': key})
             assets.append(asset)
+            if getattr(asset,'evaluation',None):
+                shot_reports.append(asset.evaluation)
             final = asset
             await offload(write_json, deadline=deadline, operation='creative.cache.publish',
                 destination=cache_path, value={'assets': [a.model_dump(mode='json') for a in assets]})
@@ -504,14 +523,32 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     result = artifact.to_dict()
     if not result.get('qc', {}).get('technical_pass'):
         raise ValueError('Final technical QC failed; candidate not submitted for acceptance')
-    return Candidate(brief_id=brief.brief_id, plan_id=plan.plan_id, parent_id=parent.candidate_id if parent else None,
-        round=parent.round + 1 if parent else 0, asset_uri=result['video_path'], sha256=result['sha256'],
-        duration_s=result['duration_s'], assets=assets, model=None,
-        attempt_ids=list(dict.fromkeys(i for a in assets for i in a.attempt_ids)),
-        fal_request_ids=list(dict.fromkeys(getattr(a, 'provider_request_id', None) for a in assets if getattr(a, 'provider_request_id', None))),
-        tool_calls=[a.to_tool_call() for a in (gateway.attempts if gateway else [])
-                    if a.attempt_id not in old_attempts and a.attempt_id in {i for x in assets for i in x.attempt_ids}],
-        params={'creative_dir': str(root), 'repair_scope': {k: sorted(v) for k, v in scope.items()},
-                'plan_snapshot': plan.model_dump(mode='json'), 'clip_reports': shot_reports,
-                'render': result, 'evaluation_contract': '2.1', 'evaluation_checkpoint':'c2f8adabb6a6499b58f89d352c801291c32384a3'},
-        producer='creative:modality-aware-v2')
+    params={'creative_dir':str(root),'repair_scope':{k:sorted(v) for k,v in scope.items()},
+        'plan_snapshot':plan.model_dump(mode='json'),
+        'clip_reports':list({r['report_id']:r for r in shot_reports}.values()),
+        'render':result,'evaluation_contract':'W2','evaluation_checkpoint':'33aba18',
+        'spend':gateway.spend_breakdown() if gateway else None,
+        'cost_basis':'gateway conservative exposure; confirmed and estimated amounts separated in spend'}
+    attempts=[a for a in (gateway.attempts if gateway else []) if a.attempt_id not in old_attempts]
+    calls=[a.to_tool_call() for a in attempts]
+    spend=gateway.spent_usd() if gateway else 0.0
+    if parent is not None:
+        parent_ids={a.asset_id for a in parent.assets}
+        replaced=[a.model_copy(update={'parent_asset_id':previous[(a.shot_id,a.stage)].asset_id
+            if (a.shot_id,a.stage) in previous else None}) for a in assets if a.asset_id not in parent_ids]
+        stages={stage for own in scope.values() for stage in own}
+        operation=('full_cut' if feedback and any(t.full_cut and t.stage=='full_cut' for t in feedback.repair_targets)
+            else 'regenerate_keyframe' if 'keyframe' in stages else 'regenerate_motion' if 'motion' in stages
+            else 'edit_timeline' if 'edit' in stages else 'replace_audio' if 'audio' in stages else 'correct_overlay')
+        return await offload(partial(derive_child,operation=operation), deadline=deadline, operation='creative.child',
+            parent=parent,asset_uri=result['video_path'],
+            producer='creative:modality-aware-v2',scope=params['repair_scope'],params=params,
+            replaced_assets=replaced,tool_calls=calls,attempt_ids=[a.attempt_id for a in attempts],
+            fal_request_ids=[a.provider_request_id for a in attempts if a.provider_request_id],
+            cost_usd=max(0,spend-initial_spend),duration_s=result['duration_s'])
+    return Candidate(brief_id=brief.brief_id,plan_id=plan.plan_id,asset_uri=result['video_path'],
+        sha256=result['sha256'],duration_s=result['duration_s'],assets=assets,model=None,
+        attempt_ids=list(dict.fromkeys([*(i for a in assets for i in a.attempt_ids),*(a.attempt_id for a in attempts)])),
+        fal_request_ids=list(dict.fromkeys([*(getattr(a,'provider_request_id',None) for a in assets if getattr(a,'provider_request_id',None)),
+                                           *(a.provider_request_id for a in attempts if a.provider_request_id)])),
+        cost_usd=spend,tool_calls=calls,params=params,producer='creative:modality-aware-v2')

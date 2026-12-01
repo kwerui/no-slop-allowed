@@ -41,7 +41,8 @@ class FakeTransport:
 async def fake_evaluator(*, asset, shot, plan, **kw):
     checks=[CheckResult(check_id=cid,family=family,mandatory=True,state='PASS',shot_ids=[shot.shot_id],
         confidence=1,evidence=['mock:not-real-quality'],method='MOCK',
-        time_s=(1,2) if family=='action' else None)
+        time_s=(1,2) if family=='action' else None,
+        observed={'action_range_s':[1,2]} if family in {'action','camera'} else {})
         for cid,family in [('technical:decode','technical'),('identity@'+shot.shot_id,'identity'),
                            ('action:'+shot.shot_id,'action'),('camera:'+shot.shot_id,'camera')]]
     return EvaluationReport(kind='clip' if asset.stage=='motion' else 'keyframe',subject_uri=asset.uri,
@@ -52,6 +53,55 @@ async def fake_evaluator(*, asset, shot, plan, **kw):
 
 
 fake_evaluator.version='MOCK_A2'
+
+
+def test_w2_cache_binding_includes_complete_requirements(setup):
+    from creative.production import evaluation_intent
+    s=setup; p=s.make(); shot=p.shots[0]
+    changed=p.model_copy(update={'must_keep':[ *p.must_keep, 'New mandatory identity constraint']})
+    assert evaluation_intent(shot,p) != evaluation_intent(shot,changed)
+
+
+def test_w2_generated_still_evidence_is_preserved_for_final_evaluation(setup):
+    s=setup; c=run(s.execute(s.make('generated_still')))
+    report=c.params['clip_reports'][0]
+    assert report['kind']=='keyframe' and report['plan_id']==c.plan_id
+    assert report['subject_sha256']==c.assets[0].sha256
+
+
+def test_cr_complete_action_cannot_be_inferred_from_sampled_time_range(setup):
+    s=setup; shot=s.make().shots[0]
+    report=EvaluationReport(kind='clip',subject_uri='MOCK',checks=[
+        CheckResult(check_id='action:s1',family='action',state='PASS',mandatory=True,time_s=(1,2))],
+        usable_intervals=[UsableInterval(start_s=0,end_s=5,action_state='PASS',
+            action_evidence='MOCK action observed in sampled frames')])
+    with pytest.raises(ValueError,match='No continuous usable'):
+        select_interval(shot,5,report)
+
+
+def test_w1_repair_child_preserves_lineage_and_invalidates_old_measurements(setup):
+    s=setup; p=s.make(); parent=run(s.execute(p))
+    parent=parent.model_copy(update={'cost_usd':1.25,'degraded':['prior:diagnostic'],
+        'attempt_ids':['historic-attempt',*parent.attempt_ids],
+        'fal_request_ids':['historic-request',*parent.fal_request_ids],
+        'params':{**parent.params,'evaluation':{'stale':True}}})
+    snapshot=parent.model_dump(mode='json')
+    feedback=NextAction(route_to='creative',instructions='Exact overlay only',
+        repair_targets=[RepairTarget(shot_ids=['s1'],stage='overlay')])
+    child=run(s.execute(p,parent=parent,feedback=feedback))
+    assert child.cost_usd==1.25 and 'historic-attempt' in child.attempt_ids
+    assert 'historic-request' in child.fal_request_ids and 'prior:diagnostic' in child.degraded
+    assert 'evaluation' not in child.params and child.params['derivation']['changed_asset_ids']==[]
+    assert child.params['derivation']['spatial_evidence_stale'] is False
+    assert parent.model_dump(mode='json')==snapshot
+
+
+def test_cr_001_stage_feedback_does_not_leak_other_target_instructions():
+    from creative.production import stage_feedback
+    feedback=NextAction(route_to='creative',instructions='Global mixed-stage summary',repair_targets=[
+        RepairTarget(shot_ids=['s1'],stage='motion',instructions=''),
+        RepairTarget(shot_ids=['s2'],stage='keyframe',instructions='Replace the entire background')])
+    assert stage_feedback(feedback,'s1','motion').instructions==''
 
 
 @pytest.fixture
@@ -222,7 +272,7 @@ def test_targeted_motion_repair_preserves_anchor_and_audio(setup):
     assert len(s.transport.calls)==before+1 and s.transport.calls[-1][0]=='mock/motion'
     for stage in ['keyframe','audio']:
         a=next(a for a in parent.assets if a.stage==stage);b=next(a for a in child.assets if a.stage==stage)
-        assert a.sha256==b.sha256 and b.parent_asset_id==a.asset_id
+        assert a.sha256==b.sha256 and b.asset_id==a.asset_id
 
 
 def test_overlay_repair_does_not_generate_media(setup):
@@ -253,7 +303,7 @@ def test_interval_must_contain_action_and_fit_duration(setup):
         interval=intervals[0]
         return EvaluationReport(kind='clip',subject_uri='mock',
             checks=[CheckResult(check_id='action:s1',family='action',mandatory=True,state='PASS',
-                time_s=interval.get('action_range_s'))],
+                observed={'action_range_s':interval.get('action_range_s')})],
             usable_intervals=[UsableInterval(start_s=interval['start_s'],end_s=interval['end_s'],
                 action_state='PASS',action_evidence='MOCK fixture')])
     assert select_interval(shot,8,report([{'start_s':2,'end_s':7,'action_range_s':[4,5],'quality':1}]))==2
@@ -353,7 +403,7 @@ def test_unchanged_graphic_asset_is_preserved(setup):
     f=NextAction(route_to='creative',instructions='',repair_targets=[RepairTarget(shot_ids=['s2'],stage='overlay')])
     child=run(s.execute(p,parent=parent,feedback=f))
     assert child.assets[0].sha256==parent.assets[0].sha256
-    assert child.assets[0].parent_asset_id==parent.assets[0].asset_id
+    assert child.assets[0].asset_id==parent.assets[0].asset_id
 
 
 def test_published_a2_evaluator_adapter_uses_real_local_keyframe_checks(setup):
@@ -413,7 +463,7 @@ def test_default_flags_consume_shared_authorization_policy(setup):
     result=run(render(plan=s.make(),brief=s.brief,workdir=s.tmp_path/'inferred',deadline=Deadline.after(30),
         gateway=gateway,routes=s.routes,evaluate_asset=fake_evaluator,render_fn=s.renderer,local_result_roots=(s.tmp_path,)))
     assert result.asset_uri and len(s.transport.calls)==2
-    assert result.params['clip_reports'][0]['kind']=='clip'
+    assert [r['kind'] for r in result.params['clip_reports']]==['keyframe','clip']
 
 
 def test_cr_009_paid_provider_cannot_enable_local_fixture_results(setup):

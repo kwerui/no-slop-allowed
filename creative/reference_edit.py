@@ -78,7 +78,7 @@ def concepts(direction):
             capability_id='observed-flower-source',
             permitted_fallback='fail' if i in (1,2) else 'hold_as_designed',
             end_state=['Red bud remains visible', 'Petals have begun opening', 'Red blossom is visibly open', 'Exact source name and invitation remain legible'][i],
-            audio_intent='Sparse locally composed warm pad; bell at the reveal; gentle resolution',
+            audio_intent='Sparse locally composed warm pad; bell at the reveal; gentle resolution',audio_mode='music',
             overlays=([{'text': 'MDN Flower', 'role': 'brand', 'y_fraction': .4, 'size_scale': 1.5},
                        {'text': 'Open footage. New stories.', 'role': 'creative_label', 'y_fraction': .59, 'size_scale': .7},
                        {'text': 'Independent creative study', 'role': 'creative_label', 'y_fraction': .84, 'size_scale': .5}]

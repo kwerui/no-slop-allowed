@@ -28,6 +28,33 @@ def test_supplied_facts_have_exact_spans_and_assumptions(inputs):
     assert d['audience']['status']=='INFERRED'
     assert d['desired_emotion']['status']=='CREATIVE_ASSUMPTION'
 
+
+def test_w2_fallback_declares_intentional_silence_and_required_fact_coverage(inputs):
+    brief,_,_=inputs
+    p=template_plan(brief,seed=1)
+    assert all(s.audio_intent=='silence' for s in p.shots)
+    carried={fid for s in p.shots for o in s.overlays for fid in o.fact_ids}
+    assert {f.fact_id for f in p.facts if f.required and not f.inferred} <= carried
+
+
+def test_w2_permitted_brand_lettering_and_audio_intent_use_published_fields(inputs):
+    from creative.planning import to_plan
+    brief,direction,concept=inputs
+    concept['shots'][0].update(permitted_text=[brief.title],audio_mode='music',audio_intent='Sparse instrumental music')
+    chosen,selection=select_concept([concept],direction)
+    p=to_plan(brief,chosen,direction,selection,1)
+    assert p.shots[0].permitted_text==[brief.title] and p.shots[0].audio_intent=='music'
+    assert p.shots[0].audio=='Sparse instrumental music'
+    broken=p.model_copy(update={'shots':[p.shots[0].model_copy(update={'permitted_text':['Unapproved lettering']}),*p.shots[1:]]})
+    with pytest.raises(ValueError,match='permitted_text'):
+        ensure_generation_ready(broken,executor='modality-aware-v2')
+
+
+@pytest.mark.parametrize('change',[{'audio_mode':'anything'},{'permitted_text':'Brand'}, {'permitted_text':['']}])
+def test_w2_invalid_audio_or_lettering_is_rejected(inputs,change):
+    _,direction,concept=inputs;concept['shots'][0].update(change)
+    assert validate_concept(concept,direction)['state']=='FAIL'
+
 @pytest.mark.parametrize('wrong',['£4,000','$40,000','€4,000'])
 def test_wrong_currency_or_price_rejected(inputs,wrong):
     _,d,c=inputs
@@ -238,7 +265,7 @@ def test_published_contracts_are_populated(inputs):
     assert any(f.value=='$4,000' and not f.inferred and f.required for f in result.facts)
     assert all(isinstance(o,OverlaySpec) for s in result.shots for o in s.overlays)
     assert result.objective_inferred and result.audience_inferred
-    assert result.creative_planning['shared_contract_checkpoint']=='72f719387a1c11500ad3f309f20ae7c2a76c2232'
+    assert result.creative_planning['shared_contract_checkpoint']=='39bfb7517daa902a77f9364ab2ac1aaeaa08dc0b'
 
 def test_shared_deadline_skips_critic_after_slow_concept(inputs):
     from core.deadline import Deadline
