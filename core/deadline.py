@@ -120,6 +120,21 @@ class StageBudgets:
         "vision.apply": 20.0, "semantic.repair": 30.0, "creative.render": 60.0})
     round_margin: float = 1.2           # a revision starts only if remaining > slowest_round * margin + reserves
 
+    REFERENCE_BUDGET_S = 900.0
+
+    def scaled(self, budget_s: float) -> "StageBudgets":
+        """Shrink reserves and minimums proportionally for budgets below 15 min (caps are limits, not
+        reservations, and stay as they are). A 120 s test run must not reserve 150 s it does not have."""
+        f = min(1.0, max(0.0, budget_s) / self.REFERENCE_BUDGET_S)
+        if f >= 1.0:
+            return self
+        return StageBudgets(
+            plan_cap=self.plan_cap, plan_fallback_cap=self.plan_fallback_cap, render_cap=self.render_cap,
+            render_min=self.render_min * f, measure_cap=self.measure_cap, measure_min=self.measure_min * f,
+            measure_reserve=self.measure_reserve * f, package_reserve=max(2.0, self.package_reserve * f),
+            repair_caps=dict(self.repair_caps), repair_min={k: v * f for k, v in self.repair_min.items()},
+            round_margin=self.round_margin)
+
     def as_dict(self) -> dict:
         d = asdict(self)
         d["repair_caps"] = {k: (None if math.isinf(v) else v) for k, v in self.repair_caps.items()}

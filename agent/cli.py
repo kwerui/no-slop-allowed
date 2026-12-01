@@ -13,11 +13,13 @@ import os
 import sys
 from pathlib import Path
 
+from core.deadline import Deadline
 from core.modules import load
-from core.pipeline import run_brief
+from core.pipeline import run_brief, run_env
 from core.policy import Policy
+from core.providers import FalTransport, ProviderGateway
 
-from .planner import plan, read_brief
+from .planner import plan, read_brief, template_plan
 
 
 def main(argv=None) -> int:
@@ -38,25 +40,65 @@ def main(argv=None) -> int:
     pol = Policy(max_rounds=a.max_rounds) if a.max_rounds is not None else Policy()
     planner = functools.partial(plan, offline=a.offline_planner)
 
+    def fallback_plan(*, brief, seed=0, **kw):        # deterministic, no provider call (EXE-001)
+        return template_plan(brief, seed)
+
     async def go():
-        jobs = [run_brief(read_brief(b), planner, mods, Path(a.out), pol, a.budget_min * 60, a.seed) for b in a.briefs]
-        return await asyncio.gather(*jobs, return_exceptions=True)
+        # One deadline for every brief of this invocation (SLON_DEADLINE_EPOCH can make it earlier), one
+        # gateway so provider concurrency is bounded process-wide. Adapters migrate to it in Round 2.
+        run_env(mods)                                 # provenance probes (git) before the clock starts
+        deadline = Deadline.from_env(a.budget_min * 60)
+        gateway = ProviderGateway(FalTransport(), limits=_limits(), default_limit=4)
+        jobs = [asyncio.ensure_future(run_brief(read_brief(b), planner, mods, Path(a.out), pol, a.budget_min * 60,
+                                                a.seed, deadline=deadline, fallback_plan_fn=fallback_plan,
+                                                gateway=gateway)) for b in a.briefs]
+        try:
+            return await asyncio.gather(*jobs, return_exceptions=True)
+        finally:
+            for j in jobs:                            # on interruption: each run writes an INTERRUPTED trace
+                j.cancel()
+            await asyncio.gather(*jobs, return_exceptions=True)
 
     # Not asyncio.run(): it waits for worker threads at shutdown, and a hung provider call in a thread
-    # would hold the process past the deadline even though every result is already written.
+    # would hold the process past the deadline even though every result is already written. Abandoned
+    # threads are listed in each trace under resources.unterminated_operations.
     loop = asyncio.new_event_loop()
-    results = loop.run_until_complete(go())
+    main_task = loop.create_task(go())
+    try:
+        results = loop.run_until_complete(main_task)
+    except KeyboardInterrupt:
+        main_task.cancel()
+        try:
+            loop.run_until_complete(asyncio.wait_for(main_task, 20))
+        except BaseException:
+            pass
+        print(json.dumps({"interrupted": True, "note": "traces written with state INTERRUPTED"}))
+        sys.stdout.flush()
+        os._exit(130)
     bad = 0
     for b, res in zip(a.briefs, results):
-        if isinstance(res, Exception):
+        if isinstance(res, BaseException):
             bad += 1
             print(json.dumps({"brief": b, "error": f"{type(res).__name__}: {res}"}))
         else:
-            print(json.dumps({"brief": b, "video": str(res.final_video), "trace": str(res.trace_path),
-                              "result": res.verdict, "score": res.score, "rounds": res.rounds}))
+            bad += res.final_video is None
+            print(json.dumps({"brief": b, "video": str(res.final_video) if res.final_video else None,
+                              "trace": str(res.trace_path), "state": res.state, "success": res.success,
+                              "degraded": res.degraded, "result": res.verdict, "score": res.score,
+                              "rounds": res.rounds}))
     sys.stdout.flush()
     sys.stderr.flush()
     os._exit(1 if bad else 0)
+
+
+def _limits() -> dict[str, int]:
+    """SLON_PROVIDER_LIMITS="video=2,image=4,llm=2" overrides the per-class concurrency defaults."""
+    limits = {"video": 2, "image": 4, "audio": 2, "llm": 2, "vlm": 2, "ocr": 2}
+    for part in os.environ.get("SLON_PROVIDER_LIMITS", "").split(","):
+        k, _, v = part.partition("=")
+        if k.strip() and v.strip().isdigit():
+            limits[k.strip()] = max(1, int(v))
+    return limits
 
 
 if __name__ == "__main__":

@@ -1,9 +1,15 @@
 """traces.json writer. Shape follows traces.example.json (brief, output_video, started_at, finished_at,
 steps[] with id/name/model/inputs/prompt/tool_calls/outputs/duration_ms) plus our extra fields:
-run_id, policy, lineage (every candidate with its reports and decision) and the final choice."""
+run_id, policy, lineage (every candidate with its reports and decision) and the final choice.
+
+2.0 additions (docs/recovery/SHARED_CONTRACTS.md §7): contract_version, state, success, degraded,
+deadline, budgets, run_env, attempts, costs, resources, failure. The trace is created at run start and
+rewritten atomically (temp file + os.replace) after every stage, so a crash leaves the last complete
+checkpoint, never a half-written file (EXE-005, EXE-014)."""
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 from contextlib import contextmanager
@@ -12,7 +18,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from .schemas import ToolCall, new_id, now_iso
+from .schemas import CONTRACT_VERSION, SUCCESS_STATES, ProviderAttempt, ToolCall, new_id, now_iso
 
 
 def _plain(x: Any) -> Any:
@@ -23,6 +29,14 @@ def _plain(x: Any) -> Any:
     if isinstance(x, (list, tuple)):
         return [_plain(v) for v in x]
     return x
+
+
+def atomic_write_text(path: Path, text: str) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.part")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
 
 
 class Step:
@@ -38,18 +52,28 @@ class Step:
             else:
                 self.d["outputs"][k] = _plain(v)
 
+    def fail(self, message: str, status: str = "failed"):
+        """Record a handled failure on this step (the step itself did not raise)."""
+        self.d["error"] = message
+        self.d["status"] = status
+        self.d["outputs"]["error"] = message
+
     def tool(self, call: ToolCall | dict):
         self.d["tool_calls"].append(_plain(call))
 
 
 class Tracer:
-    def __init__(self, brief_path: str, run_id: str | None = None):
+    def __init__(self, brief_path: str, run_id: str | None = None, path: Path | None = None):
         self.run_id = run_id or new_id("run")
+        self.path = Path(path) if path else None
         self.doc: dict[str, Any] = {"brief": brief_path, "output_video": None, "run_id": self.run_id,
                                     "started_at": now_iso(), "finished_at": None, "steps": [], "lineage": [],
-                                    "final": None}
+                                    "final": None, "contract_version": CONTRACT_VERSION, "state": "RUNNING",
+                                    "success": False, "degraded": [], "attempts": [], "failure": None,
+                                    "costs": None, "resources": {"unterminated_operations": []}}
+        self._attempt_index: dict[str, int] = {}
         self._n = 0
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
 
     @contextmanager
     def step(self, name: str, inputs: dict | None = None, model: str | None = None, prompt: str | None = None):
@@ -60,16 +84,80 @@ class Tracer:
         t0 = time.monotonic()
         try:
             yield s
-        except Exception as e:
+        except BaseException as e:                       # includes cancellation: the step must say so
             s.d["error"] = f"{type(e).__name__}: {e}"
+            s.d["status"] = "failed" if isinstance(e, Exception) else "interrupted"
             raise
         finally:
             s.d["duration_ms"] = int((time.monotonic() - t0) * 1000)
 
     def note(self, **kw):
-        self.doc.update({k: _plain(v) for k, v in kw.items()})
+        with self._lock:
+            self.doc.update({k: _plain(v) for k, v in kw.items()})
+
+    def degrade(self, flag: str):
+        with self._lock:
+            if flag not in self.doc["degraded"]:
+                self.doc["degraded"].append(flag)
+
+    def record_attempt(self, att: ProviderAttempt):
+        """Insert or update one provider attempt (keyed by attempt_id); never drops a record."""
+        with self._lock:
+            d = _plain(att)
+            i = self._attempt_index.get(att.attempt_id)
+            if i is None:
+                self._attempt_index[att.attempt_id] = len(self.doc["attempts"])
+                self.doc["attempts"].append(d)
+            else:
+                self.doc["attempts"][i] = d
+
+    def costs(self) -> dict:
+        """Run cost from every recorded call, not only candidates (EXE-010).
+
+        estimated_usd: per step max(sum of tool-call costs, candidate.cost_usd), plus gateway attempts not
+        already referenced by a step tool call. confirmed_usd: provider-confirmed attempt costs only.
+        at_risk_usd: submitted requests whose cancellation/outcome is unknown."""
+        with self._lock:
+            referenced: set[str] = set()
+            est = 0.0
+            for st in self.doc["steps"]:
+                calls = st.get("tool_calls") or []
+                tc_cost = sum(float(tc.get("cost_usd") or 0) for tc in calls)
+                referenced.update(tc["attempt_id"] for tc in calls if tc.get("attempt_id"))
+                cand = (st.get("outputs") or {}).get("candidate")
+                cand_cost = float(cand.get("cost_usd") or 0) if isinstance(cand, dict) else 0.0
+                est += max(tc_cost, cand_cost)
+            confirmed = at_risk = 0.0
+            for a in self.doc["attempts"]:
+                c = a.get("cost_confirmed_usd")
+                confirmed += float(c or 0)
+                at_risk += float(a.get("cost_at_risk_usd") or 0)
+                if a["attempt_id"] not in referenced and a.get("state") not in ("skipped_no_time", "not_started"):
+                    est += float(c if c is not None else (a.get("cost_estimate_usd") or 0))
+            return {"estimated_usd": round(est, 4), "confirmed_usd": round(confirmed, 4),
+                    "at_risk_usd": round(at_risk, 4)}
+
+    def finish(self, state: str, failure: dict | None = None, **extra):
+        with self._lock:
+            self.doc["state"] = state
+            self.doc["success"] = state in SUCCESS_STATES
+            if failure:
+                self.doc["failure"] = _plain(failure)
+            self.doc["costs"] = self.costs()
+            self.doc.update({k: _plain(v) for k, v in extra.items()})
+            if isinstance(self.doc.get("final"), dict):
+                self.doc["final"].update(state=state, success=self.doc["success"],
+                                         degraded=list(self.doc["degraded"]),
+                                         total_cost_usd=self.doc["costs"]["estimated_usd"])
+
+    def checkpoint(self) -> Path | None:
+        if self.path is None:
+            return None
+        self.write(self.path)
+        return self.path
 
     def write(self, path: Path):
-        self.doc["finished_at"] = now_iso()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(_plain(self.doc), indent=2, ensure_ascii=False))
+        with self._lock:
+            self.doc["finished_at"] = now_iso()
+            text = json.dumps(_plain(self.doc), indent=2, ensure_ascii=False)
+        atomic_write_text(Path(path), text)
