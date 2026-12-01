@@ -523,6 +523,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     result = artifact.to_dict()
     if not result.get('qc', {}).get('technical_pass'):
         raise ValueError('Final technical QC failed; candidate not submitted for acceptance')
+    degradations=['plan:diagnostic_grounded_fallback'] if plan.creative_planning.get('planner_mode')=='grounded_fallback' else []
     params={'creative_dir':str(root),'repair_scope':{k:sorted(v) for k,v in scope.items()},
         'plan_snapshot':plan.model_dump(mode='json'),
         'clip_reports':list({r['report_id']:r for r in shot_reports}.values()),
@@ -545,10 +546,11 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
             producer='creative:modality-aware-v2',scope=params['repair_scope'],params=params,
             replaced_assets=replaced,tool_calls=calls,attempt_ids=[a.attempt_id for a in attempts],
             fal_request_ids=[a.provider_request_id for a in attempts if a.provider_request_id],
-            cost_usd=max(0,spend-initial_spend),duration_s=result['duration_s'])
+            cost_usd=max(0,spend-initial_spend),duration_s=result['duration_s'],
+            degraded=[d for d in degradations if d not in parent.degraded])
     return Candidate(brief_id=brief.brief_id,plan_id=plan.plan_id,asset_uri=result['video_path'],
         sha256=result['sha256'],duration_s=result['duration_s'],assets=assets,model=None,
         attempt_ids=list(dict.fromkeys([*(i for a in assets for i in a.attempt_ids),*(a.attempt_id for a in attempts)])),
         fal_request_ids=list(dict.fromkeys([*(getattr(a,'provider_request_id',None) for a in assets if getattr(a,'provider_request_id',None)),
                                            *(a.provider_request_id for a in attempts if a.provider_request_id)])),
-        cost_usd=spend,tool_calls=calls,params=params,producer='creative:modality-aware-v2')
+        cost_usd=spend,tool_calls=calls,params=params,degraded=degradations,producer='creative:modality-aware-v2')

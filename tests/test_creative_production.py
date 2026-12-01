@@ -104,6 +104,29 @@ def test_cr_001_stage_feedback_does_not_leak_other_target_instructions():
     assert stage_feedback(feedback,'s1','motion').instructions==''
 
 
+def test_ag_007_diagnostic_planning_fallback_cannot_masquerade_as_finished_ad(setup):
+    from agent.planner import template_plan
+    from core.requirements import provenance
+    s=setup;p=template_plan(s.brief,seed=1);candidate=run(s.execute(p))
+    assert candidate.degraded==['plan:diagnostic_grounded_fallback']
+    checks=provenance(candidate,p,candidate.sha256)
+    assert any(c.mandatory and c.state=='FAIL' for c in checks)
+    assert not s.transport.calls
+
+
+def test_ag_006_unpriced_production_planner_is_blocked_and_failure_is_retained(setup):
+    s=setup;s.transport.paid=True  # explicit fake transport, no network implementation
+    gateway=ProviderGateway(s.transport,spending=SpendingPolicy(paid_authorized=True,
+        max_total_usd=1,max_requests=2))
+    p=run(async_plan(brief=s.brief,gateway=gateway,deadline=Deadline.after(15),
+        planning_model='mock/unpriced-llm',critique=False))
+    assert not s.transport.calls and gateway.spent_usd()==0
+    assert p.creative_planning['production_status']=='DEGRADED_DIAGNOSTIC'
+    assert p.creative_planning['planner_failure']['state']=='NOT_VERIFIED'
+    assert 'skipped_budget' in p.creative_planning['planner_failure']['reason']
+    assert p.creative_planning['planner_failure']['attempt_ids']==[gateway.attempts[0].attempt_id]
+
+
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
     image = tmp_path/'reference.png'; Image.new('RGB', (32,32), '#AA3311').save(image)

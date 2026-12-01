@@ -103,6 +103,7 @@ def template_plan(brief: Brief, seed: int, **kw):
     chosen,selection=select_concept([concept],direction,purpose=kw.get('purpose','production'))
     result=to_plan(brief,chosen,direction,selection,seed,purpose=kw.get('purpose','production'))
     return result.model_copy(update={'planner':'agent-b:grounded_fallback','creative_planning':{**result.creative_planning,'planner_mode':'grounded_fallback',
+        'production_status':'DEGRADED_DIAGNOSTIC',
         'limitations':['Factual previsualization only; no artistic originality or live quality claim']}})
 
 
@@ -223,8 +224,12 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
                                          'variation_seed': seed}, 'plan.concepts')
         selected, _ = select_concept(response.get('concepts'), direction,
             capabilities=kw.get('capabilities'), purpose=kw.get('purpose', 'production'))
-    except (ValueError, TypeError, KeyError, DeadlineExceeded, TimeoutError):
-        return template_plan(brief, seed, **kw)
+    except (ValueError, TypeError, KeyError, DeadlineExceeded, TimeoutError) as exc:
+        from core.providers import redact
+        fallback=template_plan(brief,seed,**kw)
+        return fallback.model_copy(update={'creative_planning':{**fallback.creative_planning,
+            'planner_failure':{'state':'NOT_VERIFIED','reason':redact(str(exc),limit=300),
+                'attempt_ids':[a.attempt_id for a in gateway.attempts if a.operation.startswith('plan.')]}}})
     review = None
     if critique and not deadline.expired():
         try:
