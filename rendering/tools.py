@@ -11,6 +11,7 @@ Safety rules:
 from __future__ import annotations
 
 import os
+import math
 import shutil
 import subprocess
 import time
@@ -64,29 +65,32 @@ def run(args: list[str], *, timeout: float | None = None, cwd: str | Path | None
         record: bool = True) -> subprocess.CompletedProcess:
     """Run argv (never a shell). Honours the active render deadline and records a trace entry."""
     from . import trace as _trace  # local import: trace imports errors only
+    from core import procs
+    from core.deadline import DeadlineExceeded
+    from core.execution import current_deadline
 
     if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
         raise TypeError("run() takes an argv list of strings")
+    if timeout is not None and (isinstance(timeout,bool) or not isinstance(timeout,(int,float)) or not math.isfinite(timeout) or timeout<0):
+        raise ValueError('tool timeout must be finite and nonnegative')
     tr = _trace.current()
     if tr is not None:
         timeout = tr.effective_timeout(timeout)
     t0 = time.monotonic()
     try:
-        res = subprocess.run(
-            args,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            shell=False,
-            timeout=timeout,
-            cwd=str(cwd) if cwd else None,
-        )
-    except subprocess.TimeoutExpired as exc:
+        bounded = procs.run_bounded(args,timeout_s=timeout if timeout is not None else 900,
+            deadline=current_deadline(),operation='rendering.'+Path(args[0]).stem,
+            cwd=str(cwd) if cwd else None)
+        if bounded.timed_out or not bounded.reaped:
+            note='; unreaped process tree reported' if not bounded.reaped else ''
+            raise RenderTimeout(f'{Path(args[0]).stem} exceeded its allowance{note}')
+        res=subprocess.CompletedProcess(args,bounded.returncode,
+            bounded.stdout.decode('utf-8','replace'),bounded.stderr.decode('utf-8','replace'))
+    except (DeadlineExceeded,RenderTimeout) as exc:
         if tr is not None and record:
             tr.tool_call(args, None, int((time.monotonic() - t0) * 1000), "timeout")
-        raise RenderTimeout(f"{Path(args[0]).stem} exceeded {timeout:.1f}s") from exc
+        if isinstance(exc,RenderTimeout):raise
+        raise RenderTimeout(f'{Path(args[0]).stem} has no admissible render allowance') from exc
     if tr is not None and record:
         tr.tool_call(args, res.returncode, int((time.monotonic() - t0) * 1000), res.stderr)
     return res

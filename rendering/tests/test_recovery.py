@@ -22,6 +22,32 @@ def test_ren_new_012_invalid_deadline_rejected(value):
         Trace(value)
 
 
+def test_renderer_uses_w1_bounded_process_tree_and_shared_deadline(monkeypatch):
+    import sys
+    from core import procs,execution
+    from core.deadline import Deadline
+    from rendering.tools import run
+    calls=[]
+    def fake(args,**kw):
+        calls.append(kw)
+        return procs.ProcResult(args=args,returncode=0,stdout=b'SHARED_W1_PROCESS')
+    monkeypatch.setattr(procs,'run_bounded',fake)
+    deadline=Deadline.after(5)
+    with execution.stage(deadline):
+        result=run([sys.executable,'-c','print("OLD_RENDER_PROCESS")'],timeout=20)
+    assert result.stdout=='SHARED_W1_PROCESS' and calls[0]['deadline'] is deadline
+
+
+def test_renderer_maps_w1_timeout_without_hiding_unreaped_work(monkeypatch):
+    import sys
+    from core import procs
+    from rendering.tools import run
+    monkeypatch.setattr(procs,'run_bounded',lambda args,**kw:
+        procs.ProcResult(args=args,returncode=None,timed_out=True,reaped=False))
+    with pytest.raises(RenderTimeout,match='unreaped'):
+        run([sys.executable,'-c','pass'],timeout=5)
+
+
 def test_ren_new_002_audio_duration_cannot_extend_video_availability():
     info=summarize({'format':{'format_name':'mov,mp4','duration':'8'},'streams':[
         {'codec_type':'video','codec_name':'h264','width':96,'height':64,'avg_frame_rate':'12/1','duration':'1','nb_frames':'12'},
