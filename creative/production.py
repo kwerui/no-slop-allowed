@@ -1,0 +1,465 @@
+"""Single modality-aware executor using Core's gateway, deadline and media contracts.
+
+Selectively restores 116f031's reference mapping, immutable media, verified cache
+and exact repair targeting. Does not restore its independent provider scheduler.
+Evaluation uses the published Core 2.1 EvaluationReport and usable-interval contract.
+"""
+from __future__ import annotations
+import base64
+from dataclasses import asdict, dataclass, field
+import json
+import math
+from fractions import Fraction
+from pathlib import Path
+import re
+from core.execution import current_gateway, current_deadline
+from core.schemas import Candidate, EvaluationReport, MediaAsset
+from .media import digest, fingerprint, inspect_media, materialize, process
+from .planning import ensure_generation_ready, instructions_for
+
+
+@dataclass(frozen=True)
+class ModelRoute:
+    endpoint: str
+    stage: str
+    evidence_url: str
+    reference_field: str | None = None
+    max_references: int = 0
+    arguments: dict = field(default_factory=dict)
+    cost_estimate_usd: float | None = None
+    requires_references: bool = False
+
+    def validate(self, stage, references):
+        if self.stage != stage or not self.endpoint or not self.evidence_url:
+            raise ValueError('Route lacks stage/capability evidence')
+        if references and (not self.reference_field or len(references) > self.max_references):
+            raise ValueError('Route cannot condition on required references')
+        if self.requires_references and not references:
+            raise ValueError('Route requires reference input')
+
+
+def locked_references(plan, shot):
+    indexed = {r.reference_id: r for r in plan.references}
+    if len(indexed) != len(plan.references):
+        raise ValueError('Duplicate reference IDs')
+    refs = []
+    if shot.identity_ids and not shot.reference_ids:
+        raise ValueError('Exact identity requires approved references')
+    for rid in shot.reference_ids:
+        ref = indexed.get(rid)
+        if not ref or not ref.approved or not ref.sha256 or not ref.provenance:
+            raise ValueError('Missing/unauthorized reference: ' + rid)
+        path = Path(ref.uri)
+        if not path.is_file() or digest(path) != ref.sha256:
+            raise ValueError('Reference bytes unavailable or changed: ' + rid)
+        refs.append(ref)
+    return refs
+
+
+def revision_scope(plan, feedback, parent):
+    ids = {s.shot_id for s in plan.shots}
+    if parent is None:
+        if feedback:
+            raise ValueError('Repair requires a parent candidate')
+        return {sid: {'keyframe', 'motion', 'overlay', 'edit'} for sid in ids}
+    if parent.plan_id != plan.plan_id or parent.brief_id != plan.brief_id:
+        raise ValueError('Parent plan/brief mismatch')
+    if not feedback or feedback.route_to != 'creative':
+        raise ValueError('Revision requires exact creative repair targets')
+    scope = {}
+    if feedback.repair_targets:
+        for target in feedback.repair_targets:
+            if target.stage not in {'keyframe', 'motion', 'overlay', 'audio', 'edit', 'full_cut'}:
+                raise ValueError('Unsupported creative repair stage')
+            targets = ids if target.full_cut else set(target.shot_ids)
+            if not targets or not targets <= ids:
+                raise ValueError('Unknown repair shot IDs')
+            for sid in targets:
+                scope.setdefault(sid, set()).update(
+                    {'keyframe', 'motion', 'overlay', 'edit'} if target.stage == 'full_cut' else {target.stage})
+    else:
+        # Compatibility only for exact legacy shot/text targets; never guess from a defect label.
+        for target in feedback.targets:
+            sid = target.split(':', 1)[1] if target.startswith(('shot:', 'text:')) else target
+            if sid not in ids:
+                raise ValueError('Ambiguous repair target')
+            scope[sid] = {'overlay'} if target.startswith('text:') else {'keyframe', 'motion'}
+    if not scope:
+        raise ValueError('Empty repair scope does not authorize a full reroll')
+    return scope
+
+
+def verify_preservation(plan, parent, scope):
+    if parent is None:
+        return
+    previous = parent.params.get('plan_snapshot')
+    if not previous:
+        raise ValueError('Parent lacks an immutable production plan snapshot')
+    old = {s['shot_id']: s for s in previous['shots']}
+    current = {s.shot_id: s.model_dump(mode='json') for s in plan.shots}
+    if set(old) != set(current):
+        raise ValueError('Targeted repair cannot add/drop unrequested shots')
+    for sid, shot in current.items():
+        stages = scope.get(sid,set())
+        changed = {key for key in set(old[sid]) | set(shot) if old[sid].get(key) != shot.get(key)}
+        allowed = set()
+        if 'overlay' in stages:
+            allowed |= {'overlays','on_screen_text'}
+        if 'motion' in stages:
+            allowed |= {'action','camera','end_state','motion_requirement'}
+        if 'keyframe' in stages:
+            allowed |= {'description','camera','reference_ids','identity_ids','background','action','end_state','motion_requirement'}
+        if 'edit' in stages:
+            allowed |= {'duration_s'}
+        if not changed <= allowed:
+            raise ValueError('Repair changes unaffected shot/layers: ' + sid)
+    if [s['shot_id'] for s in previous['shots']] != [s.shot_id for s in plan.shots] and not all('edit' in scope.get(sid,set()) for sid in old) :
+        raise ValueError('Reordering requires explicit edit scope')
+
+
+def stage_feedback(feedback, sid, stage):
+    if not feedback or not feedback.repair_targets:
+        return feedback
+    own = [t.instructions for t in feedback.repair_targets if t.instructions and
+           (t.full_cut or sid in t.shot_ids) and t.stage in {stage,'full_cut'}]
+    return feedback.model_copy(update={'instructions':'\n'.join(own) or feedback.instructions})
+
+
+def select_interval(shot, duration_s, report, *, fps=24):
+    """Use A2 intervals; cropping additionally needs localized complete-action evidence.
+
+    A global action PASS alone does not prove that an arbitrary crop retains it.
+    time_s/observed.action_range_s are existing CheckResult fields, not a new schema.
+    """
+    ranges = []
+    for check in report.checks:
+        if check.family in {'action','camera'} and check.state == 'PASS':
+            value = check.observed.get('action_range_s') or check.time_s
+            if value and len(value) == 2:
+                ranges.append(value)
+    windows = []
+    for interval in report.usable_intervals:
+        if interval.action_state != 'PASS' or not interval.action_evidence:
+            continue
+        start, end = interval.start_s, interval.end_s
+        action = (min(r[0] for r in ranges),max(r[1] for r in ranges)) if ranges else None
+        if action is None and start == 0 and abs(duration_s-shot.duration_s) < 1e-6:
+            action = (0,duration_s)  # no temporal crop at all
+        numbers = [start,end,*(action or [])]
+        if any(isinstance(x,bool) or not isinstance(x,(int,float)) or not math.isfinite(x) for x in numbers):
+            continue
+        if not 0 <= start < end <= duration_s + 1e-6 or end-start + 1e-6 < shot.duration_s:
+            continue
+        if not action or not start <= action[0] <= action[1] <= end:
+            continue
+        low,high = max(start,action[1]-shot.duration_s),min(action[0],end-shot.duration_s)
+        first,last = math.ceil(low*fps-1e-8),math.floor(high*fps+1e-8)
+        if first <= last:
+            aligned=first/fps
+            windows.append((-len(interval.defects),interval.confidence or 0,-aligned,aligned))
+    if not windows:
+        raise ValueError('No continuous usable interval preserves required action; targeted regeneration or localized evaluation needed')
+    return max(windows)[-1]
+
+
+async def evaluate(asset, shot, plan, evaluator, deadline):
+    if evaluator is None:
+        raise ValueError('NOT_VERIFIED: configured A2 asset evaluator required')
+    raw = await evaluator(asset=asset, shot=shot, plan=plan, deadline=deadline)
+    report = raw if isinstance(raw,EvaluationReport) else EvaluationReport.model_validate(raw)
+    expected_kind = 'clip' if asset.stage == 'motion' else 'keyframe'
+    expected_refs = {r.reference_id:r.sha256 for r in locked_references(plan,shot)}
+    if report.kind != expected_kind or report.subject_sha256 != asset.sha256 or report.plan_id != plan.plan_id or report.shot_ids != [shot.shot_id] or report.reference_hashes != expected_refs:
+        raise ValueError('NOT_VERIFIED: A2 evaluation hash/plan/reference binding mismatch')
+    required = ['technical:decode']
+    if shot.identity_ids or shot.reference_ids:
+        required.append('identity@'+shot.shot_id)
+    if asset.stage == 'motion' and shot.motion_requirement in {'subject','subject_and_camera'}:
+        required.append('action:'+shot.shot_id)
+    if asset.stage == 'motion' and shot.motion_requirement in {'camera','subject_and_camera'}:
+        required.append('camera:'+shot.shot_id)
+    checks = {c.check_id:c for c in report.checks}
+    if not report.eligible or any(rid not in checks or checks[rid].state!='PASS' or not checks[rid].mandatory for rid in required):
+        raise ValueError('NOT_VERIFIED/FAIL required asset check: '+','.join(c.check_id for c in report.blocking))
+    return report
+
+
+def _copy_verified(asset, root):
+    source = Path(asset.uri)
+    if not source.is_file() or not asset.sha256 or digest(source) != asset.sha256:
+        raise ValueError('Cached asset integrity failure')
+    destination = root / (asset.sha256 + source.suffix)
+    if destination != source:
+        destination.write_bytes(source.read_bytes())
+    return asset.model_copy(update={'uri': str(destination), 'parent_asset_id': asset.asset_id})
+
+
+def _reference_payload(refs, *, allow_reference_upload):
+    if not allow_reference_upload:
+        raise ValueError('External reference transfer not authorized')
+    payload = []
+    for ref in refs:
+        path = Path(ref.uri)
+        if path.stat().st_size > 8 * 1024 * 1024:
+            raise ValueError('Reference too large for bounded inline conditioning')
+        data = path.read_bytes()
+        mime = 'image/png' if data.startswith(b'\x89PNG\r\n\x1a\n') else 'image/jpeg' if data.startswith(b'\xff\xd8') else 'image/webp' if data[:4] == b'RIFF' and data[8:12] == b'WEBP' else None
+        if not mime:
+            raise ValueError('Conditioning requires an approved image reference')
+        payload.append('data:' + mime + ';base64,' + base64.b64encode(data).decode())
+    return payload
+
+
+async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, deadline,
+                    provider_authorized, allow_reference_upload, download_hosts, evaluate_asset, plan):
+    if not provider_authorized or gateway is None:
+        raise ValueError('Provider work not authorized or shared Gateway unavailable')
+    if stage == 'motion':
+        if source is None:
+            raise ValueError('Motion requires a validated keyframe')
+        await inspect_media(source.uri, 'image', deadline=deadline)
+        await evaluate(source, shot, plan, evaluate_asset, deadline)
+    inputs = refs if stage == 'keyframe' else [source]
+    route.validate(stage, inputs)
+    args = dict(route.arguments)
+    args['prompt'] = prompt
+    if inputs:
+        # Both approved references and the generated anchor require explicit transfer authorization.
+        values = _reference_payload(inputs, allow_reference_upload=allow_reference_upload)
+        args[route.reference_field] = values if route.reference_field.endswith('s') else values[0]
+    result = await gateway.call(route.endpoint, args, operation=f'creative.{stage}:{shot.shot_id}',
+        endpoint_class='video' if stage == 'motion' else 'image', requested_model=route.endpoint,
+        cost_estimate_usd=route.cost_estimate_usd, deadline=deadline)
+    if not result.ok:
+        raise ValueError(f'{shot.shot_id}:{stage}:{result.status}; no automatic retry or still substitution')
+    output = result.output or {}
+    media = (output.get('video') or {}) if stage == 'motion' else (output.get('images') or [{}])[0]
+    uri = media.get('url')
+    if not isinstance(uri, str):
+        raise ValueError('Provider returned no media location')
+    kind = 'video' if stage == 'motion' else 'image'
+    destination = root / (fingerprint([shot.shot_id, stage, result.request_id, len(list(root.iterdir()))]) + ('.mp4' if kind == 'video' else '.png'))
+    await materialize(uri, destination, deadline=deadline, allowed_hosts=download_hosts)
+    meta = await inspect_media(destination, kind, deadline=deadline)
+    asset = MediaAsset(shot_id=shot.shot_id, stage=stage, uri=str(destination), sha256=meta['sha256'],
+        intended_media_type=kind, actual_media_type=kind, intended_modality=shot.modality,
+        requested_model=route.endpoint, actual_model=result.actual_model,
+        attempt_ids=[a.attempt_id for a in result.attempts],
+        source_hashes=[source.sha256] if source else [], reference_hashes=[r.sha256 for r in refs],
+        provider_request_id=result.request_id, metadata=meta, keyframe_uri=source.uri if source else None,
+        parent_asset_id=source.asset_id if source else None,
+        conditioning={'mode':'validated_keyframe' if source else 'approved_references',
+            'input_hashes':[item.sha256 for item in inputs],
+            'input_ids':['asset:'+source.asset_id] if source else [r.reference_id for r in refs]})
+    report = await evaluate(asset, shot, plan, evaluate_asset, deadline)
+    return asset.model_copy(update={'validation': 'PASS', 'evaluation': report.model_dump(mode='json')})
+
+
+async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=None, gateway=None,
+                 routes=None, provider_authorized=False, allow_reference_upload=False,
+                 evaluate_asset=None, analyzers=None, download_hosts=(), render_fn=None, **kw):
+    from rendering import render_storyboard
+    from . import _font, _shot_prompt, _motion_prompt
+    deadline = deadline or current_deadline()
+    gateway = gateway or current_gateway()
+    if deadline is None:
+        raise ValueError('Production requires the authoritative run deadline')
+    ensure_generation_ready(plan, executor='modality-aware-v2')
+    if brief.brief_id != plan.brief_id:
+        raise ValueError('Plan/brief mismatch')
+    if any(not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', s.shot_id) for s in plan.shots):
+        raise ValueError('Unsafe shot ID')
+    if any(not s.intent_declared for s in plan.shots):
+        raise ValueError('Legacy intent is unknown; explicitly plan modalities before production')
+    scope = revision_scope(plan, feedback, parent)
+    verify_preservation(plan, parent, scope)
+    refs_by_shot = {s.shot_id: locked_references(plan, s) for s in plan.shots}
+    routes = routes or {}
+    if evaluate_asset is None and analyzers is not None:
+        from .evaluation_adapter import asset_evaluator
+        evaluate_asset = asset_evaluator(analyzers)
+    generated = [s for s in plan.shots if s.modality in {'generated_still', 'generated_video'} and
+                 ({'keyframe','motion'} & scope.get(s.shot_id,set()))]
+    if generated and (not provider_authorized or gateway is None):
+        raise ValueError('Provider work not authorized or shared Gateway unavailable')
+    if generated and evaluate_asset is None:
+        raise ValueError('NOT_VERIFIED: A2 asset evaluation adapter required before spending')
+    if any(s.modality == 'generated_video' or s.reference_ids for s in generated) and not allow_reference_upload:
+        raise ValueError('External reference transfer not authorized')
+    for shot in generated:
+        for stage in (['keyframe','motion'] if shot.modality == 'generated_video' else ['keyframe']):
+            route = routes.get(shot.shot_id + ':' + stage, routes.get(stage))
+            if route is None:
+                raise ValueError('Missing explicit model route: ' + stage)
+            route.validate(stage, refs_by_shot[shot.shot_id] if stage == 'keyframe' else [True])
+            if stage == 'motion':
+                try:
+                    requested_duration = float(route.arguments['duration'])
+                except (KeyError,TypeError,ValueError):
+                    raise ValueError('Motion route requires an explicit supported duration') from None
+                if not math.isfinite(requested_duration) or requested_duration < shot.duration_s:
+                    raise ValueError('Motion route duration is insufficient; freezing is prohibited')
+        for ref in refs_by_shot[shot.shot_id]:
+            await inspect_media(ref.uri, 'image', deadline=deadline)
+    if parent and any('audio' in stages for stages in scope.values()):
+        raise ValueError('Audio replacement needs an explicit revised audio source; no implicit regeneration')
+    root = Path(workdir).resolve() / ('creative-' + fingerprint([plan.plan_id, parent.candidate_id if parent else None,
+        feedback.model_dump(mode='json') if feedback else None])[:20])
+    root.mkdir(parents=True, exist_ok=True)
+    old_attempts = {a.attempt_id for a in gateway.attempts} if gateway else set()
+    previous = {(a.shot_id, a.stage): a for a in parent.assets} if parent else {}
+    assets, board_shots, shot_reports = [], [], []
+    cache_path = root / 'production.json'
+    cache = json.loads(cache_path.read_text()) if cache_path.is_file() else {'assets': []}
+    cached = {a['cache_key']: MediaAsset.model_validate(a) for a in cache['assets'] if a.get('cache_key')}
+    design = getattr(plan, 'production_design', {})
+    output = getattr(plan, 'production_output', {'width': 1280, 'height': 720, 'fps': '24/1'})
+    for shot in plan.shots:
+        refs = refs_by_shot[shot.shot_id]
+        spec = {'shot_id': shot.shot_id, 'duration_s': shot.duration_s, 'fit': 'contain', 'strict_source_duration': True}
+        # Preserve exact deterministic layers and their intended timing/hierarchy.
+        if shot.overlays:
+            spec['text_layers'] = [{'text': o.text, 'start_s': o.start_s or 0,
+                'end_s': o.end_s if o.end_s is not None else shot.duration_s,
+                'size_scale': getattr(o, 'size_scale', 1),
+                'y_fraction': getattr(o, 'y_fraction', {'top': .18, 'center': .5, 'bottom': .84}.get(o.position or 'center'))}
+                for o in shot.overlays]
+            spec['on_screen_text'] = '\n'.join(o.text for o in shot.overlays)  # exact-copy manifest, not drawn twice
+        elif shot.on_screen_text:
+            spec.update(on_screen_text=shot.on_screen_text, text_position='bottom')
+        stages = scope.get(shot.shot_id, set())
+        if shot.modality in {'title_card', 'motion_graphic'}:
+            if shot.modality == 'motion_graphic':
+                # Small explicit preset; arbitrary animation prose is never silently treated as a still.
+                if shot.action != 'fade_in':
+                    raise ValueError('Unsupported deterministic graphic action (supported: fade_in)')
+                prior = previous.get((shot.shot_id,'motion'))
+                if parent and not ({'keyframe','motion'} & stages):
+                    if prior is None:
+                        raise ValueError('Missing unchanged graphic asset')
+                    asset = _copy_verified(prior,root)
+                else:
+                    from rendering.tools import require_tool
+                    path = root / (fingerprint([shot.shot_id, shot.action, shot.duration_s]) + '.mp4')
+                    await process([require_tool('ffmpeg'), '-nostdin', '-v', 'error', '-y', '-f', 'lavfi',
+                        '-i', f'color=c={design.get("background","#111111")}:s=640x360:r=24:d={shot.duration_s}',
+                        '-vf', 'drawbox=x=48:y=160:w=544:h=3:color=0xC8DEAC:t=fill,fade=t=in:d=0.5',
+                        '-an', '-c:v', 'libx264', '-threads', '1', '-pix_fmt', 'yuv420p', path],
+                        deadline.admit('creative.graphics', min_s=.1, cap_s=20))
+                    meta = await inspect_media(path, 'video', deadline=deadline)
+                    asset = MediaAsset(shot_id=shot.shot_id, stage='motion', uri=str(path), sha256=meta['sha256'],
+                        intended_media_type='video', actual_media_type='video', intended_modality='motion_graphic',
+                        actual_model='deterministic:ffmpeg-fade-in-v1', validation='PASS', metadata=meta)
+                assets.append(asset)
+                spec['asset_id'] = asset.asset_id
+                board_shots.append(spec)
+                continue
+            spec.update(end_card=True, background=getattr(shot,'background',None) or design.get('background','#111111'))
+            if not spec.get('on_screen_text'):
+                raise ValueError('Title card needs exact text')
+            board_shots.append(spec)
+            continue
+        stage = 'motion' if shot.modality in {'generated_video', 'source_video'} else 'keyframe'
+        kind = 'video' if stage == 'motion' else 'image'
+        final = None
+        # Stage-aware reuse: motion repair preserves anchor; overlay/edit repair preserves every media byte.
+        for wanted in (['keyframe', 'motion'] if shot.modality == 'generated_video' else [stage]):
+            prior = previous.get((shot.shot_id, wanted))
+            invalidated = wanted in stages or (wanted == 'motion' and 'keyframe' in stages)
+            if parent is not None and not invalidated and prior is None:
+                raise ValueError('Missing parent asset cannot broaden the requested repair stage')
+            if prior and not invalidated:
+                asset = _copy_verified(prior, root)
+                if asset.reference_hashes != [r.sha256 for r in refs]:
+                    raise ValueError('Unchanged asset reference lock changed')
+            elif shot.modality.startswith('source_'):
+                if len(refs) != 1:
+                    raise ValueError('Source modality needs one explicit reference')
+                path = Path(refs[0].uri)
+                meta = await inspect_media(path, kind, deadline=deadline)
+                asset = MediaAsset(shot_id=shot.shot_id, stage=wanted, uri=str(path), sha256=meta['sha256'],
+                    intended_media_type=kind, actual_media_type=kind, intended_modality=shot.modality,
+                    reference_hashes=[r.sha256 for r in refs], source_hashes=[r.sha256 for r in refs],
+                    actual_model='source:approved', validation='PASS', metadata=meta)
+                asset = _copy_verified(asset, root)
+            else:
+                route = routes.get(shot.shot_id + ':' + wanted, routes.get(wanted))
+                if route is None:
+                    raise ValueError('Missing explicit model route: ' + wanted)
+                own_feedback = stage_feedback(feedback,shot.shot_id,wanted)
+                prompt = _shot_prompt(plan, shot, own_feedback) if wanted == 'keyframe' else _motion_prompt(plan, shot, own_feedback)
+                source = next((a for a in reversed(assets) if a.shot_id == shot.shot_id and a.stage == 'keyframe'), None)
+                key = fingerprint({'shot': shot.model_dump(mode='json'), 'stage': wanted,
+                    'prompt': prompt, 'route': asdict(route), 'references': [r.sha256 for r in refs],
+                    'anchor': source.sha256 if source else None, 'seed': plan.seed,
+                    'repair': feedback.model_dump(mode='json') if invalidated and feedback else None})
+                asset = cached.get(key)
+                if asset:
+                    asset = _copy_verified(asset, root)
+                    await inspect_media(asset.uri, 'video' if wanted == 'motion' else 'image', deadline=deadline)
+                    # Cache never substitutes a stale quality decision for current evaluation.
+                    report = await evaluate(asset, shot, plan, evaluate_asset, deadline)
+                    asset = asset.model_copy(update={'evaluation': report.model_dump(mode='json')})
+                else:
+                    asset = await _generate(shot=shot, stage=wanted, prompt=prompt, route=route, refs=refs,
+                        source=source, root=root, gateway=gateway, deadline=deadline,
+                        provider_authorized=provider_authorized, allow_reference_upload=allow_reference_upload,
+                        download_hosts=download_hosts, evaluate_asset=evaluate_asset, plan=plan)
+                    asset = asset.model_copy(update={'cache_key': key})
+            assets.append(asset)
+            final = asset
+            cache_path.write_text(json.dumps({'assets': [a.model_dump(mode='json') for a in assets]}, indent=2))
+        meta = await inspect_media(final.uri, kind, deadline=deadline)
+        if kind == 'video':
+            report = await evaluate(final, shot, plan, evaluate_asset, deadline)
+            shot_reports.append(report.model_dump(mode='json'))
+            spec['source_in_s'] = select_interval(shot, meta['duration_s'], report, fps=float(Fraction(output['fps']))) if shot.motion_requirement != 'none' else 0
+            if spec['source_in_s'] + shot.duration_s > meta['duration_s'] + 1e-6:
+                raise ValueError('Source clip too short; freezing is prohibited')
+        spec['asset_id'] = final.asset_id
+        board_shots.append(spec)
+    # Audio is an explicit approved local source. It is preserved on every visual repair.
+    audio = getattr(plan, 'production_audio', None)
+    audio_config = {'on_missing': 'none'}
+    prior_audio = previous.get((None, 'audio'))
+    if prior_audio:
+        assets.append(_copy_verified(prior_audio, root))
+        if not audio or digest(audio['path']) != prior_audio.sha256:
+            raise ValueError('Unchanged audio source mismatch')
+    elif audio:
+        if audio.get('approval') != 'approved' or digest(audio['path']) != audio.get('sha256'):
+            raise ValueError('Audio not approved/hash-locked')
+        await inspect_media(audio['path'], 'audio', deadline=deadline)
+        assets.append(_copy_verified(MediaAsset(stage='audio', uri=audio['path'], sha256=audio['sha256'],
+            intended_media_type='audio', actual_media_type='audio', actual_model='source:approved', validation='PASS'), root))
+    if audio:
+        audio_config['music'] = {'asset_id': assets[-1].asset_id, 'gain_db': audio.get('gain_db', -6),
+            'fade_in_s': .25, 'fade_out_s': .8, 'loop': False}
+    board = {'brief_id': brief.brief_id, 'storyboard_id': plan.plan_id,
+             'output': output, 'shots': board_shots, 'audio': audio_config}
+    manifest = {'schema': '0.1', 'assets': [dict(asset_id=a.asset_id, shot_id=a.shot_id,
+        kind=a.actual_media_type, uri=a.uri, sha256=a.sha256, model=a.actual_model) for a in assets]}
+    (root / 'storyboard.json').write_text(json.dumps(board, indent=2), encoding='utf-8')
+    (root / 'assets.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
+    # Existing renderer bounds every subprocess using its own cap clipped to the run deadline.
+    import asyncio
+    allowance = deadline.admit('creative.edit', min_s=1, cap_s=180)
+    artifact = await asyncio.to_thread(render_fn or render_storyboard, storyboard=board, assets=manifest,
+        assets_base_dir=root, out_dir=root / 'render', timeout_s=allowance,
+        typography={'font_file': _font(), 'box_opacity': design.get('box_opacity',0),
+                    'color': design.get('text_color','#FFFFFF')} if _font() else None,
+        loudness={'target_lufs': -16, 'true_peak_dbtp': -1.5} if audio else None)
+    result = artifact.to_dict()
+    if not result.get('qc', {}).get('technical_pass'):
+        raise ValueError('Final technical QC failed; candidate not submitted for acceptance')
+    return Candidate(brief_id=brief.brief_id, plan_id=plan.plan_id, parent_id=parent.candidate_id if parent else None,
+        round=parent.round + 1 if parent else 0, asset_uri=result['video_path'], sha256=result['sha256'],
+        duration_s=result['duration_s'], assets=assets, model=None,
+        attempt_ids=list(dict.fromkeys(i for a in assets for i in a.attempt_ids)),
+        fal_request_ids=list(dict.fromkeys(getattr(a, 'provider_request_id', None) for a in assets if getattr(a, 'provider_request_id', None))),
+        tool_calls=[a.to_tool_call() for a in (gateway.attempts if gateway else [])
+                    if a.attempt_id not in old_attempts and a.attempt_id in {i for x in assets for i in x.attempt_ids}],
+        params={'creative_dir': str(root), 'repair_scope': {k: sorted(v) for k, v in scope.items()},
+                'plan_snapshot': plan.model_dump(mode='json'), 'shot_reports': shot_reports,
+                'render': result, 'evaluation_contract': '2.1', 'evaluation_checkpoint':'c2f8adabb6a6499b58f89d352c801291c32384a3'},
+        producer='creative:modality-aware-v2')

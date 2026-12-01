@@ -485,3 +485,12 @@ is not certified. `1` means at least one brief has no video or crashed.
   - a drifted protected object goes to Creative for regeneration from its reference, never to
     `semantic.repair` (QUA-006).
 - The legacy creative route now declares `RepairTarget(full_cut=True)` explicitly.
+
+### Integration note: B2 (`18608b0`) merged into A2 (open item for Agent B)
+After the merge, the 16 failures in `tests/test_creative_production.py` share one cause. Its `FakeTransport`
+does not declare `paid = False`, so the default-deny `SpendingPolicy` records every fake call as
+`skipped_unauthorized`. This is the gateway working as designed.
+
+The fix is one line in B's test fake: `paid = False` beside `supports_cancel = True`. With that line, a
+temporary copy of the file plus `test_production_rendering.py` and `test_creative_planning.py` gives
+91 passed. Agent A did not edit B's file.

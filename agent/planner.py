@@ -1,143 +1,197 @@
-"""Brief -> Plan. One LLM call proposes three clearly different concepts; the seed picks one, so
-repeated runs give fresh results (judging: reusable, creatively diverse). Falls back to a template
-plan if the LLM is unavailable, and says so in traces.json."""
+"""Grounded bounded creative competition; existing Core Plan, no provider clients.
+
+Agent A's caller owns request admission/deadline/cancellation. Missing execution
+contract yields a labelled grounded fallback rather than key-triggered spending.
+"""
 from __future__ import annotations
-
+from copy import deepcopy
 import json
-import os
-import random
-import re
-import time
 from pathlib import Path
+import re
+from core.schemas import Brief
+from core.deadline import DeadlineExceeded
+from creative.planning import ground_brief, select_concept, to_plan, validate_concept
 
-from core.schemas import Brief, Plan, Shot, ToolCall
-
-LLM_APP = os.environ.get("SLON_LLM_APP", "fal-ai/any-llm")
-LLM_MODEL = os.environ.get("SLON_LLM_MODEL", "anthropic/claude-sonnet-4.5")
-
-ANTI_SLOP = """ANTI-SLOP RULES (image/video generators fail at these, so design around them):
-1. NO READABLE TEXT INSIDE THE SCENE. Never show screens, laptops or phones facing the camera (show them from behind, edge-on or as glow on a face), never describe signs, labels, packaging lettering, screens with words,
-   posters, shirts with prints. All words go in on_screen_text only (it is burned in crisp later). Describe
-   products by shape, colour and material ("matte black can, white unmarked band"), never by their printed text.
-2. Generators have no memory between shots. Describe any recurring person or product IDENTICALLY in every
-   shot, in full (age, hair, clothes with colours, product shape and colours) - copy the same phrase each time.
-3. Prefer shots AI does well: macro details, silhouettes, backlit figures, hands-free product beauty shots,
-   environments, motion of light/steam/water/fabric, over-the-shoulder and wide shots. Avoid: close-ups of
-   hands doing fine tasks, people drinking/eating, faces talking, crowds, anything needing readable detail.
-4. Name concrete photographic specifics per shot: lens, light direction and colour, one honest imperfection
-   (grain, lens flare, motion blur). Avoid glossy 'perfect' symmetrical stock-photo staging.
-5. One clear idea per shot, one camera move per shot, a few strong shots beat many busy ones.
+SYSTEM = """Return JSON {concepts:[...]} with 1..3 distinct advertising ideas.
+Use the supplied fact ledger; never invent prices, currency, specifications, awards or endorsements.
+Each concept: name, advertised_identity, central_idea, narrative_device, story_logic, message,
+emotional_intent, brand_fact_ids, claims [{text,fact_id}], production_complexity,
+art_direction {identity,palette,materials,lighting,composition,camera_language,typography,continuity,atmosphere},
+assessment {brand_specificity,originality,message_clarity,emotional_potential,visual_storytelling,technical_feasibility} (0..5 advisory),
+shots (2..8). Each shot: shot_id,narrative_purpose,subject,subject_identity,brand_link,fact_ids,
+modality (generative_motion|still_photography|deterministic_graphics|source_footage),subject_actions (0..1),
+camera_movement,composition,lighting,reference_ids,requires_exact_identity,duration_s,end_state,keyframe,
+audio_intent,complexity (1..2),permitted_fallback (fail|retry_same_stage|hold_as_designed),
+overlays [{text,role: factual|brand|creative_label,fact_id?}]. Sum shot durations to delivery exactly.
+Facts and factual overlays must be literal source spans. Keep every mandatory copy item exact.
+Keyframes describe START images; motion describes change to a visible end state.
+Never request generated readable interfaces/text. Required lettering is deterministic.
+Reference/capability gaps stay unverified. No forced hook/reveal/CTA or universal photographic style.
+Prioritize coherent, feasible brand-specific storytelling over novelty. References guide, not copy, ads.
+"""
+SLOP = """Review brand specificity, originality, clarity, emotional potential, storytelling,
+feasibility, references and complexity. Return JSON {concept: revised_concept,reason: str},
+or {reason: str} to retain the draft. Use the draft's structure and source facts. Do not change
+mandatory currency/claims or introduce readable generated interfaces or complex transformations.
+Keep intentional photography/graphics when appropriate. One bounded review, no recursive agents.
 """
 
-SYSTEM = """You are the creative director of an autonomous video studio. You get a brief that says what is
-promoted and why, with no creative direction. Propose THREE concepts that differ in kind (not just
-wording): e.g. one product-macro piece, one human story, one graphic/kinetic-type piece. Each concept
-is a complete shot plan a generator can execute. Be specific and visual: say exactly what is in frame,
-light, camera move. No generic stock imagery, no "dynamic montage of happy people". Respect the real
-product: name its visible distinctive features so they can be checked later.
-Reply with JSON only:
-{"concepts":[{"concept":str,"format":str,"aspect_ratio":"16:9"|"9:16"|"1:1","duration_s":number,
- "style":str,"audience":str,"must_keep":[str],
- "shots":[{"duration_s":number,"description":str,"camera":str,"on_screen_text":str,"audio":str}]}]}
-EDIT IT LIKE AN EDITOR, NOT A SLIDESHOW: 6-8 shots, each 1.2-2.5 s (vary them), total 12-18 s.
-The first shot is a hook that makes sense in under 1 second. Every shot shows something specific to THIS
-product (its actual shape, material, use, place). on_screen_text: at most 3 shots, max 5 words each.
-""" + ANTI_SLOP
-
-SLOP = """You are a ruthless creative director whose only job is killing AI slop. Slop = the first idea anyone
-would have: latte art, steam rising from a cup, sunrise/golden hour, 'a day in the life', smiling diverse
-people, someone looking out of a window, slow-motion splashes, drone city shots, hands holding the product
-at the camera, generic gym/running montage, 'unlock your potential' copy, neon cyberpunk, floating product
-on a gradient, anything that could advertise a different brand by swapping the logo.
-You get a brief and candidate concepts (JSON). For each concept list its slop clichés and score it 0-10
-(10 = surprising, specific to this product, impossible to reuse for another brand). Pick the best one, then
-REWRITE it: replace every clichéd shot with a specific, surprising one, keep the editing rules (6-8 shots,
-1.2-2.5 s each, hook first, at most 3 short on_screen_text). Reply with JSON only:
-{"scores":[{"concept":str,"score":number,"cliches":[str]}],"picked":int,"why":str,
- "concept":{...same shape as one input concept...}}
-Your rewrite MUST also obey these (a rewrite that puts a readable screen or label in frame is slop):
-""" + ANTI_SLOP
-
-
 def read_brief(path: str | Path) -> Brief:
-    p = Path(path)
-    text = p.read_text()
-    title = next((l.lstrip("# ").strip() for l in text.splitlines() if l.startswith("#")), p.stem)
-    m = re.search(r"URL:\s*(\S+)", text)
-    return Brief(brief_id=p.stem, path=str(path), title=title, url=m.group(1) if m else None, text=text.strip())
+    p=Path(path); text=p.read_text(encoding='utf-8')
+    title=next((s.lstrip('# ').strip() for s in text.splitlines() if s.startswith('#')),p.stem)
+    match=re.search(r'URL:\s*(\S+)',text)
+    return Brief(brief_id=p.stem,path=str(path),title=title,url=match.group(1) if match else None,text=text.strip())
 
+def _parse(raw):
+    if isinstance(raw,dict):
+        if len(json.dumps(raw,allow_nan=False))>100_000:raise ValueError('Planning object exceeds bounded size')
+        return raw
+    if not isinstance(raw,str) or len(raw)>100_000: raise ValueError('Bounded JSON response required')
+    text=raw.strip()
+    if text.startswith('```'):
+        text=re.sub(r'^```(?:json)?\s*','',text); text=re.sub(r'\s*```$','',text)
+    value=json.loads(text)
+    if not isinstance(value,dict): raise ValueError('Object response required')
+    return value
 
-def _llm(prompt: str, system: str = SYSTEM) -> tuple[str, ToolCall]:
-    import fal_client
-    t0 = time.monotonic()
-    args = {"model": LLM_MODEL, "system_prompt": system, "prompt": prompt}
-    res = fal_client.subscribe(LLM_APP, arguments=args)
-    out = res.get("output", "") if isinstance(res, dict) else str(res)
-    return out, ToolCall(tool=LLM_APP, arguments={"model": LLM_MODEL, "prompt": prompt},
-                         result={"output": out[:4000]}, duration_ms=int((time.monotonic() - t0) * 1000))
+def fallback_concept(direction):
+    """Factual card fallback; never disguise generic generation as original art direction."""
+    identity=direction['advertised_identity']; facts=direction['facts']
+    body=[f for f in facts if f['text']!=identity]; first=body[0] if body else facts[0]
+    phrase=first['text'].split('. ')[0]
+    if len(phrase)>105: phrase=phrase[:105].rsplit(' ',1)[0]
+    copy=[identity,phrase,'From the supplied brief','\n'.join(direction['mandatory_copy'])]
+    roles=['brand','factual','creative_label','creative_label']
+    purposes=['Identify advertised entity','Present supplied category fact','Separate evidence from inference','Resolve factual proposition']
+    shots=[]
+    for i in range(4):
+        shots.append({'shot_id':f's{i+1}','narrative_purpose':purposes[i],
+            'subject':f'Typographic study of {identity}','subject_identity':identity,'brand_link':first['text'],'fact_ids':[first['id']],
+            'modality':'deterministic_graphics','subject_actions':[],'camera_movement':'hold',
+            'composition':'Large type, generous negative space','lighting':'Flat graphic treatment',
+            'reference_ids':[],'requires_exact_identity':False,'duration_s':direction['delivery']['duration_s']/4,
+            'end_state':'Factual card remains readable throughout','keyframe':'Graphic field reserved for deterministic type',
+            'audio_intent':'Intentional silence; no sound design supplied','complexity':1,'permitted_fallback':'hold_as_designed',
+            'overlays':[{'text':copy[i],'role':roles[i],**({'fact_id':first['id']} if i==1 else {})}]})
+    return {'name':f'{identity} — factual typographic study','advertised_identity':identity,
+        'central_idea':f'One supplied fact about {identity} occupies the frame without invented imagery',
+        'narrative_device':'typographic_argument','story_logic':'Alternate identity and evidence; no forced CTA',
+        'message':direction['central_message']['value'],'emotional_intent':'Clarity',
+        'brand_fact_ids':[first['id']],'claims':[{'text':phrase,'fact_id':first['id']}],
+        'production_complexity':'low; factual fallback, not a finished creative concept',
+        'art_direction':{'identity':identity,'palette':'ink and warm white','materials':'flat graphic fields',
+            'lighting':'flat graphic','composition':'large type and negative space','camera_language':'held cards',
+            'typography':'clear factual hierarchy','continuity':'one type family and stable margins','atmosphere':'restrained clarity'},
+        'assessment':dict.fromkeys(('brand_specificity','originality','message_clarity','emotional_potential','visual_storytelling','technical_feasibility'),2),
+        'shots':shots}
 
+def _direction(brief, kw):
+    return ground_brief(brief,references=kw.get('references',()),approved_sources=kw.get('approved_sources',()),
+        duration_s=kw.get('duration_s'),aspect_ratio=kw.get('aspect_ratio'))
 
-def _parse(raw: str) -> list[dict]:
-    m = re.search(r"\{.*\}", raw, re.S)
-    data = json.loads(m.group(0) if m else raw)
-    return data["concepts"]
+def template_plan(brief: Brief, seed: int, **kw):
+    direction=_direction(brief,kw); concept=fallback_concept(direction)
+    chosen,selection=select_concept([concept],direction,purpose=kw.get('purpose','production'))
+    result=to_plan(brief,chosen,direction,selection,seed,purpose=kw.get('purpose','production'))
+    return result.model_copy(update={'planner':'agent-b:grounded_fallback','creative_planning':{**result.creative_planning,'planner_mode':'grounded_fallback',
+        'limitations':['Factual previsualization only; no artistic originality or live quality claim']}})
 
+def plan_sync(*, brief: Brief, seed: int | None=None, tracer_step=None, offline=False,
+         planning_request=None, critic_request=None, deadline=None, **kw):
+    """One injected concept request and optional one critique, no internal retries.
 
-def _to_plan(brief: Brief, c: dict, alternatives: list[str], seed: int) -> Plan:
-    shots = [Shot(shot_id=f"s{i + 1}", duration_s=float(s.get("duration_s", 3)), description=s["description"],
-                  camera=s.get("camera", ""), on_screen_text=s.get("on_screen_text", ""), audio=s.get("audio", ""))
-             for i, s in enumerate(c["shots"])]
-    ar = c.get("aspect_ratio", "16:9")
-    return Plan(brief_id=brief.brief_id, concept=c["concept"], format=c.get("format", ""),
-                aspect_ratio=ar if ar in ("16:9", "9:16", "1:1") else "16:9",
-                duration_s=sum(s.duration_s for s in shots), style=c.get("style", ""), audience=c.get("audience", ""),
-                must_keep=list(c.get("must_keep", [])), shots=shots, alternatives=alternatives, seed=seed)
-
-
-def template_plan(brief: Brief, seed: int) -> Plan:
-    name = brief.title.split(" ")[0] if brief.title else brief.brief_id
-    return Plan(brief_id=brief.brief_id, concept=f"Product-first teaser for {brief.title}", format="12s 16:9 teaser",
-                duration_s=12, style="clean studio light", must_keep=[brief.title], seed=seed,
-                shots=[Shot(shot_id="s1", duration_s=3, description=f"{brief.title}: hero detail", on_screen_text=brief.title),
-                       Shot(shot_id="s2", duration_s=3, description="what it does, in one image", on_screen_text="What it does"),
-                       Shot(shot_id="s3", duration_s=3, description="who it is for", on_screen_text="Made for you"),
-                       Shot(shot_id="s4", duration_s=3, description="logo and URL end card",
-                            on_screen_text=brief.url or name)])
-
-
-def plan(*, brief: Brief, seed: int | None = None, tracer_step=None, offline: bool = False, **kw) -> Plan:
-    seed = seed if seed is not None else random.SystemRandom().randrange(1 << 30)
-    if offline or not os.environ.get("FAL_KEY"):
-        if tracer_step:
-            tracer_step.set(planner="template", reason="offline" if offline else "FAL_KEY not set")
-        return template_plan(brief, seed)
-    prompt = f"Brief:\n{brief.text}\n\nVariation seed: {seed}. Make the three concepts genuinely different from each other."
+    Callbacks accept prompt/system and return JSON dict/string. Caller owns execution
+    admission and limits; no internal scheduler, blocking timeout thread or fal client.
+    """
+    seed=0 if seed is None else seed
+    if offline or planning_request is None:
+        result=template_plan(brief,seed,**kw)
+        if tracer_step: tracer_step.set(planner='grounded_fallback',reason='offline' if offline else 'no_admitted_planning_request',plan=result)
+        return result
+    direction=_direction(brief,kw); capabilities=kw.get('capabilities'); purpose=kw.get('purpose','production')
+    request={'direction':direction,'capabilities':capabilities or {},'variation_seed':seed}
     try:
-        raw, tc = _llm(prompt)
+        if deadline is not None: deadline.admit('plan.concepts',min_s=1)
+        response=_parse(planning_request(prompt=json.dumps(request,ensure_ascii=False),system=SYSTEM,deadline=deadline))
+        selected,selection=select_concept(response.get('concepts'),direction,capabilities=capabilities,purpose=purpose)
+    except (ValueError,TypeError,KeyError,DeadlineExceeded,TimeoutError) as error:
+        if tracer_step: tracer_step.set(planner='grounded_fallback',reason=f'invalid_concept_response: {type(error).__name__}')
+        return template_plan(brief,seed,**kw)
+    critique={'state':'not_requested'}
+    if critic_request is not None and deadline is not None and deadline.expired():
+        critique={'state':'skipped_no_time','reason':'Shared deadline expired; retained validated draft'}
+    elif critic_request is not None:
+        try:
+            if deadline is not None: deadline.admit('plan.critique',min_s=1)
+            review=_parse(critic_request(prompt=json.dumps({'direction':direction,'concept':selected},ensure_ascii=False),system=SLOP,deadline=deadline))
+            rewrite=review.get('concept')
+            if rewrite:
+                validation=validate_concept(rewrite,direction,capabilities=capabilities,purpose=purpose)
+                old=validate_concept(selected,direction,capabilities=capabilities,purpose=purpose)
+                if validation['state']=='FAIL' or (old['preproduction_ready'] and not validation['preproduction_ready']):
+                    critique={'state':'rejected_rewrite','issues':validation['issues']}
+                else:
+                    selected=deepcopy(rewrite); critique={'state':'validated_rewrite','reason':review.get('reason','')}
+            else: critique={'state':'retained_draft','reason':review.get('reason','')}
+        except (ValueError,TypeError,KeyError,DeadlineExceeded,TimeoutError) as error:
+            critique={'state':'retained_draft','reason':f'invalid_critic_response: {type(error).__name__}'}
+    result=to_plan(brief,selected,direction,selection,seed,capabilities=capabilities,purpose=purpose)
+    result=result.model_copy(update={'creative_planning':{**result.creative_planning,'critique':critique,'planner_mode':'bounded_competition'}})
+    if tracer_step: tracer_step.set(planner='bounded_competition',creative_planning=result.creative_planning,plan=result)
+    return result
+
+
+async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
+               offline=False, gateway=None, deadline=None, provider_authorized=False,
+               planning_endpoint='openrouter/router', planning_model=None,
+               critique=True, research_sources=(), **kw):
+    """Core entry point: one admitted proposal and at most one critique.
+
+    Caller authorization and an explicit route are required. Credentials alone
+    never authorize spending. Pure callbacks remain in plan_sync for fixtures.
+    """
+    from core.execution import current_gateway, current_deadline
+    from creative.research import collect_sources
+    gateway = gateway or current_gateway()
+    deadline = deadline or current_deadline()
+    seed = 0 if seed is None else seed
+    if offline or not provider_authorized or gateway is None or deadline is None or not planning_model:
+        result = template_plan(brief, seed, **kw)
         if tracer_step:
-            tracer_step.tool(tc)
-            tracer_step.set(model=LLM_MODEL, prompt=SYSTEM + "\n\n" + prompt)
-        concepts = _parse(raw)
-        pick = random.Random(seed).randrange(len(concepts))
-        chosen = concepts[pick]
-        try:                                   # slop critique: score, pick the least clichéd, rewrite it
-            raw2, tc2 = _llm(f"Brief:\n{brief.text}\n\nCandidate concepts:\n{json.dumps(concepts)}", SLOP)
-            if tracer_step:
-                tracer_step.tool(tc2)
-            m = re.search(r"\{.*\}", raw2, re.S)
-            crit = json.loads(m.group(0) if m else raw2)
-            if crit.get("concept", {}).get("shots"):
-                pick, chosen = int(crit.get("picked", pick)), crit["concept"]
-            if tracer_step:
-                tracer_step.set(slop_critique={k: crit.get(k) for k in ("scores", "picked", "why")})
-        except Exception as e:
-            if tracer_step:
-                tracer_step.set(slop_critique=f"skipped: {type(e).__name__}: {e}")
-        alts = [c["concept"] for i, c in enumerate(concepts) if i != pick]
-        if tracer_step:
-            tracer_step.set(planner="llm+slop-critic", picked=pick, concepts=[c["concept"] for c in concepts])
-        return _to_plan(brief, chosen, alts, seed)
-    except Exception as e:
-        if tracer_step:
-            tracer_step.set(planner="template", reason=f"LLM failed: {type(e).__name__}: {e}")
-        return template_plan(brief, seed)
+            tracer_step.set(planner='grounded_fallback', reason='offline_or_no_authorized_route', plan=result)
+        return result
+    sources, limitations = await collect_sources(research_sources, deadline=deadline)
+    kw['approved_sources'] = [*kw.get('approved_sources', ()), *sources]
+    direction = _direction(brief, kw)
+    async def request(system, payload, operation):
+        result = await gateway.call(planning_endpoint,
+            {'model': planning_model, 'system_prompt': system,
+             'prompt': json.dumps(payload, ensure_ascii=False), 'max_tokens': 9000},
+            operation=operation, endpoint_class='llm', requested_model=planning_model,
+            deadline=deadline, timeout_s=120)
+        if not result.ok:
+            raise ValueError('Planning request outcome: ' + result.status)
+        output = result.output or {}
+        return _parse(output.get('output', output.get('text', output)))
+    try:
+        response = await request(SYSTEM, {'direction': direction, 'capabilities': kw.get('capabilities', {}),
+                                         'variation_seed': seed}, 'plan.concepts')
+        selected, _ = select_concept(response.get('concepts'), direction,
+            capabilities=kw.get('capabilities'), purpose=kw.get('purpose', 'production'))
+    except (ValueError, TypeError, KeyError, DeadlineExceeded, TimeoutError):
+        return template_plan(brief, seed, **kw)
+    review = None
+    if critique and not deadline.expired():
+        try:
+            review = await request(SLOP, {'direction': direction, 'concept': selected}, 'plan.critique')
+        except (ValueError, TypeError, KeyError, DeadlineExceeded, TimeoutError):
+            pass
+    result = plan_sync(brief=brief, seed=seed, planning_request=lambda **_: response,
+        critic_request=(lambda **_: review) if review else None, **kw)
+    result = result.model_copy(update={'planner': 'gateway:' + planning_endpoint,
+        'creative_planning': {**result.creative_planning, 'research_limitations': limitations,
+                             'research_state': 'supplied_sources_only' if sources else 'NOT_VERIFIED',
+                             'provider_integration': 'shared_gateway'}})
+    if tracer_step:
+        tracer_step.set(planner=result.planner, plan=result)
+    return result

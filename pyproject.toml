@@ -6,7 +6,7 @@ requires-python = ">=3.11"
 # fal-client>=1.0: the gateway uses submit_async / result_async / status_async / cancel_async.
 # scipy: vision/ geometry. FFmpeg/ffprobe binaries are found on PATH (rendering/tools.py) or via imageio-ffmpeg.
 dependencies = ["pydantic>=2.6", "fal-client>=1.0", "numpy>=2", "opencv-python>=4.10", "imageio-ffmpeg>=0.6",
-                "scipy>=1.11"]
+                "scipy>=1.11", "pillow>=10"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

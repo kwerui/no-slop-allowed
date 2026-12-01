@@ -203,20 +203,43 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
             problems.append(f"shot {sid!r}: duration_s {fmt_decimal(dur_s)} is shorter than one frame")
             continue
         text = clean_text(shot.get("on_screen_text"), f"shot {sid!r} on_screen_text", problems)
+        layers = shot.get('text_layers', [])
+        if not isinstance(layers, list) or len(layers) > 8:
+            problems.append(f'shot {sid!r}: text_layers must contain at most eight exact overlays')
+            layers = []
+        if layers and typography is None:
+            problems.append(f'shot {sid!r}: text_layers require an explicit font')
+        for layer in layers:
+            if not isinstance(layer, dict):
+                problems.append(f'shot {sid!r}: text layer must be an object')
+                continue
+            copy = clean_text(layer.get('text'), f'shot {sid!r} text layer', problems)
+            begin = _num(layer.get('start_s'), 'overlay start', problems, default=Fraction(0))
+            end = _num(layer.get('end_s'), 'overlay end', problems, default=dur_s)
+            scale = _num(layer.get('size_scale'), 'overlay size_scale', problems, default=Fraction(1))
+            y = _num(layer.get('y_fraction'), 'overlay y_fraction', problems, default=Fraction(1,2))
+            if not copy or begin is None or end is None or not 0 <= begin < end <= dur_s or scale is None or not Fraction(1,2) <= scale <= 2 or y is None or not Fraction(1,10) <= y <= Fraction(9,10):
+                problems.append(f'shot {sid!r}: invalid overlay text, timing, size or placement')
+                continue
+            text_items.append({'id': f't{len(text_items):03d}', 'clip_index': len(clips), 'shot_id': sid,
+                'role': 'end_card' if shot.get('end_card') else 'caption', 'text': copy, 'position': 'center',
+                'size_scale': float(scale), 'y_fraction': float(y),
+                'start_tick': cursor + seconds_to_ticks(begin, fps), 'end_tick': cursor + seconds_to_ticks(end, fps)})
         if shot.get("end_card"):
             bg = shot.get("background", background)
             if typography is None:
                 problems.append(f"shot {sid!r}: end_card needs the typography option (explicit font_file)")
                 continue
-            if not text:
+            if not text and not layers:
                 problems.append(f"shot {sid!r}: end_card needs on_screen_text")
                 continue
             if not _valid_bg(bg):
                 problems.append(f"shot {sid!r}: background must be black, white or #RRGGBB")
                 continue
-            text_items.append({"id": f"t{len(text_items):03d}", "clip_index": len(clips), "shot_id": sid,
-                               "role": "end_card", "text": text, "position": "center",
-                               "start_tick": cursor, "end_tick": cursor + dur})
+            if text and not layers:
+                text_items.append({"id": f"t{len(text_items):03d}", "clip_index": len(clips), "shot_id": sid,
+                                   "role": "end_card", "text": text, "position": "center",
+                                   "start_tick": cursor, "end_tick": cursor + dur})
             clips.append({
                 "clip_id": f"c{len(clips):03d}", "index": len(clips), "shot_id": sid, "kind": "card",
                 "asset": None, "card": {"background": bg}, "source_size": None,
@@ -225,7 +248,7 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
             })
             cursor += dur
             continue
-        if text:
+        if text and not layers:
             pos = shot.get("text_position")
             if pos is not None and pos not in TEXT_POSITIONS:
                 problems.append(f"shot {sid!r}: text_position must be one of {TEXT_POSITIONS}")
@@ -266,7 +289,10 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
             used = min(dur, available)
             freeze = dur - used
             if freeze:
-                warnings.append(f"shot {sid!r}: source video is {freeze} frame(s) short; last frame is held")
+                if shot.get('strict_source_duration'):
+                    problems.append(f"shot {sid!r}: required source interval is {freeze} frame(s) short; freezing prohibited")
+                else:
+                    warnings.append(f"shot {sid!r}: source video is {freeze} frame(s) short; last frame is held")
         elif shot.get("source_in_s") not in (None, 0, "0"):
             warnings.append(f"shot {sid!r}: source_in_s ignored for image asset")
 

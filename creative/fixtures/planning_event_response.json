@@ -1,0 +1,492 @@
+{
+  "concepts": [
+    {
+      "name": "The brief is the stage",
+      "advertised_identity": "No Slop Allowed",
+      "central_idea": "A single page becomes a visual stage for decisions, not a simulated software demo",
+      "narrative_device": "single_visual_metaphor",
+      "story_logic": "An empty page, a deliberate choice, the stakes, the named event",
+      "message": "A one-day creative AI hackathon turns briefs into finished videos",
+      "emotional_intent": "Creative possibility within a clear one-day constraint",
+      "brand_fact_ids": [
+        "f2"
+      ],
+      "claims": [
+        {
+          "text": "A one-day creative AI hackathon from 36 Labs and fal at Ramen Space in Dalston, London",
+          "fact_id": "f2"
+        }
+      ],
+      "production_complexity": "low; deterministic graphic panels",
+      "art_direction": {
+        "identity": "No Slop Allowed",
+        "palette": "warm paper, charcoal, a single electric yellow accent",
+        "materials": "paper rectangles and ink rules",
+        "lighting": "flat graphic",
+        "composition": "one page-shaped field at changing scale; type remains outside the generated scene",
+        "camera_language": "held graphic compositions with motivated hard cuts",
+        "typography": "clear factual hierarchy",
+        "continuity": "one type family and stable margins",
+        "atmosphere": "energetic restraint"
+      },
+      "assessment": {
+        "brand_specificity": 4,
+        "originality": 3,
+        "message_clarity": 4,
+        "emotional_potential": 3,
+        "visual_storytelling": 4,
+        "technical_feasibility": 5
+      },
+      "shots": [
+        {
+          "shot_id": "s1",
+          "narrative_purpose": "Establish the blank brief as creative possibility",
+          "subject": "Typographic study of No Slop Allowed",
+          "subject_identity": "No Slop Allowed",
+          "brand_link": "A one-day creative AI hackathon from 36 Labs and fal at Ramen Space in Dalston, London. Teams build systems that turn briefs into finished videos and compete for $4,000 in prizes.",
+          "fact_ids": [
+            "f2"
+          ],
+          "modality": "deterministic_graphics",
+          "subject_actions": [],
+          "camera_movement": "hold",
+          "composition": "A clear single visual focus and reserved type area",
+          "lighting": "Flat graphic treatment",
+          "reference_ids": [],
+          "requires_exact_identity": false,
+          "duration_s": 3.0,
+          "end_state": "Factual card remains readable throughout",
+          "keyframe": "One small empty page-shaped field surrounded by negative space",
+          "audio_intent": "Intentional silence; no sound design supplied",
+          "complexity": 1,
+          "permitted_fallback": "hold_as_designed",
+          "overlays": [
+            {
+              "text": "No Slop Allowed",
+              "role": "brand"
+            }
+          ]
+        },
+        {
+          "shot_id": "s2",
+          "narrative_purpose": "Make choosing an idea visually tangible",
+          "subject": "Typographic study of No Slop Allowed",
+          "subject_identity": "No Slop Allowed",
+          "brand_link": "A one-day creative AI hackathon from 36 Labs and fal at Ramen Space in Dalston, London. Teams build systems that turn briefs into finished videos and compete for $4,000 in prizes.",
+          "fact_ids": [
+            "f2"
+          ],
+          "modality": "deterministic_graphics",
+          "subject_actions": [],
+          "camera_movement": "hold",
+          "composition": "A clear single visual focus and reserved type area",
+          "lighting": "Flat graphic treatment",
+          "reference_ids": [],
+          "requires_exact_identity": false,
+          "duration_s": 3.0,
+          "end_state": "Factual card remains readable throughout",
+          "keyframe": "The same page now carries three deliberate abstract marks; not generated writing",
+          "audio_intent": "Intentional silence; no sound design supplied",
+          "complexity": 1,
+          "permitted_fallback": "hold_as_designed",
+          "overlays": [
+            {
+              "text": "36 Labs and fal",
+              "role": "factual",
+              "fact_id": "f2"
+            }
+          ]
+        },
+        {
+          "shot_id": "s3",
+          "narrative_purpose": "State the stakes exactly",
+          "subject": "Typographic study of No Slop Allowed",
+          "subject_identity": "No Slop Allowed",
+          "brand_link": "A one-day creative AI hackathon from 36 Labs and fal at Ramen Space in Dalston, London. Teams build systems that turn briefs into finished videos and compete for $4,000 in prizes.",
+          "fact_ids": [
+            "f2"
+          ],
+          "modality": "deterministic_graphics",
+          "subject_actions": [],
+          "camera_movement": "hold",
+          "composition": "A clear single visual focus and reserved type area",
+          "lighting": "Flat graphic treatment",
+          "reference_ids": [],
+          "requires_exact_identity": false,
+          "duration_s": 3.0,
+          "end_state": "Factual card remains readable throughout",
+          "keyframe": "A single accent rectangle expands the composition around a reserved factual prize overlay",
+          "audio_intent": "Intentional silence; no sound design supplied",
+          "complexity": 1,
+          "permitted_fallback": "hold_as_designed",
+          "overlays": [
+            {
+              "text": "$4,000",
+              "role": "factual",
+              "fact_id": "f3"
+            }
+          ]
+        },
+        {
+          "shot_id": "s4",
+          "narrative_purpose": "Identify the event without a synthetic interface",
+          "subject": "Typographic study of No Slop Allowed",
+          "subject_identity": "No Slop Allowed",
+          "brand_link": "A one-day creative AI hackathon from 36 Labs and fal at Ramen Space in Dalston, London. Teams build systems that turn briefs into finished videos and compete for $4,000 in prizes.",
+          "fact_ids": [
+            "f2"
+          ],
+          "modality": "deterministic_graphics",
+          "subject_actions": [],
+          "camera_movement": "hold",
+          "composition": "A clear single visual focus and reserved type area",
+          "lighting": "Flat graphic treatment",
+          "reference_ids": [],
+          "requires_exact_identity": false,
+          "duration_s": 3.0,
+          "end_state": "Factual card remains readable throughout",
+          "keyframe": "Return to the page silhouette with generous room for the complete event identity",
+          "audio_intent": "Intentional silence; no sound design supplied",
+          "complexity": 1,
+          "permitted_fallback": "hold_as_designed",
+          "overlays": [
+            {
+              "text": "No Slop Allowed",
+              "role": "brand"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Decisions around one table",
+      "advertised_identity": "No Slop Allowed",
+      "central_idea": "Observe a team making different creative choices around one shared table",
+      "narrative_device": "observational_source_story",
+      "story_logic": "Use genuine event footage to connect decisions with their results",
+      "message": "A one-day creative AI hackathon from 36 Labs and fal at Ramen Space in Dalston, London. Teams build systems that turn briefs into finished videos and compete for $4,000 in prizes.",
+      "emotional_intent": "Clarity",
+      "brand_fact_ids": [
+        "f2"
+      ],
+      "claims": [
+        {
+          "text": "A one-day creative AI hackathon from 36 Labs and fal at Ramen Space in Dalston, London",
+          "fact_id": "f2"
+        }
+      ],
+      "production_complexity": "medium; approved location and people footage required",
+      "art_direction": {
+        "identity": "No Slop Allowed",
+        "palette": "ink and warm white",
+        "materials": "flat graphic fields",
+        "lighting": "flat graphic",
+        "composition": "large type and negative space",
+        "camera_language": "held cards",
+        "typography": "clear factual hierarchy",
+        "continuity": "one type family and stable margins",
+        "atmosphere": "restrained clarity"
+      },
+      "assessment": {
+        "brand_specificity": 5,
+        "originality": 3,
+        "message_clarity": 2,
+        "emotional_potential": 2,
+        "visual_storytelling": 4,
+        "technical_feasibility": 4
+      },
+      "shots": [
+        {
+          "shot_id": "s1",
+          "narrative_purpose": "Identify advertised entity",
+          "subject": "Typographic study of No Slop Allowed",
+          "subject_identity": "No Slop Allowed",
+          "brand_link": "A one-day creative AI hackathon from 36 Labs and fal at Ramen Space in Dalston, London. Teams build systems that turn briefs into finished videos and compete for $4,000 in prizes.",
+          "fact_ids": [
+            "f2"
+          ],
+          "modality": "source_footage",
+          "subject_actions": [],
+          "camera_movement": "hold",
+          "composition": "Large type, generous negative space",
+          "lighting": "Flat graphic treatment",
+          "reference_ids": [
+            "ref:approved-event-footage"
+          ],
+          "requires_exact_identity": false,
+          "duration_s": 3.0,
+          "end_state": "Factual card remains readable throughout",
+          "keyframe": "A genuine cleared event frame whose participants and location are documented",
+          "audio_intent": "Intentional silence; no sound design supplied",
+          "complexity": 1,
+          "permitted_fallback": "fail",
+          "overlays": [
+            {
+              "text": "No Slop Allowed",
+              "role": "brand"
+            }
+          ],
+          "capability_id": "source:verified-edit"
+        },
+        {
+          "shot_id": "s2",
+          "narrative_purpose": "Present supplied category fact",
+          "subject": "Typographic study of No Slop Allowed",
+          "subject_identity": "No Slop Allowed",
+          "brand_link": "A one-day creative AI hackathon from 36 Labs and fal at Ramen Space in Dalston, London. Teams build systems that turn briefs into finished videos and compete for $4,000 in prizes.",
+          "fact_ids": [
+            "f2"
+          ],
+          "modality": "source_footage",
+          "subject_actions": [],
+          "camera_movement": "hold",
+          "composition": "Large type, generous negative space",
+          "lighting": "Flat graphic treatment",
+          "reference_ids": [
+            "ref:approved-event-footage"
+          ],
+          "requires_exact_identity": false,
+          "duration_s": 3.0,
+          "end_state": "Factual card remains readable throughout",
+          "keyframe": "A genuine cleared event frame whose participants and location are documented",
+          "audio_intent": "Intentional silence; no sound design supplied",
+          "complexity": 1,
+          "permitted_fallback": "fail",
+          "overlays": [
+            {
+              "text": "A one-day creative AI hackathon from 36 Labs and fal at Ramen Space in Dalston, London",
+              "role": "factual",
+              "fact_id": "f2"
+            }
+          ],
+          "capability_id": "source:verified-edit"
+        },
+        {
+          "shot_id": "s3",
+          "narrative_purpose": "Separate evidence from inference",
+          "subject": "Typographic study of No Slop Allowed",
+          "subject_identity": "No Slop Allowed",
+          "brand_link": "A one-day creative AI hackathon from 36 Labs and fal at Ramen Space in Dalston, London. Teams build systems that turn briefs into finished videos and compete for $4,000 in prizes.",
+          "fact_ids": [
+            "f2"
+          ],
+          "modality": "source_footage",
+          "subject_actions": [],
+          "camera_movement": "hold",
+          "composition": "Large type, generous negative space",
+          "lighting": "Flat graphic treatment",
+          "reference_ids": [
+            "ref:approved-event-footage"
+          ],
+          "requires_exact_identity": false,
+          "duration_s": 3.0,
+          "end_state": "Factual card remains readable throughout",
+          "keyframe": "A genuine cleared event frame whose participants and location are documented",
+          "audio_intent": "Intentional silence; no sound design supplied",
+          "complexity": 1,
+          "permitted_fallback": "fail",
+          "overlays": [
+            {
+              "text": "From the supplied brief",
+              "role": "creative_label"
+            }
+          ],
+          "capability_id": "source:verified-edit"
+        },
+        {
+          "shot_id": "s4",
+          "narrative_purpose": "Resolve factual proposition",
+          "subject": "Typographic study of No Slop Allowed",
+          "subject_identity": "No Slop Allowed",
+          "brand_link": "A one-day creative AI hackathon from 36 Labs and fal at Ramen Space in Dalston, London. Teams build systems that turn briefs into finished videos and compete for $4,000 in prizes.",
+          "fact_ids": [
+            "f2"
+          ],
+          "modality": "source_footage",
+          "subject_actions": [],
+          "camera_movement": "hold",
+          "composition": "Large type, generous negative space",
+          "lighting": "Flat graphic treatment",
+          "reference_ids": [
+            "ref:approved-event-footage"
+          ],
+          "requires_exact_identity": false,
+          "duration_s": 3.0,
+          "end_state": "Factual card remains readable throughout",
+          "keyframe": "A genuine cleared event frame whose participants and location are documented",
+          "audio_intent": "Intentional silence; no sound design supplied",
+          "complexity": 1,
+          "permitted_fallback": "fail",
+          "overlays": [
+            {
+              "text": "No Slop Allowed\n$4,000",
+              "role": "creative_label"
+            }
+          ],
+          "capability_id": "source:verified-edit"
+        }
+      ]
+    },
+    {
+      "name": "A machine builds the room",
+      "advertised_identity": "No Slop Allowed",
+      "central_idea": "A complex machine assembles a hackathon venue from floating parts",
+      "narrative_device": "physical_transformation",
+      "story_logic": "Mechanical assembly reveals the event",
+      "message": "A one-day creative AI hackathon from 36 Labs and fal at Ramen Space in Dalston, London. Teams build systems that turn briefs into finished videos and compete for $4,000 in prizes.",
+      "emotional_intent": "Clarity",
+      "brand_fact_ids": [
+        "f2"
+      ],
+      "claims": [
+        {
+          "text": "A one-day creative AI hackathon from 36 Labs and fal at Ramen Space in Dalston, London",
+          "fact_id": "f2"
+        }
+      ],
+      "production_complexity": "high; rejected before production",
+      "art_direction": {
+        "identity": "No Slop Allowed",
+        "palette": "ink and warm white",
+        "materials": "flat graphic fields",
+        "lighting": "flat graphic",
+        "composition": "large type and negative space",
+        "camera_language": "held cards",
+        "typography": "clear factual hierarchy",
+        "continuity": "one type family and stable margins",
+        "atmosphere": "restrained clarity"
+      },
+      "assessment": {
+        "brand_specificity": 5,
+        "originality": 5,
+        "message_clarity": 5,
+        "emotional_potential": 5,
+        "visual_storytelling": 5,
+        "technical_feasibility": 5
+      },
+      "shots": [
+        {
+          "shot_id": "s1",
+          "narrative_purpose": "Identify advertised entity",
+          "subject": "Typographic study of No Slop Allowed",
+          "subject_identity": "No Slop Allowed",
+          "brand_link": "A one-day creative AI hackathon from 36 Labs and fal at Ramen Space in Dalston, London. Teams build systems that turn briefs into finished videos and compete for $4,000 in prizes.",
+          "fact_ids": [
+            "f2"
+          ],
+          "modality": "generative_motion",
+          "subject_actions": [
+            "assemble the venue",
+            "transform into a film"
+          ],
+          "camera_movement": "hold",
+          "composition": "Large type, generous negative space",
+          "lighting": "Flat graphic treatment",
+          "reference_ids": [],
+          "requires_exact_identity": false,
+          "duration_s": 3.0,
+          "end_state": "Factual card remains readable throughout",
+          "keyframe": "Graphic field reserved for deterministic type",
+          "audio_intent": "Intentional silence; no sound design supplied",
+          "complexity": 5,
+          "permitted_fallback": "fail",
+          "overlays": [
+            {
+              "text": "No Slop Allowed",
+              "role": "brand"
+            }
+          ]
+        },
+        {
+          "shot_id": "s2",
+          "narrative_purpose": "Present supplied category fact",
+          "subject": "Typographic study of No Slop Allowed",
+          "subject_identity": "No Slop Allowed",
+          "brand_link": "A one-day creative AI hackathon from 36 Labs and fal at Ramen Space in Dalston, London. Teams build systems that turn briefs into finished videos and compete for $4,000 in prizes.",
+          "fact_ids": [
+            "f2"
+          ],
+          "modality": "deterministic_graphics",
+          "subject_actions": [],
+          "camera_movement": "hold",
+          "composition": "Large type, generous negative space",
+          "lighting": "Flat graphic treatment",
+          "reference_ids": [],
+          "requires_exact_identity": false,
+          "duration_s": 3.0,
+          "end_state": "Factual card remains readable throughout",
+          "keyframe": "Graphic field reserved for deterministic type",
+          "audio_intent": "Intentional silence; no sound design supplied",
+          "complexity": 1,
+          "permitted_fallback": "hold_as_designed",
+          "overlays": [
+            {
+              "text": "A one-day creative AI hackathon from 36 Labs and fal at Ramen Space in Dalston, London",
+              "role": "factual",
+              "fact_id": "f2"
+            }
+          ]
+        },
+        {
+          "shot_id": "s3",
+          "narrative_purpose": "Separate evidence from inference",
+          "subject": "Typographic study of No Slop Allowed",
+          "subject_identity": "No Slop Allowed",
+          "brand_link": "A one-day creative AI hackathon from 36 Labs and fal at Ramen Space in Dalston, London. Teams build systems that turn briefs into finished videos and compete for $4,000 in prizes.",
+          "fact_ids": [
+            "f2"
+          ],
+          "modality": "deterministic_graphics",
+          "subject_actions": [],
+          "camera_movement": "hold",
+          "composition": "Large type, generous negative space",
+          "lighting": "Flat graphic treatment",
+          "reference_ids": [],
+          "requires_exact_identity": false,
+          "duration_s": 3.0,
+          "end_state": "Factual card remains readable throughout",
+          "keyframe": "Graphic field reserved for deterministic type",
+          "audio_intent": "Intentional silence; no sound design supplied",
+          "complexity": 1,
+          "permitted_fallback": "hold_as_designed",
+          "overlays": [
+            {
+              "text": "From the supplied brief",
+              "role": "creative_label"
+            }
+          ]
+        },
+        {
+          "shot_id": "s4",
+          "narrative_purpose": "Resolve factual proposition",
+          "subject": "Typographic study of No Slop Allowed",
+          "subject_identity": "No Slop Allowed",
+          "brand_link": "A one-day creative AI hackathon from 36 Labs and fal at Ramen Space in Dalston, London. Teams build systems that turn briefs into finished videos and compete for $4,000 in prizes.",
+          "fact_ids": [
+            "f2"
+          ],
+          "modality": "deterministic_graphics",
+          "subject_actions": [],
+          "camera_movement": "hold",
+          "composition": "Large type, generous negative space",
+          "lighting": "Flat graphic treatment",
+          "reference_ids": [],
+          "requires_exact_identity": false,
+          "duration_s": 3.0,
+          "end_state": "Factual card remains readable throughout",
+          "keyframe": "Graphic field reserved for deterministic type",
+          "audio_intent": "Intentional silence; no sound design supplied",
+          "complexity": 1,
+          "permitted_fallback": "hold_as_designed",
+          "overlays": [
+            {
+              "text": "No Slop Allowed\n$4,000",
+              "role": "creative_label"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "fixture_notice": "Authored deterministic responses; ratings are illustrative, not human preference or model quality data"
+}

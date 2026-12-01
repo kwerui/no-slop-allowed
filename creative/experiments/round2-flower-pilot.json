@@ -1,0 +1,188 @@
+{
+  "status": "PREPARED_NOT_EXECUTED_NOT_AUTHORIZED",
+  "prepared_on": "2026-12-01",
+  "brief": "# MDN Flower\n\nPromote the available MDN CC0 flower film as a useful source asset for independent video makers.\nThe film shows a red flower opening among green leaves.\nObjective: Encourage creators to explore the source film and make their own stories.\nAudience: Independent video makers and creative developers.\nMessage: Open footage can be the beginning of an original story.\nEmotion: Curiosity, then delight.\nDelivery: 14 seconds, 16:9.\nMandatory text: MDN Flower\nRequired text: Open footage. New stories.\nDo not imply MDN commissioned or endorsed this demonstration. No prices, awards or product claims.\nSource: repository frontend/tests/fixtures/README.md documents the filmed flower fixture as MDN CC0 footage.\nURL: https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4\n",
+  "brief_sha256": "ffbcd14e0d405ed55057cb73e5d73b58a8b6a950d37110e23a38840d9717651a",
+  "promoted_subject": "Real MDN CC0 flower source film; independently authored promotion, no MDN commission or endorsement",
+  "concepts_evidence": "creative/reference_edit.py:concepts (three authored directions)",
+  "selected_concept": "A story waiting to open",
+  "selection_reason": "One flower makes the message visible: a beginning becomes a story. Simple progression, clear source invitation, executable offline edit.",
+  "storyboard": [
+    {
+      "shot_id": "s1",
+      "duration_s": 3,
+      "modality": "source_photo",
+      "copy": "Some stories"
+    },
+    {
+      "shot_id": "s2",
+      "duration_s": 4,
+      "modality": "generated_video",
+      "copy": "begin with"
+    },
+    {
+      "shot_id": "s3",
+      "duration_s": 4,
+      "modality": "generated_video",
+      "copy": "a little life."
+    },
+    {
+      "shot_id": "s4",
+      "duration_s": 3,
+      "modality": "title_card",
+      "copy": [
+        "MDN Flower",
+        "Open footage. New stories.",
+        "Independent creative study"
+      ]
+    }
+  ],
+  "references": [
+    {
+      "reference_id": "flower-start",
+      "uri": "creative/fixtures/flower-reference-start.jpg",
+      "sha256": "66c45f3a7a924099d0002bbb010d1d0e72fa501392a72582ad661d899d4b7969",
+      "source_uri": "frontend/tests/fixtures/flower.mp4",
+      "source_sha256": "0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451",
+      "source_time_s": 0,
+      "rights_evidence": "frontend/tests/fixtures/README.md (MDN CC0)",
+      "scope": "local reference study; external transfer NOT AUTHORIZED",
+      "brand_approval": "NOT_APPLICABLE: real CC0 subject, no commercial product identity claim"
+    },
+    {
+      "reference_id": "flower-middle",
+      "uri": "creative/fixtures/flower-reference-middle.jpg",
+      "sha256": "6efb3aedf6073482e822bebf7e490d31a1c4bd049a38d5f296f35b479506ad39",
+      "source_uri": "frontend/tests/fixtures/flower.mp4",
+      "source_sha256": "0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451",
+      "source_time_s": 2.5,
+      "rights_evidence": "frontend/tests/fixtures/README.md (MDN CC0)",
+      "scope": "local reference study; external transfer NOT AUTHORIZED",
+      "brand_approval": "NOT_APPLICABLE: real CC0 subject, no commercial product identity claim"
+    }
+  ],
+  "shots": [
+    {
+      "shot_id": "s2",
+      "reference_id": "flower-start",
+      "edit_duration_s": 4,
+      "keyframe": "Same closed red bud, purple-edged green leaves, original stem and background. Use approved start reference, preserving petal shape, pigment and leaf proportions. No lettering.",
+      "motion": "One continuous locked-camera time-lapse: red bud gently begins to uncurl. Start: closed bud from approved keyframe. End by 4 seconds: small open cup of the same flower. Preserve the stem, leaves, proportions and materials. No camera move or additional blooms. Deliver 5 seconds with complete action inside a continuous 4-second usable interval."
+    },
+    {
+      "shot_id": "s3",
+      "reference_id": "flower-middle",
+      "edit_duration_s": 4,
+      "keyframe": "Same red flower at the intermediate cup stage, using approved middle reference. Retain stem, purple-edged green leaves and background. No lettering.",
+      "motion": "One continuous locked-camera time-lapse: partly open red flower opens into a full blossom. Start: approved intermediate cup. End by 4 seconds: full red blossom with visible yellow centre. Preserve the same flower identity, leaf arrangement and background. Deliver 5 seconds with complete action inside a continuous 4-second usable interval."
+    }
+  ],
+  "keyframe_route": {
+    "endpoint": "fal-ai/flux-2/edit",
+    "stage": "keyframe",
+    "evidence_url": "https://fal.ai/models/fal-ai/flux-2/edit/api",
+    "reference_field": "image_urls",
+    "max_references": 4,
+    "arguments": {
+      "image_size": {
+        "width": 1280,
+        "height": 720
+      },
+      "num_images": 1,
+      "output_format": "png",
+      "enable_prompt_expansion": false
+    },
+    "cost_estimate_usd": null,
+    "requires_references": true
+  },
+  "motion_routes": {
+    "kling-2.5-turbo": {
+      "endpoint": "fal-ai/kling-video/v2.5-turbo/pro/image-to-video",
+      "stage": "motion",
+      "evidence_url": "https://fal.ai/models/fal-ai/kling-video/v2.5-turbo/pro/image-to-video/api",
+      "reference_field": "image_url",
+      "max_references": 1,
+      "arguments": {
+        "duration": "5"
+      },
+      "cost_estimate_usd": 0.35,
+      "requires_references": false
+    },
+    "h3-max": {
+      "endpoint": "minimax/h3-max/image-to-video",
+      "stage": "motion",
+      "evidence_url": "https://fal.ai/models/minimax/h3-max/image-to-video/api",
+      "reference_field": "image_url",
+      "max_references": 1,
+      "arguments": {
+        "duration": 5,
+        "resolution": "768P",
+        "prompt_expansion_mode": "disabled"
+      },
+      "cost_estimate_usd": 0.15,
+      "requires_references": false
+    }
+  },
+  "comparison": "Same two accepted keyframe byte hashes, prompts and 5s request duration on both routes. Record different native resolutions; normalize viewing canvas only. Randomize blind route labels. No superiority claim before results.",
+  "maximum_requests": {
+    "planning": 0,
+    "keyframes": 2,
+    "motion": 4,
+    "evaluation": 6,
+    "total_provider_requests": 12,
+    "automatic_retries": 0,
+    "full_ad_additional_generation": 0
+  },
+  "financial_exposure": {
+    "currently_authorized_usd": 0,
+    "proposed_hard_cap_usd": 3,
+    "video_estimate_usd": 1.0,
+    "keyframe_estimate_usd": "approximately 0.04 for two edits at 0.012 USD/processed MP; input and output counted; confirm rounding",
+    "evaluation_estimate_usd": null,
+    "estimated_total_usd": null,
+    "enforcement": "Agent A must admit worst-case total including evaluation. A1 Gateway accounts attempts and deadlines but has no financial/request cap. Stop until authoritative cap is integrated.",
+    "limitations": "Public prices are approximate and may vary by resolution. Recheck account-specific prices before authorization."
+  },
+  "pricing_sources": [
+    {
+      "url": "https://fal.ai/pricing",
+      "observation": "Kling v2.5 turbo pro I2V 0.07 USD/output second; H3 Max I2V 0.03 USD/output second, normalized public figures"
+    },
+    {
+      "url": "https://fal.ai/learn/tools/flux-image-generation-api",
+      "observation": "FLUX.2 dev/edit 0.012 USD/processed MP; edits count input and output pixels"
+    }
+  ],
+  "mandatory_evaluation": [
+    "Decode/dimensions valid and all reference/output hashes recorded",
+    "A2 technical and identity PASS before animating keyframes; missing reports block",
+    "Continuous >=4s interval contains full action and visible intended end state",
+    "No extra flowers, unstable stem, petal melting or scene discontinuity",
+    "Identity/action failures cannot be compensated by artistic scores",
+    "Exact deterministic text; final edit 14s; no frozen tails"
+  ],
+  "independent_protocol": "Three blinded reviewers compare identity, action, composition, continuity and story usefulness against the same brief/reference frames. Record individual timestamped categorical findings. No fabricated preference statistics. Ties/insufficient evidence remain inconclusive.",
+  "artistic_rubric": [
+    "specificity",
+    "originality",
+    "narrative clarity",
+    "cinematography",
+    "rhythm",
+    "typography",
+    "sound design",
+    "emotional effect"
+  ],
+  "acceptance": "Both motion shots pass every mandatory check. Only eligible clips enter a 14s edit. Independent review finds no critical defect and clear progression; Agent A owns final acceptance.",
+  "stop_conditions": [
+    "No paid/upload authorization",
+    "Missing configured A2 perception or authoritative financial admission",
+    "Rejected keyframe: stop this initial pilot; no additional regeneration requests",
+    "Unknown submission/timeout: retain record and stop, never automatically resubmit",
+    "No suitable interval: fail route/shot rather than freeze or substitute still",
+    "Unknown cost or unenforceable cap: stop before submission"
+  ],
+  "capability_status": "API input support verified; actual identity/action quality NOT_VERIFIED",
+  "offline_reference_edit": "python -m creative.reference_edit --out <local-directory>; filmed-footage edit, not AI quality evidence",
+  "evaluation_checkpoint_consumed": "c2f8adabb6a6499b58f89d352c801291c32384a3",
+  "required_action_localization": "A2 action/camera CheckResult.time_s or observed.action_range_s must bound the complete required action before trimming. A global action PASS alone is insufficient."
+}
