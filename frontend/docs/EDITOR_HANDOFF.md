@@ -100,12 +100,12 @@ FPS and frame count. Kristina's unchanged replace_background_frames,
 preservation_metrics and require_preservation verify all attached protected
 masks before they become independent source cutouts/background tracks.
 
-Source modules are read from a pinned local Git snapshot into the ignored editor
-dependency cache. The revision is retained in the mask result. No owner's module
-or configuration is overwritten. No segmentation or provider calls run.
-Rendering likewise loads an immutable origin/integration snapshot, allowing the
-frontend-only branch to reuse the existing renderer without depending on a
-different agent's active checkout or committing backend copies.
+Recovery update: the adapter now imports the current assembled checkout's
+renderer and semantic modules. Earlier remote-ref dependency caches are unused.
+The checkout revision is retained in mask results, and W4 `serialize_layers`
+persists exact source bindings. No owner's module is overwritten. No segmentation
+or provider calls run. The older verification history above is historical;
+current evidence is tracked in `docs/recovery/AGENT_B_RECOVERY.md`.
 
 Objects start locked after separation. Unlocking explicitly permits moving,
 resizing, rotating, duplicating, hiding, deleting and trimming their actual

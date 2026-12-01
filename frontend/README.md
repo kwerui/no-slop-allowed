@@ -16,10 +16,11 @@ and FFmpeg/ffprobe. These dependencies were available on the tested machine.
 Python executable is required. Set `UNFLAT_REPO` only when running the frontend
 outside the UNFLAT checkout.
 
-Keep the `origin/integration` and `origin/feature/semantic-editing` Git refs
-available. The adapter loads pinned owner-code snapshots into its ignored data
-cache, so a frontend-only checkout works without copying backend implementations
-into this branch. If those refs are absent, fetch them from origin first.
+Run the assembled recovery checkout with its current `rendering/`, `semantic/`
+and `core/` modules. The adapter imports these files directly and records the
+checkout revision. It does not load older remote refs or copy owner modules.
+`UNFLAT_EDITOR_DATA` can select a writable local data directory; the default is
+the ignored `frontend/.editor-data/` folder.
 
 ## Use
 
@@ -62,9 +63,10 @@ background and masked source pixels then form independent tracks. Unlock the
 object to move, resize, rotate, hide, duplicate, trim or delete it. Tracking
 identity-risk blocks separation. No background, masks or clean plates are invented.
 
-The semantic Python files are read from a pinned local Git snapshot of
-`origin/feature/semantic-editing`, without modifying the owner's checkout.
-Its revision is retained with each mask artifact.
+The current checkout's W4 serializer binds each stored mask to the exact source
+hash, dimensions, frame rate and measured frame count. The imported mask is
+immutable. Supplied mask geometry is explicitly distinct from verified model
+identity evidence. Oversized or malformed NPY headers are refused before loading.
 
 ## Export
 
