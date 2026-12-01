@@ -7,6 +7,14 @@ const score = x => num(x) && x >= 0 && x <= 1;
 const list = (x, fn) => Array.isArray(x) && x.every(fn);
 const optional = (x, fn) => x == null || fn(x);
 const check = (ok, message) => { if (!ok) throw new Error(message); };
+const ordered = value => Array.isArray(value) ? value.map(ordered) : obj(value) ?
+  Object.fromEntries(Object.keys(value).sort().map(key=>[key,ordered(value[key])])) : value;
+const artifactIdentity = value => JSON.stringify(ordered(value));
+function immutableSnapshot(value) {
+  const copy=structuredClone(value);
+  const freeze=item=>{if(item&&typeof item==='object'&&!Object.isFrozen(item)){Object.values(item).forEach(freeze);Object.freeze(item);}return item;};
+  return freeze(copy);
+}
 export function classify(x) {
   check(obj(x), 'Expected a JSON object.');
   if ('lineage' in x || ('steps' in x && ('brief' in x || 'stage' in x))) return 'traces';
@@ -20,6 +28,7 @@ export function classify(x) {
   throw new Error('Unrecognised artifact. Use Plan, Candidate, reports, timeline, QC or traces JSON.');
 }
 export function validate(x, kind = classify(x)) {
+  if ('report_id' in x) check(str(x.report_id),'Invalid report_id.');
   if (['candidate','visual','semantic','decision'].includes(kind)) check(str(x.candidate_id), 'Missing candidate_id.');
   if (kind === 'plan') {
     check(str(x.plan_id) && str(x.brief_id) && str(x.concept), 'Plan needs plan_id, brief_id and concept.');
@@ -64,7 +73,10 @@ export function ingest(run, doc) {
   const buckets = {plan:'plans',candidate:'candidates',visual:'visuals',semantic:'semantics',decision:'decisions'};
   if (buckets[kind]) {
     const bucket = buckets[kind], key = kind === 'plan' ? 'plan_id' : kind === 'decision' ? 'decision_id' : 'candidate_id';
-    next[bucket] = next[bucket].filter(x => x[key] !== doc[key]).concat(doc);
+    const identity=item=>['visual','semantic'].includes(kind)?item.report_id||item[key]:item[key];
+    const existing=next[bucket].find(item=>identity(item)===identity(doc));
+    if(existing)check(artifactIdentity(existing)===artifactIdentity(doc),'Conflicting immutable artifact ID. Import an explicitly identified new version.');
+    else next[bucket].push(immutableSnapshot(doc));
   } else if (kind === 'traces') {
     // Build a transaction: any invalid child rejects the entire trace.
     let expanded = next;
@@ -74,14 +86,19 @@ export function ingest(run, doc) {
       for (const field of ['visual','semantic','decision']) if (entry[field]) check(entry[field].candidate_id === entry.candidate.candidate_id, 'Lineage report does not match its candidate.');
       for (const field of ['candidate','visual','semantic','decision']) if (entry[field]) expanded = ingest(expanded, entry[field]);
     }
-    return {...expanded, traces:doc};
-  } else next[kind] = doc;
+    return {...expanded, traces:immutableSnapshot(doc)};
+  } else {
+    if(kind==='timeline'&&doc.timeline_id&&next.timeline?.timeline_id===doc.timeline_id)
+      check(artifactIdentity(next.timeline)===artifactIdentity(doc),'Conflicting immutable timeline ID.');
+    next[kind] = immutableSnapshot(doc);
+  }
   return next;
 }
 export function fpsValue(value) {
-  if (num(value)) return value;
+  if (num(value)) return value>=1&&value<=120?value:NaN;
   if (typeof value !== 'string' || !/^\d+(?:\/\d+|\.\d+)?$/.test(value)) return NaN;
-  const [a,b=1] = value.split('/').map(Number); return a/b;
+  const [a,b=1] = value.split('/').map(Number),rate=a/b;
+  return Number.isFinite(rate)&&rate>=1&&rate<=120?rate:NaN;
 }
 export function viewRun(run, selectedId) {
   const candidates = [...run.candidates].sort((a,b) => a.round-b.round);
