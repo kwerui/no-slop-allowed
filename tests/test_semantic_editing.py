@@ -67,7 +67,7 @@ class SemanticEditingTests(unittest.TestCase):
                 self.endpoint, self.arguments = endpoint, arguments
                 return {"video": {"url": "https://fal.example/edit.mp4"}}
         layer = SemanticLayer.from_rles("product", "product", ["0 1 3"], 2, 2, locked=True)
-        masks = quad_masks_for_edit([layer], 1, (2, 2))
+        masks = quad_masks_for_edit([layer], 1, (2, 2), whole_background=True)   # explicit (SEM-020)
         client = FakeFal()
 
         result = FalVoidVideoInpainter(client).edit("source.mp4", "edit-mask.mp4", "rainy street")

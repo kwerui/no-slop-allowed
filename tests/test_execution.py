@@ -239,8 +239,8 @@ def test_evaluation_is_clipped_to_remaining_time(tmp_path, vclock):
     assert sem["status"] == "timeout" and sem["inputs"]["allowance_s"] < cp.MEASURE_TIMEOUT_S
 
 
-# ── EXE-004: repair + fallback receive only the remaining allowance ─────────────────────────────
-def test_repair_fallback_gets_fresh_remaining_allowance(tmp_path, vclock, monkeypatch):
+# ── EXE-004 / CORE-019: a hung repair gets only the remaining allowance, then the parent is kept ──
+def test_failed_repair_is_bounded_and_retains_parent_without_broad_rerender(tmp_path, vclock, monkeypatch):
     clock, shim = vclock
     calls = {"render": 0}
     base = make_render(delay_v=10)
@@ -263,10 +263,12 @@ def test_repair_fallback_gets_fresh_remaining_allowance(tmp_path, vclock, monkey
                                                            repair=repair), tmp_path, Policy(), budget_s=600))
     assert clock.monotonic() <= 600 + SLACK_V
     assert_never_granted_past(shim, 600)
-    assert calls["render"] == 2 and res.rounds == 1 and res.final_video is not None
+    # CORE-019: the failed local repair never escalates to a fresh render of the whole film
+    assert calls["render"] == 1 and res.final_video is not None
     t = trace_of(tmp_path)
     rep = next(s for s in t["steps"] if s["name"] == "repair_semantic")
-    assert "repair_failed" in rep["outputs"]
+    assert "repair_failed" in rep["outputs"] and rep["outputs"]["retained_parent"]
+    assert any(d.startswith("semantic.repair:failed_parent_retained") for d in t["degraded"])
 
 
 def test_insufficient_time_prevents_starting_new_work(tmp_path, vclock):

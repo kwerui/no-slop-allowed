@@ -355,6 +355,37 @@ async def _run_claimed(brief, plan_fn, modules, policy, budget_s, seed, deadline
     return _finish(brief, out_dir, tracer, lineage, final[0], out, ctx, deadline)
 
 
+LIGHT_STAGES = ("overlay", "audio", "grade", "edit")
+
+
+def op_key(action: NextAction | None, rnd: int) -> str:
+    """Operation class of the next round (CORE-020): its duration is estimated from the same class only."""
+    if action is None or rnd == 0:
+        return "creative.render"
+    if action.route_to == "remeasure":
+        return "remeasure"
+    if action.route_to == "vision":
+        return "vision.apply"
+    if action.route_to == "semantic":
+        return "semantic.repair"
+    stages = {t.stage for t in action.repair_targets}
+    if stages and stages <= set(LIGHT_STAGES) and not any(t.full_cut for t in action.repair_targets):
+        return "creative.edit"
+    return "creative.render"
+
+
+def round_estimate(action: NextAction | None, op_time: dict[str, float], measure_s: float,
+                   b: StageBudgets) -> float:
+    """Seconds the next round needs: its own operation (observed, else its minimum) plus verification.
+    A cheap text edit is not priced as the expensive initial render (CORE-020)."""
+    key = op_key(action, 1)
+    if key == "remeasure":
+        prod = 0.0
+    else:
+        prod = op_time.get(key, b.repair_min.get(key, b.repair_min["creative.render"]))
+    return prod + max(measure_s, b.measure_min)
+
+
 async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.Policy, seed, deadline: Deadline,
                 b: StageBudgets, tracer: Tracer, work: Path, out_dir: Path, lineage: list[Entry],
                 final: list, out: _Outcome):
@@ -373,7 +404,8 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
 
     action: NextAction | None = None
     parent: Candidate | None = None
-    slowest = 0.0
+    op_time: dict[str, float] = {}        # CORE-020: slowest observed duration per operation class
+    measure_s = 0.0
     no_gain = 0
     production_reserve = b.measure_reserve + b.package_reserve
 
@@ -410,12 +442,10 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
                     candidate=parent, report=lineage[-1].semantic, action=action, plan=plan, brief=brief,
                     workdir=work, parent=parent)
                 if cand is None:
-                    # fall back to a fresh render with a FRESH allowance from the deadline (EXE-004)
-                    s.set(repair_failed=s.d.get("error") or problem)
-                    op = "creative.render"
-                    cand, problem = await _bounded(
-                        s, tracer, out, op, rnd, modules.render,
-                        deadline.clip(b.repair_caps[op], production_reserve), b.repair_min[op], deadline, **render_kw)
+                    # CORE-019: a failed/unsupported local repair keeps the parent; it never escalates to a
+                    # broad re-render of unrelated shots
+                    s.set(repair_failed=s.d.get("error") or problem, retained_parent=parent.candidate_id)
+                    tracer.degrade(f"semantic.repair:failed_parent_retained:r{rnd}")
             else:
                 op = "creative.render"
                 cap, minimum = (b.render_cap, b.render_min) if rnd == 0 else (b.repair_caps[op], b.repair_min[op])
@@ -426,6 +456,10 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
                     s.tool(tc)
                 s.set(candidate=cand, model=cand.model, prompt=cand.prompt)
         tracer.checkpoint()
+        produced_at = time.monotonic()
+        if not remeasure:
+            k = op_key(action, rnd)
+            op_time[k] = max(op_time.get(k, 0.0), produced_at - t0)
         if cand is None:
             if not lineage:
                 out.state = "DEADLINE_EXCEEDED" if problem == "deadline" else "FAILED_NO_CANDIDATE"
@@ -466,15 +500,23 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
 
         # 3. decide
         out.stage = "decide"
-        slowest = max(slowest, time.monotonic() - t0)
+        measure_s = max(measure_s, time.monotonic() - produced_at)
         left = deadline.remaining()
         prev_best = max((e.decision.score for e in lineage[:-1] if e.decision), default=None)
-        can_revise = (rnd < policy.max_rounds and left > slowest * b.round_margin + b.package_reserve
-                      and no_gain < policy.patience)
+        can_revise = rnd < policy.max_rounds and no_gain < policy.patience and left > b.package_reserve
         with tracer.step("decide", {"candidate_id": cand.candidate_id, "round": rnd, "time_left_s": round(left),
-                                    "slowest_round_s": round(slowest)}) as s:
+                                    "op_time_s": {k: round(v, 1) for k, v in op_time.items()},
+                                    "measure_s": round(measure_s, 1)}) as s:
             d = pol.decide(policy, plan, cand.candidate_id, entry.visual, entry.semantic, can_revise=can_revise,
                            evaluation=entry.evaluation, can_remeasure=entry.remeasures < policy.max_remeasure)
+            if d.verdict == "revise":
+                # CORE-020: admit the round by what THIS operation needs, not by the slowest past round
+                need = round_estimate(d.next_action, op_time, measure_s, b) * b.round_margin + b.package_reserve
+                s.set(next_op=op_key(d.next_action, 1), next_round_need_s=round(need, 1))
+                if left <= need:
+                    d = d.model_copy(update={"verdict": "reject", "next_action": None, "reasons": d.reasons + [
+                        f"next {op_key(d.next_action, 1)} needs ~{need:.0f}s, {left:.0f}s left: keeping the "
+                        "current candidate"]})
             extra = list(entry.errors) + [f"degraded media: {x}" for x in cand.degradations()]
             if extra:
                 d = d.model_copy(update={"reasons": d.reasons + extra})

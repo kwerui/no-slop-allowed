@@ -216,18 +216,23 @@ def decide(policy: Policy, plan: Plan, candidate_id: str, visual: VisualReport |
                         reasons=reasons, policy_version=policy.version)
     reasons.insert(0, f"Q={q:.3f} < {policy.accept_at}" if ok else "hard gate failed")
     action: NextAction | None = None
+    unmeasured = policy.require_evaluation and (evaluation is None or evaluation.verdict == "NOT_VERIFIED")
     if evaluation is not None and evaluation.verdict == "FAIL":
         action, extra = safe_route(plan, evaluation)
         reasons += extra
-    elif not legacy_ok or q < policy.accept_at:
-        action = route(plan, visual, semantic, dims)          # legacy actionable evidence
-    elif policy.require_evaluation:
-        if evaluation is None:
-            action = NextAction(route_to="remeasure", targets=["evaluation"],
-                                instructions="Run the mandatory evaluation on the same candidate (no generation)")
+    elif unmeasured or (missing and legacy_ok):
+        # CORE-022: missing/stale evidence (or a low Q made of neutral placeholders) is re-measured on the
+        # same candidate; only a confirmed defect admits a (possibly paid) repair
+        if evaluation is None or not policy.require_evaluation:
+            action = NextAction(route_to="remeasure", targets=["evaluation", *missing],
+                                instructions="Measure the same candidate (no generation)")
         else:
             action, extra = safe_route(plan, evaluation)
             reasons += extra
+        if not legacy_ok and action is None:
+            action = route(plan, visual, semantic, dims)       # confirmed legacy hard-gate failure
+    elif not legacy_ok or q < policy.accept_at:
+        action = route(plan, visual, semantic, dims)          # legacy actionable evidence
     if action is not None and action.route_to == "remeasure" and not can_remeasure:
         reasons.append("evidence still missing after re-measurement; keeping the candidate uncertified")
         action = None

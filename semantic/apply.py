@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-import hashlib
-import subprocess
 from pathlib import Path
 from typing import Any, Sequence
 
 import cv2
 import numpy as np
 
+from core.fileops import assert_not_alias, publish, sha256_file, temp_beside
+from core.lineage import derive_child
+from core.procs import run_bounded
 from core.schemas import Candidate, ToolCall
 
 from .compositor import replace_background_frames
@@ -40,40 +41,64 @@ def _write_video(path: Path, frames: Sequence[np.ndarray], fps: float) -> None:
     _write_mp4(path, [cv2.cvtColor(frame, cv2.COLOR_BGR2RGB) for frame in frames], fps)
 
 
-def _mux_source_audio(video: Path, source: Path, output: Path) -> None:
-    subprocess.run(
-        [_ffmpeg(), "-y", "-i", str(video), "-i", str(source), "-map", "0:v:0", "-map", "1:a?",
-         "-c:v", "copy", "-c:a", "copy", "-shortest", str(output)],
-        check=True, capture_output=True,
-    )
+MUX_TIMEOUT_S = 120.0
 
 
-def _decoded_audio(path: Path) -> bytes | None:
+def _mux_source_audio(video: Path, source: Path, output: Path, *, duration_s: float, deadline=None) -> None:
+    """Copy the source audio next to the edited video. SEM-012: no -shortest - the video keeps every frame;
+    audio longer than the video is cut at the video's duration. SEM-011: bounded, killed on timeout."""
+    run_bounded([_ffmpeg(), "-y", "-i", str(video), "-i", str(source), "-map", "0:v:0", "-map", "1:a?",
+                 "-c:v", "copy", "-c:a", "copy", "-t", f"{duration_s:.6f}", str(output)],
+                timeout_s=MUX_TIMEOUT_S, deadline=deadline, operation="semantic.mux_audio", check=True)
+
+
+def _decoded_audio(path: Path, deadline=None) -> bytes | None:
     """Decode the first audio stream to a canonical PCM representation for an evidence check."""
-    result = subprocess.run(
-        [_ffmpeg(), "-v", "error", "-i", str(path), "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
-        capture_output=True,
-    )
-    return result.stdout if result.returncode == 0 else None
+    r = run_bounded([_ffmpeg(), "-v", "error", "-i", str(path), "-map", "0:a:0", "-ac", "1", "-ar", "16000",
+                     "-f", "s16le", "-"], timeout_s=MUX_TIMEOUT_S, deadline=deadline,
+                    operation="semantic.decode_audio", max_capture=1 << 30)
+    return r.stdout if r.ok else None
+
+
+def _audio_preserved(source_audio: bytes | None, output_audio: bytes | None, duration_s: float) -> bool:
+    """The output audio is the source audio, cut at most at the video's end (16 kHz mono s16le)."""
+    if source_audio is None:
+        return output_audio is None or len(output_audio) == 0
+    if not output_audio:
+        return False
+    want = min(len(source_audio), int(duration_s * 16000) * 2)
+    tolerance = int(0.05 * 16000) * 2                     # one AAC frame of boundary slack
+    n = min(len(output_audio), len(source_audio))
+    return abs(len(output_audio) - want) <= tolerance and output_audio[:n - tolerance] == source_audio[:n - tolerance]
 
 
 def apply(
     *, candidate: Candidate, workdir: Path, layers: Sequence[SemanticLayer], background_asset_uri: str,
     report: Any = None, action: Any = None, plan: Any = None, parent: Candidate | None = None, **kw: Any,
 ) -> Candidate:
-    """Replace only unlocked pixels with background media and retain source audio when present."""
+    """Replace only unlocked pixels with background media and retain source audio when present.
+
+    The result is an immutable child of `candidate` (core.lineage.derive_child): lineage, unchanged assets,
+    attempt/request ids and degradations are kept, measurements are invalidated (SEM-003). Mask tracks that
+    carry a MaskBinding must be bound to these exact source bytes (SEM-005)."""
+    deadline = kw.get("deadline")
     source, background = Path(candidate.asset_uri), Path(background_asset_uri)
     if not source.is_file() or not background.is_file():
         raise ValueError("semantic.apply requires local source and background video paths")
     if not layers or any(not layer.locked for layer in layers):
         raise ValueError("semantic.apply requires at least one locked semantic layer")
-    source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+    source_hash = sha256_file(source)
     originals, fps = _frames(source)
     replacement, background_fps = _frames(background)
     if len(originals) != len(replacement) or abs(fps - background_fps) > 0.01:
         raise ValueError("source and background must have matching frame count and FPS")
     if any(layer.masks.frame_count != len(originals) for layer in layers):
         raise ValueError("each semantic mask track must align exactly with source frame count")
+    h, w = originals[0].shape[:2]
+    for layer in layers:
+        if layer.masks.binding is not None:
+            layer.masks.binding.check(source_sha256=source_hash, width=w, height=h, fps=fps,
+                                      frame_count=len(originals))
     if any(not any(mask.any() for mask in layer.masks.frames) for layer in layers):
         raise ValueError("each locked semantic layer must contain protected pixels")
     edited_frames = replace_background_frames(originals, replacement, layers)
@@ -82,28 +107,35 @@ def apply(
     output_dir = Path(workdir) / "semantic"
     output_dir.mkdir(parents=True, exist_ok=True)
     stem = f"{candidate.candidate_id}-r{candidate.round + 1}"
-    silent, output = output_dir / f"{stem}.silent.mp4", output_dir / f"{stem}.mp4"
-    _write_video(silent, edited_frames, fps)
-    _mux_source_audio(silent, source, output)
-    encoded, _ = _frames(output)
-    if len(encoded) != len(originals):
-        raise RuntimeError("encoded output frame count differs from source")
-    post = preservation_metrics(originals, encoded, layers)
-    require_preservation(post, max_channel_delta=12)
-    source_audio, output_audio = _decoded_audio(source), _decoded_audio(output)
-    if source_audio is not None and source_audio != output_audio:
-        raise RuntimeError("source audio was not preserved or synchronised")
-    if source_hash != hashlib.sha256(source.read_bytes()).hexdigest():
-        raise RuntimeError("source asset was modified")
-    silent.unlink(missing_ok=True)
-    return Candidate(
-        brief_id=candidate.brief_id, plan_id=candidate.plan_id, parent_id=candidate.candidate_id,
-        round=candidate.round + 1, asset_uri=str(output), duration_s=len(encoded) / fps,
-        model="semantic/deterministic-background-composite", prompt=candidate.prompt, seed=candidate.seed,
-        params={**candidate.params, "preservation_pre": pre.as_dict(), "preservation_post": post.as_dict(),
+    output = output_dir / f"{stem}.mp4"
+    assert_not_alias(output, source, background)          # SEM-009: never overwrite an input
+    silent, tmp = temp_beside(output, ".silent.mp4"), temp_beside(output)
+    duration = len(originals) / fps
+    try:
+        _write_video(silent, edited_frames, fps)
+        _mux_source_audio(silent, source, tmp, duration_s=duration, deadline=deadline)
+        encoded, _ = _frames(tmp)
+        if len(encoded) != len(originals):
+            raise RuntimeError("encoded output frame count differs from source")
+        post = preservation_metrics(originals, encoded, layers)
+        require_preservation(post, max_channel_delta=12)
+        source_audio, output_audio = _decoded_audio(source, deadline), _decoded_audio(tmp, deadline)
+        if not _audio_preserved(source_audio, output_audio, duration):
+            raise RuntimeError("source audio was not preserved or synchronised")
+        if source_hash != sha256_file(source):
+            raise RuntimeError("source asset was modified")
+        publish(tmp, output, sources=(source, background))
+    finally:
+        silent.unlink(missing_ok=True)
+        tmp.unlink(missing_ok=True)
+    return derive_child(
+        candidate, asset_uri=output, operation="semantic.background_composite", producer="semantic",
+        scope={"edit": "background", "protected": [layer.tracking_id for layer in layers],
+               "stage": "edit", "temporal": "full"},
+        model="semantic/deterministic-background-composite", duration_s=len(encoded) / fps, geometric=False,
+        params={"preservation_pre": pre.as_dict(), "preservation_post": post.as_dict(),
                 "media_verification": {"frame_count": len(encoded), "fps": fps,
                                        "source_unchanged": True, "audio_preserved": source_audio is not None}},
-        producer="semantic",
         tool_calls=[
             ToolCall(tool="semantic.apply", arguments={"background_asset_uri": str(background), "layers": len(layers)},
                      result={"asset_uri": str(output), "source_unchanged": True}),

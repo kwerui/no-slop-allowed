@@ -15,7 +15,7 @@ def _inputs(tmp_path: Path, *, empty_mask: bool = False):
     if empty_mask:
         masks = np.zeros_like(masks, dtype=bool)
     layer = SemanticLayer("product", "product", MaskSequence("product", masks), locked=True)
-    layers_uri = serialize_layers([layer], tmp_path / "repair-inputs")
+    layers_uri = serialize_layers([layer], tmp_path / "repair-inputs", source=Path(demo["original_video"]))
     candidate = Candidate(
         candidate_id="source", brief_id="brief", plan_id="plan", asset_uri=demo["original_video"],
         params={"semantic_repair": {"layers_uri": layers_uri, "background_asset_uri": demo["edited_video"]}},
@@ -23,7 +23,8 @@ def _inputs(tmp_path: Path, *, empty_mask: bool = False):
     plan = Plan(plan_id="plan", brief_id="brief", concept="product reveal", format="film", duration_s=1,
                 must_keep=["product"], shots=[Shot(shot_id="s1", duration_s=1, description="product reveal")])
     report = SemanticReport(candidate_id="source", reference_id="brief", brief_coverage=0.9)
-    action = NextAction(route_to="semantic", targets=["product"], instructions="Repair only product")
+    # SEM-004: the edit target is the background; the product is protected via plan.must_keep
+    action = NextAction(route_to="semantic", targets=["background"], instructions="Replace the background only")
     brief = Brief(brief_id="brief", path="brief.md", title="brief", text="product reveal")
     return candidate, plan, report, action, brief
 
@@ -61,9 +62,9 @@ def test_load_layers_rejects_a_non_object_manifest(tmp_path: Path):
         load_layers(manifest)
 
 
-def test_repair_rejects_an_action_without_a_matching_locked_layer(tmp_path: Path):
+def test_repair_rejects_a_protected_object_without_a_matching_locked_layer(tmp_path: Path):
     candidate, plan, report, action, brief = _inputs(tmp_path)
-    action = action.model_copy(update={"targets": ["logo"]})
+    plan = plan.model_copy(update={"must_keep": ["product", "logo"]})
 
     with pytest.raises(ValueError, match="no locked layer"):
         repair(candidate=candidate, report=report, action=action, plan=plan, brief=brief, workdir=tmp_path)
