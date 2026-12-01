@@ -63,7 +63,9 @@ def test_geometric_score_punishes_one_weak_dimension():
     (lambda: vis("c1", 0.9), lambda: sem("c1", cov=0.1), "brief_coverage"),
 ])
 def test_hard_gates_zero_the_score_and_route_a_fix(v, s, gate):
-    d = pol.decide(pol.Policy(min_brief_coverage=0.35), plan_(), "c1", v(), s(), can_revise=True)
+    # CORE-022: a repair is admitted only on measured evidence, so the mandatory evaluation is present
+    d = pol.decide(pol.Policy(min_brief_coverage=0.35), plan_(), "c1", v(), s(), can_revise=True,
+                   evaluation=ok_eval("c1"))
     assert d.gates[gate] is False and d.score == 0 and d.verdict == "revise"
     assert d.next_action.route_to == "creative"
 
@@ -81,7 +83,7 @@ def test_report_for_other_candidate_is_refused():
 def test_small_visual_issue_goes_to_vision_when_it_suggested_an_edit():
     v = VisualReport(candidate_id="c1", checks=[VisualCheck(name="exposure", score=0.3, severity="warn")],
                      suggested_edits=[{"op": "regrade", "params": {"ev": 0.5}, "expected_effect": "brighter"}])
-    d = pol.decide(pol.Policy(), plan_(), "c1", v, sem("c1"), can_revise=True)
+    d = pol.decide(pol.Policy(), plan_(), "c1", v, sem("c1"), can_revise=True, evaluation=ok_eval("c1"))
     assert d.next_action.route_to == "vision"
 
 
@@ -203,7 +205,7 @@ def test_drifted_element_is_regenerated_not_locked_by_semantic_repair(tmp_path):
     d = pol.decide(pol.Policy(), plan_(), "c1", vis("c1", 0.9),
                    SemanticReport(candidate_id="c1", reference_id="b", brief_coverage=0.9, engagement=0.3,
                                   preservation=[Preservation(element="swoosh", score=0.5, status="drifted")]),
-                   can_revise=True)
+                   can_revise=True, evaluation=ok_eval("c1"))
     assert d.next_action.route_to == "creative" and d.next_action.targets == ["swoosh"]
     calls = []
 
