@@ -18,9 +18,10 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 SCHEMA_VERSION = "0.1"
+CONTRACT_VERSION = "2.0"     # docs/recovery/SHARED_CONTRACTS.md; every 2.0 field is optional and additive
 
 
 def new_id(prefix: str) -> str:
@@ -43,6 +44,106 @@ class ToolCall(Frozen):
     result: dict[str, Any] = {}
     duration_ms: int | None = None
     cost_usd: float | None = None
+    # 2.0 (optional): lifecycle of the call; None = legacy producer that does not report it
+    status: Literal["succeeded", "failed", "timeout", "cancelled", "unknown", "skipped_no_time"] | None = None
+    request_id: str | None = None       # provider request id, when one was obtained
+    attempt_id: str | None = None       # ProviderAttempt.attempt_id this call came from
+
+
+# ── execution (core/) ─────────────────────────────────────────────────────────────────────────
+AttemptState = Literal["not_started", "submitted", "succeeded", "failed", "timeout", "cancelled", "unknown",
+                       "skipped_no_time"]
+
+
+class ProviderAttempt(Frozen):
+    """One provider request attempt, recorded whatever its outcome (core.providers.ProviderGateway).
+
+    state: not_started (never submitted), submitted (in flight), succeeded, failed, timeout (local
+    timeout, remote cancel confirmed), cancelled (caller cancelled, remote cancel confirmed), unknown
+    (remote outcome not known, e.g. cancel unsupported or unconfirmed), skipped_no_time (not admitted).
+    """
+    attempt_id: str = Field(default_factory=lambda: new_id("att"))
+    logical_id: str                    # same for every retry of one logical request
+    attempt: int = 1                   # 1-based retry counter within logical_id
+    run_id: str | None = None
+    operation: str                     # caller's label, e.g. "creative.keyframe:s3"
+    endpoint: str                      # provider endpoint / application id
+    endpoint_class: str = "default"    # concurrency pool, e.g. llm | image | video | audio | vlm | ocr
+    requested_model: str | None = None
+    actual_model: str | None = None    # only from the provider's response, never copied from config
+    provider_request_id: str | None = None
+    state: AttemptState = "not_started"
+    retryable: bool = False
+    error: str | None = None           # redacted (no keys, tokens or signed URL queries)
+    output_refs: list[str] = []        # URLs / paths of produced outputs (query strings stripped)
+    cost_estimate_usd: float | None = None
+    cost_confirmed_usd: float | None = None
+    cost_at_risk_usd: float | None = None   # submitted then abandoned/unknown: billing not known
+    cancel_requested: bool = False
+    cancel_confirmed: bool | None = None    # True provider confirmed; False refused/failed; None not asked
+    queued_ms: int | None = None       # local wait for a concurrency slot
+    duration_ms: int | None = None
+    started_at: str = Field(default_factory=now_iso)
+    ended_at: str | None = None
+
+    def to_tool_call(self) -> "ToolCall":
+        """Legacy-compatible view for traces.json steps[].tool_calls."""
+        status = "unknown" if self.state in ("submitted", "not_started") else self.state
+        return ToolCall(tool=self.endpoint, arguments={"operation": self.operation, "attempt": self.attempt},
+                        result={"state": self.state, "outputs": self.output_refs, "error": self.error,
+                                "actual_model": self.actual_model, "cancel_confirmed": self.cancel_confirmed},
+                        duration_ms=self.duration_ms,
+                        cost_usd=self.cost_confirmed_usd if self.cost_confirmed_usd is not None else self.cost_estimate_usd,
+                        status=status, request_id=self.provider_request_id, attempt_id=self.attempt_id)
+
+
+RunState = Literal["RUNNING", "ACCEPTED", "REJECTED_BEST_AVAILABLE", "ROLLBACK_BEST_MEASURED", "FAILED_PLAN",
+                   "FAILED_NO_CANDIDATE", "DEADLINE_EXCEEDED", "INTERRUPTED"]
+SUCCESS_STATES = frozenset({"ACCEPTED"})
+
+
+# ── requirements, evidence, repair targets (reserved for Round 2: carried, not yet enforced) ──
+CheckState = Literal["PASS", "FAIL", "NOT_VERIFIED", "NOT_APPLICABLE"]
+Stage = Literal["plan", "keyframe", "motion", "overlay", "audio", "grade", "edit", "full_cut"]
+
+
+class Requirement(Frozen):
+    requirement_id: str                # e.g. "fact:prize", "identity:hero-bag", "overlay:s5:prize"
+    kind: Literal["fact", "identity", "overlay", "motion", "technical", "audio", "other"]
+    source_ids: list[str] = []         # BriefFact / ReferenceAsset ids it derives from
+    shot_ids: list[str] = []
+    required: bool = True
+
+
+class DefectEvidence(Frozen):
+    defect_id: str = Field(default_factory=lambda: new_id("def"))
+    requirement_ids: list[str] = []
+    state: CheckState = "NOT_VERIFIED"
+    candidate_id: str | None = None
+    candidate_sha256: str | None = None
+    shot_ids: list[str] = []
+    stage: Stage | None = None
+    time_s: tuple[float, float] | None = None
+    region: dict[str, Any] | None = None     # e.g. {"bbox": [x, y, w, h]}
+    expected: dict[str, Any] = {}
+    observed: dict[str, Any] = {}
+    evidence_refs: list[str] = []
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    method: str = ""
+
+
+class RepairTarget(Frozen):
+    shot_ids: list[str] = []           # exact shot ids; empty only together with full_cut=True
+    stage: Stage
+    defect_ids: list[str] = []
+    instructions: str = ""
+    full_cut: bool = False             # explicit full reroll; never inferred from an unknown target
+
+    @model_validator(mode="after")
+    def _explicit_scope(self):
+        if not self.shot_ids and not self.full_cut:
+            raise ValueError("RepairTarget needs shot_ids or full_cut=True")
+        return self
 
 
 # ── agent/ ────────────────────────────────────────────────────────────────────────────────────
@@ -54,6 +155,40 @@ class Brief(Frozen):
     text: str                          # the whole brief as given
 
 
+Modality = Literal["unspecified", "generated_video", "generated_still", "source_photo", "source_video",
+                   "motion_graphic", "title_card"]
+MotionRequirement = Literal["unspecified", "none", "subject", "camera", "subject_and_camera", "graphic"]
+MediaType = Literal["video", "image", "audio", "graphic", "unspecified"]
+
+
+class BriefFact(Frozen):
+    """A fact as supplied by the brief (or explicitly marked inferred). Never silently rewritten."""
+    fact_id: str                       # e.g. "fact:prize"
+    value: str                         # exact supplied wording, e.g. "$4,000 in prizes"
+    source_id: str                     # where it came from, e.g. "brief:no-slop-allowed#L7"
+    inferred: bool = False             # True = planner inference, not a supplied fact
+    required: bool = True              # must be respected (and, if overlaid, rendered exactly)
+
+
+class ReferenceAsset(Frozen):
+    reference_id: str                  # e.g. "ref:hero-bag"
+    uri: str
+    sha256: str | None = None
+    kind: Literal["product", "person", "logo", "style", "location", "other"] = "other"
+    provenance: str = ""               # "supplied" | "approved_generated_anchor" | ...
+    approved: bool = False             # only approved references may condition generation
+
+
+class OverlaySpec(Frozen):
+    """Exact on-screen text, rendered deterministically (never requested from an image/video model)."""
+    overlay_id: str
+    text: str                          # exact characters, including currency symbols
+    fact_ids: list[str] = []           # BriefFact ids the text asserts
+    start_s: float | None = None       # relative to shot start; None = whole shot
+    end_s: float | None = None
+    position: str = ""                 # renderer-defined hint, e.g. "lower_third"
+
+
 class Shot(Frozen):
     shot_id: str
     duration_s: float
@@ -61,6 +196,20 @@ class Shot(Frozen):
     camera: str = ""                   # framing / movement
     on_screen_text: str = ""
     audio: str = ""                    # music / sfx / VO cue for this shot
+    # 2.0 intent (optional). Defaults mean "not declared" — never "verified".
+    purpose: str = ""                  # hook | evidence | transformation | payoff | end_card | ...
+    modality: Modality = "unspecified"
+    motion_requirement: MotionRequirement = "unspecified"
+    action: str = ""                   # the one observable subject/camera action
+    end_state: str = ""                # what must be visible when the shot ends
+    reference_ids: list[str] = []      # approved ReferenceAsset ids conditioning this shot
+    identity_ids: list[str] = []       # recurring identities (product/person) that must stay consistent
+    overlays: list[OverlaySpec] = []
+    allowed_fallbacks: list[Modality] = []   # empty = no silent substitution allowed
+
+    @property
+    def intent_declared(self) -> bool:
+        return self.modality != "unspecified" and self.motion_requirement != "unspecified"
 
 
 class Plan(Frozen):
@@ -76,9 +225,46 @@ class Plan(Frozen):
     shots: list[Shot]
     alternatives: list[str] = []       # other concepts considered (diversity evidence for judges)
     seed: int = 0
+    # 2.0 (optional)
+    objective: str = ""                # what the ad must achieve
+    objective_inferred: bool = True    # False only when the brief states the objective
+    audience_inferred: bool = True
+    facts: list[BriefFact] = []
+    references: list[ReferenceAsset] = []
+    planner: str = ""                  # provenance, e.g. "llm:<endpoint>" | "template"
+
+    @property
+    def is_legacy(self) -> bool:
+        """No 2.0 intent declared: consumers must treat intent as unknown, never as satisfied."""
+        return not self.facts and not any(s.intent_declared for s in self.shots)
 
 
 # ── creative/ ─────────────────────────────────────────────────────────────────────────────────
+class MediaAsset(Frozen):
+    """One produced or reused asset. Actual values come from the produced media, not configuration."""
+    asset_id: str = Field(default_factory=lambda: new_id("asset"))
+    shot_id: str | None = None
+    stage: Stage
+    uri: str
+    sha256: str | None = None
+    intended_media_type: MediaType = "unspecified"
+    actual_media_type: MediaType
+    intended_modality: Modality = "unspecified"
+    requested_model: str | None = None
+    actual_model: str | None = None    # endpoint that really produced it, or "deterministic:<renderer>"
+    attempt_ids: list[str] = []        # ProviderAttempt ids that produced it
+    source_hashes: list[str] = []      # inputs, e.g. the keyframe sha256 of a motion asset
+    reference_hashes: list[str] = []   # approved references used for conditioning
+    parent_asset_id: str | None = None # reuse/edit lineage
+    validation: CheckState | Literal["not_validated"] = "not_validated"
+    fallback_reason: str | None = None # required whenever actual differs from intended
+
+    @property
+    def degraded(self) -> bool:
+        mismatch = self.intended_media_type not in ("unspecified", self.actual_media_type)
+        return mismatch or self.fallback_reason is not None
+
+
 class Candidate(Frozen):
     candidate_id: str = Field(default_factory=lambda: new_id("cand"))
     brief_id: str
@@ -98,6 +284,20 @@ class Candidate(Frozen):
     tool_calls: list[ToolCall] = []
     producer: str = "creative"
     created_at: str = Field(default_factory=now_iso)
+    # 2.0 (optional)
+    assets: list[MediaAsset] = []
+    degraded: list[str] = []           # explicit degradations, e.g. "s3:still_instead_of_video:timeout"
+    attempt_ids: list[str] = []        # ProviderAttempt ids consumed by this candidate
+    sha256: str | None = None          # hash of the asset_uri bytes when known
+
+    def degradations(self) -> list[str]:
+        """Declared degradations plus any asset whose actual media differs from its intent."""
+        out = list(self.degraded)
+        for a in self.assets:
+            if a.degraded:
+                out.append(f"{a.shot_id or '-'}:{a.stage}:{a.intended_media_type}->{a.actual_media_type}:"
+                           f"{a.fallback_reason or 'no reason given'}")
+        return out
 
 
 # ── vision/ ───────────────────────────────────────────────────────────────────────────────────
@@ -156,6 +356,7 @@ class NextAction(Frozen):
     route_to: Literal["creative", "vision", "semantic"]
     instructions: str
     targets: list[str] = []            # shot ids / check names / elements to fix
+    repair_targets: list[RepairTarget] = []   # 2.0: exact shot/stage targets (empty = legacy free text)
 
 
 class Decision(Frozen):

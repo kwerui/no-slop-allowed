@@ -1,0 +1,252 @@
+# UNFLAT 2.0 — Shared Production Contracts (contract version 2.0)
+
+Owner: Agent A (execution, Core contracts, evaluation, integration), branch `codex/unflat-v2-intelligence`.
+Consumer: Agent B (planning, generation, rendering, editing), branch `codex/unflat-v2-production`.
+Baseline: `8af2b9faed9efc7d3626ee6f505db953b5022a79`. Evidence: `docs/recovery/critical/0{1..5}_*.md` at the
+commits named in the Round 1 brief (EXE-*, GEN-*, VID-*, REN-*, QUA-* defect IDs below refer to them).
+
+**Compatibility rule.** Every 2.0 field is optional, additive and has a default. Payloads written by
+baseline producers validate unchanged (`Frozen` keeps `extra="allow"`). A default never means
+"verified": unknown intent, unknown model or unknown outcome stays unknown. Incompatible changes after
+publication need explicit coordination between Agent A and Agent B.
+
+Source of truth: `core/schemas.py` (data), `core/deadline.py` (time), `core/providers.py` (provider
+lifecycle), `core/execution.py` (run context). Contract tests: `tests/test_contracts.py`.
+Checkpoint A1.1 publishes the schemas, `Deadline`/`StageBudgets` and this specification; the gateway
+and run context follow in the next commits on this branch with exactly the signatures in §3.
+
+## 1. Ownership
+
+| Path / object | Owner | Notes |
+|---|---|---|
+| `core/` (schemas, deadline, providers, execution, pipeline, policy, trace), `agent/cli.py` | A | Contract changes coordinated with B |
+| `Plan`, `Shot`, `BriefFact`, `ReferenceAsset`, `OverlaySpec` *content* | B (planner) | A owns the schema |
+| `Candidate`, `MediaAsset` *content* | B (creative/rendering) | A owns the schema |
+| Model choice, prompts, creative fallback policy | B | Gateway never chooses models |
+| Admission, timeouts, concurrency, retries, cancellation, attempt records, cost accounting | A | `ProviderGateway` |
+| `Requirement`, `DefectEvidence`, `RepairTarget`, `CheckState` | A (reserved) | Carried, not enforced in Round 1 |
+
+## 2. Execution: deadline, allowances, reserves (`core/deadline.py`)
+
+```python
+class Deadline:
+    @classmethod
+    def after(cls, budget_s: float, *, clock=time.monotonic, name="run") -> Deadline
+    @classmethod
+    def from_env(cls, budget_s: float, *, clock=time.monotonic, wall=time.time, env=None) -> Deadline
+        # end = min(now + budget_s, SLON_DEADLINE_EPOCH)   (unix seconds; earlier end wins)
+    def child(self, cap_s: float, *, reserve_s: float = 0.0, name="child") -> Deadline   # never later than parent
+    def remaining(self) -> float          # may be negative once expired
+    def expired(self) -> bool
+    def clip(self, cap_s: float | None = None, reserve_s: float = 0.0) -> float
+        # allowance = max(0, min(cap_s, remaining - reserve_s)); no floor, ever
+    def admit(self, operation: str, *, min_s: float, cap_s=None, reserve_s=0.0) -> float
+        # allowance, or raise DeadlineExceeded(operation, needed_s, remaining_s): do NOT start
+    def snapshot(self) -> dict            # {"name", "budget_s", "remaining_s"} for traces
+
+@dataclass(frozen=True)
+class StageBudgets:                       # defaults; all traced under traces.json "budgets"
+    plan_cap=240; plan_fallback_cap=15
+    render_cap=None (deadline decides); render_min=60
+    measure_cap=150 (shared by all evaluators of one candidate); measure_min=10
+    measure_reserve=60   # held back from production so the candidate can still be measured
+    package_reserve=30   # held back for export + trace
+    repair_caps={"vision.apply":120, "semantic.repair":240, "creative.render":inf}
+    repair_min ={"vision.apply":20,  "semantic.repair":30,  "creative.render":60}
+    round_margin=1.2
+```
+
+Rules (Core enforces them in `core/pipeline.py`):
+
+1. One deadline per run, created at the start of `run_brief` (or passed in by a supervisor).
+2. Each controlled operation computes its allowance **immediately before** it starts. Earlier
+   allowances are never reused (EXE-004).
+3. An operation whose admissible allowance is below its minimum is **not started**; the run records why
+   and moves on to measuring/packaging what it has (EXE-001/002/003/011).
+4. Production stages reserve `measure_reserve + package_reserve`; measurement reserves `package_reserve`.
+
+### Module call contract (additive keyword)
+
+Core now passes `deadline: Deadline` to every module call that previously received `**kw`:
+
+```python
+creative.render(*, plan, brief, feedback=None, parent=None, workdir, deadline, **kw) -> Candidate
+vision.measure / vision.apply / semantic.measure / semantic.repair / textcheck.measure (..., deadline, **kw)
+planner plan_fn(*, brief, seed, tracer_step, deadline, **kw) -> Plan
+```
+
+Modules must not start provider work that cannot finish inside `deadline.remaining()`. Modules that
+ignore it still work (they accept `**kw`), but Core then cannot stop their underlying work — see §7.
+
+### Cancellation and interruption semantics
+
+* Core bounds each stage with `asyncio.wait_for(allowance)`. For **async** modules this cancels the
+  coroutine; a module that uses `ProviderGateway` then cancels its remote requests (§3).
+* For **sync** modules Core runs the function on its own daemon thread (`core.modules.call`), so an
+  abandoned call can never occupy a shared executor slot (EXE-009). Python cannot kill a thread:
+  Core records it under `traces.json → resources.unterminated_operations` and does **not** claim it
+  stopped. Remote work started from such a thread is not cancelled unless it went through the gateway.
+* Process interruption (Ctrl-C / task cancellation) makes `run_brief` write the trace with state
+  `INTERRUPTED`, cancel open gateway requests for the run, and re-raise.
+
+## 3. Provider attempts (`core/providers.py`, `core/schemas.py: ProviderAttempt`)
+
+```python
+class ProviderTransport(Protocol):           # one per provider; FalTransport provided
+    supports_cancel: bool
+    async def submit(self, endpoint: str, arguments: dict) -> str                 # provider request id
+    async def result(self, endpoint: str, request_id: str) -> TransportResult | dict
+    async def cancel(self, endpoint: str, request_id: str) -> bool                # True = confirmed
+
+@dataclass
+class TransportResult: output: dict; actual_model: str | None = None; cost_usd: float | None = None
+
+class TransientProviderError(Exception)      # retryable: transport error, 429, 5xx (raise from transport)
+
+@dataclass(frozen=True)
+class RetryPolicy: max_attempts: int = 1; base_backoff_s: float = 1.0; max_backoff_s: float = 8.0
+
+class ProviderGateway:
+    def __init__(self, transport, *, limits: dict[str, int] | None = None, default_limit: int = 4,
+                 cancel_timeout_s: float = 10.0, clock=time.monotonic, sleep=asyncio.sleep, rng=random.random)
+    async def call(self, endpoint: str, arguments: dict, *, operation: str,
+                   deadline: Deadline | None = None,          # default: current run's deadline (core.execution)
+                   timeout_s: float | None = None, reserve_s: float = 0.0,
+                   endpoint_class: str = "default", requested_model: str | None = None,
+                   cost_estimate_usd: float | None = None, retry: RetryPolicy = RetryPolicy(),
+                   logical_id: str | None = None) -> ProviderResult
+    async def cancel_open(self, run_id: str | None = None) -> list[ProviderAttempt]
+    def attempts_for(self, run_id: str | None) -> list[ProviderAttempt]
+
+@dataclass
+class ProviderResult:
+    status: Literal["succeeded", "failed", "timeout", "cancelled", "unknown", "skipped_no_time"]
+    output: dict | None; actual_model: str | None; request_id: str | None; error: str | None
+    attempts: list[ProviderAttempt]
+    ok: bool  (property)
+```
+
+Semantics:
+
+* Outcomes are **results, not exceptions** (B chooses the creative fallback). Only the caller's own
+  cancellation propagates (`CancelledError`), after the attempt is recorded and remote cancel tried.
+* Admission: allowance = `deadline.clip(timeout_s, reserve_s)`; ≤ 0 → `skipped_no_time`, nothing submitted.
+* Concurrency: one semaphore per `endpoint_class` (`limits`, else `default_limit`), acquired before
+  submit; local queue time counts against the allowance and is recorded as `queued_ms`.
+* Timeout / cancellation: the gateway calls `transport.cancel` (bounded by `cancel_timeout_s`).
+  Confirmed → state `timeout` (or `cancelled`), `cancel_confirmed=True`. Unsupported, refused or
+  errored → state `unknown`, `cancel_confirmed=False`, `cost_at_risk_usd=cost_estimate_usd`; the
+  request stays in `open_requests` (it may still be running and billing).
+* Retries: only `TransientProviderError`, at most `max_attempts`, full-jitter backoff, and only if the
+  remaining allowance still covers the backoff. Timeouts are never retried. Each try is a separate
+  `ProviderAttempt` sharing `logical_id`.
+* Every attempt — including skipped, failed, timed-out and cancelled — is recorded once, tagged with
+  the current `run_id`, and appears in `traces.json → attempts` and as a legacy `ToolCall`.
+* Errors are redacted (`redact()`): API keys, bearer tokens, `key=`/`token=`/`signature=` values and
+  URL query strings are removed.
+* Cost: `cost_estimate_usd` is the caller's estimate; `cost_confirmed_usd` only from the transport.
+* `actual_model` only from the transport's response; absent → `None` (never copied from config).
+
+`ProviderAttempt` fields: `attempt_id, logical_id, attempt, run_id, operation, endpoint, endpoint_class,
+requested_model, actual_model, provider_request_id, state, retryable, error, output_refs,
+cost_estimate_usd, cost_confirmed_usd, cost_at_risk_usd, cancel_requested, cancel_confirmed, queued_ms,
+duration_ms, started_at, ended_at`. `ToolCall` gains optional `status, request_id, attempt_id`.
+
+### Run context (`core/execution.py`)
+
+```python
+def current() -> RunContext | None            # inside run_brief: run_id, deadline, gateway, tracer
+def current_deadline() -> Deadline | None
+def current_gateway() -> ProviderGateway | None
+```
+
+Context variables propagate into tasks and into Core's sync-call threads, so a module can call
+`core.execution.current_gateway().call(...)` without new parameters.
+
+## 4. Creative plan (`Plan`, `Shot`, `BriefFact`, `ReferenceAsset`, `OverlaySpec`)
+
+```python
+class BriefFact: fact_id: str; value: str; source_id: str; inferred: bool = False; required: bool = True
+class ReferenceAsset: reference_id; uri; sha256=None; kind="other"; provenance=""; approved=False
+class OverlaySpec: overlay_id; text (exact, incl. currency); fact_ids=[]; start_s=None; end_s=None; position=""
+
+class Plan (+2.0): objective=""; objective_inferred=True; audience_inferred=True;
+                   facts: list[BriefFact]=[]; references: list[ReferenceAsset]=[]; planner=""
+                   is_legacy (property): no facts and no shot with declared intent
+class Shot (+2.0): purpose=""; modality="unspecified"; motion_requirement="unspecified"; action="";
+                   end_state=""; reference_ids=[]; identity_ids=[]; overlays: list[OverlaySpec]=[];
+                   allowed_fallbacks: list[Modality]=[]
+                   intent_declared (property): modality and motion_requirement both declared
+
+Modality          = unspecified | generated_video | generated_still | source_photo | source_video | motion_graphic | title_card
+MotionRequirement = unspecified | none | subject | camera | subject_and_camera | graphic
+```
+
+Expectations: supplied facts are copied verbatim with a `source_id` (VID-005: `$4,000` must not become
+`£4,000`); planner inferences set `inferred=True`. Exact copy goes into `OverlaySpec.text` and is
+rendered deterministically (GEN-003, VID-002). `allowed_fallbacks=[]` means a failed required action
+may not be silently replaced (GEN-006). Legacy plans (`is_legacy`) remain readable; Core and evaluators
+must treat their intent as **unknown**, not satisfied.
+
+Example:
+
+```json
+{"brief_id": "no-slop-allowed", "concept": "...", "format": "15s 16:9", "duration_s": 15, "shots": [
+  {"shot_id": "s5", "duration_s": 2.5, "description": "Prize card", "purpose": "payoff",
+   "modality": "motion_graphic", "motion_requirement": "graphic", "action": "amount counts up",
+   "end_state": "'$4,000 IN PRIZES' fully legible",
+   "overlays": [{"overlay_id": "o-prize", "text": "$4,000 IN PRIZES", "fact_ids": ["fact:prize"]}],
+   "allowed_fallbacks": ["title_card"]}],
+ "facts": [{"fact_id": "fact:prize", "value": "$4,000 in prizes", "source_id": "brief:no-slop-allowed"}],
+ "objective": "Get builders to sign up", "objective_inferred": true, "planner": "llm:<endpoint>"}
+```
+
+## 5. Media assets (`MediaAsset`, `Candidate` +2.0)
+
+```python
+class MediaAsset: asset_id; shot_id=None; stage: Stage; uri; sha256=None;
+                  intended_media_type="unspecified"; actual_media_type (required);
+                  intended_modality="unspecified"; requested_model=None; actual_model=None;
+                  attempt_ids=[]; source_hashes=[]; reference_hashes=[]; parent_asset_id=None;
+                  validation: CheckState | "not_validated" = "not_validated"; fallback_reason=None
+                  degraded (property): intended type differs from actual, or a fallback_reason is set
+class Candidate (+2.0): assets: list[MediaAsset]=[]; degraded: list[str]=[]; attempt_ids=[]; sha256=None
+                  degradations(): declared + asset-derived degradations
+Stage = plan | keyframe | motion | overlay | audio | grade | edit | full_cut
+```
+
+Expectations: `actual_*` describe what was produced (GEN-007); a still delivered for an intended video
+sets `fallback_reason` (GEN-006). Core copies `Candidate.degradations()` into the trace and the run's
+`degraded` flags, so an exported MP4 with stills-for-video can never be reported as a clean success.
+
+## 6. Reserved for evaluation and repair (Round 2; not enforced in Round 1)
+
+```python
+CheckState = PASS | FAIL | NOT_VERIFIED | NOT_APPLICABLE
+class Requirement: requirement_id; kind (fact|identity|overlay|motion|technical|audio|other);
+                   source_ids=[]; shot_ids=[]; required=True
+class DefectEvidence: defect_id; requirement_ids=[]; state="NOT_VERIFIED"; candidate_id; candidate_sha256;
+                      shot_ids=[]; stage; time_s; region; expected={}; observed={}; evidence_refs=[];
+                      confidence; method
+class RepairTarget: shot_ids=[]; stage; defect_ids=[]; instructions=""; full_cut=False
+                    # validation error unless shot_ids or full_cut=True (GEN-009, QUA-007)
+NextAction (+2.0): repair_targets: list[RepairTarget] = []
+```
+
+Lineage: `Candidate.parent_id` (candidate) and `MediaAsset.parent_asset_id` + `sha256` (asset).
+
+## 7. Run states and trace additions (`traces.json`)
+
+`state ∈ RUNNING | ACCEPTED | REJECTED_BEST_AVAILABLE | ROLLBACK_BEST_MEASURED | FAILED_PLAN |
+FAILED_NO_CANDIDATE | DEADLINE_EXCEEDED | INTERRUPTED`. Only `ACCEPTED` is success; `final.success`
+is false otherwise even if `final.mp4` exists. Added keys (existing keys unchanged):
+`contract_version, state, success, degraded[], deadline{budget_s, remaining_s}, budgets{}, run_env{},
+attempts[], costs{estimated_usd, confirmed_usd, at_risk_usd}, resources{unterminated_operations[]},
+failure{stage, error}`. The trace is created at run start and rewritten atomically after each stage.
+
+## 8. Migration status (honest)
+
+Round 1 ships the gateway; existing adapters still call providers directly:
+`agent/planner.py` (sync `fal_client.subscribe`), `creative/__init__.py` (`subscribe_async`,
+`urlretrieve`), `semantic/*`, `textcheck/*`. Their remote work is **not** cancelled by Core until they
+migrate to `ProviderGateway` (Agent B: planner/creative in Round 2; A: semantic/textcheck/vision).
