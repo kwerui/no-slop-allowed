@@ -35,7 +35,7 @@ def _legacy_plans():
 
 
 def test_contract_version():
-    assert CONTRACT_VERSION == "2.0"
+    assert CONTRACT_VERSION == "2.1"
 
 
 def test_committed_legacy_plans_still_validate_and_are_marked_legacy():

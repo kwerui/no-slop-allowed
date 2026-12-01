@@ -1,0 +1,505 @@
+"""Evaluation contract 2.1: keyframe, clip, complete-advertisement evaluation and candidate comparison.
+
+Every evaluator returns an `EvaluationReport` of requirement-level `CheckResult`s:
+
+  * mandatory checks are correctness gates (PASS / FAIL / NOT_VERIFIED / NOT_APPLICABLE);
+  * diagnostic checks (mandatory=False) and `ArtisticObservation`s never change the verdict;
+  * missing, stale or unavailable evidence is NOT_VERIFIED, never PASS;
+  * every NOT_VERIFIED / NOT_APPLICABLE says why; every blocking check may carry a
+    `CorrectionSuggestion` with an exact `RepairTarget` (never an implied full reroll).
+
+Deterministic checks (decode, dimensions, duration, hashes, exact text) run locally. Judgements that need
+perception (identity, subject visibility, artefacts, action) come from injected `Analyzers`; without one
+the check is NOT_VERIFIED. Remote analyzers must go through core.providers.ProviderGateway (see
+core/analyzers.py); this module never calls a provider itself.
+
+See docs/recovery/SHARED_CONTRACTS.md section 9.
+"""
+from __future__ import annotations
+
+import hashlib
+import logging
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Iterable
+
+from .schemas import (CheckResult, CheckState, ComparisonResult, CorrectionSuggestion, EvaluationReport, Plan,
+                      RepairTarget, Shot)
+
+log = logging.getLogger("core.evaluation")
+
+EVALUATOR_VERSION = "unflat-eval/2.1.0"
+ASPECTS = {"16:9": 16 / 9, "9:16": 9 / 16, "1:1": 1.0}
+ASPECT_TOLERANCE = 0.02          # relative; covers even-dimension rounding, not a different framing
+DURATION_TOLERANCE_S = 0.10      # about two frames at 24 fps
+MIN_ANALYZER_S = 5.0             # do not start a perception call with less time than this left
+
+
+# ── analyzer hooks ─────────────────────────────────────────────────────────────────────────────
+@dataclass(frozen=True)
+class Judgement:
+    """One perception judgement from an analyzer. state NOT_VERIFIED needs `reason`."""
+    state: CheckState
+    confidence: float | None = None
+    evidence: tuple[str, ...] = ()
+    defects: tuple[str, ...] = ()
+    observed: dict = field(default_factory=dict)
+    region: dict | None = None
+    time_s: tuple[float, float] | None = None
+    reason: str = ""
+    method: str = ""
+
+
+@dataclass(frozen=True)
+class Question:
+    """A perception question asked of an image or a frame sequence."""
+    question_id: str          # becomes the check id
+    family: str               # CheckFamily
+    prompt: str               # what must be true, phrased as a yes/no fact about the media
+    shot_id: str | None = None
+    mandatory: bool = True
+
+
+@dataclass(frozen=True)
+class TextRead:
+    text: str
+    confidence: float | None = None
+    bbox: tuple[int, int, int, int] | None = None   # x, y, w, h
+    time_s: float | None = None
+
+
+@dataclass
+class Analyzers:
+    """Injected perception capabilities. None = unavailable (checks become NOT_VERIFIED).
+
+    ocr(path, *, deadline) -> list[TextRead]                          (raise on failure)
+    inspect_image(path, questions, *, deadline) -> dict[question_id, Judgement]
+    inspect_frames(frames: list[(time_s, path)], questions, *, deadline) -> dict[question_id, Judgement]
+    identity(subject_path, reference_paths: dict[ref_id, path], *, deadline, time_s=None) -> Judgement
+    artistic(subject_path, plan, *, deadline) -> list[ArtisticObservation]
+    """
+    ocr: Callable[..., list[TextRead]] | None = None
+    inspect_image: Callable[..., dict[str, Judgement]] | None = None
+    inspect_frames: Callable[..., dict[str, Judgement]] | None = None
+    identity: Callable[..., Judgement] | None = None
+    artistic: Callable[..., list] | None = None
+
+
+# ── helpers ────────────────────────────────────────────────────────────────────────────────────
+def sha256_file(path: str | Path) -> str | None:
+    try:
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        return h.hexdigest()
+    except OSError:
+        return None
+
+
+def _local(uri: str | None) -> Path | None:
+    if not uri or "://" in uri and not uri.startswith("file://"):
+        return None
+    p = Path(uri[7:] if uri.startswith("file://") else uri)
+    return p if p.exists() else None
+
+
+def _time_left(deadline) -> float | None:
+    return None if deadline is None else deadline.remaining()
+
+
+def _check(check_id: str, family: str, state: str, *, mandatory: bool = True, **kw) -> CheckResult:
+    return CheckResult(check_id=check_id, family=family, state=state, mandatory=mandatory, **kw)  # type: ignore[arg-type]
+
+
+def _from_judgement(q: Question, j: Judgement | None, *, suggestion: CorrectionSuggestion | None = None,
+                    missing_reason: str = "no analyzer available for this check") -> CheckResult:
+    if j is None:
+        return _check(q.question_id, q.family, "NOT_VERIFIED", mandatory=q.mandatory,
+                      shot_ids=[q.shot_id] if q.shot_id else [], expected={"fact": q.prompt},
+                      reason=missing_reason, suggestion=CorrectionSuggestion(operation="remeasure"))
+    reason = j.reason or ("" if j.state in ("PASS", "FAIL") else "analyzer could not decide")
+    return _check(q.question_id, q.family, j.state, mandatory=q.mandatory,
+                  shot_ids=[q.shot_id] if q.shot_id else [], expected={"fact": q.prompt}, observed=dict(j.observed),
+                  defects=list(j.defects), confidence=j.confidence, method=j.method, evidence=list(j.evidence),
+                  region=j.region, time_s=j.time_s, reason=reason,
+                  suggestion=suggestion if j.state == "FAIL" else
+                  (CorrectionSuggestion(operation="remeasure") if j.state == "NOT_VERIFIED" else None))
+
+
+def _ask(fn, subject, questions: list[Question], deadline, *, suggestion_for: Callable[[Question], Any],
+         label: str) -> tuple[list[CheckResult], bool]:
+    """Run one analyzer over a list of questions. Returns (checks, deadline_limited)."""
+    if not questions:
+        return [], False
+    if fn is None:
+        return [_from_judgement(q, None) for q in questions], False
+    left = _time_left(deadline)
+    if left is not None and left < MIN_ANALYZER_S:
+        return [_from_judgement(q, None, missing_reason=f"not enough time left for {label} ({left:.1f}s)")
+                for q in questions], True
+    try:
+        answers = fn(subject, questions, deadline=deadline) or {}
+    except Exception as e:                    # noqa: BLE001 - evaluator failure is evidence, not a crash
+        log.warning("%s analyzer failed: %s", label, e)
+        return [_from_judgement(q, None, missing_reason=f"{label} analyzer failed: {type(e).__name__}: {e}"[:300])
+                for q in questions], False
+    return [_from_judgement(q, answers.get(q.question_id), suggestion=suggestion_for(q),
+                            missing_reason=f"{label} analyzer returned no answer") for q in questions], False
+
+
+def _references(shot: Shot, plan: Plan) -> tuple[dict[str, Path], dict[str, str], list[CheckResult]]:
+    """Resolve the shot's approved references: paths for comparison, actual hashes, provenance checks."""
+    refs = {r.reference_id: r for r in plan.references}
+    paths, hashes, checks = {}, {}, []
+    for rid in shot.reference_ids:
+        r = refs.get(rid)
+        cid = f"provenance:reference:{rid}@{shot.shot_id}"
+        if r is None:
+            checks.append(_check(cid, "provenance", "FAIL", shot_ids=[shot.shot_id], requirement_ids=[rid],
+                                 reason="", defects=["reference id not declared in plan.references"],
+                                 suggestion=CorrectionSuggestion(operation="provide_reference")))
+            continue
+        if not r.approved:
+            checks.append(_check(cid, "provenance", "FAIL", shot_ids=[shot.shot_id], requirement_ids=[rid],
+                                 defects=["reference not approved for conditioning"],
+                                 suggestion=CorrectionSuggestion(operation="provide_reference")))
+            continue
+        p = _local(r.uri)
+        actual = sha256_file(p) if p else None
+        if p is None:
+            checks.append(_check(cid, "provenance", "NOT_VERIFIED", shot_ids=[shot.shot_id], requirement_ids=[rid],
+                                 reason=f"reference not available locally ({r.uri[:80]})",
+                                 suggestion=CorrectionSuggestion(operation="provide_reference")))
+            continue
+        hashes[rid] = actual or ""
+        if r.sha256 and actual and r.sha256 != actual:
+            checks.append(_check(cid, "provenance", "FAIL", shot_ids=[shot.shot_id], requirement_ids=[rid],
+                                 expected={"sha256": r.sha256}, observed={"sha256": actual},
+                                 defects=["reference bytes differ from the approved hash (stale or replaced)"],
+                                 suggestion=CorrectionSuggestion(operation="provide_reference")))
+            continue
+        paths[rid] = p
+        checks.append(_check(cid, "provenance", "PASS", shot_ids=[shot.shot_id], requirement_ids=[rid],
+                             observed={"sha256": actual}, method="sha256"))
+    return paths, hashes, checks
+
+
+def _intent_check(shot: Shot, plan: Plan) -> CheckResult:
+    if shot.intent_declared:
+        return _check(f"intent:declared@{shot.shot_id}", "intent", "PASS", shot_ids=[shot.shot_id],
+                      observed={"modality": shot.modality, "motion_requirement": shot.motion_requirement},
+                      method="plan")
+    return _check(f"intent:declared@{shot.shot_id}", "intent", "NOT_VERIFIED", shot_ids=[shot.shot_id],
+                  reason="shot modality / motion requirement not declared: intent cannot be verified",
+                  suggestion=CorrectionSuggestion(operation="none",
+                                                  instructions="planner must declare modality and motion_requirement"))
+
+
+def _target(shot_id: str, stage: str, instructions: str = "") -> RepairTarget:
+    return RepairTarget(shot_ids=[shot_id], stage=stage, instructions=instructions)  # type: ignore[arg-type]
+
+
+def _identity_checks(subject: Path, shot: Shot, ref_paths: dict[str, Path], analyzers: Analyzers, deadline,
+                     stage: str, time_s=None) -> tuple[list[CheckResult], bool]:
+    ids = list(dict.fromkeys(shot.identity_ids + list(ref_paths)))
+    if not ids:
+        return [], False
+    cid = f"identity@{shot.shot_id}"
+    if not ref_paths:
+        return [_check(cid, "identity", "NOT_VERIFIED", shot_ids=[shot.shot_id], requirement_ids=ids,
+                       reason="identity required but no approved local reference to compare against",
+                       suggestion=CorrectionSuggestion(operation="provide_reference"))], False
+    if analyzers.identity is None:
+        return [_check(cid, "identity", "NOT_VERIFIED", shot_ids=[shot.shot_id], requirement_ids=ids,
+                       reason="no identity analyzer available",
+                       suggestion=CorrectionSuggestion(operation="remeasure"))], False
+    left = _time_left(deadline)
+    if left is not None and left < MIN_ANALYZER_S:
+        return [_check(cid, "identity", "NOT_VERIFIED", shot_ids=[shot.shot_id], requirement_ids=ids,
+                       reason=f"not enough time left for identity ({left:.1f}s)",
+                       suggestion=CorrectionSuggestion(operation="remeasure"))], True
+    try:
+        j = analyzers.identity(subject, ref_paths, deadline=deadline, time_s=time_s)
+    except Exception as e:                    # noqa: BLE001
+        return [_check(cid, "identity", "NOT_VERIFIED", shot_ids=[shot.shot_id], requirement_ids=ids,
+                       reason=f"identity analyzer failed: {type(e).__name__}: {e}"[:300],
+                       suggestion=CorrectionSuggestion(operation="remeasure"))], False
+    q = Question(cid, "identity", f"subject matches approved references {sorted(ref_paths)}", shot.shot_id)
+    c = _from_judgement(q, j, suggestion=CorrectionSuggestion(
+        operation="regenerate_keyframe" if stage == "keyframe" else "regenerate_motion",
+        target=_target(shot.shot_id, stage, "restore the referenced identity"),
+        must_remain_unchanged=["other shots"]))
+    return [c.model_copy(update={"requirement_ids": ids})], False
+
+
+# ── keyframe ───────────────────────────────────────────────────────────────────────────────────
+def _image_technical(path: Path, plan: Plan, shot: Shot) -> tuple[list[CheckResult], Any]:
+    import cv2
+    import numpy as np
+    img = cv2.imread(str(path), cv2.IMREAD_COLOR)
+    if img is None or img.size == 0:
+        return [_check("technical:decode", "technical", "FAIL", shot_ids=[shot.shot_id], method="cv2.imread",
+                       defects=["image does not decode"],
+                       suggestion=CorrectionSuggestion(operation="regenerate_keyframe",
+                                                       target=_target(shot.shot_id, "keyframe")))], None
+    h, w = img.shape[:2]
+    out = [_check("technical:decode", "technical", "PASS", shot_ids=[shot.shot_id], method="cv2.imread",
+                  observed={"width": w, "height": h})]
+    want = ASPECTS.get(plan.aspect_ratio)
+    got = w / h
+    ok = want is not None and abs(got - want) / want <= ASPECT_TOLERANCE
+    out.append(_check("delivery:aspect", "delivery", "PASS" if ok else "FAIL", shot_ids=[shot.shot_id],
+                      expected={"aspect_ratio": plan.aspect_ratio}, observed={"aspect": round(got, 4)},
+                      method="pixel dimensions", defects=[] if ok else ["wrong aspect ratio"],
+                      suggestion=None if ok else CorrectionSuggestion(operation="regenerate_keyframe",
+                                                                      target=_target(shot.shot_id, "keyframe"))))
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    std, mean = float(gray.std()), float(gray.mean())
+    # Degenerate-image test only (a uniform field has no content at all); not a quality threshold.
+    blank = std < 1.0
+    out.append(_check("technical:not_blank", "technical", "FAIL" if blank else "PASS", shot_ids=[shot.shot_id],
+                      observed={"luma_std": round(std, 3), "luma_mean": round(mean, 2)}, method="luma statistics",
+                      defects=["uniform image (no content)"] if blank else [],
+                      suggestion=CorrectionSuggestion(operation="regenerate_keyframe",
+                                                      target=_target(shot.shot_id, "keyframe")) if blank else None))
+    return out, np.asarray(img)
+
+
+def _allowed_tokens(plan: Plan, shot: Shot) -> set[str]:
+    from .textmatch import tokens
+    words: set[str] = set()
+    for s in [*plan.must_keep, *(f.value for f in plan.facts), *(r.reference_id.split(":")[-1] for r in plan.references)]:
+        words |= tokens(s)
+    return words
+
+
+def _keyframe_text_check(path: Path, plan: Plan, shot: Shot, analyzers: Analyzers, deadline) -> CheckResult:
+    """Keyframes must not carry model-drawn text: exact text is a deterministic overlay (OverlaySpec)."""
+    cid = f"text:unintended@{shot.shot_id}"
+    if analyzers.ocr is None:
+        return _check(cid, "text", "NOT_VERIFIED", shot_ids=[shot.shot_id], reason="no OCR available",
+                      suggestion=CorrectionSuggestion(operation="remeasure"))
+    try:
+        reads = analyzers.ocr(path, deadline=deadline)
+    except Exception as e:                    # noqa: BLE001
+        return _check(cid, "text", "NOT_VERIFIED", shot_ids=[shot.shot_id],
+                      reason=f"OCR failed: {type(e).__name__}: {e}"[:300],
+                      suggestion=CorrectionSuggestion(operation="remeasure"))
+    from .textmatch import tokens
+    allowed = _allowed_tokens(plan, shot)
+    stray = [r for r in reads if tokens(r.text) - allowed]
+    if not stray:
+        return _check(cid, "text", "PASS", shot_ids=[shot.shot_id], method="ocr",
+                      observed={"reads": [r.text for r in reads]})
+    r0 = stray[0]
+    return _check(cid, "text", "FAIL", shot_ids=[shot.shot_id], method="ocr",
+                  observed={"unintended": [r.text for r in stray]},
+                  region={"bbox": list(r0.bbox)} if r0.bbox else None,
+                  confidence=min((r.confidence for r in stray if r.confidence is not None), default=None),
+                  defects=[f"model-drawn text: {r.text!r}" for r in stray][:5],
+                  suggestion=CorrectionSuggestion(operation="regenerate_keyframe",
+                                                  target=_target(shot.shot_id, "keyframe",
+                                                                 "no text in the image; text is overlaid later")))
+
+
+def evaluate_keyframe(*, image_uri: str, shot: Shot, plan: Plan, workdir: str | Path | None = None,
+                      deadline=None, analyzers: Analyzers | None = None,
+                      candidate_id: str | None = None) -> EvaluationReport:
+    """Gate a keyframe before it is sent to motion. Only verdict PASS may be animated."""
+    analyzers = analyzers or Analyzers()
+    path = _local(image_uri)
+    base = dict(kind="keyframe", subject_uri=image_uri, plan_id=plan.plan_id, shot_ids=[shot.shot_id],
+                candidate_id=candidate_id, evaluator_version=EVALUATOR_VERSION)
+    if path is None:
+        return EvaluationReport(**base, checks=[_check("technical:available", "technical", "NOT_VERIFIED",
+                                                       shot_ids=[shot.shot_id], reason="keyframe not available locally",
+                                                       suggestion=CorrectionSuggestion(operation="remeasure"))])
+    checks: list[CheckResult] = [_intent_check(shot, plan)]
+    tech, img = _image_technical(path, plan, shot)
+    checks += tech
+    ref_paths, ref_hashes, prov = _references(shot, plan)
+    checks += prov
+    limited = False
+    if img is not None:
+        idc, lim = _identity_checks(path, shot, ref_paths, analyzers, deadline, "keyframe")
+        checks += idc
+        limited |= lim
+        checks.append(_keyframe_text_check(path, plan, shot, analyzers, deadline))
+        regen = CorrectionSuggestion(operation="regenerate_keyframe", target=_target(shot.shot_id, "keyframe"))
+        qs = [Question(f"composition:subject_visible@{shot.shot_id}", "composition",
+                       f"The intended subject is clearly visible and unobstructed: {shot.description}", shot.shot_id),
+              Question(f"artifact:severe@{shot.shot_id}", "artifact",
+                       "No severe artefact: no malformed hands/faces/limbs, melted or duplicated product, "
+                       "broken geometry", shot.shot_id)]
+        if shot.motion_requirement in ("subject", "subject_and_camera", "camera"):
+            qs.append(Question(f"action:start_compatible@{shot.shot_id}", "action",
+                               f"This frame is a plausible first frame for: {shot.action or shot.description}",
+                               shot.shot_id))
+        got, lim = _ask(analyzers.inspect_image, path, qs, deadline, suggestion_for=lambda q: regen,
+                        label="image inspection")
+        checks += got
+        limited |= lim
+    return EvaluationReport(**base, subject_sha256=sha256_file(path), reference_hashes=ref_hashes, checks=checks,
+                            deadline_limited=limited)
+
+
+# ── clip ───────────────────────────────────────────────────────────────────────────────────────
+def _probe(path: Path, deadline, timeout_cap: float = 60.0):
+    from rendering.probe import decode_errors, ffprobe_json, summarize
+    left = _time_left(deadline)
+    t = timeout_cap if left is None else max(1.0, min(timeout_cap, left))
+    info = summarize(ffprobe_json(path, timeout=t))
+    left = _time_left(deadline)
+    t = timeout_cap if left is None else max(1.0, min(timeout_cap, left))
+    return info, decode_errors(path, timeout=t)
+
+
+def _video_technical(path: Path, plan: Plan, *, shot_ids: list[str], want_duration: float | None, deadline,
+                     stage: str, need_audio: bool = False) -> tuple[list[CheckResult], Any]:
+    sid = shot_ids[0] if len(shot_ids) == 1 else None
+    regen = (CorrectionSuggestion(operation="regenerate_motion", target=_target(sid, "motion")) if sid else
+             CorrectionSuggestion(operation="remeasure", instructions="re-encode / re-package the final cut"))
+    try:
+        info, errors = _probe(path, deadline)
+    except Exception as e:                    # noqa: BLE001
+        return [_check("technical:decode", "technical", "NOT_VERIFIED", shot_ids=shot_ids,
+                       reason=f"probe failed: {type(e).__name__}: {e}"[:300],
+                       suggestion=CorrectionSuggestion(operation="remeasure"))], None
+    out = []
+    ok = info.has_video and not info.is_still and not errors
+    out.append(_check("technical:decode", "technical", "PASS" if ok else "FAIL", shot_ids=shot_ids,
+                      method="ffprobe+ffmpeg decode", observed=info.to_json(),
+                      defects=[] if ok else (["no video stream"] if not info.has_video else
+                                             ["still image, not video"] if info.is_still else errors[:5]),
+                      suggestion=None if ok else regen))
+    if not info.has_video:
+        return out, info
+    if info.width and info.height:
+        want = ASPECTS.get(plan.aspect_ratio)
+        got = info.width / info.height
+        a_ok = want is not None and abs(got - want) / want <= ASPECT_TOLERANCE
+        out.append(_check("delivery:aspect", "delivery", "PASS" if a_ok else "FAIL", shot_ids=shot_ids,
+                          expected={"aspect_ratio": plan.aspect_ratio},
+                          observed={"width": info.width, "height": info.height}, method="ffprobe",
+                          defects=[] if a_ok else ["wrong aspect ratio"], suggestion=None if a_ok else regen))
+    if want_duration:
+        dur = float(info.duration) if info.duration is not None else None
+        if dur is None:
+            out.append(_check("delivery:duration", "delivery", "NOT_VERIFIED", shot_ids=shot_ids,
+                              expected={"duration_s": want_duration}, reason="container reports no duration",
+                              suggestion=CorrectionSuggestion(operation="remeasure")))
+        else:
+            d_ok = dur + DURATION_TOLERANCE_S >= want_duration if stage == "motion" else \
+                abs(dur - want_duration) <= max(DURATION_TOLERANCE_S, 0.02 * want_duration)
+            out.append(_check("delivery:duration", "delivery", "PASS" if d_ok else "FAIL", shot_ids=shot_ids,
+                              expected={"duration_s": want_duration}, observed={"duration_s": round(dur, 3)},
+                              method="ffprobe", defects=[] if d_ok else ["duration does not match"],
+                              suggestion=None if d_ok else regen))
+    if need_audio:
+        out.append(_check("audio:present", "audio", "PASS" if info.has_audio else "FAIL", shot_ids=shot_ids,
+                          observed={"audio_codec": info.audio_codec}, method="ffprobe",
+                          defects=[] if info.has_audio else ["required audio track missing"],
+                          suggestion=None if info.has_audio else
+                          CorrectionSuggestion(operation="remix_audio",
+                                               target=RepairTarget(stage="audio", full_cut=True,
+                                                                   instructions="add the required audio"))))
+    return out, info
+
+
+def evaluate_clip(*, video_uri: str, shot: Shot, plan: Plan, workdir: str | Path | None = None,
+                  keyframe_uri: str | None = None, deadline=None, analyzers: Analyzers | None = None,
+                  candidate_id: str | None = None) -> EvaluationReport:
+    """Evaluate one generated/source shot clip from temporal evidence; expose usable intervals."""
+    analyzers = analyzers or Analyzers()
+    path = _local(video_uri)
+    base = dict(kind="clip", subject_uri=video_uri, plan_id=plan.plan_id, shot_ids=[shot.shot_id],
+                candidate_id=candidate_id, evaluator_version=EVALUATOR_VERSION)
+    if path is None:
+        return EvaluationReport(**base, checks=[_check("technical:available", "technical", "NOT_VERIFIED",
+                                                       shot_ids=[shot.shot_id], reason="clip not available locally",
+                                                       suggestion=CorrectionSuggestion(operation="remeasure"))])
+    checks: list[CheckResult] = [_intent_check(shot, plan)]
+    tech, info = _video_technical(path, plan, shot_ids=[shot.shot_id], want_duration=shot.duration_s,
+                                  deadline=deadline, stage="motion")
+    checks += tech
+    ref_paths, ref_hashes, prov = _references(shot, plan)
+    checks += prov
+    intervals, limited = [], False
+    if keyframe_uri:
+        kp = _local(keyframe_uri)
+        checks.append(_check(f"provenance:keyframe@{shot.shot_id}", "provenance",
+                             "PASS" if kp else "NOT_VERIFIED", shot_ids=[shot.shot_id], method="sha256",
+                             observed={"keyframe_sha256": sha256_file(kp)} if kp else {},
+                             reason="" if kp else "source keyframe not available locally"))
+    if info is not None and info.has_video and not info.is_still:
+        from . import clip_checks                      # temporal analysis (optical flow, duplicates, flicker)
+        tchecks, intervals, lim = clip_checks.temporal_checks(path, shot, plan, analyzers=analyzers,
+                                                              ref_paths=ref_paths, deadline=deadline,
+                                                              workdir=workdir)
+        checks += tchecks
+        limited |= lim
+    return EvaluationReport(**base, subject_sha256=sha256_file(path), reference_hashes=ref_hashes, checks=checks,
+                            usable_intervals=intervals, deadline_limited=limited)
+
+
+# ── complete advertisement ─────────────────────────────────────────────────────────────────────
+def evaluate_advertisement(*, candidate, plan: Plan, brief=None, workdir: str | Path | None = None,
+                           visual=None, semantic=None, text_reads: Iterable[TextRead] | None = None,
+                           text_error: str | None = None, deadline=None, analyzers: Analyzers | None = None,
+                           shot_reports: Iterable[EvaluationReport] = ()) -> EvaluationReport:
+    """Mandatory-correctness evaluation of a complete cut (the exact bytes that would be delivered).
+
+    `visual` / `semantic` are the legacy module reports for the same candidate; `text_reads` are OCR reads
+    of the cut (None = OCR not run, `text_error` = OCR failed); `shot_reports` are clip/keyframe reports
+    already produced for this candidate's shots."""
+    from . import requirements
+    analyzers = analyzers or Analyzers()
+    path = _local(candidate.asset_uri)
+    base = dict(kind="advertisement", subject_uri=candidate.asset_uri, candidate_id=candidate.candidate_id,
+                plan_id=plan.plan_id, shot_ids=[s.shot_id for s in plan.shots], evaluator_version=EVALUATOR_VERSION)
+    if path is None:
+        return EvaluationReport(**base, checks=[_check("technical:available", "technical", "NOT_VERIFIED",
+                                                       reason="final cut not available locally",
+                                                       suggestion=CorrectionSuggestion(operation="remeasure"))])
+    digest = sha256_file(path)
+    need_audio = any(s.audio.strip() for s in plan.shots)
+    checks, _ = _video_technical(path, plan, shot_ids=[], want_duration=plan.duration_s, deadline=deadline,
+                                 stage="full_cut", need_audio=need_audio)
+    checks += requirements.advertisement_checks(candidate=candidate, plan=plan, digest=digest, visual=visual, brief=brief,
+                                                semantic=semantic, text_reads=text_reads, text_error=text_error,
+                                                shot_reports=list(shot_reports))
+    return EvaluationReport(**base, subject_sha256=digest, checks=checks)
+
+
+# ── comparison ─────────────────────────────────────────────────────────────────────────────────
+def compare_candidates(reports: Iterable[EvaluationReport]) -> ComparisonResult:
+    """Eligibility (mandatory verdict PASS) first; artistic observations only order eligible candidates.
+
+    No artistic score can lift an ineligible candidate above an eligible one. `best_effort_id` names the
+    least-bad ineligible candidate (fewest blocking FAILs, then fewest NOT_VERIFIED) and is never certified."""
+    reports = list(reports)
+    key = {r.report_id: (r.candidate_id or r.report_id) for r in reports}
+    eligible = [r for r in reports if r.eligible]
+    inel = {key[r.report_id]: [c.check_id for c in r.blocking] for r in reports if not r.eligible}
+
+    def art(r: EvaluationReport) -> float:
+        s = [o.score for o in r.artistic if o.score is not None]
+        return sum(s) / len(s) if s else 0.0
+
+    ranked = sorted(eligible, key=lambda r: -art(r))
+    versions = {r.evaluator_version for r in reports}
+    inventories = {frozenset(c.check_id.split("@")[0] for c in r.checks if c.mandatory) for r in reports}
+    comparable = len(versions) <= 1 and len(inventories) <= 1
+    best_effort = None
+    if not eligible and reports:
+        worst = sorted(reports, key=lambda r: (sum(c.state == "FAIL" for c in r.blocking),
+                                               sum(c.state == "NOT_VERIFIED" for c in r.blocking), -art(r)))
+        best_effort = key[worst[0].report_id]
+    have_art = any(r.artistic for r in eligible)
+    basis = ("no candidate passed every mandatory check" if not eligible else
+             "eligible by mandatory checks; ordered by mean artistic score" if have_art else
+             "eligible by mandatory checks; no artistic observations, order is input order")
+    return ComparisonResult(ranking=[key[r.report_id] for r in ranked],
+                            winner_id=key[ranked[0].report_id] if ranked else None,
+                            best_effort_id=best_effort, ineligible=inel, basis=basis, comparable=comparable)

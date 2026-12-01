@@ -31,7 +31,7 @@ from core.modules import Modules                              # noqa: E402
 from core.policy import Policy                                # noqa: E402
 from core.providers import (ProviderGateway, RetryPolicy, TransientProviderError, TransportResult,  # noqa: E402
                             redact)
-from core.schemas import (Brief, Candidate, MediaAsset, Plan, Preservation, SemanticReport, Shot,  # noqa: E402
+from core.schemas import (CONTRACT_VERSION, Brief, Candidate, MediaAsset, Plan, Preservation, SemanticReport, Shot,  # noqa: E402
                           ToolCall, VisualCheck, VisualReport)
 from core.trace import Tracer                                 # noqa: E402
 
@@ -302,7 +302,7 @@ def test_failure_before_first_candidate_writes_trace(tmp_path, vclock):
     assert t["state"] == "FAILED_NO_CANDIDATE" and t["success"] is False
     assert t["failure"]["stage"] == "render"
     assert "deadbeef" not in json.dumps(t)                      # redacted
-    assert t["run_env"]["contract_version"] == "2.0"
+    assert t["run_env"]["contract_version"] == CONTRACT_VERSION
 
 
 def test_trace_exists_while_planning(tmp_path, vclock):

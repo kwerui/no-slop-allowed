@@ -18,10 +18,10 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
 SCHEMA_VERSION = "0.1"
-CONTRACT_VERSION = "2.0"     # docs/recovery/SHARED_CONTRACTS.md; every 2.0 field is optional and additive
+CONTRACT_VERSION = "2.1"     # docs/recovery/SHARED_CONTRACTS.md; 2.0 execution + 2.1 evaluation, all additive
 
 
 def new_id(prefix: str) -> str:
@@ -45,22 +45,26 @@ class ToolCall(Frozen):
     duration_ms: int | None = None
     cost_usd: float | None = None
     # 2.0 (optional): lifecycle of the call; None = legacy producer that does not report it
-    status: Literal["succeeded", "failed", "timeout", "cancelled", "unknown", "skipped_no_time"] | None = None
+    status: Literal["succeeded", "failed", "timeout", "cancelled", "unknown", "skipped_no_time",
+                    "skipped_unauthorized", "skipped_budget"] | None = None
     request_id: str | None = None       # provider request id, when one was obtained
     attempt_id: str | None = None       # ProviderAttempt.attempt_id this call came from
 
 
 # ── execution (core/) ─────────────────────────────────────────────────────────────────────────
 AttemptState = Literal["not_started", "submitted", "succeeded", "failed", "timeout", "cancelled", "unknown",
-                       "skipped_no_time"]
+                       "skipped_no_time", "skipped_unauthorized", "skipped_budget"]
 
 
 class ProviderAttempt(Frozen):
     """One provider request attempt, recorded whatever its outcome (core.providers.ProviderGateway).
 
-    state: not_started (never submitted), submitted (in flight), succeeded, failed, timeout (local
-    timeout, remote cancel confirmed), cancelled (caller cancelled, remote cancel confirmed), unknown
-    (remote outcome not known, e.g. cancel unsupported or unconfirmed), skipped_no_time (not admitted).
+    state: not_started (never submitted), submitted (in flight), succeeded, failed (definite remote
+    failure), timeout (local timeout, remote cancel confirmed), cancelled (caller cancelled, remote
+    cancel confirmed), unknown (remote outcome not known: cancel unsupported/only requested, or polling
+    failed ambiguously), skipped_no_time (not admitted). 2.1: skipped_unauthorized (paid or upload
+    operation without explicit authorization), skipped_budget (spending limit would be exceeded).
+    Skipped attempts are never submitted.
     """
     attempt_id: str = Field(default_factory=lambda: new_id("att"))
     logical_id: str                    # same for every retry of one logical request
@@ -102,7 +106,7 @@ RunState = Literal["RUNNING", "ACCEPTED", "REJECTED_BEST_AVAILABLE", "ROLLBACK_B
 SUCCESS_STATES = frozenset({"ACCEPTED"})
 
 
-# ── requirements, evidence, repair targets (reserved for Round 2: carried, not yet enforced) ──
+# ── requirements, evidence, repair targets ─────────────────────────────────────────────────────
 CheckState = Literal["PASS", "FAIL", "NOT_VERIFIED", "NOT_APPLICABLE"]
 Stage = Literal["plan", "keyframe", "motion", "overlay", "audio", "grade", "edit", "full_cut"]
 
@@ -144,6 +148,136 @@ class RepairTarget(Frozen):
         if not self.shot_ids and not self.full_cut:
             raise ValueError("RepairTarget needs shot_ids or full_cut=True")
         return self
+
+
+# ── evaluation (contract 2.1, core/evaluation.py) ─────────────────────────────────────────────
+EvaluationKind = Literal["keyframe", "clip", "advertisement"]
+CheckFamily = Literal["technical", "delivery", "fact", "text", "identity", "composition", "artifact", "action",
+                      "camera", "temporal", "deformation", "audio", "provenance", "preservation", "intent"]
+CorrectionOp = Literal["none", "remeasure", "provide_reference", "rerender_overlay", "regenerate_keyframe",
+                       "regenerate_motion", "regenerate_shot", "trim", "grade", "reframe", "remix_audio",
+                       "restore_identity"]
+ArtisticDimension = Literal["brand_specificity", "originality", "narrative_clarity", "visual_composition",
+                            "emotional_impact", "editing_rhythm", "typography", "audiovisual_cohesion"]
+ARTISTIC_DIMENSIONS: tuple[str, ...] = ("brand_specificity", "originality", "narrative_clarity",
+                                        "visual_composition", "emotional_impact", "editing_rhythm", "typography",
+                                        "audiovisual_cohesion")
+
+
+class CorrectionSuggestion(Frozen):
+    """What would fix a failed/unverified check. Advisory only: core.policy decides whether to act."""
+    operation: CorrectionOp
+    target: RepairTarget | None = None      # exact shot/stage; never an implied full reroll
+    instructions: str = ""
+    must_remain_unchanged: list[str] = []   # e.g. ["s1", "s3", "audio"]
+
+
+class CheckResult(Frozen):
+    """One requirement-level check on one subject (keyframe, clip or complete advertisement).
+
+    mandatory=True checks are correctness gates; mandatory=False checks are diagnostics and never
+    change a verdict. NOT_VERIFIED and NOT_APPLICABLE must say why."""
+    check_id: str                           # stable, e.g. "fact:prize@s5", "action:s2", "technical:decode"
+    family: CheckFamily
+    mandatory: bool
+    state: CheckState
+    requirement_ids: list[str] = []
+    shot_ids: list[str] = []
+    time_s: tuple[float, float] | None = None
+    region: dict[str, Any] | None = None    # {"bbox": [x, y, w, h]} in subject pixels
+    expected: dict[str, Any] = {}
+    observed: dict[str, Any] = {}
+    defects: list[str] = []
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    method: str = ""                        # e.g. "ffprobe", "optical_flow:farneback", "vlm:<endpoint>"
+    evidence: list[str] = []                # measured values / evidence refs, human readable
+    reason: str = ""
+    suggestion: CorrectionSuggestion | None = None
+
+    @model_validator(mode="after")
+    def _explained(self):
+        if self.state in ("NOT_VERIFIED", "NOT_APPLICABLE") and not self.reason:
+            raise ValueError(f"{self.check_id}: {self.state} requires a reason")
+        return self
+
+
+class UsableInterval(Frozen):
+    """A continuous part of a clip with no detected blocking defect (for Creative's editor)."""
+    start_s: float
+    end_s: float
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    defects: list[str] = []                 # non-blocking observations inside the interval
+    subject_motion: bool | None = None      # residual (non-camera) motion observed
+    camera_motion: str | None = None        # e.g. "push_in", "pan_left", "static"
+    action_evidence: str = ""               # what supports (or does not support) the intended action
+    action_state: CheckState = "NOT_VERIFIED"
+    satisfies_shot_duration: bool | None = None
+
+
+class ArtisticObservation(Frozen):
+    """Subjective craft observation. Never a correctness gate; never a measured human response."""
+    dimension: ArtisticDimension
+    score: float | None = Field(default=None, ge=1, le=5)   # 1 weak .. 5 exceptional; None = not assessed
+    rationale: str = ""
+    evidence: list[str] = []
+    source: Literal["deterministic_heuristic", "model_prediction", "human_review"]
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    shot_ids: list[str] = []
+
+
+def aggregate_state(checks: "list[CheckResult]") -> str:
+    """FAIL if any mandatory check fails; else NOT_VERIFIED if any mandatory check is unverified or no
+    mandatory check passed at all; else PASS. Diagnostic checks and artistic observations never count."""
+    mandatory = [c for c in checks if c.mandatory]
+    if any(c.state == "FAIL" for c in mandatory):
+        return "FAIL"
+    if any(c.state == "NOT_VERIFIED" for c in mandatory) or not any(c.state == "PASS" for c in mandatory):
+        return "NOT_VERIFIED"
+    return "PASS"
+
+
+class EvaluationReport(Frozen):
+    report_id: str = Field(default_factory=lambda: new_id("eval"))
+    kind: EvaluationKind
+    subject_uri: str
+    subject_sha256: str | None = None       # hash of the exact bytes evaluated
+    candidate_id: str | None = None
+    plan_id: str | None = None
+    shot_ids: list[str] = []
+    reference_hashes: dict[str, str] = {}   # reference_id -> sha256 actually compared against
+    checks: list[CheckResult] = []
+    usable_intervals: list[UsableInterval] = []
+    artistic: list[ArtisticObservation] = []
+    evaluator_version: str = ""
+    deadline_limited: bool = False          # some checks were skipped for lack of time
+    tool_calls: list[ToolCall] = []
+    created_at: str = Field(default_factory=now_iso)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def verdict(self) -> CheckState:
+        return aggregate_state(self.checks)  # type: ignore[return-value]
+
+    @property
+    def eligible(self) -> bool:
+        return self.verdict == "PASS"
+
+    @property
+    def blocking(self) -> "list[CheckResult]":
+        return [c for c in self.checks if c.mandatory and c.state in ("FAIL", "NOT_VERIFIED")]
+
+    def suggestions(self) -> "list[CorrectionSuggestion]":
+        return [c.suggestion for c in self.blocking if c.suggestion is not None]
+
+
+class ComparisonResult(Frozen):
+    """Eligibility first (mandatory verdict PASS), then artistic preference among eligible candidates."""
+    ranking: list[str] = []                 # eligible ids, best first
+    winner_id: str | None = None            # None when nothing is eligible
+    best_effort_id: str | None = None       # least-bad ineligible candidate; never certified
+    ineligible: dict[str, list[str]] = {}   # id -> blocking check ids
+    basis: str = ""
+    comparable: bool = True                 # False when evaluator versions / check inventories differ
 
 
 # ── agent/ ────────────────────────────────────────────────────────────────────────────────────
@@ -353,7 +487,7 @@ class SemanticReport(Frozen):
 
 # ── core/ ─────────────────────────────────────────────────────────────────────────────────────
 class NextAction(Frozen):
-    route_to: Literal["creative", "vision", "semantic"]
+    route_to: Literal["creative", "vision", "semantic", "remeasure"]   # 2.1 remeasure: same candidate
     instructions: str
     targets: list[str] = []            # shot ids / check names / elements to fix
     repair_targets: list[RepairTarget] = []   # 2.0: exact shot/stage targets (empty = legacy free text)
