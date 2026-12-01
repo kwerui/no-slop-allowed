@@ -26,7 +26,7 @@ from typing import Any
 import cv2
 import numpy as np
 
-from .fal_geometry import call_fal_bounded
+from .fal_geometry import _upload, call_fal_bounded, remote_available
 
 VLM_ENDPOINT = os.environ.get("SLON_VLM_APP", "fal-ai/any-llm/vision")
 VLM_MODEL = os.environ.get("SLON_VLM_MODEL", "google/gemini-2.5-flash")
@@ -119,14 +119,12 @@ def run_vlm_shot_slop_critic(
     timeout_s: float | None = None,
 ) -> VlmCritique | None:
     """Single bounded VLM call that scores every shot for AI slop and proposes a concrete fix per shot."""
-    if not os.environ.get("FAL_KEY") or os.environ.get("SLON_VISION_VLM", "1") == "0" or not shot_frames:
+    if not remote_available() or os.environ.get("SLON_VISION_VLM", "1") == "0" or not shot_frames:
         return None
     sheet_p = build_shot_grid(shot_frames, contact_sheet_path)
     t0 = time.perf_counter()
     try:
-        import fal_client  # type: ignore[import-not-found]
-
-        img_url = fal_client.upload_file(str(sheet_p))
+        img_url = _upload(str(sheet_p), "vision.vlm_critic")
         ids = ", ".join(s.upper() for s, _ in shot_frames)
         args = {
             "model": VLM_MODEL,
@@ -246,7 +244,7 @@ def run_vlm_contact_sheet_critic(
     **_: Any,
 ) -> VlmCritique | None:
     """Upload contact sheet to ``fal-ai/any-llm/vision`` with bounded timeout & auto-cancel."""
-    if not os.environ.get("FAL_KEY"):
+    if not remote_available():
         return None
     if os.environ.get("SLON_VISION_VLM", "1") == "0":
         return None
@@ -254,9 +252,7 @@ def run_vlm_contact_sheet_critic(
     sheet_p = build_contact_sheet(frames_rgb, timestamps_s, contact_sheet_path)
     t0 = time.perf_counter()
     try:
-        import fal_client  # type: ignore[import-not-found]
-
-        img_url = fal_client.upload_file(str(sheet_p))
+        img_url = _upload(str(sheet_p), "vision.vlm_critic")
         prompt = (
             f"Declared visual style: {style or 'commercial video'}\n"
             "Inspect the contact sheet panels in chronological order for AI physical/geometric artifacts "

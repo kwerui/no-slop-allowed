@@ -23,13 +23,8 @@ class FalSamVideoSegmenter:
 
     def __init__(self, client: FalClient | None = None, download_text: Callable[[str], str] | None = None) -> None:
         if client is None:
-            if not os.environ.get("FAL_KEY"):
-                raise RuntimeError("FAL_KEY is required to run fal video segmentation")
-            try:
-                import fal_client  # type: ignore[import-not-found]
-            except ImportError as error:
-                raise RuntimeError("install semantic/requirements.txt to use fal segmentation") from error
-            client = fal_client
+            from core.providers import require_gateway_fal_client   # authorization + spending via the gateway
+            client = require_gateway_fal_client(operation="semantic.sam3", endpoint_class="video", timeout_s=240)
         self.client = client
         self.download_text = download_text or self._download_text
 

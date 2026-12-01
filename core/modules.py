@@ -20,6 +20,7 @@ import contextvars
 import importlib
 import inspect
 import logging
+import os
 import random
 import shutil
 import subprocess
@@ -37,6 +38,17 @@ log = logging.getLogger("core.modules")
 
 
 UNTERMINATED: list[dict] = []        # process-wide record of abandoned sync calls (cannot be killed)
+_ABANDONED: list[threading.Thread] = []
+MAX_ABANDONED = int(os.environ.get("SLON_MAX_ABANDONED_THREADS", "8"))
+
+
+class TooManyAbandonedCalls(RuntimeError):
+    """Refuse new sync work while too many abandoned threads are still running (bounded resources)."""
+
+
+def abandoned_alive() -> int:
+    _ABANDONED[:] = [t for t in _ABANDONED if t.is_alive()]
+    return len(_ABANDONED)
 
 
 async def call(fn: Callable, **kw) -> Any:
@@ -48,6 +60,9 @@ async def call(fn: Callable, **kw) -> Any:
     context), never reported as stopped. The run context is copied into the thread."""
     if inspect.iscoroutinefunction(fn):
         return await fn(**kw)
+    if abandoned_alive() >= MAX_ABANDONED:
+        raise TooManyAbandonedCalls(f"{len(_ABANDONED)} abandoned sync calls still running (limit {MAX_ABANDONED}); "
+                                    "not starting another")
     loop = asyncio.get_running_loop()
     fut: asyncio.Future = loop.create_future()
     ctx = contextvars.copy_context()
@@ -79,6 +94,7 @@ async def call(fn: Callable, **kw) -> Any:
             rec = {"operation": name, "thread": th.name, "abandoned_after_s": round(time.monotonic() - started, 3),
                    "note": "sync call still running; Python cannot terminate it"}
             UNTERMINATED.append(rec)
+            _ABANDONED.append(th)
             run = execution.current()
             if run is not None:
                 run.unterminated.append(rec)
@@ -93,6 +109,8 @@ class Modules:
     measure_semantic: Callable | None
     sources: dict[str, str]           # which implementation each slot uses (for traces.json)
     repair_semantic: Callable | None = None   # optional slot: callers that predate it keep working
+    evaluate: Callable | None = None          # 2.1 mandatory evaluation; None = core.evaluation defaults
+    analyzers: Any = None                     # core.evaluation.Analyzers; None = core.analyzers.default()
 
 
 def _load(pkg: str, fn: str) -> Callable | None:

@@ -30,7 +30,8 @@ from . import policy as pol
 from .deadline import Deadline, StageBudgets
 from .modules import Modules, call
 from .providers import ProviderGateway, redact
-from .schemas import CONTRACT_VERSION, Brief, Candidate, Decision, NextAction, Plan, SemanticReport, VisualReport
+from .schemas import (CONTRACT_VERSION, Brief, Candidate, Decision, EvaluationReport, NextAction, Plan,
+                      SemanticReport, VisualReport)
 from .trace import Step, Tracer
 
 try:
@@ -52,15 +53,20 @@ class Entry:
     semantic: SemanticReport | None = None
     decision: Decision | None = None
     errors: list[str] = field(default_factory=list)
+    evaluation: EvaluationReport | None = None
+    remeasures: int = 0
 
     def rank(self):
-        """Rollback order: fully measured first (an evaluator that crashed must not make a candidate
-        look better than one that was really measured), then score, then gates passed, then newer."""
+        """Rollback order: mandatory-eligible first (no score rescues a FAIL), then fewer mandatory FAILs,
+        then fully measured (a crashed evaluator must not make a candidate look better), then Q, gates, newer."""
         d = self.decision
+        ev = self.evaluation
+        eligible = ev is not None and ev.verdict == "PASS"
+        fails = -sum(c.state == "FAIL" for c in ev.blocking) if ev is not None else -1000
         measured = (self.visual is not None) + (self.semantic is not None)
         if d is None:
-            return (measured, -1, -1, self.candidate.round)
-        return (measured, d.score, sum(d.gates.values()), self.candidate.round)
+            return (eligible, fails, measured, -1, -1, self.candidate.round)
+        return (eligible, fails, measured, d.score, sum(d.gates.values()), self.candidate.round)
 
 
 @dataclass
@@ -182,8 +188,8 @@ async def _plan_stage(brief: Brief, plan_fn: Callable, fallback_plan_fn: Callabl
             tracer.degrade("plan:skipped_no_time")
         else:
             try:
-                plan = await asyncio.wait_for(call(plan_fn, brief=brief, seed=seed, tracer_step=s, deadline=deadline),
-                                              allowance)
+                plan = await asyncio.wait_for(call(plan_fn, brief=brief, seed=seed, tracer_step=s,
+                                                   deadline=deadline.child(allowance, name="plan")), allowance)
                 s.set(plan=plan)
             except asyncio.TimeoutError:
                 s.fail(f"timed out after {allowance:.1f}s", "timeout")
@@ -202,7 +208,7 @@ async def _plan_stage(brief: Brief, plan_fn: Callable, fallback_plan_fn: Callabl
             return None
         try:
             plan = await asyncio.wait_for(call(fallback_plan_fn, brief=brief, seed=seed if seed is not None else 0,
-                                               deadline=deadline), fb)
+                                               deadline=deadline.child(fb, name="plan_fallback")), fb)
         except Exception as e:
             s.fail(redact(f"{type(e).__name__}: {e}"), _status(e))
             return None
@@ -223,7 +229,8 @@ async def _bounded(s: Step, tracer: Tracer, out: _Outcome, op: str, rnd: int, fn
         tracer.degrade(f"{op}:not_admitted:r{rnd}")
         return None, "deadline"
     try:
-        return await asyncio.wait_for(call(fn, deadline=deadline, **kw), allowance), None
+        # the module gets a CHILD deadline ending with its allowance, never the global one (Round 2)
+        return await asyncio.wait_for(call(fn, deadline=deadline.child(allowance, name=op), **kw), allowance), None
     except asyncio.TimeoutError:
         s.fail(f"{op} timed out after {allowance:.1f}s", "timeout")
         tracer.degrade(f"{op}:timeout:r{rnd}")
@@ -248,9 +255,10 @@ async def run_brief(brief: Brief, plan_fn: Callable, modules: Modules, out_root:
     work.mkdir(parents=True, exist_ok=True)
     tracer = Tracer(brief.path, path=out_dir / "traces.json")
     ctx = execution.RunContext(run_id=tracer.run_id, deadline=deadline, gateway=gateway,
-                               on_attempt=tracer.record_attempt)
+                               on_attempt=tracer.record_attempt, loop=asyncio.get_running_loop())
     tracer.note(modules=modules.sources, policy=policy.__dict__, budget_s=budget_s, budgets=b.as_dict(),
-                deadline=deadline.snapshot(), run_env=env)
+                deadline=deadline.snapshot(), run_env=env,
+                spending=gateway.spending.as_dict() if gateway is not None else {"provider_gateway": None})
     tracer.checkpoint()                                   # EXE-005: a trace exists before anything can fail
 
     lineage: list[Entry] = []
@@ -301,9 +309,11 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
 
     for rnd in range(policy.max_rounds + 1):
         t0 = time.monotonic()
+        remeasure = action is not None and action.route_to == "remeasure" and parent is not None and lineage
         use_vision_edit = action is not None and action.route_to == "vision" and modules.apply_visual
         use_sem_repair = action is not None and action.route_to == "semantic" and modules.repair_semantic is not None
-        step_name = "apply_visual" if use_vision_edit else ("repair_semantic" if use_sem_repair else "render")
+        step_name = ("remeasure" if remeasure else "apply_visual" if use_vision_edit else
+                     "repair_semantic" if use_sem_repair else "render")
         out.stage = step_name
         out.exc = None
         cand: Candidate | None = None
@@ -312,7 +322,11 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
                                      "parent_id": parent.candidate_id if parent else None,
                                      "remaining_s": round(deadline.remaining(), 3)}) as s:
             render_kw = dict(plan=plan, brief=brief, feedback=action, parent=parent, workdir=work)
-            if use_vision_edit:
+            if remeasure:
+                # missing evidence -> measure the SAME candidate again; never regenerate for it (QUA-001)
+                cand = parent
+                s.set(remeasure_of=parent.candidate_id, targets=action.targets)
+            elif use_vision_edit:
                 op = "vision.apply"
                 cand, problem = await _bounded(
                     s, tracer, out, op, rnd, modules.apply_visual,
@@ -337,7 +351,7 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
                 cap, minimum = (b.render_cap, b.render_min) if rnd == 0 else (b.repair_caps[op], b.repair_min[op])
                 cand, problem = await _bounded(s, tracer, out, op, rnd, modules.render,
                                                deadline.clip(cap, production_reserve), minimum, deadline, **render_kw)
-            if cand is not None:
+            if cand is not None and not remeasure:      # a remeasured candidate's calls are already counted
                 for tc in cand.tool_calls:
                     s.tool(tc)
                 s.set(candidate=cand, model=cand.model, prompt=cand.prompt)
@@ -349,17 +363,19 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
                 if problem == "error" and out.exc is not None:
                     raise out.exc                     # legacy contract: a crashing first render raises
             break                                     # keep the parent; package what we have
-        entry = Entry(cand)
+        entry = Entry(cand, remeasures=(lineage[-1].remeasures + 1) if remeasure else 0)
         lineage.append(entry)
-        for d in cand.degradations():
-            tracer.degrade(f"media:{d}")
-        qc = ((cand.params or {}).get("render") or {}).get("qc") or {}
-        if isinstance(qc, dict) and qc.get("technical_pass") is False:
-            tracer.degrade(f"render_qc:technical_fail:r{cand.round}")
+        if not remeasure:
+            for d in cand.degradations():
+                tracer.degrade(f"media:{d}")
+            qc = ((cand.params or {}).get("render") or {}).get("qc") or {}
+            if isinstance(qc, dict) and qc.get("technical_pass") is False:
+                tracer.degrade(f"render_qc:technical_fail:r{cand.round}")
 
         # 2. measure in parallel within ONE shared allowance (vision, semantic, OCR if reachable)
         out.stage = "measure"
         m_allow = deadline.clip(b.measure_cap, b.package_reserve)
+        m_deadline = deadline.child(max(0.0, m_allow), name="measure")
         text_checks: list = []
         if m_allow <= 0 or m_allow < b.measure_min:
             entry.errors.append(f"not measured: {m_allow:.1f}s admissible < {b.measure_min:.1f}s minimum")
@@ -367,13 +383,16 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
         else:
             entry.visual, entry.semantic, text_checks = await asyncio.gather(
                 _measure(modules.measure_visual, "visual", tracer, entry, timeout_s=m_allow, candidate=cand,
-                         plan=plan, workdir=work, parent=parent, deadline=deadline),
+                         plan=plan, workdir=work, parent=parent, deadline=m_deadline),
                 _measure(modules.measure_semantic, "semantic", tracer, entry, timeout_s=m_allow, candidate=cand,
-                         plan=plan, brief=brief, workdir=work, parent=parent, deadline=deadline),
-                _text(tracer, cand, plan, work, m_allow, deadline))
+                         plan=plan, brief=brief, workdir=work, parent=parent, deadline=m_deadline),
+                _text(tracer, cand, plan, work, m_allow, m_deadline))
         if text_checks:
             base = entry.visual or VisualReport(candidate_id=cand.candidate_id, checks=[], producer="textcheck")
             entry.visual = base.model_copy(update={"checks": list(base.checks) + text_checks})
+        # 2b. mandatory evaluation of the exact candidate bytes (contract 2.1)
+        if policy.require_evaluation:
+            entry.evaluation = await _evaluate(modules, tracer, entry, plan, brief, work, deadline, b)
 
         # 3. decide
         out.stage = "decide"
@@ -384,20 +403,25 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
                       and no_gain < policy.patience)
         with tracer.step("decide", {"candidate_id": cand.candidate_id, "round": rnd, "time_left_s": round(left),
                                     "slowest_round_s": round(slowest)}) as s:
-            d = pol.decide(policy, plan, cand.candidate_id, entry.visual, entry.semantic, can_revise=can_revise)
+            d = pol.decide(policy, plan, cand.candidate_id, entry.visual, entry.semantic, can_revise=can_revise,
+                           evaluation=entry.evaluation, can_remeasure=entry.remeasures < policy.max_remeasure)
             extra = list(entry.errors) + [f"degraded media: {x}" for x in cand.degradations()]
             if extra:
                 d = d.model_copy(update={"reasons": d.reasons + extra})
             entry.decision = d
             s.set(decision=d)
         tracer.doc["lineage"].append({"candidate": cand, "visual": entry.visual, "semantic": entry.semantic,
-                                      "decision": d, "errors": entry.errors})
+                                      "evaluation": entry.evaluation, "decision": d, "errors": entry.errors})
         if prev_best is not None and d.score < prev_best + policy.min_gain:
             no_gain += 1
         else:
             no_gain = 0
         out.stage = "checkpoint"
-        _package(out_dir, tracer, lineage, entry if d.verdict == "accept" else None)   # checkpoint every round
+        try:                                          # checkpoint every round, bounded by the deadline
+            _package(out_dir, tracer, lineage, entry if d.verdict == "accept" else None, deadline=deadline)
+        except Exception as e:                        # a failed checkpoint must not end the run
+            tracer.degrade(f"package_checkpoint:failed:r{rnd}")
+            log.warning("checkpoint packaging failed: %s", e)
         tracer.checkpoint()
         if d.verdict == "accept":
             final[0] = entry
@@ -405,6 +429,37 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
         if d.verdict == "reject":
             break
         action, parent = d.next_action, cand
+
+
+async def _evaluate(modules: Modules, tracer: Tracer, entry: Entry, plan: Plan, brief: Brief, work: Path,
+                    deadline: Deadline, b: StageBudgets) -> EvaluationReport | None:
+    """Mandatory-check evaluation within what is left of the measure allowance. Failure = None, which the
+    policy treats as NOT_VERIFIED (never as a pass)."""
+    from . import analyzers as an
+    fn = modules.evaluate or an.default_evaluate
+    allow = deadline.clip(b.measure_cap, b.package_reserve)
+    cand = entry.candidate
+    with tracer.step("evaluate", {"candidate_id": cand.candidate_id, "allowance_s": round(allow, 3)}) as s:
+        if allow <= 1.0:
+            s.fail(f"not started: {allow:.1f}s admissible", "skipped_no_time")
+            tracer.degrade(f"unevaluated:skipped_no_time:r{cand.round}")
+            return None
+        try:
+            rep = await asyncio.wait_for(call(fn, candidate=cand, plan=plan, brief=brief, visual=entry.visual,
+                                              semantic=entry.semantic, workdir=work, analyzers=modules.analyzers,
+                                              deadline=deadline.child(allow, name="evaluate")), allow)
+        except Exception as e:                        # evaluator failure is missing evidence, not a pass
+            entry.errors.append(f"evaluate: {type(e).__name__}: {e}")
+            s.fail(redact(f"{type(e).__name__}: {e}"), _status(e))
+            tracer.degrade(f"unevaluated:r{cand.round}")
+            return None
+        if rep is None or (rep.candidate_id not in (None, cand.candidate_id)):
+            s.fail("evaluation missing or for another candidate")
+            return None
+        s.set(verdict=rep.verdict, subject_sha256=rep.subject_sha256,
+              blocking=[{"check_id": c.check_id, "state": c.state, "reason": c.reason, "defects": c.defects[:3]}
+                        for c in rep.blocking], checks=len(rep.checks))
+        return rep
 
 
 async def _cancel_open(gateway: ProviderGateway | None, run_id: str):
@@ -421,7 +476,7 @@ def _finish(brief: Brief, out_dir: Path, tracer: Tracer, lineage: list[Entry], f
     chosen, why, dst = None, out.state or "no candidate", None
     if lineage:
         try:
-            chosen, why, dst = _package(out_dir, tracer, lineage, final, step=True)
+            chosen, why, dst = _package(out_dir, tracer, lineage, final, step=True, deadline=deadline)
         except Exception as e:
             tracer.degrade("package:failed")
             out.failure = out.failure or {"stage": "package", "error": redact(f"{type(e).__name__}: {e}")}
@@ -450,12 +505,27 @@ def _finish(brief: Brief, out_dir: Path, tracer: Tracer, lineage: list[Entry], f
                      success=tracer.doc["success"], degraded=list(tracer.doc["degraded"]))
 
 
-def _download(src: str, dst: Path, timeout_s: float):
-    with urllib.request.urlopen(src, timeout=timeout_s) as r, open(dst, "wb") as f:   # noqa: S310 - our own asset
-        shutil.copyfileobj(r, f)
+class PackageNotAdmitted(RuntimeError):
+    pass
 
 
-def _package(out_dir: Path, tracer: Tracer, lineage: list[Entry], final: Entry | None, step: bool = False):
+def _download(src: str, dst: Path, timeout_s: float, *, clock=time.monotonic, chunk: int = 1 << 16):
+    """Download with a TOTAL time bound (urlopen's timeout is per socket operation only)."""
+    if timeout_s <= 0:
+        raise PackageNotAdmitted("no time left to download the final asset")
+    end = clock() + timeout_s
+    with urllib.request.urlopen(src, timeout=min(timeout_s, DOWNLOAD_TIMEOUT_S)) as r, open(dst, "wb") as f:  # noqa: S310
+        while True:
+            if clock() > end:
+                raise TimeoutError(f"download exceeded its {timeout_s:.1f}s allowance")
+            buf = r.read(chunk)
+            if not buf:
+                break
+            f.write(buf)
+
+
+def _package(out_dir: Path, tracer: Tracer, lineage: list[Entry], final: Entry | None, step: bool = False,
+             deadline: Deadline | None = None):
     """Choose (accepted one, else best measured ancestor = rollback) and write final.mp4 atomically.
     Called after every round too, so a run killed at the deadline still leaves a valid output.
     Exporting a file says nothing about success: the trace's `state` does."""
@@ -471,7 +541,11 @@ def _package(out_dir: Path, tracer: Tracer, lineage: list[Entry], final: Entry |
         ctx = nullcontext()
     with ctx as s:
         if src.startswith(("http://", "https://")):
-            _download(src, tmp, DOWNLOAD_TIMEOUT_S)
+            # bounded by what is left of the run (the package reserve), never a fixed 60 s
+            allow = DOWNLOAD_TIMEOUT_S if deadline is None else deadline.clip(DOWNLOAD_TIMEOUT_S)
+            if s is not None:
+                s.set(download_allowance_s=round(allow, 3))
+            _download(src, tmp, allow)
         else:
             shutil.copyfile(src, tmp)
         os.replace(tmp, dst)                          # atomic: never a half-written final.mp4

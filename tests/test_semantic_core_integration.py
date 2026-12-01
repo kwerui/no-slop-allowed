@@ -186,7 +186,10 @@ def test_evidence_based_report_is_compatible_with_core_acceptance_policy(tmp_pat
     assert "creative_quality_calibration" not in (report.model_extra or {})
     visual = VisualReport(candidate_id=candidate.candidate_id, checks=[VisualCheck(name="composition", score=0.9)])
     decision = pol.decide(pol.Policy(), plan, candidate.candidate_id, visual, report, can_revise=True)
-    assert decision.verdict == "accept"
+    # legacy Q is compatible (above the unchanged threshold); certification additionally needs the 2.1
+    # mandatory evaluation, which this semantic-only test does not provide
+    assert decision.score >= pol.Policy().accept_at
+    assert {k for k, v in decision.gates.items() if not v} == {"mandatory_checks"}
 
 
 def test_measure_distinguishes_missing_mask_from_verified_loss(tmp_path: Path):

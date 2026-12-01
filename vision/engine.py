@@ -821,7 +821,9 @@ def measure(
     slop_checks: list[VisualCheck] = []
     # Optional hosted 2.5D MoGe-3 escalation & Contact-Sheet VLM slop/typography critic on real candidates
     is_real_cand = not (candidate.producer or "").startswith(("stub", "test"))
-    allow_remote = bool(os.environ.get("FAL_KEY")) and (is_real_cand or bool(kw.get("enable_remote_critics")))
+    # remote critics only through the run's ProviderGateway (authorization + spending limit enforced there)
+    from .fal_geometry import remote_available
+    allow_remote = remote_available() and (is_real_cand or bool(kw.get("enable_remote_critics")))
     if allow_remote:
         frames_vlm, ts_vlm, _, _ = sample_media_frames(rep.media_info, max_frames=12, analysis_max_dim=512)
         if 0.30 <= geo.non_rigid_warp_score <= 0.72 and os.environ.get("SLON_VISION_MOGE3", "1") != "0":

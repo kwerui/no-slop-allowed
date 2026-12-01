@@ -265,7 +265,7 @@ step (planner and evaluators too), not only candidates.
 
 The trace is created at run start and rewritten atomically (temp file, then `os.replace`) after every stage.
 
-## 8. Migration status (honest)
+## 8. Migration status (honest; Round 1 state — see section 10 for 2.1)
 
 Round 1 ships the gateway, but the existing adapters still call providers directly:
 
@@ -403,3 +403,85 @@ ineligible candidate never outranks an eligible one.
 3. Edit with `usable_intervals`, and do not cut inside a frozen or flicker span.
 4. Render overlay text from `OverlaySpec.text` deterministically, and carry `fact_ids`.
 5. Pass `render.sha256` together with `render.qc`, so renderer QC can be reused for the exact bytes.
+
+## 10. Execution 2.1: authorization, spending and provider outcomes (`core/providers.py`)
+
+**Authorization.**
+- `SpendingPolicy(paid_authorized=False, uploads_authorized=False, max_total_usd=0.0, max_call_usd=None,
+  unknown_cost_usd=1.0)` is the default: nothing paid, nothing uploaded.
+- CLI flags: `--authorize-paid --max-spend-usd N [--max-call-usd M] [--authorize-uploads]`.
+- Env: `SLON_PAID_AUTHORIZED`, `SLON_MAX_SPEND_USD`, `SLON_MAX_CALL_USD`, `SLON_UPLOADS_AUTHORIZED` and
+  `SLON_UNKNOWN_COST_USD`.
+- `--authorize-paid` without a limit is refused.
+- Transports declare `paid` (default True); offline fakes set `paid = False`.
+- An unauthorized call is recorded as `skipped_unauthorized`, and an over-limit call as `skipped_budget`.
+  Neither is submitted.
+
+**Spend accounting.**
+- An admitted call reserves its estimate, or `unknown_cost_usd` when it has none, before submission, so
+  concurrent calls cannot overspend.
+- An attempt stays charged at its estimate until the provider confirms a cost.
+- `unknown`, `submitted` and requested-but-unconfirmed cancellations stay charged.
+- Nothing is charged for rejection before submit, a confirmed cancel, skipped attempts or uploads.
+- `ProviderGateway.spent_usd()` returns the conservative total. The trace records the policy under
+  `spending`.
+
+**Outcomes.**
+
+| Situation | State |
+|---|---|
+| Submit rejected (validation / 4xx), or a transient submit error where the request never started (`TransientProviderError`) | `failed` (only a transient error is retryable) |
+| Submit timed out, or a transport error after sending (`ProviderOutcomeUnknown`) | `unknown`, cost at risk, never retried |
+| The provider reports the job failed (`ProviderJobFailed`) | `failed` |
+| Polling failed for any other reason | cancel requested; `unknown` unless the cancel is CONFIRMED |
+| Local timeout or caller cancel | `timeout`/`cancelled` only with `CancelOutcome.CONFIRMED`; otherwise `unknown` with `cancel_confirmed=False` |
+
+**Cancellation.** `FalTransport.cancel` returns `REQUESTED`, because fal's 2xx only accepts the request.
+It never returns `CONFIRMED`, so fal cancels stay `unknown`, with the cost at risk.
+
+**Idempotency.** Pass a stable `logical_id`. A repeat call never resubmits a logical request that
+succeeded (it returns the cached output) or whose outcome is unknown. For an unknown request it reconciles
+through `transport.status`: `completed` fetches the result, `failed` records a failure, and anything else
+returns `unknown`.
+
+**Uploads.** `gateway.upload(path, operation=...)` needs `uploads_authorized`.
+
+**Sync bridge.** Evaluators run on worker threads, so they use one of:
+- `SyncGateway.current()`;
+- `gateway_fal_client(...)`, a fal-shaped `upload_file`/`subscribe` client;
+- `require_gateway_fal_client(...)`.
+
+`RunContext.loop` carries the run loop. Outside a run there is no client, so there is no remote
+evaluation at all.
+
+**Migrated callers (Agent A).** There is no direct `fal_client` call left in these modules:
+- `textcheck`;
+- `semantic/core_adapter`, `semantic/fal_sam`, `semantic/targeted`;
+- `vision/fal_geometry`, `vision/vlm_critic`, `vision/engine` (remote critics only when
+  `remote_evaluation_available()`).
+
+`agent/planner.py` and `creative/` belong to Agent B.
+
+**Deadlines and resources.**
+- Every stage callable receives `deadline=parent.child(allowance)`: plan, render/repair, measure, evaluate.
+- Packaging downloads are bounded by a total time from `deadline.clip`, not by per-socket timeouts. A
+  download with no time left is not started (`PackageNotAdmitted`).
+- `core.modules.call` refuses new sync work (`TooManyAbandonedCalls`) while
+  `SLON_MAX_ABANDONED_THREADS` abandoned threads (default 8) are still alive.
+
+**CLI exit status.** `0` means every brief is ACCEPTED. `2` means videos were delivered but at least one
+is not certified. `1` means at least one brief has no video or crashed.
+
+**Policy 2.1.**
+- `decide(..., evaluation=EvaluationReport, can_remeasure=bool)` adds the gate
+  `mandatory_checks = evaluation.verdict == PASS`. A missing evaluation counts as NOT_VERIFIED.
+- Q and its 0.72 threshold are unchanged and cannot compensate for the gate.
+- Routing:
+  - a mandatory FAIL becomes exact `repair_targets`;
+  - an ambiguous target, unknown shot, silent whole-cut video regeneration or unsupported correction gives
+    `reject` and keeps the candidate;
+  - missing evidence gives `remeasure`, which measures the same candidate again with no render, at most
+    `Policy.max_remeasure` times;
+  - a drifted protected object goes to Creative for regeneration from its reference, never to
+    `semantic.repair` (QUA-006).
+- The legacy creative route now declares `RepairTarget(full_cut=True)` explicitly.

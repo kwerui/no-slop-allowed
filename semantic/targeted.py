@@ -34,10 +34,9 @@ def quad_masks_for_edit(layers: Sequence[SemanticLayer], frame_count: int, shape
 class FalVoidVideoInpainter:
     def __init__(self, client: FalClient | None = None) -> None:
         if client is None:
-            if not os.environ.get("FAL_KEY"):
-                raise RuntimeError("FAL_KEY is required for remote video inpainting")
-            import fal_client
-            client = fal_client
+            from core.providers import require_gateway_fal_client   # authorization + spending via the gateway
+            client = require_gateway_fal_client(operation="semantic.void_inpaint", endpoint_class="video",
+                                                timeout_s=240)
         self.client = client
 
     def edit(self, source_video: str, quad_mask_video: str, prompt: str) -> dict[str, Any]:

@@ -8,7 +8,8 @@ from agent.planner import read_brief, template_plan
 from core import policy as pol
 from core.modules import Modules, stub_measure_semantic, stub_measure_visual, stub_render
 from core.pipeline import run_brief
-from core.schemas import Candidate, Preservation, SemanticReport, VisualCheck, VisualReport
+from core.schemas import (Candidate, CheckResult, EvaluationReport, Preservation, SemanticReport, VisualCheck,
+                          VisualReport)
 
 BRIEF = Path(__file__).parent.parent / "briefs" / "02-nike.md"
 
@@ -28,9 +29,23 @@ def sem(cid, cov=0.9, lost=False, eng=0.9):
                                                      status="lost" if lost else "kept")])
 
 
+def ok_eval(cid):
+    return EvaluationReport(kind="advertisement", subject_uri="x", candidate_id=cid,
+                            checks=[CheckResult(check_id="technical:decode", family="technical", mandatory=True,
+                                                state="PASS")])
+
+
 def test_accept_when_everything_good():
-    d = pol.decide(pol.Policy(), plan_(), "c1", vis("c1", 0.9, 0.9), sem("c1"), can_revise=True)
+    d = pol.decide(pol.Policy(), plan_(), "c1", vis("c1", 0.9, 0.9), sem("c1"), can_revise=True,
+                   evaluation=ok_eval("c1"))
     assert d.verdict == "accept" and d.score > 0.8
+
+
+def test_high_q_without_mandatory_evaluation_is_not_accepted():
+    # QUA-001: legacy Q alone (0.9 everywhere) never certifies; the missing evidence is re-measured
+    d = pol.decide(pol.Policy(), plan_(), "c1", vis("c1", 0.9, 0.9), sem("c1"), can_revise=True)
+    assert d.verdict == "revise" and d.gates["mandatory_checks"] is False and d.score > 0.8
+    assert d.next_action.route_to == "remeasure"
 
 
 def test_geometric_score_punishes_one_weak_dimension():
@@ -70,9 +85,15 @@ def test_small_visual_issue_goes_to_vision_when_it_suggested_an_edit():
     assert d.next_action.route_to == "vision"
 
 
+def _pass_eval(*, candidate, **kw):
+    return ok_eval(candidate.candidate_id)
+
+
 def _mods(**over):
+    # legacy loop mechanics (rollback, timeouts, routing): mandatory evaluation stubbed to PASS here;
+    # the real evaluation of stub output is covered in test_quality_gates.py
     m = dict(render=stub_render, measure_visual=stub_measure_visual, apply_visual=None, repair_semantic=None,
-             measure_semantic=stub_measure_semantic, sources={})
+             measure_semantic=stub_measure_semantic, sources={}, evaluate=_pass_eval)
     m.update(over)
     return Modules(**m)
 
@@ -176,24 +197,26 @@ def test_checkpoint_written_after_each_round(tmp_path):
     assert seen[0] is False and all(seen[1:])
 
 
-def test_drifted_element_routes_to_semantic_repair_and_falls_back(tmp_path):
+def test_drifted_element_is_regenerated_not_locked_by_semantic_repair(tmp_path):
+    # QUA-006: semantic.repair locks the tracked object and replaces the rest, so a DRIFTED (wrong) object
+    # must not be routed there; Creative regenerates the affected shots from the reference instead.
     d = pol.decide(pol.Policy(), plan_(), "c1", vis("c1", 0.9),
                    SemanticReport(candidate_id="c1", reference_id="b", brief_coverage=0.9, engagement=0.3,
                                   preservation=[Preservation(element="swoosh", score=0.5, status="drifted")]),
                    can_revise=True)
-    assert d.next_action.route_to == "semantic" and d.next_action.targets == ["swoosh"]
+    assert d.next_action.route_to == "creative" and d.next_action.targets == ["swoosh"]
     calls = []
 
-    def boom(**kw):
+    def repair(**kw):
         calls.append("repair")
-        raise RuntimeError("no masks")
+        raise RuntimeError("must not be called")
 
     def drift(*, candidate, **kw):
         return SemanticReport(candidate_id=candidate.candidate_id, reference_id="b", brief_coverage=0.9, engagement=0.3,
                               preservation=[Preservation(element="swoosh", score=0.5, status="drifted")])
 
-    res = asyncio.run(run_brief(read_brief(BRIEF), _planner, _mods(repair_semantic=boom, measure_semantic=drift),
+    res = asyncio.run(run_brief(read_brief(BRIEF), _planner, _mods(repair_semantic=repair, measure_semantic=drift),
                                 tmp_path, budget_s=120, policy=pol.Policy(max_rounds=1)))
     t = json.loads(res.trace_path.read_text())
-    assert calls == ["repair"] and res.rounds == 2
-    assert any("repair_failed" in s["outputs"] for s in t["steps"] if s["name"] == "repair_semantic")
+    assert calls == [] and res.rounds == 2
+    assert [s["name"] for s in t["steps"] if s["name"] in ("render", "repair_semantic")] == ["render", "render"]

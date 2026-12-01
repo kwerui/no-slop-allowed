@@ -242,8 +242,18 @@ def text_checks(plan: Plan, brief, text_reads, text_error: str | None) -> list[C
                           else "OCR not run", suggestion=_remeasure()))
             continue
         reads = [r for r in text_reads if r.time_s is None or a - 0.05 <= r.time_s <= b + 0.05]
-        seen = " ".join(r.text for r in reads)
-        ok, defects = textmatch.match(o.text, seen)
+        seen = " | ".join(r.text for r in reads)
+        if not reads:
+            out.append(_c(cid, "text", "NOT_VERIFIED", requirement_ids=rid, shot_ids=[shot.shot_id], time_s=(a, b),
+                          expected={"text": o.text}, reason="no OCR sample inside the overlay interval",
+                          suggestion=_remeasure()))
+            continue
+        # every sampled frame is checked on its own: one full match is required, and no frame may show a
+        # contradicting amount/currency/URL (a one-frame typo in a critical element fails)
+        per = [textmatch.match(o.text, r.text) for r in reads]
+        contradictions = [d for _, ds in per for d in ds if d.startswith(("currency mismatch", "url mismatch"))]
+        ok = any(m for m, _ in per) and not contradictions
+        defects = sorted(set(contradictions)) if contradictions else ([] if ok else per[0][1])
         out.append(_c(cid, "text", "PASS" if ok else "FAIL", requirement_ids=rid, shot_ids=[shot.shot_id],
                       time_s=(a, b), expected={"text": o.text}, observed={"ocr": seen[:300]}, defects=defects,
                       method="ocr+textmatch", confidence=min((r.confidence for r in reads if r.confidence is not None),

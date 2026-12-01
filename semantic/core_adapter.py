@@ -190,13 +190,12 @@ def measure(
     if analysis is None:
         client = kw.get("multimodal_client")
         if client is None:
-            if not os.environ.get("FAL_KEY"):
-                raise MeasurementUnavailable("brief coverage unavailable: no multimodal frame analysis was supplied")
-            try:
-                import fal_client
-                client = fal_client
-            except ImportError as error:
-                raise MeasurementUnavailable("brief coverage unavailable: fal-client is not installed") from error
+            # only through the run's ProviderGateway: authorization, spending limit, deadline, trace
+            from core.providers import gateway_fal_client
+            client = gateway_fal_client(operation="semantic.vlm", endpoint_class="vlm", timeout_s=120)
+            if client is None:
+                raise MeasurementUnavailable("brief coverage unavailable: no multimodal frame analysis was supplied "
+                                             "and no provider gateway is available")
         try:
             analysis, vlm_call = analyze_video(candidate=candidate, plan=plan, brief=brief, client=client)
         except Exception as error:

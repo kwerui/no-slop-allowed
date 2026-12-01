@@ -1,0 +1,161 @@
+"""Default perception analyzers for core.evaluation, backed by the run's ProviderGateway.
+
+Nothing here calls a provider directly: every request goes through `core.providers.SyncGateway`, so paid
+authorization, upload authorization, the spending limit, the deadline and trace recording all apply. Without
+a gateway (or without authorization) the analyzers are absent and the evaluator reports NOT_VERIFIED.
+
+VLM judgements are model allegations. A VLM answer is mapped to PASS/FAIL only when the model returns an
+explicit boolean with evidence; anything else is NOT_VERIFIED. Confidence is the model's self-report and is
+labelled as such (`method`), not a calibrated probability.
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from .evaluation import Analyzers, Judgement, Question, TextRead
+
+VLM_ENDPOINT = "fal-ai/any-llm/vision"          # same endpoint/model the semantic + vision critics use
+VLM_MODEL = "google/gemini-2.5-flash"
+OCR_ENDPOINT = "fal-ai/florence-2-large/ocr"
+SYSTEM = ("You are a strict video QA inspector. For each numbered statement answer whether it is TRUE for the "
+          "images, using only what is visible. Reply with JSON only: {\"answers\": [{\"id\": <id>, "
+          "\"holds\": true|false|null, \"confidence\": 0..1, \"evidence\": \"<what you see>\", "
+          "\"bbox\": [x, y, w, h] or null}]}. Use null when you cannot tell.")
+
+
+def _parse(raw: str) -> dict[str, dict]:
+    m = re.search(r"\{.*\}", raw or "", re.S)
+    if not m:
+        return {}
+    try:
+        data = json.loads(m.group(0))
+    except json.JSONDecodeError:
+        return {}
+    out = {}
+    for a in data.get("answers", []) if isinstance(data, dict) else []:
+        if isinstance(a, dict) and "id" in a:
+            out[str(a["id"])] = a
+    return out
+
+
+def _judgement(a: dict | None, method: str, time_s=None) -> Judgement:
+    if not a:
+        return Judgement("NOT_VERIFIED", reason="model gave no answer", method=method)
+    holds, ev = a.get("holds"), str(a.get("evidence") or "").strip()
+    conf = a.get("confidence")
+    conf = float(conf) if isinstance(conf, (int, float)) and 0 <= conf <= 1 else None
+    bbox = a.get("bbox") if isinstance(a.get("bbox"), list) and len(a["bbox"]) == 4 else None
+    if holds is True and ev:
+        return Judgement("PASS", conf, (ev,), method=method, time_s=time_s)
+    if holds is False and ev:
+        return Judgement("FAIL", conf, (ev,), defects=(ev,), region={"bbox": bbox} if bbox else None,
+                         method=method, time_s=time_s)
+    return Judgement("NOT_VERIFIED", conf, (ev,) if ev else (), reason="model could not decide", method=method)
+
+
+class GatewayVLM:
+    """inspect_image / inspect_frames / identity through the gateway (uploads need authorization)."""
+
+    def __init__(self, gw, *, timeout_s: float = 60.0, cost_estimate_usd: float = 0.01):
+        self.gw, self.timeout_s, self.cost = gw, timeout_s, cost_estimate_usd
+
+    def _upload(self, path) -> str:
+        res = self.gw.upload(path, operation="eval.upload", timeout_s=self.timeout_s)
+        if not res.ok:
+            raise RuntimeError(f"upload {res.status}: {res.error}")
+        return res.output["url"]
+
+    def _ask(self, image_paths, statements: list[tuple[str, str]], context: str, deadline=None) -> dict[str, dict]:
+        urls = [self._upload(p) for p in image_paths]
+        prompt = context + "\n" + "\n".join(f"{i}. {text}" for i, text in statements)
+        res = self.gw.call(VLM_ENDPOINT, {"model": VLM_MODEL, "system_prompt": SYSTEM, "prompt": prompt,
+                                          "image_urls": urls}, operation="eval.vlm", endpoint_class="vlm",
+                           timeout_s=self.timeout_s, cost_estimate_usd=self.cost)
+        if not res.ok:
+            raise RuntimeError(f"vlm {res.status}: {res.error}")
+        out = res.output or {}
+        return _parse(out.get("output", "") if isinstance(out, dict) else str(out))
+
+    def inspect_image(self, path, questions: list[Question], *, deadline=None) -> dict[str, Judgement]:
+        st = [(str(i), q.prompt) for i, q in enumerate(questions)]
+        ans = self._ask([path], st, "One keyframe image.", deadline)
+        return {q.question_id: _judgement(ans.get(str(i)), f"vlm:{VLM_MODEL}") for i, q in enumerate(questions)}
+
+    def inspect_frames(self, frames, questions: list[Question], *, deadline=None) -> dict[str, Judgement]:
+        times = ", ".join(f"{t:.2f}s" for t, _ in frames)
+        st = [(str(i), q.prompt) for i, q in enumerate(questions)]
+        ans = self._ask([p for _, p in frames], st, f"Frames of one shot in time order at {times}.", deadline)
+        return {q.question_id: _judgement(ans.get(str(i)), f"vlm:{VLM_MODEL}:frames")
+                for i, q in enumerate(questions)}
+
+    def identity(self, subject, refs: dict, *, deadline=None, time_s=None) -> Judgement:
+        ids = sorted(refs)
+        st = [("0", f"The product/person in the LAST image is the same identity (shape, colour, logo, details) as "
+                    f"in the reference image(s) {ids}.")]
+        ans = self._ask([*refs.values(), subject], st, "Reference image(s) first, then the image to check.",
+                        deadline)
+        return _judgement(ans.get("0"), f"vlm:{VLM_MODEL}:identity", time_s=time_s)
+
+    def ocr(self, path, *, deadline=None) -> list[TextRead]:
+        url = self._upload(path)
+        res = self.gw.call(OCR_ENDPOINT, {"image_url": url}, operation="eval.ocr", endpoint_class="ocr",
+                           timeout_s=self.timeout_s, cost_estimate_usd=self.cost)
+        if not res.ok:
+            raise RuntimeError(f"ocr {res.status}: {res.error}")
+        text = str((res.output or {}).get("results", ""))
+        return [TextRead(text=re.sub(r"\s+", " ", text).strip())] if text.strip() else []
+
+
+def default() -> Analyzers:
+    """Gateway-backed analyzers when the current thread can reach a run gateway; otherwise none."""
+    from .providers import SyncGateway, remote_evaluation_available
+    if not remote_evaluation_available():
+        return Analyzers()
+    vlm = GatewayVLM(SyncGateway.current())
+    return Analyzers(ocr=vlm.ocr, inspect_image=vlm.inspect_image, inspect_frames=vlm.inspect_frames,
+                     identity=vlm.identity)
+
+
+def default_evaluate(*, candidate, plan, brief, visual, semantic, workdir: Path, deadline=None, analyzers=None,
+                     **_):
+    """Pipeline default: OCR reads for overlays, clip reports for local motion assets, then the complete
+    advertisement evaluation. Runs on a worker thread."""
+    from . import evaluation
+    analyzers = analyzers or default()
+    text_reads, text_error = [], None
+    from .requirements import overlays
+    if overlays(plan):
+        try:
+            import textcheck
+            text_reads, text_error = textcheck.read_text(candidate=candidate, plan=plan, workdir=workdir,
+                                                         deadline=deadline)
+        except ImportError:
+            text_reads, text_error = None, "textcheck not installed"
+    shots = {s.shot_id: s for s in plan.shots}
+    reports = []
+    for raw in (candidate.params or {}).get("clip_reports", []) or []:
+        try:
+            reports.append(evaluation.EvaluationReport.model_validate(raw))
+        except Exception:                             # noqa: BLE001 - malformed external report is ignored
+            continue
+    have = {r.shot_ids[0] for r in reports if len(r.shot_ids) == 1}
+    for a in getattr(candidate, "assets", []) or []:
+        if a.stage == "motion" and a.shot_id in shots and a.shot_id not in have and Path(a.uri).exists():
+            if deadline is not None and deadline.remaining() < 5:
+                break
+            reports.append(evaluation.evaluate_clip(video_uri=a.uri, shot=shots[a.shot_id], plan=plan,
+                                                    workdir=workdir, deadline=deadline, analyzers=analyzers,
+                                                    candidate_id=candidate.candidate_id))
+    report = evaluation.evaluate_advertisement(candidate=candidate, plan=plan, brief=brief, workdir=workdir,
+                                               visual=visual, semantic=semantic, text_reads=text_reads,
+                                               text_error=text_error, deadline=deadline, analyzers=analyzers,
+                                               shot_reports=reports)
+    try:                                              # scoreless measured craft notes; never affect the verdict
+        from .artistic import heuristic_observations
+        if deadline is None or deadline.remaining() > 10:
+            report = report.model_copy(update={"artistic": heuristic_observations(candidate.asset_uri, plan)})
+    except Exception:                                 # noqa: BLE001
+        pass
+    return report

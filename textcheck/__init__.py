@@ -35,13 +35,16 @@ FAL_OCR = os.environ.get("SLON_FAL_OCR", "fal-ai/florence-2-large/ocr")
 
 
 def _fal_ok() -> bool:
-    return bool(os.environ.get("FAL_KEY"))
+    """fal OCR only through the run's ProviderGateway (paid + upload authorization, spending limit)."""
+    from core.providers import remote_evaluation_available
+    return remote_evaluation_available()
 
 
 def _fal_ocr(png: Path) -> str:
-    import fal_client
-    url = fal_client.upload_file(str(png))
-    res = fal_client.subscribe(FAL_OCR, arguments={"image_url": url})
+    from core.providers import require_gateway_fal_client
+    client = require_gateway_fal_client(operation="textcheck.ocr", endpoint_class="ocr", timeout_s=60)
+    url = client.upload_file(str(png))
+    res = client.subscribe(FAL_OCR, arguments={"image_url": url})
     return str(res.get("results", "")) if isinstance(res, dict) else str(res)
 
 
@@ -159,7 +162,7 @@ def measure(*, candidate: Candidate, plan: Plan, workdir: Path, **kw) -> list[Vi
             seen, backend = _ocr(_frame(candidate.asset_uri, mid, png))
         except Exception as e:
             checks.append(VisualCheck(name=f"text:{s.shot_id}", score=0.5, severity="info", confidence=0.0,
-                                      evidence=f"OCR unavailable: {type(e).__name__}"))
+                                      evidence=f"OCR unavailable: {type(e).__name__}", state="NOT_VERIFIED"))
             continue
         sc = similarity(s.on_screen_text, seen)
         sev = "fail" if sc < 0.5 else ("warn" if sc < 0.85 else "info")
@@ -170,3 +173,30 @@ def measure(*, candidate: Candidate, plan: Plan, workdir: Path, **kw) -> list[Vi
             tool_calls=[ToolCall(tool=backend, arguments={"frame_s": round(mid, 2)},
                                  result={"text": seen[:200]}, duration_ms=int((time.monotonic() - t0) * 1000))]))
     return checks
+
+
+def read_text(*, candidate: Candidate, plan: Plan, workdir: Path, deadline=None) -> tuple[list | None, str | None]:
+    """OCR reads for every planned overlay at 20 % / 50 % / 80 % of its interval, for the mandatory exact-text
+    checks (core.requirements.text_checks). Returns (reads, None) or (None, reason) when OCR is unavailable,
+    fails or runs out of time: the caller records NOT_VERIFIED, never a neutral score (QUA-004)."""
+    from core.evaluation import TextRead
+    from core.requirements import overlays
+    items = overlays(plan)
+    if not items:
+        return [], None
+    if candidate.asset_uri.startswith(("http://", "https://")):
+        return None, "OCR needs the delivered file locally"
+    if not available():
+        return None, "no OCR backend available (gateway-authorized fal OCR or GX10)"
+    reads = []
+    for shot, o, a, b in items:
+        for t in sorted({round(a + (b - a) * f, 3) for f in (0.2, 0.5, 0.8)}):
+            if deadline is not None and deadline.remaining() < 3:
+                return None, "deadline reached before OCR finished"
+            png = Path(workdir) / f"ocr-{candidate.candidate_id}-{shot.shot_id}-{o.overlay_id}-{t:.2f}.png"
+            try:
+                seen, backend = _ocr(_frame(candidate.asset_uri, t, png))
+            except Exception as e:                       # noqa: BLE001
+                return None, f"OCR failed: {type(e).__name__}: {str(e)[:200]}"
+            reads.append(TextRead(text=seen, confidence=None, bbox=None, time_s=t))
+    return reads, None

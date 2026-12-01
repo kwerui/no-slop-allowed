@@ -26,54 +26,55 @@ def call_fal_bounded(
     endpoint: str,
     arguments: dict[str, Any],
     timeout_s: float | None = None,
+    *,
+    operation: str = "vision.remote",
+    endpoint_class: str = "vlm",
 ) -> Any:
-    """Invoke a fal endpoint with a hard wall-clock timeout and automatic slot cancellation."""
-    import fal_client  # type: ignore[import-not-found]
+    """Invoke a provider endpoint through the run's ProviderGateway (authorization, spending limit,
+    bounded timeout, remote cancel request, trace). Raises when no authorized gateway is available;
+    there is no direct fal_client path any more."""
+    from core.providers import gateway_fal_client
 
     limit = float(timeout_s if timeout_s is not None else DEFAULT_FAL_TIMEOUT_S)
-
-    if hasattr(fal_client, "submit"):
-        handle = fal_client.submit(
-            endpoint,
-            arguments=arguments,
-            start_timeout=max(3, int(limit)),
-        )
-        ex = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-        fut = ex.submit(handle.get)
-        try:
-            return fut.result(timeout=limit)
-        except concurrent.futures.TimeoutError as exc:
-            try:
-                handle.cancel()
-            except Exception:
-                pass
-            raise TimeoutError(f"fal {endpoint} timed out after {limit:.1f}s (cancelled)") from exc
-        finally:
-            ex.shutdown(wait=False, cancel_futures=True)
-
-    # Fallback for unit-test mocks that only provide fal_client.subscribe
-    ex = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-    fut = ex.submit(fal_client.subscribe, endpoint, arguments=arguments)
+    client = gateway_fal_client(operation=operation, endpoint_class=endpoint_class, timeout_s=limit)
+    if client is None:
+        raise RuntimeError("remote vision call unavailable: no provider gateway in this run context")
     try:
-        return fut.result(timeout=limit)
-    except concurrent.futures.TimeoutError as exc:
-        raise TimeoutError(f"fal {endpoint} timed out after {limit:.1f}s") from exc
-    finally:
-        ex.shutdown(wait=False, cancel_futures=True)
+        return client.subscribe(endpoint, arguments, timeout_s=limit)
+    except Exception as exc:
+        res = getattr(exc, "result", None)
+        if res is not None and res.status in ("timeout", "unknown"):
+            raise TimeoutError(f"{endpoint} {res.status} after {limit:.1f}s ({res.error})") from exc
+        raise
+
+
+def _upload(path: str, operation: str) -> str:
+    from core.providers import gateway_fal_client
+
+    client = gateway_fal_client(operation=operation, endpoint_class="upload")
+    if client is None:
+        raise RuntimeError("upload unavailable: no provider gateway in this run context")
+    return client.upload_file(path)
+
+
+def remote_available() -> bool:
+    from core.providers import remote_evaluation_available
+
+    return remote_evaluation_available()
 
 
 def probe_fal_keyframe_geometry(image_path: str, timeout_s: float | None = None) -> dict[str, Any] | None:
-    """Query ``fal-ai/moge-3`` on a single image path with bounded timeout if ``FAL_KEY`` is set."""
-    if not os.environ.get("FAL_KEY"):
+    """Query ``fal-ai/moge-3`` on a single image through the gateway (upload needs authorization)."""
+    if not remote_available():
         return None
     try:
-        import fal_client  # type: ignore[import-not-found]
-
-        url = fal_client.upload_file(image_path)
+        url = _upload(image_path, "vision.moge")
         result = call_fal_bounded(
             MOGE_ENDPOINT,
             arguments={"image_url": url},
             timeout_s=timeout_s,
+            operation="vision.moge",
+            endpoint_class="image",
         )
         return dict(result) if isinstance(result, dict) else {"raw": str(result)}
     except Exception as exc:
@@ -87,7 +88,7 @@ def escalate_shot_geometry_moge(
     timeout_s: float | None = None,
 ) -> dict[str, Any] | None:
     """Compare start & mid-clip keyframe FoV via MoGe-3 to disambiguate camera zoom vs warp."""
-    if not os.environ.get("FAL_KEY") or frames_rgb.shape[0] < 1:
+    if not remote_available() or frames_rgb.shape[0] < 1:
         return None
 
     t0 = time.perf_counter()

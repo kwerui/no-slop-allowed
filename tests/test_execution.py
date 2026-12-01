@@ -67,6 +67,9 @@ async def vsleep(v: float):
 
 @pytest.fixture
 def vclock(monkeypatch):
+    # The deadline starts after run_env's one-off git/package probes; warm them first so the virtual
+    # clock (budget assertions count from virtual 0) does not absorb ~0.2 s of cold start-up.
+    cp.run_env()
     clock = VClock()
     shim = AsyncioShim(clock)
     monkeypatch.setattr(cp, "time", types.SimpleNamespace(monotonic=clock.monotonic))
@@ -144,9 +147,18 @@ def semantic_report(status="kept", score=0.9, delay_v: float = 0.0, never: bool 
     return measure
 
 
-def modules(render, mv=None, ms=None, repair=None) -> Modules:
+async def eval_pass(*, candidate, **kw):
+    """Execution tests are about time and lifecycle: mandatory evaluation is stubbed to PASS here and
+    covered for real in test_evaluation_contract.py / test_quality_gates.py."""
+    from core.schemas import CheckResult, EvaluationReport
+    return EvaluationReport(kind="advertisement", subject_uri=candidate.asset_uri, candidate_id=candidate.candidate_id,
+                            checks=[CheckResult(check_id="stub", family="technical", mandatory=True, state="PASS")])
+
+
+def modules(render, mv=None, ms=None, repair=None, evaluate=eval_pass) -> Modules:
     return Modules(render=render, measure_visual=mv or visual_ok(), apply_visual=None,
-                   measure_semantic=ms or semantic_report(), sources={"test": "fake"}, repair_semantic=repair)
+                   measure_semantic=ms or semantic_report(), sources={"test": "fake"}, repair_semantic=repair,
+                   evaluate=evaluate)
 
 
 def run(coro, real_cap_s: float = 10):
@@ -228,7 +240,7 @@ def test_evaluation_is_clipped_to_remaining_time(tmp_path, vclock):
 
 
 # ── EXE-004: repair + fallback receive only the remaining allowance ─────────────────────────────
-def test_repair_fallback_gets_fresh_remaining_allowance(tmp_path, vclock):
+def test_repair_fallback_gets_fresh_remaining_allowance(tmp_path, vclock, monkeypatch):
     clock, shim = vclock
     calls = {"render": 0}
     base = make_render(delay_v=10)
@@ -242,6 +254,11 @@ def test_repair_fallback_gets_fresh_remaining_allowance(tmp_path, vclock):
     async def repair(**kw):
         await asyncio.Event().wait()
 
+    # policy no longer routes drift to semantic repair (QUA-006); force the semantic route to exercise the
+    # execution fallback this test is about
+    from core.schemas import NextAction
+    monkeypatch.setattr(cp.pol, "route",
+                        lambda *a, **k: NextAction(route_to="semantic", targets=["x"], instructions="repair x"))
     res = run(cp.run_brief(BRIEF, fast_planner(), modules(render, ms=semantic_report(status="drifted", score=0.2),
                                                            repair=repair), tmp_path, Policy(), budget_s=600))
     assert clock.monotonic() <= 600 + SLACK_V
@@ -391,6 +408,7 @@ def test_run_cost_includes_planner_and_evaluators(tmp_path, vclock):
 
 # ── provider gateway (EXE-006/007/013) ──────────────────────────────────────────────────────────
 class FakeTransport:
+    paid = False                      # offline fake: no spending authorization needed
     def __init__(self, *, delay: float = 0.0, hang: bool = False, cancel_ok: bool = True, supports_cancel=True,
                  transient_submits: int = 0, submit_delay: float = 0.0, actual_model: str | None = None,
                  cost: float | None = None):

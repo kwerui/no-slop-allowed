@@ -371,6 +371,51 @@ def test_tracking_manifest_bridge_filters_identity_risk_and_protects_subject(tmp
     assert "id_risk_rejected=1" in motion_ck.evidence
 
 
+# ── remote calls go through the run's ProviderGateway (Round 2): fake provider behind a fake transport ──
+class _ModuleTransport:
+    """Adapts a fake fal module (upload_file / subscribe) to ProviderTransport, offline."""
+    paid = False
+    supports_cancel = True
+
+    def __init__(self, fake, hang_s: float = 0.0):
+        self.fake, self.hang_s, self.cancels, self.args = fake, hang_s, 0, {}
+
+    async def submit(self, endpoint, arguments):
+        rid = f"r{len(self.args) + 1}"
+        self.args[rid] = arguments
+        return rid
+
+    async def result(self, endpoint, rid):
+        import asyncio
+        if self.hang_s:
+            await asyncio.sleep(self.hang_s)
+        return await asyncio.to_thread(self.fake.subscribe, endpoint, arguments=self.args[rid])
+
+    async def cancel(self, endpoint, rid):
+        self.cancels += 1
+        return "requested"
+
+    async def upload(self, path):
+        return self.fake.upload_file(path)
+
+
+def _in_run(transport, fn, **kw):
+    """Run a sync evaluator the way the pipeline does: on a worker thread inside a run context."""
+    import asyncio
+    from core import execution
+    from core.deadline import Deadline
+    from core.modules import call
+    from core.providers import ProviderGateway, SpendingPolicy
+
+    async def go():
+        gw = ProviderGateway(transport, spending=SpendingPolicy(uploads_authorized=True))
+        ctx = execution.RunContext(run_id="t", deadline=Deadline.after(60), gateway=gw,
+                                   loop=asyncio.get_running_loop())
+        with execution.bind(ctx):
+            return await call(fn, **kw)
+    return asyncio.run(go())
+
+
 def test_vlm_contact_sheet_critic_mocked_slop_and_garbled_text(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import sys
     import types
@@ -406,7 +451,7 @@ def test_vlm_contact_sheet_critic_mocked_slop_and_garbled_text(tmp_path: Path, m
         duration_s=1.0,
         producer="creative",
     )
-    rep = vision.measure(candidate=cand, plan=plan, workdir=tmp_path)
+    rep = _in_run(_ModuleTransport(fake_fal), vision.measure, candidate=cand, plan=plan, workdir=tmp_path)
     comp_ck = next(c for c in rep.checks if c.name == "composition")
     phys_ck = next(c for c in rep.checks if c.name == "physics")
     assert "garbled brand title" in comp_ck.evidence
@@ -468,12 +513,17 @@ def test_fal_timeout_cancels_queued_request_and_falls_back(tmp_path: Path, monke
 
     fake_fal = types.ModuleType("fal_client")
     fake_fal.upload_file = lambda p: "https://fal.media/mock/sheet.jpg"  # type: ignore[attr-defined]
-    fake_fal.submit = lambda endpoint, arguments, start_timeout=20: SlowHandle()  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "fal_client", fake_fal)
+    fake_fal.subscribe = lambda endpoint, arguments: SlowHandle().get()  # type: ignore[attr-defined]
+    transport = _ModuleTransport(fake_fal, hang_s=2.0)
 
-    with pytest.raises(TimeoutError):
-        call_fal_bounded("fal-ai/any-llm/vision", {"prompt": "hi"}, timeout_s=0.15)
-    assert cancelled_flag["called"] is True
+    def bounded(**kw):
+        with pytest.raises(TimeoutError):
+            call_fal_bounded("fal-ai/any-llm/vision", {"prompt": "hi"}, timeout_s=0.15)
+        return True
+
+    assert _in_run(transport, bounded)
+    assert transport.cancels == 1          # remote cancel requested (not claimed confirmed)
+    del cancelled_flag
 
 
 def test_ffmpeg_bin_env_override(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -522,7 +572,7 @@ def test_per_shot_slop_critic_emits_targeted_checks_and_routes_to_creative(
     cand = CoreCandidate(
         brief_id="slop-test", plan_id=plan.plan_id, asset_uri=str(vid_path), duration_s=2.0, producer="creative"
     )
-    rep = vision.measure(candidate=cand, plan=plan, workdir=tmp_path)
+    rep = _in_run(_ModuleTransport(fake_fal), vision.measure, candidate=cand, plan=plan, workdir=tmp_path)
     names = {c.name: c for c in rep.checks}
     assert "slop" in names and names["slop"].severity == "warn"
     assert "slop:s2" in names and "slop:s1" not in names

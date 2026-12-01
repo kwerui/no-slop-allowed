@@ -1,19 +1,27 @@
-"""Acceptance policy: hard gates, then a weighted geometric quality score.
+"""Acceptance policy: mandatory correctness first, then a weighted geometric quality score.
 
+    accept  <=>  evaluation.verdict == PASS  and  all legacy hard gates pass  and  Q >= accept_at
     Q = 1[all hard gates pass] * exp( sum_i w_i * ln(max(eps, s_i)) ),  sum_i w_i = 1
 
-A geometric mean punishes one very weak dimension much harder than an average does, so a pretty video
-that loses the product can't buy its way through on looks (research: auto-self-correction.md).
-Thresholds are starting values to calibrate on our own outputs, not truths.
+The mandatory gate (contract 2.1, core/evaluation.py) is a required-check inventory: a missing, stale or
+unavailable check is NOT_VERIFIED and blocks certification; no score can compensate (QUA-001/002/012).
+Q stays as a diagnostic/ranking signal with its threshold unchanged. A geometric mean punishes one very
+weak dimension much harder than an average does. Thresholds are starting values, not truths.
+
+Routing (minimal safe correction, QUA-006/007): a mandatory FAIL is routed to the exact shot/stage its
+evidence names; missing evidence goes to `remeasure` (same candidate, no generation); an ambiguous or
+unsupported correction keeps the current candidate (reject) instead of regenerating the whole film; a
+drifted protected object is regenerated from its reference, never "repaired" by a background-replacement
+edit that would lock the wrong object in place.
 """
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
 
-from .schemas import Decision, NextAction, Plan, SemanticReport, VisualReport
+from .schemas import Decision, EvaluationReport, NextAction, Plan, RepairTarget, SemanticReport, VisualReport
 
-POLICY_VERSION = "0.1"
+POLICY_VERSION = "2.1"
 EPS = 0.05
 
 
@@ -32,6 +40,8 @@ class Policy:
     min_brief_coverage: float = 0.0    # hard gate; 0 = off until semantic measures coverage from the video
                                        # itself (2026-11-28: it was prompt-word overlap, 0.09-0.12 on good cuts)
     neutral: float = 0.6         # score used when a dimension wasn't measured (report missing)
+    require_evaluation: bool = True    # 2.1: no certification without a mandatory-check evaluation
+    max_remeasure: int = 1             # remeasure attempts per candidate before giving up on it
     version: str = POLICY_VERSION
 
 
@@ -91,10 +101,12 @@ def route(plan: Plan, visual: VisualReport | None, semantic: SemanticReport | No
     vision_fail = bool(visual and any(c.severity == "fail" for c in visual.checks))
     drifted = [p for p in (semantic.preservation if semantic else []) if p.status == "drifted"]
     if drifted and not vision_fail and not any(p.status == "lost" for p in semantic.preservation):
-        # protected element drifted but the cut is otherwise sound: targeted, non-destructive repair
-        # (semantic.repair). Pipeline falls back to creative.render if it is missing or fails.
-        return NextAction(route_to="semantic", targets=[p.element for p in drifted],
-                          instructions="Repair only these drifted elements, keep every other pixel: " +
+        # QUA-006: semantic.repair protects (locks) the tracked object and replaces the rest. Locking a
+        # DRIFTED object would preserve the wrong object, so drift goes to Creative to regenerate the
+        # affected shots from the approved reference instead.
+        return NextAction(route_to="creative", targets=[p.element for p in drifted],
+                          instructions="Restore these drifted elements from their approved references; regenerate "
+                                       "only the shots where they appear, keep every other shot: " +
                                        "; ".join(f"{p.element} ({p.score:.2f}): {p.evidence}" for p in drifted))
     if semantic:
         for p in sorted(semantic.preservation, key=lambda p: p.score):
@@ -104,28 +116,123 @@ def route(plan: Plan, visual: VisualReport | None, semantic: SemanticReport | No
         if semantic.brief_coverage < 0.7:
             notes.append(f"[semantic/brief_coverage {semantic.brief_coverage:.2f}] {semantic.notes}")
     head = f"Revise the cut. Weakest dimension: {weakest} ({dims[weakest]:.2f}). Keep what works; change only what these notes point at."
-    return NextAction(route_to="creative", targets=targets, instructions="\n".join([head, *notes]))
+    # legacy evidence is not shot-localised: the whole-cut scope is declared explicitly, never implied
+    return NextAction(route_to="creative", targets=targets, instructions="\n".join([head, *notes]),
+                      repair_targets=[RepairTarget(stage="full_cut", full_cut=True,
+                                                   instructions="legacy whole-cut revision (evidence not localised)")])
+
+
+# -- mandatory evaluation -> safe routing ----------------------------------------------------------
+REGENERATING = {"regenerate_keyframe", "regenerate_motion", "regenerate_shot", "restore_identity"}
+
+
+def _shot_ids(plan: Plan) -> set[str]:
+    return {s.shot_id for s in plan.shots}
+
+
+def safe_route(plan: Plan, ev: EvaluationReport) -> tuple[NextAction | None, list[str]]:
+    """Turn blocking checks into the smallest safe correction. Returns (action or None, reasons)."""
+    blocking = ev.blocking
+    fails = [c for c in blocking if c.state == "FAIL"]
+    unverified = [c for c in blocking if c.state == "NOT_VERIFIED"]
+    shots = _shot_ids(plan)
+    why: list[str] = []
+    if fails:
+        targets: list[RepairTarget] = []
+        notes: list[str] = []
+        unsupported: list[str] = []
+        for c in fails:
+            sug = c.suggestion
+            tgt = sug.target if sug is not None else None
+            if sug is None or (sug.operation in ("none", "remeasure") and tgt is None):
+                unsupported.append(f"{c.check_id}: no supported correction")
+                continue
+            if tgt is None:
+                # identity/preservation failures name an object, not a shot: localise via the check's shots
+                ids = [x for x in c.shot_ids if x in shots]
+                if not ids:
+                    unsupported.append(f"{c.check_id}: correction target is ambiguous (no shot)")
+                    continue
+                stage = ("motion" if sug.operation in REGENERATING else
+                         "overlay" if sug.operation == "rerender_overlay" else "edit")
+                tgt = RepairTarget(shot_ids=ids, stage=stage, instructions=sug.instructions)  # type: ignore[arg-type]
+            if tgt.full_cut and (sug.operation in REGENERATING or tgt.stage in ("keyframe", "motion", "full_cut")):
+                unsupported.append(f"{c.check_id}: full-cut regeneration is never chosen silently")
+                continue                                  # whole-cut audio/overlay/edit fixes are allowed
+            unknown = [x for x in tgt.shot_ids if x not in shots]
+            if unknown:
+                unsupported.append(f"{c.check_id}: unknown shot ids {unknown}")
+                continue
+            targets.append(tgt.model_copy(update={"defect_ids": [c.check_id]}))
+            notes.append(f"[{c.check_id} @ {','.join(tgt.shot_ids)}:{tgt.stage}] {'; '.join(c.defects) or c.check_id}"
+                         + (f" -> {sug.instructions}" if sug.instructions else ""))
+        why += unsupported
+        if not targets:
+            return None, why + ["no safe correction for the failed checks; keeping the current candidate"]
+        stages = {t.stage for t in targets}
+        route_to = "vision" if stages == {"grade"} else "creative"
+        keep = sorted(shots - {x for t in targets for x in t.shot_ids})
+        head = (f"Fix only these {len(targets)} targets; keep every other shot unchanged"
+                + (f" ({', '.join(keep)})" if keep else "") + ".")
+        return NextAction(route_to=route_to, instructions="\n".join([head, *notes]),
+                          targets=sorted({x for t in targets for x in t.shot_ids}), repair_targets=targets), why
+    if unverified:
+        names = [c.check_id for c in unverified]
+        return NextAction(route_to="remeasure", targets=names,
+                          instructions="Re-acquire evidence for the same candidate (no generation): "
+                                       + "; ".join(f"{c.check_id}: {c.reason}" for c in unverified[:8])), why
+    return None, why
 
 
 def decide(policy: Policy, plan: Plan, candidate_id: str, visual: VisualReport | None,
-           semantic: SemanticReport | None, *, can_revise: bool) -> Decision:
+           semantic: SemanticReport | None, *, can_revise: bool, evaluation: EvaluationReport | None = None,
+           can_remeasure: bool = True) -> Decision:
     for r in (visual, semantic):
         if r is not None and r.candidate_id != candidate_id:
             raise ValueError(f"{r.producer} report is for {r.candidate_id}, not {candidate_id}")
+    if evaluation is not None and evaluation.candidate_id not in (None, candidate_id):
+        raise ValueError(f"evaluation is for {evaluation.candidate_id}, not {candidate_id}")
     dims = dimensions(policy, visual, semantic)
     g, why = gates(policy, plan, visual, semantic)
-    q = quality(policy, dims, all(g.values()))
+    legacy_ok = all(g.values())
+    q = quality(policy, dims, legacy_ok)
     reasons = list(why)
     missing = [n for n, r in (("vision", visual), ("semantic", semantic)) if r is None]
     if missing:
-        reasons.append(f"not measured: {', '.join(missing)} (neutral {policy.neutral} used)")
-    if all(g.values()) and q >= policy.accept_at:
-        reasons.insert(0, f"Q={q:.3f} >= {policy.accept_at}")
+        reasons.append(f"not measured: {', '.join(missing)} (neutral {policy.neutral} used for Q only)")
+    if policy.require_evaluation:
+        verdict = evaluation.verdict if evaluation is not None else "NOT_VERIFIED"
+        g["mandatory_checks"] = verdict == "PASS"
+        if evaluation is None:
+            reasons.append("mandatory checks: no evaluation report (NOT_VERIFIED)")
+        elif verdict != "PASS":
+            reasons.append(f"mandatory checks: {verdict} - " + "; ".join(
+                f"{c.check_id}={c.state}" + (f" ({c.reason})" if c.reason else "") for c in evaluation.blocking[:10]))
+    ok = all(g.values())
+    if ok and q >= policy.accept_at:
+        reasons.insert(0, f"Q={q:.3f} >= {policy.accept_at}" + (", mandatory checks PASS" if policy.require_evaluation
+                                                               else ""))
         return Decision(candidate_id=candidate_id, verdict="accept", score=q, gates=g, dimensions=dims,
                         reasons=reasons, policy_version=policy.version)
-    reasons.insert(0, f"Q={q:.3f} < {policy.accept_at}" if all(g.values()) else "hard gate failed")
-    if can_revise:
+    reasons.insert(0, f"Q={q:.3f} < {policy.accept_at}" if ok else "hard gate failed")
+    action: NextAction | None = None
+    if evaluation is not None and evaluation.verdict == "FAIL":
+        action, extra = safe_route(plan, evaluation)
+        reasons += extra
+    elif not legacy_ok or q < policy.accept_at:
+        action = route(plan, visual, semantic, dims)          # legacy actionable evidence
+    elif policy.require_evaluation:
+        if evaluation is None:
+            action = NextAction(route_to="remeasure", targets=["evaluation"],
+                                instructions="Run the mandatory evaluation on the same candidate (no generation)")
+        else:
+            action, extra = safe_route(plan, evaluation)
+            reasons += extra
+    if action is not None and action.route_to == "remeasure" and not can_remeasure:
+        reasons.append("evidence still missing after re-measurement; keeping the candidate uncertified")
+        action = None
+    if can_revise and action is not None:
         return Decision(candidate_id=candidate_id, verdict="revise", score=q, gates=g, dimensions=dims,
-                        reasons=reasons, next_action=route(plan, visual, semantic, dims), policy_version=policy.version)
+                        reasons=reasons, next_action=action, policy_version=policy.version)
     return Decision(candidate_id=candidate_id, verdict="reject", score=q, gates=g, dimensions=dims,
                     reasons=reasons, policy_version=policy.version)
