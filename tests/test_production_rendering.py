@@ -8,6 +8,7 @@ from rendering import render_storyboard, CompileError
 from rendering.tests.test_timeline import BASE_SB, BASE_ASSETS, report
 from rendering.timeline import compile_timeline
 from creative import _font
+import asyncio
 
 
 def test_motion_required_source_cannot_freeze_tail():
@@ -57,3 +58,19 @@ def test_real_render_preserves_currency_hierarchy_and_timing(tmp_path, monkeypat
     assert [i['text'] for i in timeline['text']['items']]==[text,'Exact factual copy']
     # Read the actual safe UTF-8 drawtext file consumed by FFmpeg.
     assert text in consumed  # renderer safely removes its private files after encoding
+
+
+@pytest.mark.parametrize('aspect,expected',[('16:9',(1280,720)),('9:16',(720,1280)),('1:1',(1024,1024))])
+def test_cr_018_default_production_format_is_verified_on_real_media(tmp_path,aspect,expected):
+    from core.schemas import Brief
+    from core.deadline import Deadline
+    from agent.planner import template_plan
+    from creative import render
+    brief=Brief(brief_id='format-fixture',path='explicit-offline-fixture',title='Format fixture',
+        text=f'# Format fixture\nA fictional format check.\nDelivery: 6 seconds, {aspect}.')
+    plan=template_plan(brief,seed=1)
+    candidate=asyncio.run(render(plan=plan,brief=brief,workdir=tmp_path,deadline=Deadline.after(90)))
+    result=candidate.params['render']
+    assert (result['width'],result['height'])==expected
+    assert result['frames']==144 and result['duration_s']==6 and result['qc']['technical_pass']
+    assert candidate.producer=='creative:modality-aware-v2' and not candidate.attempt_ids

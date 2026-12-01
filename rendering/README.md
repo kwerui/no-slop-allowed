@@ -204,6 +204,11 @@ actual metadata replaces declared (`metadata_mismatch` warning).
 ## timeline.json
 
 One tick = one output frame (`ticks_per_second == fps`, rational). Hard cuts in storyboard order;
+shot boundaries are quantized cumulatively, so fractional-frame durations do not accumulate rounding
+drift. Source video availability comes from its video stream duration/timestamps, independently of a
+longer audio track. Unknown frame count is not evidence that a video is a still. The encoder adds
+cloned tail frames only for the timeline's declared `freeze_tail_ticks`, with no hidden safety padding;
+`strict_source_duration` rejects a short source instead of permitting a hold.
 each clip: `timeline_in, duration_ticks, source_in_ticks, source_used_ticks, freeze_tail_ticks, fit`
 (`cover` scale+crop · `contain` scale+pad · `card` solid colour). One canvas (even size, SAR 1:1,
 yuv420p, BT.709 limited range). Music starts at 0, trimmed/looped/faded; VO placed by `start_s`,

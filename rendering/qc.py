@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from fractions import Fraction
 from pathlib import Path
+from .errors import ProbeError
 
 from .probe import decode_errors, ffprobe_json, summarize, video_stream_duration
 from .rational import fmt_decimal, fps_str, parse_fps, ticks_to_seconds
@@ -41,6 +42,8 @@ def measure_signal(path: Path, *, has_audio: bool, timeout: float = 900) -> dict
         args += ["-af", "ebur128=peak=true"]
     args += ["-f", "null", "-"]
     res = run(args, timeout=timeout)
+    if res.returncode != 0:
+        raise ProbeError('FFmpeg signal measurement failed; no QC measurements are certified')
     err = res.stderr or ""
     out: dict = {"black_segments": []}
     for m in re.finditer(r"black_start:([\d.]+)\s+black_end:([\d.]+)\s+black_duration:([\d.]+)", err):
@@ -48,6 +51,8 @@ def measure_signal(path: Path, *, has_audio: bool, timeout: float = 900) -> dict
                                       "duration_s": float(m.group(3))})
     if has_audio:
         summary = err[err.rfind("Summary:"):] if "Summary:" in err else ""
+        if not summary or not re.search(r'I:\s+(-?[\d.]+|-inf) LUFS',summary) or not re.search(r'LRA:\s+(-?[\d.]+) LU',summary) or not re.search(r'True peak:\s+Peak:\s+(-?[\d.]+|-inf) dBFS',summary):
+            raise ProbeError('FFmpeg did not produce complete audio signal measurements')
         lufs = _num(re.search(r"I:\s+(-?[\d.]+|-inf) LUFS", summary))
         # ebur128 reports -70.0 (its absolute gate) when nothing passes the gate: treat as silent.
         out["integrated_lufs"] = lufs if lufs is not None and lufs > SILENCE_GATE_LUFS else None

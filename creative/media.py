@@ -58,7 +58,8 @@ async def inspect_media(path, kind, *, deadline, max_s=30):
         raise ValueError('Expected a decoded still image')
     if kind == 'video' and is_image:
         raise ValueError('Expected video, received still image')
-    duration = float(info.get('format', {}).get('duration') or 0)
+    from rendering.probe import summarize
+    duration = float(summarize(info).duration or 0)
     if kind in ('audio', 'video') and not 0 < duration <= 120:
         raise ValueError('Invalid/unbounded media duration')
     if kind == 'audio' and not any(s.get('codec_type') == 'audio' for s in streams):

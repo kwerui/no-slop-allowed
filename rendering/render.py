@@ -88,9 +88,10 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
             chain = []
             if clip["source_in_ticks"]:
                 chain.append(f"trim=start={_sec(clip['source_in_ticks'], fps)}")
-            chain += ["setpts=PTS-STARTPTS", f"fps={fps_s}",
-                      f"tpad=stop_mode=clone:stop={clip['freeze_tail_ticks'] + 2}",
-                      f"trim=end_frame={n}", "setpts=PTS-STARTPTS"]
+            chain += ["setpts=PTS-STARTPTS", f"fps={fps_s}"]
+            if clip['freeze_tail_ticks']:
+                chain.append(f"tpad=stop_mode=clone:stop={clip['freeze_tail_ticks']}")
+            chain += [f"trim=end_frame={n}", "setpts=PTS-STARTPTS"]
         chain += (_fit_filters(clip["fit"], w, h, bg) if clip["kind"] != "card" else []) + [
             "format=yuv420p", "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709",
             "setsar=1"]
