@@ -1483,20 +1483,26 @@
     {
       "id": "FE-024",
       "priority": "P0",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`frontend/src/editor-scene.js:53–58`",
       "current_file": "frontend/src/editor-scene.js",
-      "current_line": null,
+      "current_line": 105,
       "observation": "Mask index clamped to last frame.",
       "required_change": "Exact source-time mask match; explicit held source/mask only.",
       "acceptance": "Missing mask cannot silently reuse stale position.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Pre-fix deterministic regressions reproduced mask clamping, retained rejected image promises, cache growth, leaked canvas save state and an old async frame painting over a new playhead.",
+        "The first canvas-error fixture lacked pause(); corrected the fixture and independently reproduced leaked save depth before changing production behavior."
+      ],
+      "root_cause": "Mask indexes were clamped, caches had no eviction, context restore was not in finally and asynchronous draws lacked generation guards.",
+      "implementation": "Exact available source-time masks only; bounded count/estimated decoded-byte LRU caches with failed-promise eviction; load asynchronously before canvas save and restore in finally; abandon stale draws before painting.",
+      "regression_test_paths": [
+        "frontend/tests/editor-scene.test.mjs",
+        "frontend/tests/browser/editor.spec.js"
+      ],
+      "actual_test_result": "40 Node client/editor tests passed; exact adac972 browser suite 10 passed in 34.7s.",
+      "commit_sha": "adac972e52e511a492fdf34f3d624ebd801c8e7e",
+      "remaining_limitation": "Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008."
     },
     {
       "id": "FE-025",
@@ -1519,20 +1525,26 @@
     {
       "id": "FE-026",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`frontend/src/editor-scene.js:5–6`",
       "current_file": "frontend/src/editor-scene.js",
-      "current_line": null,
+      "current_line": 5,
       "observation": "Unbounded image cache; rejected promises retained.",
       "required_change": "Size-aware LRU, dispose and remove failed entries.",
       "acceptance": "Failed load retryable; long clip cache bounded.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Pre-fix deterministic regressions reproduced mask clamping, retained rejected image promises, cache growth, leaked canvas save state and an old async frame painting over a new playhead.",
+        "The first canvas-error fixture lacked pause(); corrected the fixture and independently reproduced leaked save depth before changing production behavior."
+      ],
+      "root_cause": "Mask indexes were clamped, caches had no eviction, context restore was not in finally and asynchronous draws lacked generation guards.",
+      "implementation": "Exact available source-time masks only; bounded count/estimated decoded-byte LRU caches with failed-promise eviction; load asynchronously before canvas save and restore in finally; abandon stale draws before painting.",
+      "regression_test_paths": [
+        "frontend/tests/editor-scene.test.mjs",
+        "frontend/tests/browser/editor.spec.js"
+      ],
+      "actual_test_result": "40 Node client/editor tests passed; exact adac972 browser suite 10 passed in 34.7s.",
+      "commit_sha": "adac972e52e511a492fdf34f3d624ebd801c8e7e",
+      "remaining_limitation": "Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008."
     },
     {
       "id": "FE-027",
@@ -1591,20 +1603,26 @@
     {
       "id": "FE-030",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`frontend/src/editor-scene.js:47–60`",
       "current_file": "frontend/src/editor-scene.js",
-      "current_line": null,
+      "current_line": 84,
       "observation": "Async error after context.save skips restore.",
       "required_change": "try/finally around Canvas state; isolate layer failure.",
       "acceptance": "Failed mask load does not corrupt subsequent transform.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Pre-fix deterministic regressions reproduced mask clamping, retained rejected image promises, cache growth, leaked canvas save state and an old async frame painting over a new playhead.",
+        "The first canvas-error fixture lacked pause(); corrected the fixture and independently reproduced leaked save depth before changing production behavior."
+      ],
+      "root_cause": "Mask indexes were clamped, caches had no eviction, context restore was not in finally and asynchronous draws lacked generation guards.",
+      "implementation": "Exact available source-time masks only; bounded count/estimated decoded-byte LRU caches with failed-promise eviction; load asynchronously before canvas save and restore in finally; abandon stale draws before painting.",
+      "regression_test_paths": [
+        "frontend/tests/editor-scene.test.mjs",
+        "frontend/tests/browser/editor.spec.js"
+      ],
+      "actual_test_result": "40 Node client/editor tests passed; exact adac972 browser suite 10 passed in 34.7s.",
+      "commit_sha": "adac972e52e511a492fdf34f3d624ebd801c8e7e",
+      "remaining_limitation": "Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008."
     },
     {
       "id": "FE-031",
@@ -1753,20 +1771,26 @@
     {
       "id": "FE-039",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "PARTIAL",
       "baseline_source": "`frontend/src/editor.js:183–185`",
-      "current_file": "frontend/src/editor.js",
-      "current_line": null,
+      "current_file": "frontend/src/editor-scene.js",
+      "current_line": 66,
       "observation": "Stale async draw can mismatch playhead.",
       "required_change": "Frame/revision token and discard stale draw output.",
       "acceptance": "Fast seek cannot display obsolete frame as current.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Pre-fix deterministic regressions reproduced mask clamping, retained rejected image promises, cache growth, leaked canvas save state and an old async frame painting over a new playhead.",
+        "The first canvas-error fixture lacked pause(); corrected the fixture and independently reproduced leaked save depth before changing production behavior."
+      ],
+      "root_cause": "Mask indexes were clamped, caches had no eviction, context restore was not in finally and asynchronous draws lacked generation guards.",
+      "implementation": "Exact available source-time masks only; bounded count/estimated decoded-byte LRU caches with failed-promise eviction; load asynchronously before canvas save and restore in finally; abandon stale draws before painting.",
+      "regression_test_paths": [
+        "frontend/tests/editor-scene.test.mjs",
+        "frontend/tests/browser/editor.spec.js"
+      ],
+      "actual_test_result": "40 Node client/editor tests passed; exact adac972 browser suite 10 passed in 34.7s.",
+      "commit_sha": "adac972e52e511a492fdf34f3d624ebd801c8e7e",
+      "remaining_limitation": "Concurrent media seek/audio synchronization still needs review; canonical Backend graph mapping awaits W6."
     },
     {
       "id": "FE-040",
@@ -2186,6 +2210,17 @@
         "All network responses in tests are explicit fake fetch responses; no backend or provider contacted.",
         "Local polling timeout does not cancel a remote job. User cancellation performs a separate bounded request and preserves failure or acknowledgement without claiming provider termination.",
         "BE-042/043 remain open pending exact Backend W6 manifest/idempotency/streaming contract."
+      ]
+    },
+    {
+      "package": "Source-bound mask and asynchronous preview recovery",
+      "tested_sha": "adac972e52e511a492fdf34f3d624ebd801c8e7e",
+      "result": "40 Node tests + 10 browser tests passed",
+      "evidence": [
+        "Node regressions use deterministic image/canvas doubles; browser tests decode actual local video, masks and exports.",
+        "Existing browser suite: 10 passed in 34.7s using isolated K verification worktree and local Edge.",
+        "Legacy browser-server contour remains FE-045/046/058; this result does not establish complete production Backend integration.",
+        "Registered new scene regressions in npm test."
       ]
     }
   ],

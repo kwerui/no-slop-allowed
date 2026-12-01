@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: OPEN=86, PARTIAL=5, VERIFIED=19.
+Status totals: OPEN=82, PARTIAL=6, VERIFIED=22.
 
 ## Checkpoints
 
@@ -66,6 +66,14 @@ Tested source SHA: `1149cd480e2ea74400de9eb1e60c69ef40ded323`. Result: **33 Node
 - All network responses in tests are explicit fake fetch responses; no backend or provider contacted.
 - Local polling timeout does not cancel a remote job. User cancellation performs a separate bounded request and preserves failure or acknowledgement without claiming provider termination.
 - BE-042/043 remain open pending exact Backend W6 manifest/idempotency/streaming contract.
+
+### Source-bound mask and asynchronous preview recovery
+
+Tested source SHA: `adac972e52e511a492fdf34f3d624ebd801c8e7e`. Result: **40 Node tests + 10 browser tests passed**.
+- Node regressions use deterministic image/canvas doubles; browser tests decode actual local video, masks and exports.
+- Existing browser suite: 10 passed in 34.7s using isolated K verification worktree and local Edge.
+- Legacy browser-server contour remains FE-045/046/058; this result does not establish complete production Backend integration.
+- Registered new scene regressions in npm test.
 
 ## Assigned observation status
 
@@ -146,13 +154,13 @@ Tested source SHA: `1149cd480e2ea74400de9eb1e60c69ef40ded323`. Result: **33 Node
 | FE-021 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-022 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-023 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-024 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-024 | VERIFIED | `frontend/src/editor-scene.js:105` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
 | FE-025 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-026 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-026 | VERIFIED | `frontend/src/editor-scene.js:5` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
 | FE-027 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-028 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-029 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-030 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-030 | VERIFIED | `frontend/src/editor-scene.js:84` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
 | FE-031 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-032 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-033 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
@@ -161,7 +169,7 @@ Tested source SHA: `1149cd480e2ea74400de9eb1e60c69ef40ded323`. Result: **33 Node
 | FE-036 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-037 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-038 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-039 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-039 | PARTIAL | `frontend/src/editor-scene.js:66` | Concurrent media seek/audio synchronization still needs review; canonical Backend graph mapping awaits W6. |
 | FE-040 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-041 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-042 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
@@ -423,4 +431,44 @@ Current source: `frontend/src/contracts.js:13`. Implementation commit: `f60a0e72
 - Regression: `frontend/tests/contracts.test.mjs`
 - Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
 - Remaining: Legacy reports without explicit report IDs use candidate identity; revisions require new report IDs.
+
+### FE-024 — VERIFIED
+
+Current source: `frontend/src/editor-scene.js:105`. Implementation commit: `adac972e52e511a492fdf34f3d624ebd801c8e7e`.
+- Reproduction: Pre-fix deterministic regressions reproduced mask clamping, retained rejected image promises, cache growth, leaked canvas save state and an old async frame painting over a new playhead.; The first canvas-error fixture lacked pause(); corrected the fixture and independently reproduced leaked save depth before changing production behavior.
+- Root cause: Mask indexes were clamped, caches had no eviction, context restore was not in finally and asynchronous draws lacked generation guards.
+- Implementation: Exact available source-time masks only; bounded count/estimated decoded-byte LRU caches with failed-promise eviction; load asynchronously before canvas save and restore in finally; abandon stale draws before painting.
+- Regression: `frontend/tests/editor-scene.test.mjs`, `frontend/tests/browser/editor.spec.js`
+- Actual result: 40 Node client/editor tests passed; exact adac972 browser suite 10 passed in 34.7s.
+- Remaining: Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008.
+
+### FE-026 — VERIFIED
+
+Current source: `frontend/src/editor-scene.js:5`. Implementation commit: `adac972e52e511a492fdf34f3d624ebd801c8e7e`.
+- Reproduction: Pre-fix deterministic regressions reproduced mask clamping, retained rejected image promises, cache growth, leaked canvas save state and an old async frame painting over a new playhead.; The first canvas-error fixture lacked pause(); corrected the fixture and independently reproduced leaked save depth before changing production behavior.
+- Root cause: Mask indexes were clamped, caches had no eviction, context restore was not in finally and asynchronous draws lacked generation guards.
+- Implementation: Exact available source-time masks only; bounded count/estimated decoded-byte LRU caches with failed-promise eviction; load asynchronously before canvas save and restore in finally; abandon stale draws before painting.
+- Regression: `frontend/tests/editor-scene.test.mjs`, `frontend/tests/browser/editor.spec.js`
+- Actual result: 40 Node client/editor tests passed; exact adac972 browser suite 10 passed in 34.7s.
+- Remaining: Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008.
+
+### FE-030 — VERIFIED
+
+Current source: `frontend/src/editor-scene.js:84`. Implementation commit: `adac972e52e511a492fdf34f3d624ebd801c8e7e`.
+- Reproduction: Pre-fix deterministic regressions reproduced mask clamping, retained rejected image promises, cache growth, leaked canvas save state and an old async frame painting over a new playhead.; The first canvas-error fixture lacked pause(); corrected the fixture and independently reproduced leaked save depth before changing production behavior.
+- Root cause: Mask indexes were clamped, caches had no eviction, context restore was not in finally and asynchronous draws lacked generation guards.
+- Implementation: Exact available source-time masks only; bounded count/estimated decoded-byte LRU caches with failed-promise eviction; load asynchronously before canvas save and restore in finally; abandon stale draws before painting.
+- Regression: `frontend/tests/editor-scene.test.mjs`, `frontend/tests/browser/editor.spec.js`
+- Actual result: 40 Node client/editor tests passed; exact adac972 browser suite 10 passed in 34.7s.
+- Remaining: Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008.
+
+### FE-039 — PARTIAL
+
+Current source: `frontend/src/editor-scene.js:66`. Implementation commit: `adac972e52e511a492fdf34f3d624ebd801c8e7e`.
+- Reproduction: Pre-fix deterministic regressions reproduced mask clamping, retained rejected image promises, cache growth, leaked canvas save state and an old async frame painting over a new playhead.; The first canvas-error fixture lacked pause(); corrected the fixture and independently reproduced leaked save depth before changing production behavior.
+- Root cause: Mask indexes were clamped, caches had no eviction, context restore was not in finally and asynchronous draws lacked generation guards.
+- Implementation: Exact available source-time masks only; bounded count/estimated decoded-byte LRU caches with failed-promise eviction; load asynchronously before canvas save and restore in finally; abandon stale draws before painting.
+- Regression: `frontend/tests/editor-scene.test.mjs`, `frontend/tests/browser/editor.spec.js`
+- Actual result: 40 Node client/editor tests passed; exact adac972 browser suite 10 passed in 34.7s.
+- Remaining: Concurrent media seek/audio synchronization still needs review; canonical Backend graph mapping awaits W6.
 
