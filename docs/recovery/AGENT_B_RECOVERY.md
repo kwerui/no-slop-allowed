@@ -1,0 +1,249 @@
+# Agent B recovery ledger
+
+W0 tested SHA: `ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945`. Audit baseline: `3552ecf07482c005023dcf236c9ef03e1234c012`.
+Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfbb5b16d8`. Entire source read before changes.
+All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
+OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
+
+Status totals: OPEN=100, PARTIAL=3, VERIFIED=7.
+
+## Checkpoints
+
+### W0 baseline verification
+
+Tested source SHA: `ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945`. Result: **PASS**.
+- Python 3.11.15; Node 24.18.0; npm 11.16.0; installed only declared local test/runtime dependencies.
+- Existing Creative + complete Rendering suite: 175 passed in 111.02s, 0 failed, 0 skipped.
+- Frontend unit tests: 19 passed; JS BackendClient tests: 2 passed; baseline browser tests: 10 passed in 37.2s.
+- Browser tests used the legacy loopback editor and local fixtures, not a complete production Backend path. FE-045/046/058 remain open.
+- Historical 16 fake classification failures are not reproduced at this newer baseline: FakeTransport.paid=False is already committed at ac69a8f.
+- C: had about 46MB free. Supported runtime, detached verification checkout and temporary media use the writable K: workspace; no existing user files deleted.
+- Master Plan read entirely before changes; all 110 assigned IDs recorded; no provider calls, external reference uploads or live GX10 transfers.
+
+### Independent renderer integrity checkpoint
+
+Tested source SHA: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`. Result: **PASS**.
+- Pre-fix: 9 failures reproduced across REN-NEW-002/003/004/010/011/012.
+- Post-fix: 37 focused unit checks passed; 22 real-media and production-format checks passed.
+- Full owned Creative + Rendering suite: 189 passed in 103.52s, 0 failed, 0 skipped.
+- Actual short-video/long-audio fixture cannot authorize padding; source hash preserved.
+- Actual fractional edit: 36 frames, 1.5s; actual landscape/portrait/square defaults: 144 frames, 6s each.
+- W1 execution/evidence, W4 immutable child and W6 Backend API publication remain dependencies. Independent planner and frontend fixes continue.
+
+## Assigned observation status
+
+| ID | Status | Current location | Limitation / next action |
+|---|---|---|---|
+| AG-005 | OPEN | `agent/planner.py` (line unverified) | Current source anchor and applicability require verification |
+| AG-006 | OPEN | `agent/planner.py` (line unverified) | Current source anchor and applicability require verification |
+| AG-007 | OPEN | `agent/planner.py` (line unverified) | Current source anchor and applicability require verification |
+| AG-008 | OPEN | `agent/planner.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-001 | OPEN | `creative/__init__.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-002 | OPEN | `creative/animatic.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-003 | OPEN | `creative/evaluation_adapter.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-004 | OPEN | `creative/experiments/prepare_flower_pilot.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-005 | OPEN | `creative/experiments/prepare_flower_pilot.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-006 | PARTIAL | `creative/experiments/round2-flower-pilot.json:127` | Spec already distinguishes evaluator invocations from provider calls; executable worst-case enumeration remains open. |
+| CR-007 | OPEN | `creative/media.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-008 | OPEN | `creative/media.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-009 | OPEN | `creative/media.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-010 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-011 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-012 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-013 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-014 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-015 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-016 | OPEN | `creative/planning_examples.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-017 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-018 | VERIFIED | `creative/production.py:350` | Artistic composition and intentional framing are separate checks. |
+| CR-019 | PARTIAL | `creative/production.py:191` | Hash/intent/evaluator-bound reuse already exists, but W1 requirement/applicability identity must still be consumed. |
+| CR-020 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-021 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-022 | PARTIAL | `creative/production.py:251` | Stable in-process IDs and unknown-outcome nonresubmission are tested; persisted restart journal depends on W1. |
+| CR-023 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-024 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-025 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-026 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-027 | OPEN | `creative/reference_edit.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-028 | OPEN | `creative/research.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-029 | OPEN | `creative/research.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-030 | OPEN | `creative/routes.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-031 | OPEN | `creative/routes.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-001 | OPEN | `rendering/api.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-002 | VERIFIED | `rendering/probe.py:113` | No live-model quality claim. Other renderer observations retain separate statuses. |
+| REN-NEW-003 | VERIFIED | `rendering/probe.py:102` | No live-model quality claim. Other renderer observations retain separate statuses. |
+| REN-NEW-004 | VERIFIED | `rendering/render.py:92` | No live-model quality claim. Other renderer observations retain separate statuses. |
+| REN-NEW-005 | OPEN | `rendering/render.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-006 | OPEN | `rendering/timeline.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-007 | OPEN | `rendering/timeline.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-008 | OPEN | `rendering/typography.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-009 | OPEN | `rendering/typography.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-010 | VERIFIED | `rendering/timeline.py:202` | No live-model quality claim. Other renderer observations retain separate statuses. |
+| REN-NEW-011 | VERIFIED | `rendering/qc.py:45` | No live-model quality claim. Other renderer observations retain separate statuses. |
+| REN-NEW-012 | VERIFIED | `rendering/trace.py:44` | No live-model quality claim. Other renderer observations retain separate statuses. |
+| REN-NEW-013 | OPEN | `rendering/batches/starter_briefs.jobs.json` (line unverified) | Current source anchor and applicability require verification |
+| BE-040 | OPEN | `backend/client.js` (line unverified) | Current source anchor and applicability require verification |
+| BE-041 | OPEN | `backend/client.js` (line unverified) | Current source anchor and applicability require verification |
+| BE-042 | OPEN | `backend/client.js` (line unverified) | Current source anchor and applicability require verification |
+| BE-043 | OPEN | `backend/client.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-001 | OPEN | `frontend/index.html` (line unverified) | Current source anchor and applicability require verification |
+| FE-002 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-003 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-004 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-005 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-006 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-007 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-008 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-009 | OPEN | `frontend/src/contracts.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-010 | OPEN | `frontend/src/contracts.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-011 | OPEN | `frontend/src/contracts.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-012 | OPEN | `frontend/src/contracts.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-013 | OPEN | `frontend/src/contracts.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-014 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-015 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-016 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-017 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-018 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-019 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-020 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-021 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-022 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-023 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-024 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-025 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-026 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-027 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-028 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-029 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-030 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-031 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-032 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-033 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-034 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-035 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-036 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-037 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-038 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-039 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-040 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-041 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-042 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-043 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-044 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-045 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-046 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-047 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-048 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-049 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-050 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-051 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-052 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-053 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-054 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-055 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-056 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-057 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-058 | OPEN | `frontend/docs/VERIFICATION.md` (line unverified) | Current source anchor and applicability require verification |
+
+## Reviewed observation evidence
+
+### CR-006 — PARTIAL
+
+Current source: `creative/experiments/round2-flower-pilot.json:127`. Implementation commit: `ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945`.
+- Reproduction: Reviewed current source and existing regression suite at ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945
+- Root cause: Part of the baseline observation was addressed after the recorded audit head; remaining behavior still needs the new contract/runner.
+- Implementation: Existing ac69a8f behavior retained; no closure claimed.
+- Regression: `tests/test_creative_production.py`
+- Actual result: 50 production tests passed within the 175-test W0 suite
+- Remaining: Spec already distinguishes evaluator invocations from provider calls; executable worst-case enumeration remains open.
+
+### CR-018 — VERIFIED
+
+Current source: `creative/production.py:350`. Implementation commit: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`.
+- Reproduction: At W0, the old always-landscape behavior is not reproduced; prior production commit already derives dimensions from aspect.; Actual default landscape, portrait and square renders verified, each six seconds and 144 frames.
+- Root cause: Audit source describes behavior superseded by ac69a8f; actual media regression coverage was missing.
+- Implementation: Retain aspect-aware production code; add real-media default-format coverage.
+- Regression: `tests/test_production_rendering.py::test_cr_018_default_production_format_is_verified_on_real_media`
+- Actual result: 3 aspect cases passed in the 189-test owned suite
+- Remaining: Artistic composition and intentional framing are separate checks.
+
+### CR-019 — PARTIAL
+
+Current source: `creative/production.py:191`. Implementation commit: `ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945`.
+- Reproduction: Reviewed current source and existing regression suite at ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945
+- Root cause: Part of the baseline observation was addressed after the recorded audit head; remaining behavior still needs the new contract/runner.
+- Implementation: Existing ac69a8f behavior retained; no closure claimed.
+- Regression: `tests/test_creative_production.py`
+- Actual result: 50 production tests passed within the 175-test W0 suite
+- Remaining: Hash/intent/evaluator-bound reuse already exists, but W1 requirement/applicability identity must still be consumed.
+
+### CR-022 — PARTIAL
+
+Current source: `creative/production.py:251`. Implementation commit: `ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945`.
+- Reproduction: Reviewed current source and existing regression suite at ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945
+- Root cause: Part of the baseline observation was addressed after the recorded audit head; remaining behavior still needs the new contract/runner.
+- Implementation: Existing ac69a8f behavior retained; no closure claimed.
+- Regression: `tests/test_creative_production.py`
+- Actual result: 50 production tests passed within the 175-test W0 suite
+- Remaining: Stable in-process IDs and unknown-outcome nonresubmission are tested; persisted restart journal depends on W1.
+
+### REN-NEW-002 — VERIFIED
+
+Current source: `rendering/probe.py:113`. Implementation commit: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`.
+- Reproduction: Nine deterministic pre-fix cases failed across these six IDs at source ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945; docs/recovery/agent_b_evidence/W0_RENDERER.json
+- Root cause: Container duration was preferred even when audio outlasted the video stream.
+- Implementation: Prefer actual video duration, stream duration ticks, then reliable frame-count/rate evidence; do not borrow audio length.
+- Regression: `rendering/tests/test_recovery.py`
+- Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s
+- Remaining: No live-model quality claim. Other renderer observations retain separate statuses.
+
+### REN-NEW-003 — VERIFIED
+
+Current source: `rendering/probe.py:102`. Implementation commit: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`.
+- Reproduction: Nine deterministic pre-fix cases failed across these six IDs at source ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945; docs/recovery/agent_b_evidence/W0_RENDERER.json
+- Root cause: Missing frame count was replaced by zero before still classification.
+- Implementation: Unknown stays None; image container or an observed one-frame still codec is needed.
+- Regression: `rendering/tests/test_recovery.py`
+- Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s
+- Remaining: No live-model quality claim. Other renderer observations retain separate statuses.
+
+### REN-NEW-004 — VERIFIED
+
+Current source: `rendering/render.py:92`. Implementation commit: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`.
+- Reproduction: Nine deterministic pre-fix cases failed across these six IDs at source ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945; docs/recovery/agent_b_evidence/W0_RENDERER.json
+- Root cause: Encoder unconditionally added two cloned frames beyond the declared freeze tail.
+- Implementation: Emit tpad only for the exact declared nonzero freeze tail; strict short video remains blocked.
+- Regression: `rendering/tests/test_recovery.py`
+- Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s
+- Remaining: No live-model quality claim. Other renderer observations retain separate statuses.
+
+### REN-NEW-010 — VERIFIED
+
+Current source: `rendering/timeline.py:202`. Implementation commit: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`.
+- Reproduction: Nine deterministic pre-fix cases failed across these six IDs at source ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945; docs/recovery/agent_b_evidence/W0_RENDERER.json
+- Root cause: Independent shot rounding accumulated duration error: ten 0.15s shots at 24fps became 40 instead of 36 frames.
+- Implementation: Quantize cumulative boundaries and absolute overlay times to the same frame grid.
+- Regression: `rendering/tests/test_recovery.py`
+- Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s
+- Remaining: No live-model quality claim. Other renderer observations retain separate statuses.
+
+### REN-NEW-011 — VERIFIED
+
+Current source: `rendering/qc.py:45`. Implementation commit: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`.
+- Reproduction: Nine deterministic pre-fix cases failed across these six IDs at source ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945; docs/recovery/agent_b_evidence/W0_RENDERER.json
+- Root cause: Signal output was parsed without checking FFmpeg exit status or complete audio measurement output.
+- Implementation: Reject failed or incomplete signal measurement before returning QC evidence.
+- Regression: `rendering/tests/test_recovery.py`
+- Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s
+- Remaining: No live-model quality claim. Other renderer observations retain separate statuses.
+
+### REN-NEW-012 — VERIFIED
+
+Current source: `rendering/trace.py:44`. Implementation commit: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`.
+- Reproduction: Nine deterministic pre-fix cases failed across these six IDs at source ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945; docs/recovery/agent_b_evidence/W0_RENDERER.json
+- Root cause: A truthiness check interpreted timeout zero as no deadline; nonfinite values were accepted.
+- Implementation: Distinguish None from zero, reject nonfinite/negative values, and refuse exhausted operation allowance.
+- Regression: `rendering/tests/test_recovery.py`
+- Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s
+- Remaining: No live-model quality claim. Other renderer observations retain separate statuses.
+
