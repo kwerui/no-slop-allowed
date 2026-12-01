@@ -1,0 +1,766 @@
+{
+  "source_sha": "7a60f8537ae9a8ae8ff5dc120844d6c1e4629082",
+  "w0_sha": "ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945",
+  "pre_fix_cases_failed": 9,
+  "post_fix_suite": {
+    "passed": 189,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 103.52
+  },
+  "w0_existing_suite": {
+    "passed": 175,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 111.02
+  },
+  "local_media": [
+    {
+      "artifact": "test_cr_018_default_production0\\creative-b8f42b55e61fd10a2a50\\render\\render.json",
+      "sha256": "e210a43a364e31a71fdcc4f505cdba9e915c763e2dd44c6bf3385890a0ce8eb9",
+      "width": 1280,
+      "height": 720,
+      "fps": "24/1",
+      "duration_s": "6.000000",
+      "frames": 144,
+      "qc": {
+        "technical_pass": true,
+        "decision": "pending_core",
+        "note": "Technical file QC only (decode, timing, format, loudness measurements). It is not an evaluation of creative or advertising quality and does not accept the video: the decision belongs to core (Nikolay).",
+        "checked_file": "final.mp4",
+        "checks": [
+          {
+            "name": "container_mp4",
+            "passed": true,
+            "severity": "error",
+            "expected": "mp4",
+            "actual": "mov,mp4,m4a,3gp,3g2,mj2"
+          },
+          {
+            "name": "video_stream_count",
+            "passed": true,
+            "severity": "error",
+            "expected": 1,
+            "actual": 1
+          },
+          {
+            "name": "video_codec",
+            "passed": true,
+            "severity": "error",
+            "expected": "h264",
+            "actual": "h264"
+          },
+          {
+            "name": "pix_fmt",
+            "passed": true,
+            "severity": "error",
+            "expected": "yuv420p",
+            "actual": "yuv420p"
+          },
+          {
+            "name": "resolution",
+            "passed": true,
+            "severity": "error",
+            "expected": "1280x720",
+            "actual": "1280x720"
+          },
+          {
+            "name": "fps",
+            "passed": true,
+            "severity": "error",
+            "expected": "24/1",
+            "actual": "24/1"
+          },
+          {
+            "name": "frame_count",
+            "passed": true,
+            "severity": "error",
+            "expected": "144 \u00b11",
+            "actual": 144
+          },
+          {
+            "name": "video_duration",
+            "passed": true,
+            "severity": "error",
+            "expected": "6.000000s \u00b11 frame",
+            "actual": "6.000000"
+          },
+          {
+            "name": "audio_present",
+            "passed": true,
+            "severity": "error",
+            "expected": false,
+            "actual": false
+          },
+          {
+            "name": "decodes_cleanly",
+            "passed": true,
+            "severity": "error",
+            "expected": [],
+            "actual": []
+          },
+          {
+            "name": "text_fits_safe_area",
+            "passed": true,
+            "severity": "error",
+            "expected": "all text inside the title-safe area",
+            "actual": "ok"
+          }
+        ],
+        "loudness": {
+          "integrated_lufs": null,
+          "true_peak_dbtp": null,
+          "loudness_range_lu": null,
+          "target": null
+        },
+        "text_layout": [
+          {
+            "id": "t000",
+            "lines": [
+              "Format fixture"
+            ],
+            "font_size": 65,
+            "x": 401,
+            "y": 312,
+            "width": 477,
+            "height": 96,
+            "safe_box": [
+              64,
+              36,
+              1216,
+              684
+            ],
+            "overflow": false,
+            "reason": ""
+          },
+          {
+            "id": "t001",
+            "lines": [
+              "A fictional format check."
+            ],
+            "font_size": 65,
+            "x": 242,
+            "y": 312,
+            "width": 795,
+            "height": 96,
+            "safe_box": [
+              64,
+              36,
+              1216,
+              684
+            ],
+            "overflow": false,
+            "reason": ""
+          },
+          {
+            "id": "t002",
+            "lines": [
+              "From the supplied brief"
+            ],
+            "font_size": 65,
+            "x": 257,
+            "y": 306,
+            "width": 765,
+            "height": 108,
+            "safe_box": [
+              64,
+              36,
+              1216,
+              684
+            ],
+            "overflow": false,
+            "reason": ""
+          },
+          {
+            "id": "t003",
+            "lines": [
+              "Format fixture"
+            ],
+            "font_size": 65,
+            "x": 401,
+            "y": 312,
+            "width": 477,
+            "height": 96,
+            "safe_box": [
+              64,
+              36,
+              1216,
+              684
+            ],
+            "overflow": false,
+            "reason": ""
+          }
+        ],
+        "measurements": {
+          "probe": {
+            "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+            "has_video": true,
+            "has_audio": false,
+            "is_still": false,
+            "width": 1280,
+            "height": 720,
+            "fps": "24/1",
+            "nb_frames": 144,
+            "video_codec": "h264",
+            "pix_fmt": "yuv420p",
+            "audio_codec": null,
+            "sample_rate": null,
+            "channels": null,
+            "video_streams": 1,
+            "audio_streams": 0,
+            "duration_s": "6.000000"
+          },
+          "black_segments": [
+            {
+              "start_s": 0.0,
+              "end_s": 5.958333,
+              "duration_s": 5.958333
+            }
+          ]
+        },
+        "warnings": [
+          "5.96s of near-black video detected"
+        ]
+      }
+    },
+    {
+      "artifact": "test_cr_018_default_production1\\creative-aafe63c04df3be4c9d5d\\render\\render.json",
+      "sha256": "56390e7c04d7b390671c8f1e12d86f3c48d2d3b8259d4fcb54251fd9497ec9a1",
+      "width": 720,
+      "height": 1280,
+      "fps": "24/1",
+      "duration_s": "6.000000",
+      "frames": 144,
+      "qc": {
+        "technical_pass": true,
+        "decision": "pending_core",
+        "note": "Technical file QC only (decode, timing, format, loudness measurements). It is not an evaluation of creative or advertising quality and does not accept the video: the decision belongs to core (Nikolay).",
+        "checked_file": "final.mp4",
+        "checks": [
+          {
+            "name": "container_mp4",
+            "passed": true,
+            "severity": "error",
+            "expected": "mp4",
+            "actual": "mov,mp4,m4a,3gp,3g2,mj2"
+          },
+          {
+            "name": "video_stream_count",
+            "passed": true,
+            "severity": "error",
+            "expected": 1,
+            "actual": 1
+          },
+          {
+            "name": "video_codec",
+            "passed": true,
+            "severity": "error",
+            "expected": "h264",
+            "actual": "h264"
+          },
+          {
+            "name": "pix_fmt",
+            "passed": true,
+            "severity": "error",
+            "expected": "yuv420p",
+            "actual": "yuv420p"
+          },
+          {
+            "name": "resolution",
+            "passed": true,
+            "severity": "error",
+            "expected": "720x1280",
+            "actual": "720x1280"
+          },
+          {
+            "name": "fps",
+            "passed": true,
+            "severity": "error",
+            "expected": "24/1",
+            "actual": "24/1"
+          },
+          {
+            "name": "frame_count",
+            "passed": true,
+            "severity": "error",
+            "expected": "144 \u00b11",
+            "actual": 144
+          },
+          {
+            "name": "video_duration",
+            "passed": true,
+            "severity": "error",
+            "expected": "6.000000s \u00b11 frame",
+            "actual": "6.000000"
+          },
+          {
+            "name": "audio_present",
+            "passed": true,
+            "severity": "error",
+            "expected": false,
+            "actual": false
+          },
+          {
+            "name": "decodes_cleanly",
+            "passed": true,
+            "severity": "error",
+            "expected": [],
+            "actual": []
+          },
+          {
+            "name": "text_fits_safe_area",
+            "passed": true,
+            "severity": "error",
+            "expected": "all text inside the title-safe area",
+            "actual": "ok"
+          }
+        ],
+        "loudness": {
+          "integrated_lufs": null,
+          "true_peak_dbtp": null,
+          "loudness_range_lu": null,
+          "target": null
+        },
+        "text_layout": [
+          {
+            "id": "t000",
+            "lines": [
+              "Format",
+              "fixture"
+            ],
+            "font_size": 115,
+            "x": 129,
+            "y": 492,
+            "width": 461,
+            "height": 296,
+            "safe_box": [
+              36,
+              64,
+              684,
+              1216
+            ],
+            "overflow": false,
+            "reason": ""
+          },
+          {
+            "id": "t001",
+            "lines": [
+              "A fictional",
+              "format",
+              "check."
+            ],
+            "font_size": 115,
+            "x": 48,
+            "y": 425,
+            "width": 624,
+            "height": 430,
+            "safe_box": [
+              36,
+              64,
+              684,
+              1216
+            ],
+            "overflow": false,
+            "reason": ""
+          },
+          {
+            "id": "t002",
+            "lines": [
+              "From the",
+              "supplied",
+              "brief"
+            ],
+            "font_size": 115,
+            "x": 80,
+            "y": 426,
+            "width": 560,
+            "height": 428,
+            "safe_box": [
+              36,
+              64,
+              684,
+              1216
+            ],
+            "overflow": false,
+            "reason": ""
+          },
+          {
+            "id": "t003",
+            "lines": [
+              "Format",
+              "fixture"
+            ],
+            "font_size": 115,
+            "x": 129,
+            "y": 492,
+            "width": 461,
+            "height": 296,
+            "safe_box": [
+              36,
+              64,
+              684,
+              1216
+            ],
+            "overflow": false,
+            "reason": ""
+          }
+        ],
+        "measurements": {
+          "probe": {
+            "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+            "has_video": true,
+            "has_audio": false,
+            "is_still": false,
+            "width": 720,
+            "height": 1280,
+            "fps": "24/1",
+            "nb_frames": 144,
+            "video_codec": "h264",
+            "pix_fmt": "yuv420p",
+            "audio_codec": null,
+            "sample_rate": null,
+            "channels": null,
+            "video_streams": 1,
+            "audio_streams": 0,
+            "duration_s": "6.000000"
+          },
+          "black_segments": []
+        },
+        "warnings": []
+      }
+    },
+    {
+      "artifact": "test_cr_018_default_production2\\creative-3cb1dcb2b798e772bb0c\\render\\render.json",
+      "sha256": "912b7307a26e119522de5a999d250135f78db461d151b68504027d783c06eb1d",
+      "width": 1024,
+      "height": 1024,
+      "fps": "24/1",
+      "duration_s": "6.000000",
+      "frames": 144,
+      "qc": {
+        "technical_pass": true,
+        "decision": "pending_core",
+        "note": "Technical file QC only (decode, timing, format, loudness measurements). It is not an evaluation of creative or advertising quality and does not accept the video: the decision belongs to core (Nikolay).",
+        "checked_file": "final.mp4",
+        "checks": [
+          {
+            "name": "container_mp4",
+            "passed": true,
+            "severity": "error",
+            "expected": "mp4",
+            "actual": "mov,mp4,m4a,3gp,3g2,mj2"
+          },
+          {
+            "name": "video_stream_count",
+            "passed": true,
+            "severity": "error",
+            "expected": 1,
+            "actual": 1
+          },
+          {
+            "name": "video_codec",
+            "passed": true,
+            "severity": "error",
+            "expected": "h264",
+            "actual": "h264"
+          },
+          {
+            "name": "pix_fmt",
+            "passed": true,
+            "severity": "error",
+            "expected": "yuv420p",
+            "actual": "yuv420p"
+          },
+          {
+            "name": "resolution",
+            "passed": true,
+            "severity": "error",
+            "expected": "1024x1024",
+            "actual": "1024x1024"
+          },
+          {
+            "name": "fps",
+            "passed": true,
+            "severity": "error",
+            "expected": "24/1",
+            "actual": "24/1"
+          },
+          {
+            "name": "frame_count",
+            "passed": true,
+            "severity": "error",
+            "expected": "144 \u00b11",
+            "actual": 144
+          },
+          {
+            "name": "video_duration",
+            "passed": true,
+            "severity": "error",
+            "expected": "6.000000s \u00b11 frame",
+            "actual": "6.000000"
+          },
+          {
+            "name": "audio_present",
+            "passed": true,
+            "severity": "error",
+            "expected": false,
+            "actual": false
+          },
+          {
+            "name": "decodes_cleanly",
+            "passed": true,
+            "severity": "error",
+            "expected": [],
+            "actual": []
+          },
+          {
+            "name": "text_fits_safe_area",
+            "passed": true,
+            "severity": "error",
+            "expected": "all text inside the title-safe area",
+            "actual": "ok"
+          }
+        ],
+        "loudness": {
+          "integrated_lufs": null,
+          "true_peak_dbtp": null,
+          "loudness_range_lu": null,
+          "target": null
+        },
+        "text_layout": [
+          {
+            "id": "t000",
+            "lines": [
+              "Format fixture"
+            ],
+            "font_size": 92,
+            "x": 175,
+            "y": 446,
+            "width": 673,
+            "height": 132,
+            "safe_box": [
+              51,
+              51,
+              973,
+              973
+            ],
+            "overflow": false,
+            "reason": ""
+          },
+          {
+            "id": "t001",
+            "lines": [
+              "A fictional format",
+              "check."
+            ],
+            "font_size": 92,
+            "x": 104,
+            "y": 393,
+            "width": 816,
+            "height": 238,
+            "safe_box": [
+              51,
+              51,
+              973,
+              973
+            ],
+            "overflow": false,
+            "reason": ""
+          },
+          {
+            "id": "t002",
+            "lines": [
+              "From the supplied",
+              "brief"
+            ],
+            "font_size": 92,
+            "x": 87,
+            "y": 393,
+            "width": 850,
+            "height": 238,
+            "safe_box": [
+              51,
+              51,
+              973,
+              973
+            ],
+            "overflow": false,
+            "reason": ""
+          },
+          {
+            "id": "t003",
+            "lines": [
+              "Format fixture"
+            ],
+            "font_size": 92,
+            "x": 175,
+            "y": 446,
+            "width": 673,
+            "height": 132,
+            "safe_box": [
+              51,
+              51,
+              973,
+              973
+            ],
+            "overflow": false,
+            "reason": ""
+          }
+        ],
+        "measurements": {
+          "probe": {
+            "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+            "has_video": true,
+            "has_audio": false,
+            "is_still": false,
+            "width": 1024,
+            "height": 1024,
+            "fps": "24/1",
+            "nb_frames": 144,
+            "video_codec": "h264",
+            "pix_fmt": "yuv420p",
+            "audio_codec": null,
+            "sample_rate": null,
+            "channels": null,
+            "video_streams": 1,
+            "audio_streams": 0,
+            "duration_s": "6.000000"
+          },
+          "black_segments": [
+            {
+              "start_s": 0.0,
+              "end_s": 1.5,
+              "duration_s": 1.5
+            },
+            {
+              "start_s": 4.5,
+              "end_s": 5.958333,
+              "duration_s": 1.458333
+            }
+          ]
+        },
+        "warnings": [
+          "2.96s of near-black video detected"
+        ]
+      }
+    },
+    {
+      "artifact": "test_ren_new_010_real_fraction0\\fractional-render\\render.json",
+      "sha256": "6587121152d10eafd9bbd123ee2e9b89c5bbbb66431e7823400e5b98c37844a5",
+      "width": 96,
+      "height": 64,
+      "fps": "24/1",
+      "duration_s": "1.500000",
+      "frames": 36,
+      "qc": {
+        "technical_pass": true,
+        "decision": "pending_core",
+        "note": "Technical file QC only (decode, timing, format, loudness measurements). It is not an evaluation of creative or advertising quality and does not accept the video: the decision belongs to core (Nikolay).",
+        "checked_file": "final.mp4",
+        "checks": [
+          {
+            "name": "container_mp4",
+            "passed": true,
+            "severity": "error",
+            "expected": "mp4",
+            "actual": "mov,mp4,m4a,3gp,3g2,mj2"
+          },
+          {
+            "name": "video_stream_count",
+            "passed": true,
+            "severity": "error",
+            "expected": 1,
+            "actual": 1
+          },
+          {
+            "name": "video_codec",
+            "passed": true,
+            "severity": "error",
+            "expected": "h264",
+            "actual": "h264"
+          },
+          {
+            "name": "pix_fmt",
+            "passed": true,
+            "severity": "error",
+            "expected": "yuv420p",
+            "actual": "yuv420p"
+          },
+          {
+            "name": "resolution",
+            "passed": true,
+            "severity": "error",
+            "expected": "96x64",
+            "actual": "96x64"
+          },
+          {
+            "name": "fps",
+            "passed": true,
+            "severity": "error",
+            "expected": "24/1",
+            "actual": "24/1"
+          },
+          {
+            "name": "frame_count",
+            "passed": true,
+            "severity": "error",
+            "expected": "36 \u00b11",
+            "actual": 36
+          },
+          {
+            "name": "video_duration",
+            "passed": true,
+            "severity": "error",
+            "expected": "1.500000s \u00b11 frame",
+            "actual": "1.500000"
+          },
+          {
+            "name": "audio_present",
+            "passed": true,
+            "severity": "error",
+            "expected": false,
+            "actual": false
+          },
+          {
+            "name": "decodes_cleanly",
+            "passed": true,
+            "severity": "error",
+            "expected": [],
+            "actual": []
+          }
+        ],
+        "loudness": {
+          "integrated_lufs": null,
+          "true_peak_dbtp": null,
+          "loudness_range_lu": null,
+          "target": null
+        },
+        "text_layout": [],
+        "measurements": {
+          "probe": {
+            "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+            "has_video": true,
+            "has_audio": false,
+            "is_still": false,
+            "width": 96,
+            "height": 64,
+            "fps": "24/1",
+            "nb_frames": 36,
+            "video_codec": "h264",
+            "pix_fmt": "yuv420p",
+            "audio_codec": null,
+            "sample_rate": null,
+            "channels": null,
+            "video_streams": 1,
+            "audio_streams": 0,
+            "duration_s": "1.500000"
+          },
+          "black_segments": []
+        },
+        "warnings": []
+      }
+    }
+  ],
+  "paid_provider_calls": 0,
+  "external_uploads": 0
+}
