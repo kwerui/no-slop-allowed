@@ -613,3 +613,25 @@ def test_server_caps_concurrency_and_diagnoses_500s(tmp_path, monkeypatch):
     finally:
         server.shutdown()
         server.server_close()
+
+
+# ── BE-037: integrity checks stream; no whole-file allocation ───────────────────────────────────────
+def test_integrity_hash_streams_large_files(tmp_path):
+    import hashlib
+    store = _store(tmp_path)
+    project = store.create_project({'text': 'big'})
+    big = tmp_path / 'big.bin'
+    with big.open('wb') as f:
+        for i in range(24):
+            f.write(bytes([i]) * (1024 * 1024))
+    asset = store.register_file(project['id'], big)
+    _, job_id = _job(store, text='other')
+    context = Context(store.root, job_id, store.claim(job_id), DEFAULTS)
+    context.project_id = project['id']
+    with patch.object(Path, 'read_bytes', side_effect=AssertionError('whole-file read')):
+        found, path = context.verified_path(asset['id'])
+    digest = hashlib.sha256()
+    with big.open('rb') as f:
+        for block in iter(lambda: f.read(1 << 20), b''):
+            digest.update(block)
+    assert found['sha256'] == digest.hexdigest() and path.stat().st_size == 24 * 1024 * 1024
