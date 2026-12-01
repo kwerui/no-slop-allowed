@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: OPEN=90, PARTIAL=5, VERIFIED=15.
+Status totals: OPEN=88, PARTIAL=5, VERIFIED=17.
 
 ## Checkpoints
 
@@ -48,6 +48,17 @@ Tested source SHA: `c09da776f7e5a9aa81fa2bcbf82ad704051ffb90`. Result: **211 own
 - Remaining B adaptations: explicit audio intent/permitted text, preserve keyframe reports, full requirement cache binding and W1 child-candidate factory.
 - Core W2 does not establish complete temporal action ranges; B must not treat a sampled time_s as proof a trim preserves the complete action.
 
+### W2 production intent and immutable localized repair
+
+Tested source SHA: `9bb293e8730af5c718a2de1e3d63c2e164fc5218`. Result: **237 passed in 35.15s**.
+- Exact W2 checkpoint consumed: 39bfb7517daa902a77f9364ab2ac1aaeaa08dc0b (implementation 33aba18).
+- New typed fields: Shot.audio_intent and permitted_text; all required supplied facts remain overlay-bound.
+- Both keyframe and clip reports are preserved by report_id with exact source hashes; existing evaluator inventory remains Agent A-owned.
+- Actual local repair proof: docs/recovery/agent_b_evidence/W2_LOCAL_REPAIR.json.
+- Parent cut sha256 5f08149e250289b68c243e7e72a54e81f867f25e56951c547da9a4c37aefa628; child c825f1081aa6f3e50458f1140d4cc9fb1d763286abb23c932cd90f35dc106ce7.
+- Extracted and visually inspected child overlay frame at 3.5s: exact revised copy rendered. No listening or independent creative-quality judgement claimed.
+- Handoff dependency: real action-range evidence and forthcoming Backend API W6. No direct chat transport to Agent A is available; checkpoint handoff is published here.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -56,7 +67,7 @@ Tested source SHA: `c09da776f7e5a9aa81fa2bcbf82ad704051ffb90`. Result: **211 own
 | AG-006 | OPEN | `agent/planner.py` (line unverified) | Current source anchor and applicability require verification |
 | AG-007 | OPEN | `agent/planner.py` (line unverified) | Current source anchor and applicability require verification |
 | AG-008 | OPEN | `agent/planner.py` (line unverified) | Current source anchor and applicability require verification |
-| CR-001 | OPEN | `creative/__init__.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-001 | VERIFIED | `creative/production.py:124` | No paid model capability or artistic improvement claimed. Cache invalidation is conservative when any plan requirement changes. |
 | CR-002 | OPEN | `creative/animatic.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-003 | PARTIAL | `creative/media.py:24` | Renderer process-tree helper adaptation remains outstanding; small synchronous cache reads remain. |
 | CR-004 | OPEN | `creative/experiments/prepare_flower_pilot.py` (line unverified) | Current source anchor and applicability require verification |
@@ -74,14 +85,14 @@ Tested source SHA: `c09da776f7e5a9aa81fa2bcbf82ad704051ffb90`. Result: **211 own
 | CR-016 | OPEN | `creative/planning_examples.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-017 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-018 | VERIFIED | `creative/production.py:350` | Artistic composition and intentional framing are separate checks. |
-| CR-019 | PARTIAL | `creative/production.py:191` | Hash/intent/evaluator-bound reuse already exists, but W1 requirement/applicability identity must still be consumed. |
+| CR-019 | VERIFIED | `creative/production.py:182` | No paid model capability or artistic improvement claimed. Cache invalidation is conservative when any plan requirement changes. |
 | CR-020 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-021 | VERIFIED | `creative/media.py:130` | HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed. |
 | CR-022 | PARTIAL | `creative/production.py:251` | Stable in-process IDs and unknown-outcome nonresubmission are tested; persisted restart journal depends on W1. |
 | CR-023 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-024 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-025 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
-| CR-026 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-026 | PARTIAL | `creative/production.py:543` | Full-cut protection/approval and audio-only repair remain outstanding. |
 | CR-027 | OPEN | `creative/reference_edit.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-028 | OPEN | `creative/research.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-029 | VERIFIED | `creative/research.py:22` | Approved source discovery is still bounded supplied-source collection, not autonomous discovery. |
@@ -175,6 +186,16 @@ Current source: `agent/planner.py:106`. Implementation commit: `03a551107ceba002
 - Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
 - Remaining: Advisory comparison is not empirical artistic-quality evidence.
 
+### CR-001 — VERIFIED
+
+Current source: `creative/production.py:124`. Implementation commit: `9bb293e8730af5c718a2de1e3d63c2e164fc5218`.
+- Reproduction: Six deterministic regressions failed at 708d6c2 before the fix: requirement-cache collision, absent still evidence, sampled-range trim, lost parent metadata, mixed-target instruction leak and missing typed silence.; Real overlay repair: parent and child decoded with technical QC; 144 frames each; parent and child cut hashes differ; all approved photo/audio asset IDs and hashes unchanged.
+- Root cause: Target/global instruction ambiguity, incomplete cache requirement projection and direct Candidate construction bypassed published contracts.
+- Implementation: Scope instructions to exact stage; bind cache decisions to canonical plan hash plus W2 checkpoint; preserve keyframe and motion reports; use W1 derive_child with unchanged assets and cumulative provenance.
+- Regression: `tests/test_creative_planning.py`, `tests/test_creative_production.py`, `tests/test_production_rendering.py`
+- Actual result: 237 planning/production/I-O/rendering and W1/W2 contract tests passed in 35.15s. Real repair alone passed in 11.43s.
+- Remaining: No paid model capability or artistic improvement claimed. Cache invalidation is conservative when any plan requirement changes.
+
 ### CR-003 — PARTIAL
 
 Current source: `creative/media.py:24`. Implementation commit: `c09da776f7e5a9aa81fa2bcbf82ad704051ffb90`.
@@ -245,15 +266,15 @@ Current source: `creative/production.py:350`. Implementation commit: `7a60f8537a
 - Actual result: 3 aspect cases passed in the 189-test owned suite
 - Remaining: Artistic composition and intentional framing are separate checks.
 
-### CR-019 — PARTIAL
+### CR-019 — VERIFIED
 
-Current source: `creative/production.py:191`. Implementation commit: `ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945`.
-- Reproduction: Reviewed current source and existing regression suite at ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945
-- Root cause: Part of the baseline observation was addressed after the recorded audit head; remaining behavior still needs the new contract/runner.
-- Implementation: Existing ac69a8f behavior retained; no closure claimed.
-- Regression: `tests/test_creative_production.py`
-- Actual result: 50 production tests passed within the 175-test W0 suite
-- Remaining: Hash/intent/evaluator-bound reuse already exists, but W1 requirement/applicability identity must still be consumed.
+Current source: `creative/production.py:182`. Implementation commit: `9bb293e8730af5c718a2de1e3d63c2e164fc5218`.
+- Reproduction: Six deterministic regressions failed at 708d6c2 before the fix: requirement-cache collision, absent still evidence, sampled-range trim, lost parent metadata, mixed-target instruction leak and missing typed silence.; Real overlay repair: parent and child decoded with technical QC; 144 frames each; parent and child cut hashes differ; all approved photo/audio asset IDs and hashes unchanged.
+- Root cause: Target/global instruction ambiguity, incomplete cache requirement projection and direct Candidate construction bypassed published contracts.
+- Implementation: Scope instructions to exact stage; bind cache decisions to canonical plan hash plus W2 checkpoint; preserve keyframe and motion reports; use W1 derive_child with unchanged assets and cumulative provenance.
+- Regression: `tests/test_creative_planning.py`, `tests/test_creative_production.py`, `tests/test_production_rendering.py`
+- Actual result: 237 planning/production/I-O/rendering and W1/W2 contract tests passed in 35.15s. Real repair alone passed in 11.43s.
+- Remaining: No paid model capability or artistic improvement claimed. Cache invalidation is conservative when any plan requirement changes.
 
 ### CR-021 — VERIFIED
 
@@ -274,6 +295,16 @@ Current source: `creative/production.py:251`. Implementation commit: `ac69a8f7ce
 - Regression: `tests/test_creative_production.py`
 - Actual result: 50 production tests passed within the 175-test W0 suite
 - Remaining: Stable in-process IDs and unknown-outcome nonresubmission are tested; persisted restart journal depends on W1.
+
+### CR-026 — PARTIAL
+
+Current source: `creative/production.py:543`. Implementation commit: `9bb293e8730af5c718a2de1e3d63c2e164fc5218`.
+- Reproduction: Six deterministic regressions failed at 708d6c2 before the fix: requirement-cache collision, absent still evidence, sampled-range trim, lost parent metadata, mixed-target instruction leak and missing typed silence.; Real overlay repair: parent and child decoded with technical QC; 144 frames each; parent and child cut hashes differ; all approved photo/audio asset IDs and hashes unchanged.
+- Root cause: Target/global instruction ambiguity, incomplete cache requirement projection and direct Candidate construction bypassed published contracts.
+- Implementation: Scope instructions to exact stage; bind cache decisions to canonical plan hash plus W2 checkpoint; preserve keyframe and motion reports; use W1 derive_child with unchanged assets and cumulative provenance.
+- Regression: `tests/test_creative_planning.py`, `tests/test_creative_production.py`, `tests/test_production_rendering.py`
+- Actual result: 237 planning/production/I-O/rendering and W1/W2 contract tests passed in 35.15s. Real repair alone passed in 11.43s.
+- Remaining: Full-cut protection/approval and audio-only repair remain outstanding.
 
 ### CR-029 — VERIFIED
 

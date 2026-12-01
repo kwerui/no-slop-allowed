@@ -87,20 +87,27 @@
     {
       "id": "CR-001",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`creative/__init__.py`",
-      "current_file": "creative/__init__.py",
-      "current_line": null,
+      "current_file": "creative/production.py",
+      "current_line": 124,
       "observation": "General repair instructions may leak into unrelated scenes.",
       "required_change": "Pass only typed instructions for exact shot/object/stage.",
       "acceptance": "Unrelated prompt and media hashes unchanged.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Six deterministic regressions failed at 708d6c2 before the fix: requirement-cache collision, absent still evidence, sampled-range trim, lost parent metadata, mixed-target instruction leak and missing typed silence.",
+        "Real overlay repair: parent and child decoded with technical QC; 144 frames each; parent and child cut hashes differ; all approved photo/audio asset IDs and hashes unchanged."
+      ],
+      "root_cause": "Target/global instruction ambiguity, incomplete cache requirement projection and direct Candidate construction bypassed published contracts.",
+      "implementation": "Scope instructions to exact stage; bind cache decisions to canonical plan hash plus W2 checkpoint; preserve keyframe and motion reports; use W1 derive_child with unchanged assets and cumulative provenance.",
+      "regression_test_paths": [
+        "tests/test_creative_planning.py",
+        "tests/test_creative_production.py",
+        "tests/test_production_rendering.py"
+      ],
+      "actual_test_result": "237 planning/production/I-O/rendering and W1/W2 contract tests passed in 35.15s. Real repair alone passed in 11.43s.",
+      "commit_sha": "9bb293e8730af5c718a2de1e3d63c2e164fc5218",
+      "remaining_limitation": "No paid model capability or artistic improvement claimed. Cache invalidation is conservative when any plan requirement changes."
     },
     {
       "id": "CR-002",
@@ -448,24 +455,27 @@
     {
       "id": "CR-019",
       "priority": "P0",
-      "status": "PARTIAL",
+      "status": "VERIFIED",
       "baseline_source": "`creative/production.py`",
       "current_file": "creative/production.py",
-      "current_line": 191,
+      "current_line": 182,
       "observation": "Keyframes/clips checked repeatedly without changes.",
       "required_change": "Reuse exact hash-bound reports and invalidate only changed evidence.",
       "acceptance": "Unchanged media evaluated once per requirement/evaluator version.",
       "reproduction_evidence": [
-        "Reviewed current source and existing regression suite at ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945"
+        "Six deterministic regressions failed at 708d6c2 before the fix: requirement-cache collision, absent still evidence, sampled-range trim, lost parent metadata, mixed-target instruction leak and missing typed silence.",
+        "Real overlay repair: parent and child decoded with technical QC; 144 frames each; parent and child cut hashes differ; all approved photo/audio asset IDs and hashes unchanged."
       ],
-      "root_cause": "Part of the baseline observation was addressed after the recorded audit head; remaining behavior still needs the new contract/runner.",
-      "implementation": "Existing ac69a8f behavior retained; no closure claimed.",
+      "root_cause": "Target/global instruction ambiguity, incomplete cache requirement projection and direct Candidate construction bypassed published contracts.",
+      "implementation": "Scope instructions to exact stage; bind cache decisions to canonical plan hash plus W2 checkpoint; preserve keyframe and motion reports; use W1 derive_child with unchanged assets and cumulative provenance.",
       "regression_test_paths": [
-        "tests/test_creative_production.py"
+        "tests/test_creative_planning.py",
+        "tests/test_creative_production.py",
+        "tests/test_production_rendering.py"
       ],
-      "actual_test_result": "50 production tests passed within the 175-test W0 suite",
-      "commit_sha": "ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945",
-      "remaining_limitation": "Hash/intent/evaluator-bound reuse already exists, but W1 requirement/applicability identity must still be consumed."
+      "actual_test_result": "237 planning/production/I-O/rendering and W1/W2 contract tests passed in 35.15s. Real repair alone passed in 11.43s.",
+      "commit_sha": "9bb293e8730af5c718a2de1e3d63c2e164fc5218",
+      "remaining_limitation": "No paid model capability or artistic improvement claimed. Cache invalidation is conservative when any plan requirement changes."
     },
     {
       "id": "CR-020",
@@ -588,20 +598,27 @@
     {
       "id": "CR-026",
       "priority": "P0",
-      "status": "OPEN",
+      "status": "PARTIAL",
       "baseline_source": "`creative/production.py: revision_scope`",
       "current_file": "creative/production.py",
-      "current_line": null,
+      "current_line": 543,
       "observation": "full_cut can rerender all shots.",
       "required_change": "Require explicit full-cut scope, reason, protection and budget.",
       "acceptance": "Local repair cannot expand to full_cut implicitly.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Six deterministic regressions failed at 708d6c2 before the fix: requirement-cache collision, absent still evidence, sampled-range trim, lost parent metadata, mixed-target instruction leak and missing typed silence.",
+        "Real overlay repair: parent and child decoded with technical QC; 144 frames each; parent and child cut hashes differ; all approved photo/audio asset IDs and hashes unchanged."
+      ],
+      "root_cause": "Target/global instruction ambiguity, incomplete cache requirement projection and direct Candidate construction bypassed published contracts.",
+      "implementation": "Scope instructions to exact stage; bind cache decisions to canonical plan hash plus W2 checkpoint; preserve keyframe and motion reports; use W1 derive_child with unchanged assets and cumulative provenance.",
+      "regression_test_paths": [
+        "tests/test_creative_planning.py",
+        "tests/test_creative_production.py",
+        "tests/test_production_rendering.py"
+      ],
+      "actual_test_result": "237 planning/production/I-O/rendering and W1/W2 contract tests passed in 35.15s. Real repair alone passed in 11.43s.",
+      "commit_sha": "9bb293e8730af5c718a2de1e3d63c2e164fc5218",
+      "remaining_limitation": "Full-cut protection/approval and audio-only repair remain outstanding."
     },
     {
       "id": "CR-027",
@@ -2137,7 +2154,35 @@
         "Remaining B adaptations: explicit audio intent/permitted text, preserve keyframe reports, full requirement cache binding and W1 child-candidate factory.",
         "Core W2 does not establish complete temporal action ranges; B must not treat a sampled time_s as proof a trim preserves the complete action."
       ]
+    },
+    {
+      "package": "W2 production intent and immutable localized repair",
+      "tested_sha": "9bb293e8730af5c718a2de1e3d63c2e164fc5218",
+      "result": "237 passed in 35.15s",
+      "evidence": [
+        "Exact W2 checkpoint consumed: 39bfb7517daa902a77f9364ab2ac1aaeaa08dc0b (implementation 33aba18).",
+        "New typed fields: Shot.audio_intent and permitted_text; all required supplied facts remain overlay-bound.",
+        "Both keyframe and clip reports are preserved by report_id with exact source hashes; existing evaluator inventory remains Agent A-owned.",
+        "Actual local repair proof: docs/recovery/agent_b_evidence/W2_LOCAL_REPAIR.json.",
+        "Parent cut sha256 5f08149e250289b68c243e7e72a54e81f867f25e56951c547da9a4c37aefa628; child c825f1081aa6f3e50458f1140d4cc9fb1d763286abb23c932cd90f35dc106ce7.",
+        "Extracted and visually inspected child overlay frame at 3.5s: exact revised copy rendered. No listening or independent creative-quality judgement claimed.",
+        "Handoff dependency: real action-range evidence and forthcoming Backend API W6. No direct chat transport to Agent A is available; checkpoint handoff is published here."
+      ]
     }
   ],
-  "shared_contract_checkpoint": "39bfb7517daa902a77f9364ab2ac1aaeaa08dc0b"
+  "shared_contract_checkpoint": "39bfb7517daa902a77f9364ab2ac1aaeaa08dc0b",
+  "new_findings": [
+    {
+      "id": "B-NEW-001",
+      "status": "VERIFIED",
+      "current_file": "creative/production.py",
+      "current_line": 137,
+      "root_cause": "A sampled CheckResult.time_s was treated as a complete action interval and could authorize trimming away the actual action.",
+      "implementation": "Only explicit observed.action_range_s can authorize a crop; require subject and camera ranges when both are mandatory. No crop preserves the entire original interval.",
+      "regression_test_path": "tests/test_creative_production.py::test_cr_complete_action_cannot_be_inferred_from_sampled_time_range",
+      "actual_result": "Reproduced before fix; passed after fix in 237-test checkpoint.",
+      "commit_sha": "9bb293e8730af5c718a2de1e3d63c2e164fc5218",
+      "remaining_limitation": "Agent A must supply verified complete action ranges for real crops; sampled-frame judgements remain insufficient."
+    }
+  ]
 }
