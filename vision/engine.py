@@ -830,8 +830,8 @@ def measure(
             moge_tc = escalate_shot_geometry_moge(frames_vlm, work, tag=candidate.candidate_id[:8])
             if moge_tc is not None:
                 raw_tcs.append(moge_tc)
-                fov_delta = float(moge_tc.get("result", {}).get("fov_delta_deg") or 0.0)
-                if fov_delta > 18.0 and intent.camera_motion_intent != "dynamic":
+                fov_delta = moge_tc.get("result", {}).get("fov_delta_deg")      # None = < 2 measurements
+                if fov_delta is not None and float(fov_delta) > 18.0 and intent.camera_motion_intent != "dynamic":
                     geom_only_score = _clamp01(geom_only_score - 0.15)
 
         vlm_res = None
@@ -870,15 +870,19 @@ def measure(
             if "error" not in vlm_res.tool_call.get("result", {}):
                 # Note: on-screen text OCR of PLANNED captions is owned by Nikolay's textcheck/;
                 # vision judges in-scene lettering, anatomy, plastic look and cross-shot consistency.
-                physics_only_score = _clamp01(0.65 * physics_only_score + 0.35 * vlm_res.physical_plausibility)
-                comp_score_final = _clamp01(0.70 * comp_score_final + 0.30 * vlm_res.composition_appeal)
-                vlm_severe_slop = vlm_res.severe_slop
+                # only measured values contribute; a missing VLM field is not a pass (VIS-003/004)
+                if vlm_res.physical_plausibility is not None:
+                    physics_only_score = _clamp01(0.65 * physics_only_score + 0.35 * vlm_res.physical_plausibility)
+                if vlm_res.composition_appeal is not None:
+                    comp_score_final = _clamp01(0.70 * comp_score_final + 0.30 * vlm_res.composition_appeal)
+                vlm_severe_slop = bool(vlm_res.severe_slop)
                 if vlm_res.defects:
                     vlm_defect_notes = " | vlm: " + "; ".join(vlm_res.defects[:3])
                 if vlm_res.shots:
                     shot_scores = [s["score"] for s in vlm_res.shots]
-                    cc = vlm_res.character_consistency if vlm_res.character_consistency is not None else 1.0
-                    agg = (0.6 * (sum(shot_scores) / len(shot_scores)) + 0.4 * min(shot_scores)) * (0.85 + 0.15 * cc)
+                    cc = vlm_res.character_consistency          # None = unknown: no consistency credit
+                    agg = (0.6 * (sum(shot_scores) / len(shot_scores)) + 0.4 * min(shot_scores)) * (
+                        0.85 + 0.15 * cc if cc is not None else 0.85)
                     agg = _clamp01(agg)
                     worst = min(vlm_res.shots, key=lambda s: s["score"])
                     slop_checks.append(

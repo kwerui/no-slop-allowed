@@ -114,13 +114,15 @@ def escalate_shot_geometry_moge(
                 break
 
     dur_ms = int(round((time.perf_counter() - t0) * 1000))
-    fov_delta = abs(fovs[-1] - fovs[0]) if len(fovs) >= 2 else 0.0
+    fov_delta = abs(fovs[-1] - fovs[0]) if len(fovs) >= 2 else None   # < 2 measurements: unknown (VIS-015)
     return {
         "tool": MOGE_ENDPOINT,
         "arguments": {"keyframes": len(idxs)},
         "result": {
             "fov_estimates_deg": [round(f, 2) for f in fovs],
-            "fov_delta_deg": round(fov_delta, 2),
+            "fov_delta_deg": None if fov_delta is None else round(fov_delta, 2),
+            "fov_delta_reason": None if fov_delta is not None else
+            f"insufficient data: {len(fovs)} FoV measurement(s), need 2",
             "errors": errors[:2],
         },
         "duration_ms": dur_ms,

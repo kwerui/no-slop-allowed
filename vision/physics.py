@@ -480,7 +480,7 @@ def analyze_geometry_and_motion(
                 )
 
     mean_tracks = float(np.mean(tracked_counts)) if tracked_counts else 0.0
-    mean_inliers = float(np.mean(inlier_ratios)) if inlier_ratios else 1.0
+    mean_inliers = float(np.mean(inlier_ratios)) if inlier_ratios else None   # no data != ideal (VIS-014)
     med_reproj = float(np.median(reproj_medians)) if reproj_medians else 0.0
     p90_reproj = float(np.percentile(reproj_p90s, 90)) if reproj_p90s else 0.0
     max_warp = float(np.percentile(warp_scores, 90)) if warp_scores else 0.0
@@ -544,8 +544,8 @@ def analyze_geometry_and_motion(
     c_agreement = 0.9 if len(distinct_classes) != 1 else 0.72
     combined_conf = round(c_model * c_support * c_agreement * c_applicability, 4)
 
-    if specular_fraction > 0.42 or (t_len > 1 and mean_tracks < 10):
-        status: PhysicalStatus = "abstain"
+    if specular_fraction > 0.42 or (t_len > 1 and (mean_tracks < 10 or mean_inliers is None)):
+        status: PhysicalStatus = "abstain"          # VIS-014: no inlier data = no geometry verdict
     elif len(distinct_classes) >= 2 and any(v.severity >= 0.65 for v in violations):
         status = "likely_impossible"
     elif max_warp >= 0.72 and mean_tracks >= 50:
@@ -561,7 +561,7 @@ def analyze_geometry_and_motion(
         vertical_plumb_dev_deg=vert_plumb_deg,
         vanishing_consistency=vp_cons,
         tracked_points_mean=round(mean_tracks, 2),
-        static_inlier_ratio=round(mean_inliers, 4),
+        static_inlier_ratio=None if mean_inliers is None else round(mean_inliers, 4),
         reprojection_median_px=round(med_reproj, 3),
         reprojection_p90_px=round(p90_reproj, 3),
         non_rigid_warp_score=round(max_warp, 4),

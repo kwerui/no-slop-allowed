@@ -129,6 +129,7 @@ class SpendingPolicy:
     unknown_cost_usd: float = 1.0
     max_requests: int | None = None     # billable submissions + uploads admitted by this gateway (CORE-024)
     allow_unpriced: bool = False        # admit a call without a verified price at unknown_cost_usd (CORE-023)
+    purpose: str = "production"         # production | diagnostic | test; allow_unpriced never in production
 
     def __post_init__(self):
         """Strict finite, non-negative values (CORE-026): NaN/inf/negative fail closed."""
@@ -146,6 +147,11 @@ class SpendingPolicy:
             raise ValueError("SpendingPolicy.max_requests must be a non-negative integer")
         if self.paid_authorized and self.max_total_usd is None:
             raise ValueError("paid authorization needs a finite max_total_usd")
+        if self.purpose not in RUN_PURPOSES:
+            raise ValueError(f"SpendingPolicy.purpose must be one of {RUN_PURPOSES}, got {self.purpose!r}")
+        if self.allow_unpriced and self.purpose == "production":
+            raise ValueError("allow_unpriced is only for explicitly diagnostic/test runs: production fails closed "
+                             "when a verified cost bound is unavailable")
 
     @classmethod
     def from_env(cls, **override) -> "SpendingPolicy":
@@ -163,6 +169,9 @@ class SpendingPolicy:
             kw["max_requests"] = int(req) if req == req and req >= 0 and req == int(req) else -1
         if _env_bool("SLON_ALLOW_UNPRICED"):
             kw["allow_unpriced"] = True
+        purpose = os.environ.get("SLON_RUN_PURPOSE", "").strip().lower()
+        if purpose:
+            kw["purpose"] = purpose
         kw.update({k: v for k, v in override.items() if v is not None})
         if kw.get("max_total_usd") is None and not kw.get("paid_authorized"):
             kw["max_total_usd"] = 0.0
@@ -172,7 +181,10 @@ class SpendingPolicy:
         return {"paid_authorized": self.paid_authorized, "uploads_authorized": self.uploads_authorized,
                 "max_total_usd": self.max_total_usd, "max_call_usd": self.max_call_usd,
                 "unknown_cost_usd": self.unknown_cost_usd, "max_requests": self.max_requests,
-                "allow_unpriced": self.allow_unpriced}
+                "allow_unpriced": self.allow_unpriced, "purpose": self.purpose}
+
+
+RUN_PURPOSES = ("production", "diagnostic", "test")
 
 
 def charged_usd(a: ProviderAttempt, unknown_cost: float) -> float:
@@ -489,8 +501,8 @@ class ProviderGateway:
         if est is None and not sp.allow_unpriced:
             return self._emit(ProviderAttempt(**base, attempt=n, state="skipped_budget", ended_at=now_iso(),
                                               error="no verified cost bound for this request; refused (give a "
-                                                    "verified cost_estimate_usd, or SLON_ALLOW_UNPRICED=1 to "
-                                                    "admit it at unknown_cost_usd)"))
+                                                    "verified cost_estimate_usd; unpriced admission exists only for "
+                                                    "diagnostic/test runs)"))
         if sp.max_requests is not None and self.admitted_requests >= sp.max_requests:
             return self._emit(ProviderAttempt(**base, attempt=n, state="skipped_budget", ended_at=now_iso(),
                                               error=f"request limit {sp.max_requests} reached"))

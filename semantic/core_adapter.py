@@ -92,7 +92,10 @@ def _preservation_evidence(
     preserved: list[Preservation] = []
     unavailable: list[dict[str, str]] = []
     calls: list[ToolCall] = []
+    from core.requirements import must_keep_kind
     for element in plan.must_keep:
+        if must_keep_kind(element, plan) == "text":
+            continue                                   # SEM-002: text/facts are OCR-verified, not masked
         layer = _matching_layer(element, layers)
         if layer is None:
             unavailable.append({"element": element, "reason": "no locked mask matched requested element"})

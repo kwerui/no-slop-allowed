@@ -49,7 +49,10 @@ def main(argv=None) -> int:
                    help="allow uploading local reference/candidate assets to the provider")
     r.add_argument("--max-requests", type=int, help="hard limit on billable requests + uploads (needed with paid)")
     r.add_argument("--allow-unpriced", action="store_true", default=None,
-                   help="admit paid calls without a verified price at SLON_UNKNOWN_COST_USD each")
+                   help="diagnostic only (needs --diagnostic): admit paid calls without a verified price "
+                        "at SLON_UNKNOWN_COST_USD each")
+    r.add_argument("--diagnostic", action="store_true", default=None,
+                   help="mark the run as diagnostic (not production); required for --allow-unpriced")
     r.add_argument("--planning-model", help="authorized live planning model (else SLON_PLANNING_MODEL)")
     r.add_argument("--max-concurrent-runs", type=int, default=None, help="briefs running at once (default 4)")
     r.add_argument("--allow-stubs", action="store_true",
@@ -60,6 +63,7 @@ def main(argv=None) -> int:
             budget_s=a.budget_min * 60, max_rounds=a.max_rounds, paid_authorized=a.authorize_paid,
             uploads_authorized=a.authorize_uploads, max_spend_usd=a.max_spend_usd, max_call_usd=a.max_call_usd,
             max_requests=a.max_requests, allow_unpriced=a.allow_unpriced, planning_model=a.planning_model,
+            purpose="diagnostic" if a.diagnostic else None,
             offline_planner=a.offline_planner or None, stub=a.stub, seed=a.seed,
             max_concurrent_runs=a.max_concurrent_runs)
     except (ConfigError, ValueError) as e:

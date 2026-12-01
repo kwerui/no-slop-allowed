@@ -47,6 +47,53 @@ def overlays(plan: Plan) -> list[tuple[Any, Any, float, float]]:
     return out
 
 
+GENERATIVE = ("generated_video", "generated_still", "unspecified")   # unspecified legacy shots are generated
+
+
+def _required_facts(plan: Plan):
+    return [f for f in plan.facts if f.required and not f.inferred]
+
+
+def expected_inventory(plan: Plan) -> list[str]:
+    """CORE-030: every mandatory check id an advertisement report must contain before its verdict can be PASS
+    (beyond technical/delivery/motion/audio). A report that omits any of them is NOT_VERIFIED, never PASS.
+
+    - each planned overlay: the spec check (text asserts the supplied facts) and the rendered OCR check;
+    - each supplied required fact: a coverage check (it is carried by an overlay and so verifiable);
+    - each must_keep item: a preservation/compliance check;
+    - each shot with identities/references: hash-bound identity evidence;
+    - each generative shot: the unexpected-text check (TXT-005)."""
+    ids: list[str] = []
+    for s, o, *_ in overlays(plan):
+        ids += [f"fact:spec:{o.overlay_id}@{s.shot_id}", f"text:rendered:{o.overlay_id}@{s.shot_id}"]
+    ids += [f"fact:coverage:{f.fact_id}" for f in _required_facts(plan)]
+    ids += [f"preservation:{i}" for i in dict.fromkeys(plan.must_keep)]
+    for s in plan.shots:
+        if s.identity_ids or s.reference_ids:
+            ids.append(f"identity@{s.shot_id}")
+        if s.modality in GENERATIVE:
+            ids.append(f"text:unexpected@{s.shot_id}")
+    return list(dict.fromkeys(ids))
+
+
+def ocr_sample_plan(plan: Plan, max_frames: int) -> tuple[list[float], list[float]]:
+    """(admitted, refused) OCR frame times. Overlay samples (20/50/80 % of each interval) come first; each
+    generative shot not already sampled by an overlay frame gets its midpoint (TXT-005). At most `max_frames`
+    distinct frames are admitted; the rest are refused and their checks stay NOT_VERIFIED."""
+    start = _shot_start(plan)
+    want = sorted({round(a + (b - a) * f, 2) for _, _, a, b in overlays(plan) for f in (0.2, 0.5, 0.8)})
+    probes = []
+    for s in plan.shots:
+        if s.modality not in GENERATIVE:
+            continue
+        a, b = start[s.shot_id], start[s.shot_id] + s.duration_s
+        if not any(a <= t <= b for t in want):
+            probes.append(round(a + s.duration_s / 2, 2))
+    ordered = list(dict.fromkeys([*want, *probes]))
+    cap = max(0, int(max_frames))
+    return ordered[:cap], ordered[cap:]
+
+
 def inventory(plan: Plan, brief=None) -> list[Requirement]:
     """Every requirement a certified advertisement must satisfy (documentation + traceability)."""
     req = [Requirement(requirement_id=r, kind="technical") for r in
@@ -144,15 +191,68 @@ def visual_checks(visual, candidate_id: str) -> list[CheckResult]:
     return out
 
 
-def preservation_checks(semantic, plan: Plan, candidate_id: str) -> list[CheckResult]:
-    """Per-item must_keep evidence (QUA-002). Missing item = NOT_VERIFIED; drifted/lost = FAIL."""
+def must_keep_kind(item: str, plan: Plan) -> str:
+    """'text' for a fact/price/wording requirement (verified by exact OCR text checks, never by a mask),
+    'visual' for an object/person/logo identity (SEM-002)."""
+    low = item.casefold().strip()
+    if textmatch.money(item) or any(ch.isdigit() for ch in item):
+        return "text"
+    for f in plan.facts:
+        if low and low in (f.value or "").casefold():
+            return "text"
+    for _, o, *_ in overlays(plan):
+        if low and low in o.text.casefold() and len(low) > 3:
+            return "text"
+    return "visual"
+
+
+def _identity_covered(item: str, plan: Plan) -> bool:
+    low = item.casefold().strip()
+    return any(low in (i.casefold() for i in (s.identity_ids + s.reference_ids)) for s in plan.shots)
+
+
+def preservation_checks(semantic, plan: Plan, candidate_id: str, candidate=None) -> list[CheckResult]:
+    """Per-item must_keep evidence (QUA-002). Missing item = NOT_VERIFIED; drifted/lost = FAIL.
+
+    SEM-001: preservation compares a revision with its parent. An *initial* candidate has no parent, so its
+    must_keep items are checked as reference compliance by the identity checks; an item that no identity
+    requirement covers stays NOT_VERIFIED (never silently passed).
+    SEM-002: text/fact items are verified by the exact OCR text checks, never by a segmentation mask."""
     items = list(dict.fromkeys(plan.must_keep))
     if not items:
         return []
+    initial = candidate is not None and getattr(candidate, "parent_id", None) is None
+    out_typed = []
+    visual = []
+    for i in items:
+        rid = [f"preservation:{i}"]
+        if must_keep_kind(i, plan) == "text":
+            covered = any(i.casefold() in o.text.casefold() or textmatch.match(i, o.text)[0]
+                          for _, o, *_ in overlays(plan))
+            out_typed.append(_c(f"preservation:{i}", "preservation", "NOT_APPLICABLE" if covered else "NOT_VERIFIED",
+                                requirement_ids=rid, method="routing",
+                                reason=("text/fact requirement: verified by the exact OCR overlay checks" if covered
+                                        else "text/fact requirement is not rendered by any planned overlay"),
+                                suggestion=None if covered else CorrectionSuggestion(
+                                    operation="none", instructions=f"plan an overlay that states: {i}")))
+        elif initial:
+            covered = _identity_covered(i, plan)
+            out_typed.append(_c(f"preservation:{i}", "preservation", "NOT_APPLICABLE" if covered else "NOT_VERIFIED",
+                                requirement_ids=rid, method="routing",
+                                reason=("initial candidate (no parent): compliance with the approved reference is "
+                                        "checked by the identity requirements" if covered else
+                                        "initial candidate: no identity/reference requirement covers this item"),
+                                suggestion=None if covered else _remeasure()))
+        else:
+            visual.append(i)
+    if not visual:
+        return out_typed
+    items = visual
     if semantic is None or semantic.candidate_id != candidate_id:
         why = "semantic measurement missing" if semantic is None else "semantic report is for another candidate"
-        return [_c(f"preservation:{i}", "preservation", "NOT_VERIFIED", requirement_ids=[f"preservation:{i}"],
-                   reason=why, suggestion=_remeasure()) for i in items]
+        return out_typed + [_c(f"preservation:{i}", "preservation", "NOT_VERIFIED",
+                               requirement_ids=[f"preservation:{i}"], reason=why, suggestion=_remeasure())
+                            for i in items]
     unavailable = getattr(semantic, "unavailable_preservation", None) or []
     unavailable = {(u.get("element") if isinstance(u, dict) else str(u)).lower() for u in unavailable}
     by = {p.element.lower(): p for p in semantic.preservation}
@@ -174,7 +274,7 @@ def preservation_checks(semantic, plan: Plan, candidate_id: str) -> list[CheckRe
                           suggestion=CorrectionSuggestion(
                               operation="restore_identity",
                               instructions=f"restore {i} from an approved reference; do not lock the wrong object")))
-    return out
+    return out_typed + out
 
 
 def creative_finding_checks(semantic, plan: Plan) -> list[CheckResult]:
@@ -236,22 +336,31 @@ def text_checks(plan: Plan, brief, text_reads, text_error: str | None) -> list[C
                       if spec_defects else None))
         # 2. rendered: OCR over the overlay interval matches the spec exactly
         cid = f"text:rendered:{o.overlay_id}@{shot.shot_id}"
-        if text_error or text_reads is None:
+        if text_reads is None:
             out.append(_c(cid, "text", "NOT_VERIFIED", requirement_ids=rid, shot_ids=[shot.shot_id], time_s=(a, b),
                           expected={"text": o.text}, reason=f"OCR unavailable: {text_error}" if text_error
                           else "OCR not run", suggestion=_remeasure()))
             continue
+        # partial OCR (TXT-004): reads that succeeded are used; an overlay without a sample stays NOT_VERIFIED
         reads = [r for r in text_reads if r.time_s is None or a - 0.05 <= r.time_s <= b + 0.05]
         seen = " | ".join(r.text for r in reads)
         if not reads:
             out.append(_c(cid, "text", "NOT_VERIFIED", requirement_ids=rid, shot_ids=[shot.shot_id], time_s=(a, b),
-                          expected={"text": o.text}, reason="no OCR sample inside the overlay interval",
-                          suggestion=_remeasure()))
+                          expected={"text": o.text}, reason="no OCR sample inside the overlay interval"
+                          + (f" ({text_error})" if text_error else ""), suggestion=_remeasure()))
             continue
         # every sampled frame is checked on its own: one full match is required, and no frame may show a
         # contradicting amount/currency/URL (a one-frame typo in a critical element fails)
         per = [textmatch.match(o.text, r.text) for r in reads]
-        contradictions = [d for _, ds in per for d in ds if d.startswith(("currency mismatch", "url mismatch"))]
+        # CORE-029: a frame that *shows a different critical value* fails the overlay even when another frame
+        # is correct. A frame that merely misses words (fade in/out, motion blur) is not a contradiction.
+        contradictions = [d for _, ds in per for d in ds if d.startswith(
+            ("currency mismatch", "url mismatch", "percent missing", "quantity association changed"))]
+        want_money = textmatch.money(o.text)
+        for r in reads:
+            for cur, amt in textmatch.money(r.text):
+                if want_money and not any(amt == wa and textmatch.same_currency(cur, wc) for wc, wa in want_money):
+                    contradictions.append(f"wrong amount shown at {r.time_s}s: {cur}{amt}")
         ok = any(m for m, _ in per) and not contradictions
         defects = sorted(set(contradictions)) if contradictions else ([] if ok else per[0][1])
         out.append(_c(cid, "text", "PASS" if ok else "FAIL", requirement_ids=rid, shot_ids=[shot.shot_id],
@@ -266,18 +375,105 @@ def text_checks(plan: Plan, brief, text_reads, text_error: str | None) -> list[C
     return out
 
 
+def fact_coverage_checks(plan: Plan) -> list[CheckResult]:
+    """CORE-030: a supplied required fact must be carried by a planned overlay, or it cannot be verified in
+    the cut. Exact rendering is then checked by the overlay's fact:spec / text:rendered checks."""
+    ovs = overlays(plan)
+    out = []
+    for f in _required_facts(plan):
+        carriers = [f"{o.overlay_id}@{s.shot_id}" for s, o, *_ in ovs
+                    if f.fact_id in o.fact_ids or textmatch.match(f.value, o.text)[0]]
+        cid = f"fact:coverage:{f.fact_id}"
+        if carriers:
+            out.append(_c(cid, "fact", "PASS", requirement_ids=[f.fact_id], method="plan",
+                          observed={"overlays": carriers},
+                          reason="carried by planned overlay(s); exact rendering checked by text:rendered"))
+        else:
+            out.append(_c(cid, "fact", "NOT_VERIFIED", requirement_ids=[f.fact_id], method="plan",
+                          expected={"text": f.value},
+                          reason="required supplied fact is not carried by any on-screen overlay: unverifiable",
+                          suggestion=CorrectionSuggestion(operation="none",
+                                                          instructions=f"plan an overlay that states: {f.value}")))
+    return out
+
+
+def _permitted_tokens(plan: Plan, shot) -> set[str]:
+    words: set[str] = set()
+    for s in [*plan.must_keep, *(f.value for f in plan.facts), *getattr(shot, "permitted_text", []),
+              *(r.reference_id.split(":")[-1] for r in plan.references)]:
+        words |= textmatch.tokens(s)
+    return {textmatch._fold(w) for w in words}
+
+
+def unexpected_text_checks(plan: Plan, text_reads, text_error: str | None) -> list[CheckResult]:
+    """TXT-005: OCR inside each generative shot may show only planned overlay text or permitted text
+    (must_keep, facts, references, Shot.permitted_text). Gibberish or stray lettering on a text-free product
+    fails; intentional permitted text is not penalised; a shot without an OCR sample stays NOT_VERIFIED."""
+    start = _shot_start(plan)
+    ovs = overlays(plan)
+    out = []
+    for s in plan.shots:
+        if s.modality not in GENERATIVE:
+            continue
+        cid = f"text:unexpected@{s.shot_id}"
+        a, b = start[s.shot_id], start[s.shot_id] + s.duration_s
+        common = dict(shot_ids=[s.shot_id], time_s=(a, b), requirement_ids=[cid])
+        if text_reads is None:
+            out.append(_c(cid, "text", "NOT_VERIFIED", **common, suggestion=_remeasure(),
+                          reason=f"OCR unavailable: {text_error}" if text_error else "OCR not run"))
+            continue
+        reads = [r for r in text_reads if r.time_s is not None and a - 0.05 <= r.time_s <= b + 0.05]
+        if not reads:
+            out.append(_c(cid, "text", "NOT_VERIFIED", **common, suggestion=_remeasure(),
+                          reason="no OCR sample inside this generative shot"
+                                 + (f" ({text_error})" if text_error else "")))
+            continue
+        base = _permitted_tokens(plan, s)
+        stray = []
+        for r in reads:
+            allowed = set(base)
+            for _, o, oa, ob in ovs:
+                if oa - 0.05 <= r.time_s <= ob + 0.05:
+                    allowed |= {textmatch._fold(w) for w in textmatch.tokens(o.text)}
+            extra = sorted(w for w in textmatch.tokens(r.text) if len(w) >= 2 and textmatch._fold(w) not in allowed)
+            if extra:
+                stray.append((r, extra))
+        if not stray:
+            out.append(_c(cid, "text", "PASS", **common, method="ocr",
+                          observed={"reads": [r.text[:120] for r in reads]}))
+            continue
+        r0 = stray[0][0]
+        out.append(_c(cid, "text", "FAIL", **common, method="ocr",
+                      observed={"unexpected": [r.text[:120] for r, _ in stray]},
+                      defects=[f"unplanned text at {r.time_s}s: {', '.join(e[:6])}" for r, e in stray][:5],
+                      region={"bbox": list(r0.bbox)} if getattr(r0, "bbox", None) else None,
+                      suggestion=CorrectionSuggestion(
+                          operation="regenerate_keyframe" if s.modality == "generated_still" else "regenerate_motion",
+                          target=RepairTarget(shot_ids=[s.shot_id],
+                                              stage="keyframe" if s.modality == "generated_still" else "motion",
+                                              instructions="no lettering in the generated picture; exact text is "
+                                                           "overlaid deterministically"),
+                          must_remain_unchanged=["overlays", "other shots"])))
+    return out
+
+
 def shot_evidence(plan: Plan, candidate, shot_reports: list[EvaluationReport]) -> list[CheckResult]:
     """Motion / identity per shot from clip reports bound to this candidate's assets (QUA-003)."""
     asset_sha = {(a.shot_id, a.stage): a.sha256 for a in getattr(candidate, "assets", []) if a.sha256}
-    clips = {}
+    clips, stills, seen = {}, {}, set()
     for r in shot_reports:
-        if r.kind != "clip" or len(r.shot_ids) != 1:
+        if r.report_id in seen or len(r.shot_ids) != 1 or r.kind not in ("clip", "keyframe"):
             continue
+        seen.add(r.report_id)                          # each report consumed once (CORE-001)
+        if r.plan_id and r.plan_id != plan.plan_id:
+            continue                                   # about another plan
         sid = r.shot_ids[0]
-        want = asset_sha.get((sid, "motion"))
-        if want and r.subject_sha256 and want != r.subject_sha256:
-            continue                                   # stale: report is about other bytes
-        clips[sid] = r
+        stages = ("motion",) if r.kind == "clip" else ("keyframe", "still", "image")
+        want = next((asset_sha[(sid, st)] for st in stages if (sid, st) in asset_sha), None)
+        # CORE-027: evidence must name the exact bytes; a hashless or unbound report satisfies nothing
+        if not want or not r.subject_sha256 or want != r.subject_sha256:
+            continue
+        (clips if r.kind == "clip" else stills)[sid] = r
     out = []
     for s in plan.shots:
         mr = s.motion_requirement
@@ -298,12 +494,17 @@ def shot_evidence(plan: Plan, candidate, shot_reports: list[EvaluationReport]) -
                           suggestion=_remeasure("run evaluate_clip on the shot clip")))
             continue
         out += [c for c in r.checks if c.mandatory and not c.check_id.startswith(("technical:", "delivery:"))]
-    for s in plan.shots:                               # identity needs temporal evidence too
-        if (s.identity_ids or s.reference_ids) and s.shot_id not in clips and s.motion_requirement in (
-                "none", "graphic", "unspecified"):
+    for s in plan.shots:                               # CORE-028: identity is required in every modality
+        if not (s.identity_ids or s.reference_ids) or s.shot_id in clips:
+            continue
+        kr = stills.get(s.shot_id)
+        ident = [c for c in (kr.checks if kr else []) if c.mandatory and c.family == "identity"]
+        if ident:
+            out += ident
+        else:
             out.append(_c(f"identity@{s.shot_id}", "identity", "NOT_VERIFIED", shot_ids=[s.shot_id],
                           requirement_ids=list(dict.fromkeys(s.identity_ids + s.reference_ids)),
-                          reason="no identity evidence for this shot", suggestion=_remeasure()))
+                          reason="no hash-bound identity evidence for this shot", suggestion=_remeasure()))
     return out
 
 
@@ -312,6 +513,7 @@ def advertisement_checks(*, candidate, plan: Plan, digest: str | None, visual=No
                          shot_reports: list[EvaluationReport] = ()) -> list[CheckResult]:
     reads = list(text_reads) if text_reads is not None else None
     return [*technical_qc(candidate, digest), *provenance(candidate, plan, digest),
-            *visual_checks(visual, candidate.candidate_id), *preservation_checks(semantic, plan, candidate.candidate_id),
+            *visual_checks(visual, candidate.candidate_id), *preservation_checks(semantic, plan, candidate.candidate_id, candidate),
             *creative_finding_checks(semantic, plan), *text_checks(plan, brief, reads, text_error),
+            *fact_coverage_checks(plan), *unexpected_text_checks(plan, reads, text_error),
             *shot_evidence(plan, candidate, list(shot_reports))]

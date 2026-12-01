@@ -225,10 +225,15 @@ class ArtisticObservation(Frozen):
     shot_ids: list[str] = []
 
 
-def aggregate_state(checks: "list[CheckResult]") -> str:
-    """FAIL if any mandatory check fails; else NOT_VERIFIED if any mandatory check is unverified or no
-    mandatory check passed at all; else PASS. Diagnostic checks and artistic observations never count."""
+def aggregate_state(checks: "list[CheckResult]", expected: "list[str] | tuple" = ()) -> str:
+    """FAIL if any mandatory check fails; else NOT_VERIFIED if any mandatory check is unverified, no
+    mandatory check passed at all, or an expected mandatory check id is absent (CORE-030: a partial list
+    cannot pass a complete inventory); else PASS. Diagnostic checks and artistic observations never count."""
     mandatory = [c for c in checks if c.mandatory]
+    for e in expected:
+        alts = e.split("|")              # "a|b": either id satisfies the requirement
+        if not any(c.check_id == a or c.check_id.startswith(a + "@") for a in alts for c in mandatory):
+            return "FAIL" if any(c.state == "FAIL" for c in mandatory) else "NOT_VERIFIED"
     if any(c.state == "FAIL" for c in mandatory):
         return "FAIL"
     if any(c.state == "NOT_VERIFIED" for c in mandatory) or not any(c.state == "PASS" for c in mandatory):
@@ -241,6 +246,8 @@ class EvaluationReport(Frozen):
     kind: EvaluationKind
     subject_uri: str
     subject_sha256: str | None = None       # hash of the exact bytes evaluated
+    plan_hash: str | None = None            # canonical hash of the plan (requirements) evaluated against
+    expected_checks: list[str] = []         # mandatory check ids that must be present for a PASS
     candidate_id: str | None = None
     plan_id: str | None = None
     shot_ids: list[str] = []
@@ -256,7 +263,7 @@ class EvaluationReport(Frozen):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def verdict(self) -> CheckState:
-        return aggregate_state(self.checks)  # type: ignore[return-value]
+        return aggregate_state(self.checks, self.expected_checks)  # type: ignore[return-value]
 
     @property
     def eligible(self) -> bool:
@@ -330,6 +337,9 @@ class Shot(Frozen):
     camera: str = ""                   # framing / movement
     on_screen_text: str = ""
     audio: str = ""                    # music / sfx / VO cue for this shot
+    # explicit audio intent (CORE-012): "silence" is a deliberate choice, never a missing-audio defect;
+    # "unspecified" falls back to reading `audio` (empty or a silence cue = no audio required)
+    audio_intent: Literal["unspecified", "music", "voice", "sound", "silence"] = "unspecified"
     # 2.0 intent (optional). Defaults mean "not declared" — never "verified".
     purpose: str = ""                  # hook | evidence | transformation | payoff | end_card | ...
     modality: Modality = "unspecified"
@@ -339,6 +349,9 @@ class Shot(Frozen):
     reference_ids: list[str] = []      # approved ReferenceAsset ids conditioning this shot
     identity_ids: list[str] = []       # recurring identities (product/person) that must stay consistent
     overlays: list[OverlaySpec] = []
+    # TXT-005: text the generated picture may legitimately show (product packaging, signage, brand marks).
+    # Anything else read by OCR inside a generative shot is unplanned model-drawn text.
+    permitted_text: list[str] = []
     allowed_fallbacks: list[Modality] = []   # empty = no silent substitution allowed
 
     @property

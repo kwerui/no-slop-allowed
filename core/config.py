@@ -74,6 +74,7 @@ class ExecutionConfig:
     max_call_usd: float | None = None
     max_requests: int | None = None          # billable submissions + uploads; None only when not authorized
     allow_unpriced: bool = False             # admit calls with no verified price at unknown_cost_usd
+    purpose: str = "production"              # production | diagnostic | test (allow_unpriced: never production)
     unknown_cost_usd: float = 1.0
     # routes
     planning_model: str | None = None
@@ -102,6 +103,11 @@ class ExecutionConfig:
                 raise ConfigError("paid authorization needs a positive max_spend_usd")
             if self.max_requests is None:
                 raise ConfigError("paid authorization needs max_requests (a bounded number of billable requests)")
+        if self.purpose not in ("production", "diagnostic", "test"):
+            raise ConfigError(f"purpose must be production, diagnostic or test, got {self.purpose!r}")
+        if self.allow_unpriced and self.purpose == "production":
+            raise ConfigError("allow_unpriced needs an explicit diagnostic/test run (--diagnostic / "
+                              "SLON_RUN_PURPOSE=diagnostic); production fails closed without verified cost bounds")
         for k, v in self.provider_limits.items():
             if not isinstance(v, int) or v < 1:
                 raise ConfigError(f"provider limit {k} must be a positive integer")
@@ -117,6 +123,8 @@ class ExecutionConfig:
             "allow_unpriced": _env_bool(env, "SLON_ALLOW_UNPRICED"),
             "planning_model": env.get("SLON_PLANNING_MODEL") or None,
         }
+        if str(env.get("SLON_RUN_PURPOSE", "")).strip():
+            kw["purpose"] = str(env["SLON_RUN_PURPOSE"]).strip().lower()
         for key, name in (("max_spend_usd", "SLON_MAX_SPEND_USD"), ("max_call_usd", "SLON_MAX_CALL_USD"),
                           ("unknown_cost_usd", "SLON_UNKNOWN_COST_USD")):
             v = _env_num(env, name)
@@ -146,7 +154,7 @@ class ExecutionConfig:
         return SpendingPolicy(paid_authorized=self.paid_authorized, uploads_authorized=self.uploads_authorized,
                               max_total_usd=self.max_spend_usd, max_call_usd=self.max_call_usd,
                               unknown_cost_usd=self.unknown_cost_usd, max_requests=self.max_requests,
-                              allow_unpriced=self.allow_unpriced)
+                              allow_unpriced=self.allow_unpriced, purpose=self.purpose)
 
     def deadline(self, *, env: dict | None = None) -> Deadline:
         return Deadline.from_env(self.budget_s, env=env)

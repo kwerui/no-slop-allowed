@@ -71,8 +71,11 @@ def test_model_artistic_predictions_cannot_rescue_failed_candidates():
     ok = CheckResult(check_id="t", family="technical", mandatory=True, state="PASS")
     bad = CheckResult(check_id="fact:x", family="fact", mandatory=True, state="FAIL")
     pred = [ArtisticObservation(dimension=d, score=5, source="model_prediction") for d in ("originality", "typography")]
-    a = EvaluationReport(kind="advertisement", subject_uri="a", candidate_id="a", checks=[ok, bad], artistic=pred)
-    b = EvaluationReport(kind="advertisement", subject_uri="b", candidate_id="b", checks=[ok])
+    # comparable reports (CORE-013): same plan, evidence bound to the exact bytes of each candidate
+    a = EvaluationReport(kind="advertisement", subject_uri="a", candidate_id="a", checks=[ok, bad], artistic=pred,
+                         subject_sha256="a" * 64, plan_hash="p")
+    b = EvaluationReport(kind="advertisement", subject_uri="b", candidate_id="b", checks=[ok],
+                         subject_sha256="b" * 64, plan_hash="p")
     r = compare_candidates([a, b])
     assert r.winner_id == "b" and "a" in r.ineligible
 
@@ -130,7 +133,7 @@ def test_gateway_vlm_inspects_through_authorized_gateway(tmp_path):
         return an.inspect_image(img, qs)
     t = VLMTransport()
     res, gw = _in_run(t, SpendingPolicy(paid_authorized=True, uploads_authorized=True, max_total_usd=1,
-                                                    allow_unpriced=True), work)
+                                                    allow_unpriced=True, purpose="test"), work)
     assert res["composition:subject_visible@s1"].state == "PASS"
     assert res["artifact:severe@s1"].state == "FAIL" and res["artifact:severe@s1"].region == {"bbox": [5, 5, 10, 10]}
     assert len(t.calls) == 1 and gw.spent_usd() > 0

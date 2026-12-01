@@ -135,7 +135,10 @@ def default_evaluate(*, candidate, plan, brief, visual, semantic, workdir: Path,
             text_reads, text_error = None, "textcheck not installed"
     shots = {s.shot_id: s for s in plan.shots}
     reports = []
-    for raw in (candidate.params or {}).get("clip_reports", []) or []:
+    params = candidate.params or {}
+    # canonical key is "clip_reports"; "shot_reports" is accepted as a legacy alias (CORE-001)
+    raws = [*(params.get("clip_reports") or []), *(params.get("shot_reports") or [])]
+    for raw in raws:
         try:
             reports.append(evaluation.EvaluationReport.model_validate(raw))
         except Exception:                             # noqa: BLE001 - malformed external report is ignored

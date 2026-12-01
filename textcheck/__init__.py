@@ -42,7 +42,14 @@ def _fal_ok() -> bool:
 
 def _fal_ocr(png: Path) -> str:
     from core.providers import require_gateway_fal_client
-    client = require_gateway_fal_client(operation="textcheck.ocr", endpoint_class="ocr", timeout_s=60)
+    # price bound declared by the operator (SLON_OCR_COST_USD); without it the gateway refuses the call in
+    # production (no verified cost bound) - never a guessed price
+    try:
+        cost = float(os.environ["SLON_OCR_COST_USD"]) if os.environ.get("SLON_OCR_COST_USD") else None
+    except ValueError:
+        cost = None
+    client = require_gateway_fal_client(operation="textcheck.ocr", endpoint_class="ocr", timeout_s=60,
+                                        cost_estimate_usd=cost)
     url = client.upload_file(str(png))
     res = client.subscribe(FAL_OCR, arguments={"image_url": url})
     return str(res.get("results", "")) if isinstance(res, dict) else str(res)
@@ -52,8 +59,16 @@ def available(timeout: float = 3) -> bool:
     return _fal_ok() or gx10_available(timeout)
 
 
+TRANSFERS: list[dict] = []          # every frame sent to the GX10 (destination host, bytes): data transfer record
+
+
+def _gx10_allowed() -> bool:
+    """TXT-003: frames leave this machine only with explicit transfer authorization for the GX10 host."""
+    return bool(GX10) and os.environ.get("SLON_GX10_AUTHORIZED", "").strip().lower() in ("1", "true", "yes")
+
+
 def gx10_available(timeout: float = 3) -> bool:
-    if not GX10:
+    if not _gx10_allowed():
         return False
     try:
         with urllib.request.urlopen(f"{GX10}/health", timeout=timeout) as r:
@@ -62,7 +77,7 @@ def gx10_available(timeout: float = 3) -> bool:
         return False
 
 
-def _ocr(png: Path) -> tuple[str, str]:
+def _ocr(png: Path, deadline=None) -> tuple[str, str]:
     """(text found in the frame or "", backend used)."""
     if _fal_ok():
         try:
@@ -70,26 +85,34 @@ def _ocr(png: Path) -> tuple[str, str]:
         except Exception:
             if not gx10_available():
                 raise
-    return _gx10_ocr(png), "gx10/chandra-ocr"
+    if not _gx10_allowed():
+        raise RuntimeError("no authorized OCR backend (fal via gateway, or GX10 with SLON_GX10_AUTHORIZED=1)")
+    return _gx10_ocr(png, deadline=deadline), "gx10/chandra-ocr"
 
 
-def _gx10_ocr(png: Path) -> str:
+def _gx10_ocr(png: Path, deadline=None) -> str:
     for prompt in PROMPTS:
-        text = extract_text(_ask(png, prompt))
-        if re.search(r"[A-Za-z0-9]", text):
+        text = extract_text(_ask(png, prompt, deadline=deadline))
+        if re.search(r"\w", text, re.UNICODE):
             return text
     return ""
 
 
-def _ask(png: Path, prompt: str) -> str:
+def _ask(png: Path, prompt: str, deadline=None) -> str:
+    if not _gx10_allowed():
+        raise RuntimeError("GX10 transfer not authorized (SLON_GX10_AUTHORIZED=1)")
+    timeout = TIMEOUT_S if deadline is None else deadline.clip(TIMEOUT_S)     # TXT-006
+    if timeout < 5:
+        raise TimeoutError(f"GX10 OCR needs >= 5 s, {timeout:.1f} s remain")
     img = base64.b64encode(png.read_bytes()).decode()
+    TRANSFERS.append({"destination": urllib.parse.urlsplit(GX10).hostname, "bytes": png.stat().st_size})
     body = {"model": "chandra", "max_tokens": 300, "temperature": 0,
             "messages": [{"role": "user", "content": [
                 {"type": "image_url", "image_url": {"url": "data:image/png;base64," + img}},
                 {"type": "text", "text": prompt}]}]}
     req = urllib.request.Request(f"{GX10}/ocr/v1/chat/completions", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.load(r)["choices"][0]["message"]["content"]
 
 
@@ -105,7 +128,9 @@ def extract_text(raw: str) -> str:
 
 
 def norm(s: str) -> str:
-    return re.sub(r"[^A-Z0-9]+", " ", s.upper()).strip()
+    """Unicode-aware (TXT-001): letters of any script, digits, % and currency symbols survive."""
+    from core.textmatch import canon
+    return re.sub(r"[^\w%$£€¥₹₽₩₺₴₦₱฿]+", " ", canon(s), flags=re.UNICODE).strip().upper()
 
 
 def similarity(expected: str, seen: str) -> float:
@@ -123,10 +148,24 @@ def similarity(expected: str, seen: str) -> float:
     return round(max(whole, hit / len(words)), 3)
 
 
-def _frame(video: str, t: float, out: Path) -> Path:
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{max(0.0, t):.2f}", "-i", video,
-                    "-frames:v", "1", str(out)], check=True, timeout=60)
+def _frame(video: str, t: float, out: Path, deadline=None) -> Path:
+    from core.procs import run_bounded
+    run_bounded(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{max(0.0, t):.2f}", "-i", video,
+                 "-frames:v", "1", str(out)], timeout_s=60, deadline=deadline, operation="textcheck.frame",
+                check=True)
     return out
+
+
+_OCR_CACHE: dict[tuple[str, str], tuple[str, str]] = {}   # (frame sha256, backend family) -> (text, backend)
+
+
+def _ocr_cached(png: Path, deadline=None) -> tuple[str, str]:
+    """One OCR call per distinct frame bytes per backend family (TXT-002)."""
+    from core.fileops import sha256_file
+    key = (sha256_file(png), "fal" if _fal_ok() else "gx10")
+    if key not in _OCR_CACHE:
+        _OCR_CACHE[key] = _ocr(png, deadline=deadline)
+    return _OCR_CACHE[key]
 
 
 def warmup() -> None:
@@ -175,28 +214,44 @@ def measure(*, candidate: Candidate, plan: Plan, workdir: Path, **kw) -> list[Vi
     return checks
 
 
+def max_ocr_frames() -> int:
+    """Distinct OCR frames admitted per evaluated cut (request/transfer cap, TXT-005). Default 24."""
+    try:
+        v = int(os.environ.get("SLON_MAX_OCR_FRAMES", "24"))
+    except ValueError:
+        return 0                                         # garbage = admit nothing (fail closed)
+    return max(0, v)
+
+
 def read_text(*, candidate: Candidate, plan: Plan, workdir: Path, deadline=None) -> tuple[list | None, str | None]:
     """OCR reads for every planned overlay at 20 % / 50 % / 80 % of its interval, for the mandatory exact-text
     checks (core.requirements.text_checks). Returns (reads, None) or (None, reason) when OCR is unavailable,
     fails or runs out of time: the caller records NOT_VERIFIED, never a neutral score (QUA-004)."""
     from core.evaluation import TextRead
-    from core.requirements import overlays
-    items = overlays(plan)
-    if not items:
+    from core.requirements import ocr_sample_plan
+    # TXT-002/005: overlay samples first, then one midpoint per generative shot not already covered; at most
+    # SLON_MAX_OCR_FRAMES distinct frames are admitted (each one is a billable request or a data transfer)
+    times, refused = ocr_sample_plan(plan, max_ocr_frames())
+    if not times and not refused:
         return [], None
     if candidate.asset_uri.startswith(("http://", "https://")):
         return None, "OCR needs the delivered file locally"
     if not available():
         return None, "no OCR backend available (gateway-authorized fal OCR or GX10)"
-    reads = []
-    for shot, o, a, b in items:
-        for t in sorted({round(a + (b - a) * f, 3) for f in (0.2, 0.5, 0.8)}):
-            if deadline is not None and deadline.remaining() < 3:
-                return None, "deadline reached before OCR finished"
-            png = Path(workdir) / f"ocr-{candidate.candidate_id}-{shot.shot_id}-{o.overlay_id}-{t:.2f}.png"
-            try:
-                seen, backend = _ocr(_frame(candidate.asset_uri, t, png))
-            except Exception as e:                       # noqa: BLE001
-                return None, f"OCR failed: {type(e).__name__}: {str(e)[:200]}"
-            reads.append(TextRead(text=seen, confidence=None, bbox=None, time_s=t))
-    return reads, None
+    reads, error = [], None
+    if refused:
+        error = f"OCR admission: {len(refused)} frame(s) not admitted (SLON_MAX_OCR_FRAMES={max_ocr_frames()})"
+    for t in times:
+        if deadline is not None and deadline.remaining() < 3:
+            error = "deadline reached before OCR finished"       # TXT-006: no work without time
+            break
+        png = Path(workdir) / f"ocr-{candidate.candidate_id}-{t:.2f}.png"
+        try:
+            seen, backend = _ocr_cached(_frame(candidate.asset_uri, t, png, deadline=deadline), deadline=deadline)
+        except Exception as e:                           # noqa: BLE001
+            error = f"OCR failed at {t:.2f}s: {type(e).__name__}: {str(e)[:200]}"
+            break                                         # TXT-004: keep the reads obtained so far
+        reads.append(TextRead(text=seen, confidence=None, bbox=None, time_s=t))
+    if not reads and error:
+        return None, error
+    return reads, error

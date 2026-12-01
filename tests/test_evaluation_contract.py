@@ -96,8 +96,10 @@ def test_artistic_scores_cannot_rescue_ineligible_candidates():
     ok = CheckResult(check_id="a", family="technical", mandatory=True, state="PASS")
     fail = CheckResult(check_id="fact:prize", family="fact", mandatory=True, state="FAIL")
     art = lambda s: [ArtisticObservation(dimension="originality", score=s, source="model_prediction")]  # noqa: E731
-    good = EvaluationReport(kind="advertisement", subject_uri="a", candidate_id="cA", checks=[ok], artistic=art(1.5))
+    good = EvaluationReport(kind="advertisement", subject_uri="a", candidate_id="cA", checks=[ok], artistic=art(1.5),
+                            subject_sha256="a" * 64)
     pretty = EvaluationReport(kind="advertisement", subject_uri="b", candidate_id="cB", checks=[ok, fail],
+                              subject_sha256="b" * 64,
                               artistic=art(5))
     res = compare_candidates([pretty, good])
     assert res.winner_id == "cA" and res.ranking == ["cA"] and res.ineligible == {"cB": ["fact:prize"]}
@@ -243,8 +245,14 @@ def _ad(media, **plan_kw):
                                                          fact_ids=["fact:prize"])])
     p = plan(s, facts=[BriefFact(fact_id="fact:prize", value="$4,000 in prizes", source_id="brief#L3")],
              must_keep=["bag"], **plan_kw)
-    cand = Candidate(candidate_id="c1", brief_id="b", plan_id="p1", asset_uri=str(media / "cut.mp4"))
     clip = evaluate_clip(video_uri=str(media / "moving.mp4"), shot=s, plan=p, analyzers=ALL_PASS, workdir=media)
+    # W2 contract: clip evidence counts only when bound to the candidate's exact motion asset bytes
+    # (CORE-027), and must_keep preservation applies to a revision of a parent (SEM-001)
+    from core.schemas import MediaAsset
+    cand = Candidate(candidate_id="c1", brief_id="b", plan_id="p1", asset_uri=str(media / "cut.mp4"),
+                     parent_id="c0", assets=[MediaAsset(asset_id="m1", shot_id="s1", stage="motion",
+                                                        uri=str(media / "moving.mp4"), sha256=clip.subject_sha256,
+                                                        actual_media_type="video")])
     vis = VisualReport(candidate_id="c1", checks=[VisualCheck(name="composition", score=0.8)])
     sem = SemanticReport(candidate_id="c1", reference_id="b", brief_coverage=0.9,
                          preservation=[Preservation(element="bag", score=0.9, status="kept")])

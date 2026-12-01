@@ -269,7 +269,8 @@ def _image_technical(path: Path, plan: Plan, shot: Shot) -> tuple[list[CheckResu
 def _allowed_tokens(plan: Plan, shot: Shot) -> set[str]:
     from .textmatch import tokens
     words: set[str] = set()
-    for s in [*plan.must_keep, *(f.value for f in plan.facts), *(r.reference_id.split(":")[-1] for r in plan.references)]:
+    for s in [*plan.must_keep, *(f.value for f in plan.facts), *getattr(shot, "permitted_text", []),
+              *(r.reference_id.split(":")[-1] for r in plan.references)]:
         words |= tokens(s)
     return words
 
@@ -463,13 +464,82 @@ def evaluate_advertisement(*, candidate, plan: Plan, brief=None, workdir: str | 
                                                        reason="final cut not available locally",
                                                        suggestion=CorrectionSuggestion(operation="remeasure"))])
     digest = sha256_file(path)
-    need_audio = any(s.audio.strip() for s in plan.shots)
+    intent = audio_intent(plan)
     checks, _ = _video_technical(path, plan, shot_ids=[], want_duration=plan.duration_s, deadline=deadline,
-                                 stage="full_cut", need_audio=need_audio)
+                                 stage="full_cut", need_audio=intent == "required")
+    if intent == "silence":
+        checks.append(_silence_check(path, deadline))
     checks += requirements.advertisement_checks(candidate=candidate, plan=plan, digest=digest, visual=visual, brief=brief,
                                                 semantic=semantic, text_reads=text_reads, text_error=text_error,
                                                 shot_reports=list(shot_reports))
-    return EvaluationReport(**base, subject_sha256=digest, checks=checks)
+    expected = ["technical:decode", "delivery:aspect", "delivery:duration",
+                *[f"motion:{s.shot_id}|action:{s.shot_id}" for s in plan.shots],
+                *(["audio:present"] if intent == "required" else ["audio:silence"] if intent == "silence" else []),
+                *requirements.expected_inventory(plan)]                     # CORE-030: fact/overlay/identity/...
+    return EvaluationReport(**base, subject_sha256=digest, plan_hash=plan_hash(plan), checks=checks,
+                            expected_checks=expected)
+
+
+SILENCE_WORDS = ("silence", "silent", "no audio", "no sound", "mute", "muted", "без звука", "тишина")
+
+
+def audio_intent(plan: Plan) -> str:
+    """'required' | 'silence' | 'none' for the whole cut (CORE-012).
+
+    Explicit `audio_intent` wins. A legacy free-text cue that only says silence is intentional silence;
+    any other non-empty cue requires audio. No cue at all = no audio requirement."""
+    kinds = []
+    for s in plan.shots:
+        ai = getattr(s, "audio_intent", "unspecified")
+        if ai != "unspecified":
+            kinds.append("silence" if ai == "silence" else "required")
+        elif s.audio.strip():
+            cue = s.audio.strip().lower()
+            kinds.append("silence" if any(w in cue for w in SILENCE_WORDS) and not any(
+                w in cue for w in ("music", "voice", "vo ", "sfx", "track", "beat")) else "required")
+    if "required" in kinds:
+        return "required"
+    return "silence" if kinds else "none"
+
+
+def _silence_check(path: Path, deadline) -> CheckResult:
+    """Intentional silence passes when there is no audio track or the track is digitally near-silent."""
+    from .procs import run_bounded
+    from rendering.tools import find_tool
+    info, _ = None, None
+    try:
+        info, _ = _probe(path, deadline)
+    except Exception as e:                    # noqa: BLE001
+        return _check("audio:silence", "audio", "NOT_VERIFIED", reason=f"probe failed: {type(e).__name__}",
+                      suggestion=CorrectionSuggestion(operation="remeasure"))
+    if not info.has_audio:
+        return _check("audio:silence", "audio", "PASS", method="ffprobe", observed={"audio": None},
+                      expected={"audio_intent": "silence"})
+    ff = find_tool("ffmpeg")
+    try:
+        r = run_bounded([ff, "-hide_banner", "-nostats", "-i", str(path), "-map", "0:a:0", "-af", "volumedetect",
+                         "-f", "null", "-"], timeout_s=60, deadline=deadline, operation="audio.volumedetect")
+    except Exception as e:                    # noqa: BLE001
+        return _check("audio:silence", "audio", "NOT_VERIFIED", reason=f"volumedetect not run: {type(e).__name__}",
+                      suggestion=CorrectionSuggestion(operation="remeasure"))
+    import re as _re
+    m = _re.search(r"max_volume:\s*(-?[\d.]+|-inf) dB", r.text(limit=20000))
+    if not r.ok or not m:
+        return _check("audio:silence", "audio", "NOT_VERIFIED", reason="volumedetect gave no measurement",
+                      suggestion=CorrectionSuggestion(operation="remeasure"))
+    peak = float("-inf") if m.group(1) == "-inf" else float(m.group(1))
+    ok = peak <= -50.0
+    return _check("audio:silence", "audio", "PASS" if ok else "FAIL", method="ffmpeg volumedetect",
+                  expected={"audio_intent": "silence", "max_peak_dbfs": -50.0}, observed={"max_volume_db": peak},
+                  defects=[] if ok else ["audible audio where the plan intends silence"],
+                  suggestion=None if ok else CorrectionSuggestion(
+                      operation="remix_audio", target=RepairTarget(stage="audio", full_cut=True,
+                                                                   instructions="remove audio (intentional silence)")))
+
+
+def plan_hash(plan: Plan) -> str:
+    from .lineage import canonical_hash
+    return canonical_hash(plan)
 
 
 # ── comparison ─────────────────────────────────────────────────────────────────────────────────
@@ -488,9 +558,15 @@ def compare_candidates(reports: Iterable[EvaluationReport]) -> ComparisonResult:
         return sum(s) / len(s) if s else 0.0
 
     ranked = sorted(eligible, key=lambda r: -art(r))
-    versions = {r.evaluator_version for r in reports}
-    inventories = {frozenset(c.check_id.split("@")[0] for c in r.checks if c.mandatory) for r in reports}
-    comparable = len(versions) <= 1 and len(inventories) <= 1
+    # CORE-013: the candidates that can win must have been judged by the same evaluator against the same
+    # plan and mandatory inventory, on hash-identified bytes. Ineligible candidates never win, so their
+    # (possibly partial) reports do not block a choice among eligible ones.
+    pool = eligible if eligible else reports
+    versions = {r.evaluator_version for r in pool}
+    inventories = {frozenset(c.check_id.split("@")[0] for c in r.checks if c.mandatory) for r in pool}
+    plans = {r.plan_hash for r in pool}
+    hashless = any(not r.subject_sha256 for r in pool)
+    comparable = len(versions) <= 1 and len(inventories) <= 1 and len(plans) <= 1 and not hashless
     best_effort = None
     if not eligible and reports:
         worst = sorted(reports, key=lambda r: (sum(c.state == "FAIL" for c in r.blocking),
@@ -500,6 +576,10 @@ def compare_candidates(reports: Iterable[EvaluationReport]) -> ComparisonResult:
     basis = ("no candidate passed every mandatory check" if not eligible else
              "eligible by mandatory checks; ordered by mean artistic score" if have_art else
              "eligible by mandatory checks; no artistic observations, order is input order")
+    if not comparable:                                  # CORE-013: no winner from incomparable evidence
+        basis = ("reports are not comparable (evaluator version, plan, mandatory inventory or subject hash "
+                 "differ/missing): remeasure every candidate with the same evaluator before choosing")
+        ranked = []
     return ComparisonResult(ranking=[key[r.report_id] for r in ranked],
                             winner_id=key[ranked[0].report_id] if ranked else None,
                             best_effort_id=best_effort, ineligible=inel, basis=basis, comparable=comparable)

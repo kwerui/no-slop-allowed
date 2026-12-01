@@ -9,7 +9,7 @@ Designed as immutable Pydantic v2 data structures that plug cleanly into:
 from __future__ import annotations
 
 from typing import Any, Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 PhysicalStatus = Literal[
@@ -47,6 +47,12 @@ class SubjectRegion(BaseModel):
     confidence: float = Field(default=0.9, ge=0.0, le=1.0)
     importance: float = Field(default=1.0, ge=0.0, le=5.0)
     protected: bool = True
+
+    @model_validator(mode="after")
+    def _ordered(self):                                   # VIS-018: 0 <= x1 < x2 <= 1, same for y
+        if not (self.x1 < self.x2 and self.y1 < self.y2):
+            raise ValueError(f"empty or inverted box ({self.x1},{self.y1})-({self.x2},{self.y2})")
+        return self
 
 
 class CandidateMedia(BaseModel):
@@ -157,7 +163,7 @@ class GeometryPhysicsMetrics(BaseModel):
     vertical_plumb_dev_deg: float
     vanishing_consistency: float
     tracked_points_mean: float
-    static_inlier_ratio: float
+    static_inlier_ratio: float | None   # None: no inlier data (VIS-014)
     reprojection_median_px: float
     reprojection_p90_px: float
     non_rigid_warp_score: float
