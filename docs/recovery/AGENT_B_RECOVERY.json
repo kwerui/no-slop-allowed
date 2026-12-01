@@ -981,38 +981,46 @@
     {
       "id": "BE-040",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`backend/client.js:14–28`",
       "current_file": "backend/client.js",
-      "current_line": null,
+      "current_line": 43,
       "observation": "Infinite polling without recovery/deadline.",
       "required_change": "Overall timeout, per-request bound, capped backoff and resume job ID.",
       "acceptance": "Network outage eventually produces recoverable explicit state.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Four new deterministic fake-fetch regressions failed at c5c63ca: ignored wait deadline, ignored resume cursor, swallowed cancel error and unbounded request."
+      ],
+      "root_cause": "Unbounded polling/request lifecycle, local cursor reset to zero and a catch that discarded cancellation errors.",
+      "implementation": "Bounded HTTP and absolute polling allowances, abortable polling delay, validated resume cursor, recoverable job/cursor errors and independently bounded cancellation outcomes. Acknowledgement remains remoteState=NOT_VERIFIED.",
+      "regression_test_paths": [
+        "backend/tests/client.test.mjs"
+      ],
+      "actual_test_result": "33 Node client/editor contract/state tests passed; 9 are client tests.",
+      "commit_sha": "1149cd480e2ea74400de9eb1e60c69ef40ded323",
+      "remaining_limitation": "Caller/UI must retain jobId and cursor to resume. This package does not provide durable server sessions or W6 production streaming."
     },
     {
       "id": "BE-041",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`backend/client.js:16–17`",
       "current_file": "backend/client.js",
-      "current_line": null,
+      "current_line": 50,
       "observation": "Cancel error swallowed.",
       "required_change": "Report cancellation pending until server confirms terminal status.",
       "acceptance": "Failed cancel does not claim cancelled.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Four new deterministic fake-fetch regressions failed at c5c63ca: ignored wait deadline, ignored resume cursor, swallowed cancel error and unbounded request."
+      ],
+      "root_cause": "Unbounded polling/request lifecycle, local cursor reset to zero and a catch that discarded cancellation errors.",
+      "implementation": "Bounded HTTP and absolute polling allowances, abortable polling delay, validated resume cursor, recoverable job/cursor errors and independently bounded cancellation outcomes. Acknowledgement remains remoteState=NOT_VERIFIED.",
+      "regression_test_paths": [
+        "backend/tests/client.test.mjs"
+      ],
+      "actual_test_result": "33 Node client/editor contract/state tests passed; 9 are client tests.",
+      "commit_sha": "1149cd480e2ea74400de9eb1e60c69ef40ded323",
+      "remaining_limitation": "Caller/UI must retain jobId and cursor to resume. This package does not provide durable server sessions or W6 production streaming."
     },
     {
       "id": "BE-042",
@@ -2167,6 +2175,17 @@
         "Parent cut sha256 5f08149e250289b68c243e7e72a54e81f867f25e56951c547da9a4c37aefa628; child c825f1081aa6f3e50458f1140d4cc9fb1d763286abb23c932cd90f35dc106ce7.",
         "Extracted and visually inspected child overlay frame at 3.5s: exact revised copy rendered. No listening or independent creative-quality judgement claimed.",
         "Handoff dependency: real action-range evidence and forthcoming Backend API W6. No direct chat transport to Agent A is available; checkpoint handoff is published here."
+      ]
+    },
+    {
+      "package": "Bounded client wait and observable cancellation",
+      "tested_sha": "1149cd480e2ea74400de9eb1e60c69ef40ded323",
+      "result": "33 Node tests passed",
+      "evidence": [
+        "node --test backend/tests/client.test.mjs frontend/tests/contracts.test.mjs frontend/tests/editor-state.test.mjs",
+        "All network responses in tests are explicit fake fetch responses; no backend or provider contacted.",
+        "Local polling timeout does not cancel a remote job. User cancellation performs a separate bounded request and preserves failure or acknowledgement without claiming provider termination.",
+        "BE-042/043 remain open pending exact Backend W6 manifest/idempotency/streaming contract."
       ]
     }
   ],

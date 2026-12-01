@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: OPEN=88, PARTIAL=5, VERIFIED=17.
+Status totals: OPEN=86, PARTIAL=5, VERIFIED=19.
 
 ## Checkpoints
 
@@ -59,6 +59,14 @@ Tested source SHA: `9bb293e8730af5c718a2de1e3d63c2e164fc5218`. Result: **237 pas
 - Extracted and visually inspected child overlay frame at 3.5s: exact revised copy rendered. No listening or independent creative-quality judgement claimed.
 - Handoff dependency: real action-range evidence and forthcoming Backend API W6. No direct chat transport to Agent A is available; checkpoint handoff is published here.
 
+### Bounded client wait and observable cancellation
+
+Tested source SHA: `1149cd480e2ea74400de9eb1e60c69ef40ded323`. Result: **33 Node tests passed**.
+- node --test backend/tests/client.test.mjs frontend/tests/contracts.test.mjs frontend/tests/editor-state.test.mjs
+- All network responses in tests are explicit fake fetch responses; no backend or provider contacted.
+- Local polling timeout does not cancel a remote job. User cancellation performs a separate bounded request and preserves failure or acknowledgement without claiming provider termination.
+- BE-042/043 remain open pending exact Backend W6 manifest/idempotency/streaming contract.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -111,8 +119,8 @@ Tested source SHA: `9bb293e8730af5c718a2de1e3d63c2e164fc5218`. Result: **237 pas
 | REN-NEW-011 | VERIFIED | `rendering/qc.py:45` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-012 | VERIFIED | `rendering/trace.py:44` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-013 | OPEN | `rendering/batches/starter_briefs.jobs.json` (line unverified) | Current source anchor and applicability require verification |
-| BE-040 | OPEN | `backend/client.js` (line unverified) | Current source anchor and applicability require verification |
-| BE-041 | OPEN | `backend/client.js` (line unverified) | Current source anchor and applicability require verification |
+| BE-040 | VERIFIED | `backend/client.js:43` | Caller/UI must retain jobId and cursor to resume. This package does not provide durable server sessions or W6 production streaming. |
+| BE-041 | VERIFIED | `backend/client.js:50` | Caller/UI must retain jobId and cursor to resume. This package does not provide durable server sessions or W6 production streaming. |
 | BE-042 | OPEN | `backend/client.js` (line unverified) | Current source anchor and applicability require verification |
 | BE-043 | OPEN | `backend/client.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-001 | OPEN | `frontend/index.html` (line unverified) | Current source anchor and applicability require verification |
@@ -375,6 +383,26 @@ Current source: `rendering/trace.py:44`. Implementation commit: `7a60f8537ae9a8a
 - Regression: `rendering/tests/test_recovery.py`
 - Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s
 - Remaining: No live-model quality claim. Other renderer observations retain separate statuses.
+
+### BE-040 — VERIFIED
+
+Current source: `backend/client.js:43`. Implementation commit: `1149cd480e2ea74400de9eb1e60c69ef40ded323`.
+- Reproduction: Four new deterministic fake-fetch regressions failed at c5c63ca: ignored wait deadline, ignored resume cursor, swallowed cancel error and unbounded request.
+- Root cause: Unbounded polling/request lifecycle, local cursor reset to zero and a catch that discarded cancellation errors.
+- Implementation: Bounded HTTP and absolute polling allowances, abortable polling delay, validated resume cursor, recoverable job/cursor errors and independently bounded cancellation outcomes. Acknowledgement remains remoteState=NOT_VERIFIED.
+- Regression: `backend/tests/client.test.mjs`
+- Actual result: 33 Node client/editor contract/state tests passed; 9 are client tests.
+- Remaining: Caller/UI must retain jobId and cursor to resume. This package does not provide durable server sessions or W6 production streaming.
+
+### BE-041 — VERIFIED
+
+Current source: `backend/client.js:50`. Implementation commit: `1149cd480e2ea74400de9eb1e60c69ef40ded323`.
+- Reproduction: Four new deterministic fake-fetch regressions failed at c5c63ca: ignored wait deadline, ignored resume cursor, swallowed cancel error and unbounded request.
+- Root cause: Unbounded polling/request lifecycle, local cursor reset to zero and a catch that discarded cancellation errors.
+- Implementation: Bounded HTTP and absolute polling allowances, abortable polling delay, validated resume cursor, recoverable job/cursor errors and independently bounded cancellation outcomes. Acknowledgement remains remoteState=NOT_VERIFIED.
+- Regression: `backend/tests/client.test.mjs`
+- Actual result: 33 Node client/editor contract/state tests passed; 9 are client tests.
+- Remaining: Caller/UI must retain jobId and cursor to resume. This package does not provide durable server sessions or W6 production streaming.
 
 ### FE-011 — VERIFIED
 
