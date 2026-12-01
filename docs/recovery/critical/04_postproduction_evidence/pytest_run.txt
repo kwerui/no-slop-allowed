@@ -1,0 +1,37 @@
+============================= test session starts =============================
+collecting ... collected 21 items
+
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_imports_come_from_this_checkout PASSED [  4%]
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_001_characterise PASSED [  9%]
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_001_acceptance XFAIL [ 14%]
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_002_characterise PASSED [ 19%]
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_002_acceptance XFAIL [ 23%]
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_003_characterise PASSED [ 28%]
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_003_acceptance XFAIL [ 33%]
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_004_characterise PASSED [ 38%]
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_004_acceptance XFAIL [ 42%]
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_005_characterise PASSED [ 47%]
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_005_acceptance XFAIL [ 52%]
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_006_characterise PASSED [ 57%]
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_006_acceptance XFAIL [ 61%]
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_007_characterise PASSED [ 66%]
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_007_acceptance XFAIL [ 71%]
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_008_characterise PASSED [ 76%]
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_008_acceptance XFAIL [ 80%]
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_009_characterise PASSED [ 85%]
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_009_acceptance XFAIL [ 90%]
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_010_characterise PASSED [ 95%]
+docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_010_acceptance XFAIL [100%]
+
+=========================== short test summary info ===========================
+XFAIL docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_001_acceptance - REN-001: no procedural motion for still images
+XFAIL docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_002_acceptance - REN-002: black hook / frozen cut not reported as a failed check
+XFAIL docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_003_acceptance - REN-003: no true-peak limiting before linear loudnorm
+XFAIL docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_004_acceptance - REN-004: adapter emits no edit intent (motion, transitions, SFX, end card)
+XFAIL docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_005_acceptance - REN-005: editorial intent silently ignored
+XFAIL docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_006_acceptance - REN-006: SFX track not supported
+XFAIL docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_007_acceptance - REN-007: no beat-synchronised cutting
+XFAIL docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_008_acceptance - REN-008: no shot-to-shot colour matching
+XFAIL docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_009_acceptance - REN-009: QC full-decode passes not merged
+XFAIL docs/recovery/critical/04_postproduction_evidence/test_ren_regressions.py::test_REN_010_acceptance - REN-010: render QC not part of core's hard gates
+======================= 11 passed, 10 xfailed in 22.44s =======================

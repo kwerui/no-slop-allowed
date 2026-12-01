@@ -1,0 +1,302 @@
+{
+ "ffmpeg": "ffmpeg version 9.1-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
+ "runs": {
+  "drake-1": {
+   "video": "1080x1080@30/1",
+   "duration_s": 15.0,
+   "audio": "aac 48000Hz",
+   "frozen_segments_s": [
+    [
+     0.0,
+     1.3
+    ],
+    [
+     1.3,
+     3.4
+    ],
+    [
+     3.4,
+     5.2
+    ],
+    [
+     5.2,
+     7.5
+    ],
+    [
+     7.5,
+     9.5
+    ],
+    [
+     9.5,
+     11.4
+    ],
+    [
+     11.4,
+     13.6
+    ],
+    [
+     13.6,
+     15.0
+    ]
+   ],
+   "frozen_fraction": 1.0,
+   "near_black_segments_s": [],
+   "detected_cuts_s": [
+    1.3,
+    3.4,
+    5.2,
+    7.5,
+    9.5,
+    11.4,
+    13.6
+   ],
+   "integrated_lufs": -27.1,
+   "lra_lu": 9.7,
+   "true_peak_dbfs": -5.8,
+   "ffmpeg_returncode": 0
+  },
+  "louis-vuitton-1": {
+   "video": "1080x1080@30/1",
+   "duration_s": 14.2,
+   "audio": "aac 48000Hz",
+   "frozen_segments_s": [
+    [
+     0.0,
+     1.6
+    ],
+    [
+     1.6,
+     3.9
+    ],
+    [
+     3.9,
+     5.8
+    ],
+    [
+     5.8,
+     7.9
+    ],
+    [
+     7.9,
+     9.6
+    ],
+    [
+     9.6,
+     12.0
+    ],
+    [
+     12.0,
+     14.2
+    ]
+   ],
+   "frozen_fraction": 1.0,
+   "near_black_segments_s": [],
+   "detected_cuts_s": [
+    1.6,
+    3.9,
+    5.8,
+    7.9,
+    9.6,
+    12.0
+   ],
+   "integrated_lufs": -14.8,
+   "lra_lu": 2.1,
+   "true_peak_dbfs": -0.8,
+   "ffmpeg_returncode": 0
+  },
+  "louis-vuitton-2": {
+   "video": "1920x1080@30/1",
+   "duration_s": 15.5,
+   "audio": "aac 48000Hz",
+   "frozen_segments_s": [
+    [
+     0.0,
+     1.6
+    ],
+    [
+     1.6,
+     3.7
+    ],
+    [
+     3.7,
+     5.5
+    ],
+    [
+     5.5,
+     7.8
+    ],
+    [
+     7.8,
+     9.2
+    ],
+    [
+     9.2,
+     11.6
+    ],
+    [
+     11.6,
+     13.5
+    ],
+    [
+     13.5,
+     15.5
+    ]
+   ],
+   "frozen_fraction": 1.0,
+   "near_black_segments_s": [],
+   "detected_cuts_s": [
+    1.6,
+    3.7,
+    5.5,
+    7.8,
+    9.2,
+    11.6,
+    13.5
+   ],
+   "integrated_lufs": -14.0,
+   "lra_lu": 1.0,
+   "true_peak_dbfs": -1.0,
+   "ffmpeg_returncode": 0
+  },
+  "louis-vuitton-3": {
+   "video": "1920x1080@30/1",
+   "duration_s": 12.0,
+   "audio": "aac 48000Hz",
+   "frozen_segments_s": [
+    [
+     0.0,
+     3.0
+    ],
+    [
+     3.0,
+     6.0
+    ],
+    [
+     6.0,
+     9.0
+    ],
+    [
+     9.0,
+     12.0
+    ]
+   ],
+   "frozen_fraction": 1.0,
+   "near_black_segments_s": [],
+   "detected_cuts_s": [
+    3.0,
+    6.0,
+    9.0
+   ],
+   "integrated_lufs": -13.8,
+   "lra_lu": 0.6,
+   "true_peak_dbfs": -3.0,
+   "ffmpeg_returncode": 0
+  },
+  "no-slop-allowed-1": {
+   "video": "1080x1080@30/1",
+   "duration_s": 16.0,
+   "audio": "aac 48000Hz",
+   "frozen_segments_s": [
+    [
+     0.0,
+     1.4
+    ],
+    [
+     1.4,
+     3.4
+    ],
+    [
+     3.4,
+     5.3
+    ],
+    [
+     5.3,
+     7.5
+    ],
+    [
+     7.5,
+     9.6
+    ],
+    [
+     9.6,
+     11.5
+    ],
+    [
+     11.5,
+     13.8
+    ],
+    [
+     13.8,
+     16.0
+    ]
+   ],
+   "frozen_fraction": 1.0,
+   "near_black_segments_s": [],
+   "detected_cuts_s": [
+    1.4,
+    3.4,
+    5.3,
+    7.5,
+    9.6,
+    11.5,
+    13.8
+   ],
+   "integrated_lufs": -14.6,
+   "lra_lu": 10.5,
+   "true_peak_dbfs": -0.5,
+   "ffmpeg_returncode": 0
+  },
+  "no-slop-allowed-2": {
+   "video": "1920x1080@30/1",
+   "duration_s": 14.0,
+   "audio": "aac 48000Hz",
+   "frozen_segments_s": [
+    [
+     0.0,
+     1.3
+    ],
+    [
+     1.3,
+     3.2
+    ],
+    [
+     3.2,
+     5.4
+    ],
+    [
+     5.4,
+     7.1
+    ],
+    [
+     7.1,
+     9.2
+    ],
+    [
+     9.2,
+     11.5
+    ],
+    [
+     11.5,
+     14.0
+    ]
+   ],
+   "frozen_fraction": 1.0,
+   "near_black_segments_s": [
+    [
+     0.0,
+     1.3
+    ]
+   ],
+   "detected_cuts_s": [
+    3.2,
+    5.4,
+    9.2,
+    11.5
+   ],
+   "integrated_lufs": -13.9,
+   "lra_lu": 5.4,
+   "true_peak_dbfs": -3.8,
+   "ffmpeg_returncode": 0
+  }
+ }
+}
