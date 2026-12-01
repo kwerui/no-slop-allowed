@@ -1,0 +1,37 @@
+============================= test session starts =============================
+collecting ... collected 21 items
+
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_imports_come_from_this_checkout PASSED [  4%]
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_001_characterise PASSED [  9%]
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_001_acceptance XFAIL [ 14%]
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_002_characterise PASSED [ 19%]
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_002_acceptance XFAIL [ 23%]
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_003_characterise PASSED [ 28%]
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_003_acceptance XFAIL [ 33%]
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_004_characterise PASSED [ 38%]
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_004_acceptance XFAIL [ 42%]
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_005_characterise PASSED [ 47%]
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_005_acceptance XFAIL [ 52%]
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_006_characterise PASSED [ 57%]
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_006_acceptance XFAIL [ 61%]
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_007_characterise PASSED [ 66%]
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_007_acceptance XFAIL [ 71%]
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_008_characterise PASSED [ 76%]
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_008_acceptance XFAIL [ 80%]
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_009_characterise PASSED [ 85%]
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_009_acceptance XFAIL [ 90%]
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_010_characterise PASSED [ 95%]
+docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_010_acceptance XFAIL [100%]
+
+=========================== short test summary info ===========================
+XFAIL docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_001_acceptance - EXE-001: planner is not bounded by the run deadline
+XFAIL docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_002_acceptance - EXE-002: first render ignores the deadline
+XFAIL docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_003_acceptance - EXE-003: measure timeout not clipped to remaining time
+XFAIL docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_004_acceptance - EXE-004: repair + fallback exceed the run deadline
+XFAIL docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_005_acceptance - EXE-005: no traces.json / explicit failed state before first candidate
+XFAIL docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_006_acceptance - EXE-006: timeout must cancel remotely and be recorded
+XFAIL docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_007_acceptance - EXE-007: no provider concurrency limit
+XFAIL docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_008_acceptance - EXE-008: blocking I/O inside async creative code
+XFAIL docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_009_acceptance - EXE-009: abandoned worker threads starve the executor
+XFAIL docs/recovery/critical/02_execution_evidence/test_exe_regressions.py::test_EXE_010_acceptance - EXE-010: total_cost_usd counts candidates only
+======================= 11 passed, 10 xfailed in 12.46s =======================

@@ -1,0 +1,30 @@
+== drake-1: source_kind='renderer output (run aborted after render)' budget_s=None started=None finished=None score=None rounds=None
+   creative           wall=   n/a fal[fal-ai/flux/schnell n=8 max=0s, fal-ai/stable-audio n=1 max=0s] local_tools n=0 max=0s
+== louis-vuitton-1: source_kind='core checkpoint' budget_s=720.0 started=2026-11-28T15:30:44Z finished=2026-11-28T15:51:33Z score=0.6500380075222494 rounds=1
+   plan               wall=  460s fal[fal-ai/any-llm n=2 max=238s] local_tools n=0 max=0s
+   render             wall=  638s fal[fal-ai/flux/schnell n=7 max=109s, fal-ai/stable-audio n=1 max=356s] local_tools n=26 max=231s render_inputs=['music.wav', 's1.jpg', 's2.jpg', 's3.jpg', 's4.jpg', 's5.jpg', 's6.jpg', 's7.jpg']
+   measure_visual     wall=   48s fal[fal-ai/any-llm/vision n=1 max=21s] local_tools n=1 max=8s
+   measure_semantic   wall=  150s fal[] local_tools n=0 max=0s error='TimeoutError: '
+   measure_text_ocr   wall=  150s fal[] local_tools n=0 max=0s error='TimeoutError: '
+   decide             wall=    0s fal[] local_tools n=0 max=0s time_left_s=-528 slowest_round_s=788
+   package            wall=    0s fal[] local_tools n=0 max=0s
+== louis-vuitton-2: source_kind='renderer output (run aborted after render)' budget_s=None started=None finished=None score=None rounds=None
+   creative           wall=   n/a fal[fal-ai/flux/schnell n=8 max=0s, fal-ai/stable-audio n=1 max=0s] local_tools n=0 max=0s
+== louis-vuitton-3: source_kind='core checkpoint' budget_s=600.0 started=2026-11-28T15:36:00Z finished=2026-11-28T15:44:04Z score=0.6607907710085577 rounds=1
+   plan               wall=    0s fal[] local_tools n=0 max=0s
+   render             wall=  424s fal[fal-ai/flux/schnell n=4 max=177s, fal-ai/stable-audio n=1 max=371s] local_tools n=24 max=19s render_inputs=['music.wav', 's1.jpg', 's2.jpg', 's3.jpg', 's4.jpg']
+   measure_visual     wall=   49s fal[fal-ai/any-llm/vision n=1 max=21s] local_tools n=1 max=9s
+   measure_semantic   wall=   60s fal[] local_tools n=0 max=0s error='TimeoutError: '
+   measure_text_ocr   wall=   60s fal[] local_tools n=0 max=0s error='TimeoutError: '
+   decide             wall=    0s fal[] local_tools n=0 max=0s time_left_s=116 slowest_round_s=484
+   package            wall=    0s fal[] local_tools n=0 max=0s
+== no-slop-allowed-1: source_kind='renderer output (run aborted after render)' budget_s=None started=None finished=None score=None rounds=None
+   creative           wall=   n/a fal[fal-ai/flux/schnell n=8 max=0s, fal-ai/stable-audio n=1 max=0s] local_tools n=0 max=0s
+== no-slop-allowed-2: source_kind='core checkpoint' budget_s=720.0 started=2026-11-28T15:30:44Z finished=2026-11-28T15:59:21Z score=0.6984496901288627 rounds=1
+   plan               wall= 1208s fal[fal-ai/any-llm n=2 max=685s] local_tools n=0 max=0s
+   render             wall=  358s fal[fal-ai/stable-audio n=1 max=108s, fal-ai/flux/schnell n=7 max=116s] local_tools n=30 max=19s render_inputs=['music.wav', 's1.jpg', 's2.jpg', 's3.jpg', 's4.jpg', 's5.jpg', 's6.jpg', 's7.jpg']
+   measure_visual     wall=   30s fal[fal-ai/any-llm/vision n=1 max=17s] local_tools n=1 max=6s
+   measure_semantic   wall=   27s fal[fal-ai/any-llm/vision n=1 max=20s] local_tools n=2 max=0s
+   measure_text_ocr   wall=  150s fal[] local_tools n=0 max=0s error='TimeoutError: '
+   decide             wall=    0s fal[] local_tools n=0 max=0s time_left_s=-997 slowest_round_s=509
+   package            wall=    0s fal[] local_tools n=0 max=0s
