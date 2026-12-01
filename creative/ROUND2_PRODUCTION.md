@@ -1,7 +1,7 @@
 # Agent B — Round 2 implementation and integration handoff
 
 Status: **PARTIAL**. Production code, offline reference edit and controlled experiment are implemented.
-No live generation, paid request, or external reference transfer was executed. Real generative quality,
+No live generation, paid request, or external reference transfer was executed. A further integration pass consumes A's full Round 2 `af978ff7321383c7c8dbdc56dfaa970cb1cb485a`, merged checkpoint `3552ecf07482c005023dcf236c9ef03e1234c012`. Real generative quality,
 account-specific pricing and unattended final acceptance remain unverified.
 
 ## Checkpoints and ownership
@@ -77,7 +77,7 @@ Actual rendered frames were inspected. No claim of listening evaluation or AI ge
 
 Configure the existing async planner via `functools.partial(agent.planner.plan, provider_authorized=...,
 planning_endpoint=..., planning_model=..., references=..., research_sources=..., capabilities=...)`.
-Do not construct another Gateway: Core's current run context supplies it and its deadline.
+Do not construct another Gateway: Core's current run context supplies it, its deadline and its SpendingPolicy. Omitted authorization flags inherit that shared policy; explicit caller flags cannot override its denial.
 No configured/authorized route means a labelled factual fallback, with no interactive question.
 
 Configure `creative.render` with `routes={"keyframe": ModelRoute(...), "motion": ModelRoute(...)}`
@@ -94,15 +94,32 @@ infer that arbitrary cropping preserves the full action. Selection stays inside 
 intervals and aligns the source-in to output frames. No adequate interval means explicit failure.
 
 Candidate content carries `assets`, per-stage attempts, actual model (unknown stays `None`), hashes,
-lineage, `params.shot_reports` (serialized A2 clip reports), `params.plan_snapshot`, and `params.render`
-(including the final SHA and QC). Agent A must pass these bound clip reports to
-`evaluate_advertisement(..., shot_reports=...)` and own final comparison/acceptance/rollback.
+lineage, `params.clip_reports` (serialized A2 clip reports), `params.plan_snapshot`, and `params.render`
+(including the final SHA and QC). Agent A's integrated default evaluator passes these bound clip reports to
+`evaluate_advertisement(..., shot_reports=...)` and owns final comparison/acceptance/rollback.
 Gateway attempt accounting remains authoritative; reused asset lineage does not re-bill old tool calls.
 
-Still needed from A: admitted real perception analyzers, authoritative request/financial cap enforcement
-(A1 Gateway has deadline/admission/accounting but not these caps), and orchestration of complete-cut
-evaluation. Do not interpret schema states `skipped_budget` / `skipped_unauthorized` as implemented
-budget enforcement. No competing B scheduler or spending counter was added.
+The full A2 execution/acceptance implementation is now consumed. B's fake transport explicitly declares
+`paid=False`, resolving the 16 integration failures noted in A's report. Runtime defaults consume
+`gateway.spending`; caller flags cannot override its paid denial, financial cap or upload denial.
+Inline data URIs also require that shared upload authorization. Stable logical request IDs prevent
+resubmitting ambiguous work in the same Gateway. No B scheduler or spending counter was added.
+
+Configure `SLON_PLANNING_MODEL` for the planner and `SLON_MOTION_ROUTE` (`kling-2.5-turbo` or `h3-max`)
+for motion, alongside A's CLI paid/upload flags and finite spend limit. Without a model the planner
+uses the factual fallback; without an explicit motion route a motion-required plan fails before spending.
+Default keyframe routes preserve the plan aspect (landscape, portrait or square), and choose edit versus
+text-to-image according to approved references. These are candidates, not a quality ranking.
+
+B lazily binds A's default Gateway-backed analyzers in a worker context; missing analyzers still block
+unverified generation. A's default complete-ad evaluator consumes `Candidate.params.clip_reports`.
+Unchanged asset reports are reused only for matching evaluator version, media bytes, intent and references;
+new evidence is requested when those bindings change. This avoids paying repeatedly to measure one anchor.
+
+Remaining dependencies are empirical qualification/calibration, authorized prices and a genuinely localized
+complete-action interval for trimming. A global action verdict or broad sampled evidence span does not
+prove an arbitrary crop contains the complete action. Request-count ceilings remain part of the fixed pilot
+specification; A's financial policy is not a separate provider request-count limit.
 
 ## Pilot and failure boundaries
 
@@ -111,16 +128,18 @@ Two approved local source frames lock the same flower: `66c45f3a…d4b7969` and 
 Full hashes, source file hash, source times and rights evidence are in the specification.
 
 First phase: two shared reference-conditioned keyframes; then two motion-required shots on both routes,
-using identical accepted keyframe bytes and prompts. Maximum 2 image + 4 video + 6 evaluation requests;
+using identical accepted keyframe bytes and prompts. Maximum 2 image + 4 video + 24 evaluation provider requests (six evaluation invocations);
 no automatic retry and no additional whole-ad generation. Rejected keyframe stops this small pilot.
 Unknown submission stops without resubmission. All costs, attempts and native resolutions must be recorded.
 
 Proposed hard exposure cap: **$3 total, currently $0 authorized**. Public video estimate is $1.00 for
-four 5s clips; two image edits roughly $0.04 before billing rounding. Evaluation price and account-specific
+four 5s clips; two image edits roughly $0.04 before billing rounding. One evaluator invocation may make several provider requests; the experiment now counts them separately. Evaluation price and account-specific
 total are explicitly unknown, so admission must fail until their maximum is priced inside the cap.
 Pricing/capabilities were checked read-only on 2026-12-01 against the official
 [fal pricing](https://fal.ai/pricing), [FLUX guide](https://fal.ai/learn/tools/flux-image-generation-api),
 [FLUX edit schema](https://fal.ai/models/fal-ai/flux-2/edit/api),
+[FLUX text-to-image schema](https://fal.ai/models/fal-ai/flux-2/api),
+[planner router schema](https://fal.ai/models/openrouter/router/api),
 [Kling schema](https://fal.ai/models/fal-ai/kling-video/v2.5-turbo/pro/image-to-video/api) and
 [H3 schema](https://fal.ai/models/minimax/h3-max/image-to-video/api). These prove API input support,
 not model superiority or flower-action fidelity. Pricing may vary by resolution/account.
@@ -132,20 +151,22 @@ coherent 14s edit before complete-ad review. No metric increase alone proves cre
 
 ## Verification and limits
 
-Combined offline check (after A2 integration):
+Combined offline check after the full A/B integration (isolated environment):
 
 ```text
-python -m pytest tests/test_creative_planning.py tests/test_creative_production.py tests/test_production_rendering.py tests/test_contracts.py tests/test_evaluation_contract.py tests/test_execution.py tests/test_core.py rendering/tests/test_timeline.py -q
-210 passed, 1 warning, 71.79s
+../round2-verify-env/Scripts/python.exe -m pytest tests/test_creative_planning.py tests/test_creative_production.py tests/test_production_rendering.py tests/test_contracts.py tests/test_evaluation_contract.py tests/test_execution.py tests/test_execution_r2.py tests/test_core.py tests/test_quality_gates.py tests/test_artistic_and_analyzers.py rendering/tests/test_timeline.py -q
+276 passed, 1 warning, 89.24s
 ```
 
-A final route-prerequisite regression was added afterward; the focused production/planning/A2/timeline
-suite was rerun: **166 passed**, 1 warning, 31.30s. A final production-only metadata check also verifies
-direct conditioning inputs separately from ancestor reference hashes. See
-`fixtures/round2-reference-edit-verification.json` and the final handoff.
-The warning is an installed AnyIO pytest-plugin deprecation. Host Python is 3.10.6; the repository declares
-3.11+, so these results are not certification of every supported deployment environment. No live fal client
-was installed or invoked. Runtime installation of declared project dependencies remains a deployment step.
+Two final preservation/format regressions were then added. The owned planning/production/rendering
+suite was rerun: **102 passed**, 1 warning, 5.35s. These include all 50 production tests. The final explicit no-web-search guard was also verified by rerunning the production suite: 50 passed, 1 warning, 3.08s. The warning is
+an installed AnyIO pytest-plugin deprecation. The initial broader run exposed missing SciPy in the host;
+SciPy 1.15.3 was installed only into `work/round2-verify-env` (system packages reused, no global install).
+TLS verification used the Windows trusted CA store; certificate verification was not disabled.
+
+Host Python is 3.10.6; the repository declares 3.11+, so this is not certification of every deployment
+runtime. A's separate Python 3.11 results are recorded in `docs/recovery/ROUND2_A_RESULTS.md`; they are
+not reported here as tests executed by B. No live fal client was installed or invoked.
 
 Resolved owned adapter behavior: GEN-004/005 (reference-conditioned routing and keyframe gate), GEN-006
 (no static substitution), GEN-007 (actual model/attempt provenance), GEN-008/009 (exact stage feedback),
@@ -158,5 +179,5 @@ arbitrary motion graphics beyond the small preset, colour grading/transitions/co
 Research is approved snapshots only; facts have deterministic grounding and lexical guards, not a proof
 of arbitrary semantic entailment. Source/keyframe mapping cannot itself prove product identity.
 
-Ready for combined offline integration and authorization-gated two-shot comparison. Not certified for
+Ready for combined offline integration and an authorization-gated two-shot comparison after pricing and action-localization prerequisites are satisfied. Not certified for
 unattended paid production or final acceptance. Stop at Round 2; no live generation is started automatically.

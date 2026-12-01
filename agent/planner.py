@@ -6,6 +6,7 @@ contract yields a labelled grounded fallback rather than key-triggered spending.
 from __future__ import annotations
 from copy import deepcopy
 import json
+import os
 from pathlib import Path
 import re
 from core.schemas import Brief
@@ -142,7 +143,7 @@ def plan_sync(*, brief: Brief, seed: int | None=None, tracer_step=None, offline=
 
 
 async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
-               offline=False, gateway=None, deadline=None, provider_authorized=False,
+               offline=False, gateway=None, deadline=None, provider_authorized=None,
                planning_endpoint='openrouter/router', planning_model=None,
                critique=True, research_sources=(), **kw):
     """Core entry point: one admitted proposal and at most one critique.
@@ -154,6 +155,9 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
     from creative.research import collect_sources
     gateway = gateway or current_gateway()
     deadline = deadline or current_deadline()
+    if provider_authorized is None:
+        provider_authorized = bool(gateway and gateway.spending.paid_authorized)
+    planning_model = planning_model or os.environ.get('SLON_PLANNING_MODEL')
     seed = 0 if seed is None else seed
     if offline or not provider_authorized or gateway is None or deadline is None or not planning_model:
         result = template_plan(brief, seed, **kw)
@@ -164,11 +168,15 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
     kw['approved_sources'] = [*kw.get('approved_sources', ()), *sources]
     direction = _direction(brief, kw)
     async def request(system, payload, operation):
-        result = await gateway.call(planning_endpoint,
-            {'model': planning_model, 'system_prompt': system,
-             'prompt': json.dumps(payload, ensure_ascii=False), 'max_tokens': 9000},
+        from core.providers import default_logical_id
+        from core.execution import current
+        arguments = {'model': planning_model, 'system_prompt': system,
+                     'prompt': json.dumps(payload, ensure_ascii=False), 'max_tokens': 9000,
+                     'enable_web_search': False}
+        result = await gateway.call(planning_endpoint, arguments,
             operation=operation, endpoint_class='llm', requested_model=planning_model,
-            deadline=deadline, timeout_s=120)
+            deadline=deadline, timeout_s=120, logical_id=default_logical_id(
+                current().run_id if current() else None,operation,planning_endpoint,arguments))
         if not result.ok:
             raise ValueError('Planning request outcome: ' + result.status)
         output = result.output or {}

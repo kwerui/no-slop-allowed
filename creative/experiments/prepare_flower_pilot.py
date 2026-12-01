@@ -45,11 +45,11 @@ async def prepare(directory):
         'references':references,'shots':shots,'keyframe_route':asdict(reference_keyframe_route()),
         'motion_routes':{k:asdict(v) for k,v in motion_comparison_routes().items()},
         'comparison':'Same two accepted keyframe byte hashes, prompts and 5s request duration on both routes. Record different native resolutions; normalize viewing canvas only. Randomize blind route labels. No superiority claim before results.',
-        'maximum_requests':{'planning':0,'keyframes':2,'motion':4,'evaluation':6,'total_provider_requests':12,'automatic_retries':0,'full_ad_additional_generation':0},
+        'maximum_requests':{'planning':0,'keyframes':2,'motion':4,'evaluation_invocations':6,'evaluation_provider_requests':24,'total_provider_requests':30,'automatic_retries':0,'full_ad_additional_generation':0},
         'financial_exposure':{'currently_authorized_usd':0,'proposed_hard_cap_usd':3,'video_estimate_usd':1.0,
             'keyframe_estimate_usd':'approximately 0.04 for two edits at 0.012 USD/processed MP; input and output counted; confirm rounding',
             'evaluation_estimate_usd':None,'estimated_total_usd':None,
-            'enforcement':'Agent A must admit worst-case total including evaluation. A1 Gateway accounts attempts and deadlines but has no financial/request cap. Stop until authoritative cap is integrated.',
+            'enforcement':'Use Agent A SpendingPolicy on the shared Gateway, maximum total USD 3 and conservative per-call pricing. Resolve unknown evaluation/account prices before authorization; no separate spending counter.',
             'limitations':'Public prices are approximate and may vary by resolution. Recheck account-specific prices before authorization.'},
         'pricing_sources':[{'url':'https://fal.ai/pricing','observation':'Kling v2.5 turbo pro I2V 0.07 USD/output second; H3 Max I2V 0.03 USD/output second, normalized public figures'},
             {'url':'https://fal.ai/learn/tools/flux-image-generation-api','observation':'FLUX.2 dev/edit 0.012 USD/processed MP; edits count input and output pixels'}],
@@ -69,6 +69,8 @@ async def prepare(directory):
             'Unknown cost or unenforceable cap: stop before submission'],
         'capability_status':'API input support verified; actual identity/action quality NOT_VERIFIED',
         'offline_reference_edit':'python -m creative.reference_edit --out <local-directory>; filmed-footage edit, not AI quality evidence'}
+    spec['execution_checkpoint_consumed']='af978ff7321383c7c8dbdc56dfaa970cb1cb485a'
+    spec['evaluation_request_accounting']='Six evaluation invocations may contain up to 24 provider requests, total pilot maximum 30; an invocation is not one paid request.'
     spec['evaluation_checkpoint_consumed']='c2f8adabb6a6499b58f89d352c801291c32384a3'
     spec['required_action_localization']='A2 CheckResult.time_s or observed.action_range_s bounds the complete required action before trimming; global action PASS alone is insufficient.'
     (directory/'round2-flower-pilot.json').write_text(json.dumps(spec,indent=2),encoding='utf-8')

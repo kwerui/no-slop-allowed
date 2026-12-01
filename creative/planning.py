@@ -353,7 +353,7 @@ def ensure_generation_ready(plan, *, executor=None):
     expected = to_plan(type('BriefID', (), {'brief_id': plan.brief_id})(), data['selected_concept'],
                        data['direction'], data['selection'], plan.seed,
                        capabilities=data.get('capabilities'), purpose=data['purpose'])
-    for field in ('facts', 'references', 'must_keep'):
+    for field in ('facts', 'references', 'must_keep', 'aspect_ratio', 'duration_s', 'style', 'concept'):
         if getattr(plan,field) != getattr(expected,field):
             raise ValueError('Grounded facts/reference locks diverged: ' + field)
     # Typed intent must agree with the preflight proposal, including exact overlay copy.

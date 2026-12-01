@@ -20,4 +20,6 @@ def asset_evaluator(analyzers):
         # Core evaluators are synchronous; their bounded local probes run off the event loop.
         # A owns analyzer lifecycle. No second deadline, scheduler or remote retry is created.
         return await asyncio.to_thread(call)
+    from core.evaluation import EVALUATOR_VERSION
+    evaluate.version = EVALUATOR_VERSION
     return evaluate

@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 from agent.planner import plan as async_plan, fallback_concept
 from core.deadline import Deadline
-from core.providers import ProviderGateway, TransportResult
+from core.providers import ProviderGateway, TransportResult, SpendingPolicy
 from core.schemas import Brief, EvaluationReport, CheckResult, UsableInterval, NextAction, RepairTarget
 from creative.media import digest, inspect_media
 from creative.planning import ground_brief, select_concept, to_plan
@@ -20,6 +20,7 @@ def run(coro):
 
 
 class FakeTransport:
+    paid = False
     supports_cancel = True
     def __init__(self, image, video, response=None, fail=False, actual_model='provider-reported-model'):
         self.image, self.video, self.response = image, video, response
@@ -48,6 +49,9 @@ async def fake_evaluator(*, asset, shot, plan, **kw):
         reference_hashes={r.reference_id:r.sha256 for r in plan.references if r.reference_id in shot.reference_ids},
         checks=checks,usable_intervals=[UsableInterval(start_s=0,end_s=5,action_state='PASS',
             action_evidence='MOCK localized action',confidence=1)],evaluator_version='MOCK_A2')
+
+
+fake_evaluator.version='MOCK_A2'
 
 
 @pytest.fixture
@@ -93,7 +97,7 @@ def setup(tmp_path, monkeypatch):
               'motion': ModelRoute('mock/motion', 'motion', 'mock:API-schema', 'image_url', 1,arguments={'duration':5})}
     async def execute(p, **kwargs):
         return await render(plan=p, brief=brief, workdir=tmp_path/'work', deadline=Deadline.after(60),
-            gateway=ProviderGateway(transport), routes=routes, render_fn=renderer,
+            gateway=ProviderGateway(transport,spending=SpendingPolicy(uploads_authorized=True)), routes=routes, render_fn=renderer,
             evaluate_asset=kwargs.pop('evaluate_asset', fake_evaluator),
             provider_authorized=kwargs.pop('provider_authorized', True),
             allow_reference_upload=kwargs.pop('allow_reference_upload', True), **kwargs)
@@ -106,6 +110,7 @@ def test_real_async_planner_uses_shared_gateway(setup):
     p=run(async_plan(brief=s.brief,gateway=ProviderGateway(transport),deadline=Deadline.after(30),
         provider_authorized=True,planning_model='mock/llm',critique=False))
     assert len(transport.calls)==1 and p.planner=='gateway:openrouter/router'
+    assert transport.calls[0][1]['enable_web_search'] is False
     assert p.creative_planning['provider_integration']=='shared_gateway'
 
 
@@ -304,7 +309,7 @@ def test_core_runs_async_planner_and_production_with_one_gateway(setup,monkeypat
         if endpoint=='openrouter/router':
             return TransportResult({'concepts':[proposal]},actual_model='mock/llm')
         return await original(endpoint,rid)
-    transport.result=response;gateway=ProviderGateway(transport)
+    transport.result=response;gateway=ProviderGateway(transport,spending=SpendingPolicy(uploads_authorized=True))
     planner=partial(async_plan,provider_authorized=True,planning_model='mock/llm',critique=False,
                     references=[s.ref],capabilities=s.caps)
     async def production(**kw):
@@ -378,4 +383,87 @@ def test_route_requires_real_reference_and_sufficient_duration(setup):
         reference_keyframe_route().validate('keyframe',[])
     s.routes['motion']=ModelRoute('mock/motion','motion','mock:API','image_url',1,arguments={'duration':2})
     with pytest.raises(ValueError,match='duration is insufficient'):run(s.execute(s.make()))
+    assert not s.transport.calls
+
+
+def test_inline_references_cannot_override_shared_upload_denial(setup):
+    s=setup
+    with pytest.raises(ValueError,match='transfer not authorized'):
+        run(render(plan=s.make(),brief=s.brief,workdir=s.tmp_path/'denied',deadline=Deadline.after(30),
+            gateway=ProviderGateway(s.transport),routes=s.routes,provider_authorized=True,
+            allow_reference_upload=True,evaluate_asset=fake_evaluator,render_fn=s.renderer))
+    assert not s.transport.calls
+
+
+@pytest.mark.parametrize('authorized,maximum,expected',[(False,1,'skipped_unauthorized'),(True,.1,'skipped_budget')])
+def test_production_cannot_override_shared_spending_policy(setup,authorized,maximum,expected):
+    s=setup;s.transport.paid=True
+    gateway=ProviderGateway(s.transport,spending=SpendingPolicy(paid_authorized=authorized,
+        uploads_authorized=True,max_total_usd=maximum,unknown_cost_usd=.5))
+    with pytest.raises(ValueError,match=expected):
+        run(render(plan=s.make(),brief=s.brief,workdir=s.tmp_path/'policy',deadline=Deadline.after(30),
+            gateway=gateway,routes=s.routes,provider_authorized=True,
+            allow_reference_upload=True,evaluate_asset=fake_evaluator,render_fn=s.renderer))
+    assert not s.transport.calls and gateway.attempts[-1].state==expected
+
+
+def test_default_flags_consume_shared_authorization_policy(setup):
+    s=setup;gateway=ProviderGateway(s.transport,spending=SpendingPolicy(paid_authorized=True,
+        uploads_authorized=True,max_total_usd=1))
+    result=run(render(plan=s.make(),brief=s.brief,workdir=s.tmp_path/'inferred',deadline=Deadline.after(30),
+        gateway=gateway,routes=s.routes,evaluate_asset=fake_evaluator,render_fn=s.renderer))
+    assert result.asset_uri and len(s.transport.calls)==2
+    assert result.params['clip_reports'][0]['kind']=='clip'
+
+
+def test_unknown_motion_submission_is_not_resubmitted_on_resume(setup):
+    from core.providers import CancelOutcome
+    s=setup;original=s.transport.result
+    async def outcome(endpoint,rid):
+        if endpoint=='mock/motion':raise OSError('MOCK ambiguous polling failure')
+        return await original(endpoint,rid)
+    async def cancel(*a,**kw):return CancelOutcome.REQUESTED
+    s.transport.result=outcome;s.transport.cancel=cancel
+    gateway=ProviderGateway(s.transport,spending=SpendingPolicy(uploads_authorized=True))
+    p=s.make()
+    async def attempt():
+        return await render(plan=p,brief=s.brief,workdir=s.tmp_path/'resume',deadline=Deadline.after(30),
+            gateway=gateway,routes=s.routes,provider_authorized=True,allow_reference_upload=True,
+            evaluate_asset=fake_evaluator,render_fn=s.renderer)
+    for _ in range(2):
+        with pytest.raises(ValueError,match='unknown'):run(attempt())
+    assert [e for e,_ in s.transport.calls]==['mock/image','mock/motion']
+
+
+@pytest.mark.parametrize('aspect,size',[('16:9',(1280,720)),('9:16',(720,1280)),('1:1',(1024,1024))])
+def test_configured_routes_preserve_delivery_aspect(setup,aspect,size,monkeypatch):
+    from creative.routes import configured_routes
+    s=setup;monkeypatch.delenv('SLON_MOTION_ROUTE',raising=False)
+    p=s.make().model_copy(update={'aspect_ratio':aspect})
+    config=configured_routes(p)
+    assert config['s1:keyframe'].arguments['image_size']==dict(zip(('width','height'),size))
+    assert 'motion' not in config  # expensive motion route is never chosen by shot position or default
+
+
+def test_unchanged_keyframe_and_clip_reports_are_reused(setup):
+    s=setup;calls=[]
+    async def evaluator(**kw):
+        calls.append(kw['asset'].stage)
+        return await fake_evaluator(**kw)
+    evaluator.version='MOCK_A2'
+    p=s.make();run(s.execute(p,evaluate_asset=evaluator));run(s.execute(p,evaluate_asset=evaluator))
+    assert calls==['keyframe','motion']
+
+
+def test_visual_repair_cannot_add_unrequested_audio(setup):
+    s=setup;p=s.make();parent=run(s.execute(p));before=len(s.transport.calls)
+    p=p.model_copy(update={'production_audio':{'path':str(s.audio),'sha256':digest(s.audio),'approval':'approved'}})
+    feedback=NextAction(route_to='creative',instructions='motion only',repair_targets=[RepairTarget(shot_ids=['s1'],stage='motion')])
+    with pytest.raises(ValueError,match='unaffected audio'):run(s.execute(p,parent=parent,feedback=feedback))
+    assert len(s.transport.calls)==before
+
+
+def test_delivery_aspect_cannot_diverge_from_grounded_plan(setup):
+    s=setup;p=s.make().model_copy(update={'aspect_ratio':'9:16'})
+    with pytest.raises(ValueError,match='aspect_ratio'):run(s.execute(p))
     assert not s.transport.calls

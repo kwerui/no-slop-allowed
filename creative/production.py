@@ -95,6 +95,8 @@ def verify_preservation(plan, parent, scope):
     previous = parent.params.get('plan_snapshot')
     if not previous:
         raise ValueError('Parent lacks an immutable production plan snapshot')
+    if previous.get('production_audio') != getattr(plan,'production_audio',None):
+        raise ValueError('Visual repair cannot change or add unaffected audio')
     old = {s['shot_id']: s for s in previous['shots']}
     current = {s.shot_id: s.model_dump(mode='json') for s in plan.shots}
     if set(old) != set(current):
@@ -162,10 +164,12 @@ def select_interval(shot, duration_s, report, *, fps=24):
     return max(windows)[-1]
 
 
-async def evaluate(asset, shot, plan, evaluator, deadline):
-    if evaluator is None:
-        raise ValueError('NOT_VERIFIED: configured A2 asset evaluator required')
-    raw = await evaluator(asset=asset, shot=shot, plan=plan, deadline=deadline)
+def evaluation_intent(shot,plan):
+    fields=('description','camera','modality','motion_requirement','action','end_state','reference_ids','identity_ids','duration_s')
+    return fingerprint({'shot':{k:getattr(shot,k) for k in fields},'aspect':plan.aspect_ratio,'style':plan.style})
+
+
+def validate_report(raw,asset,shot,plan):
     report = raw if isinstance(raw,EvaluationReport) else EvaluationReport.model_validate(raw)
     expected_kind = 'clip' if asset.stage == 'motion' else 'keyframe'
     expected_refs = {r.reference_id:r.sha256 for r in locked_references(plan,shot)}
@@ -182,6 +186,20 @@ async def evaluate(asset, shot, plan, evaluator, deadline):
     if not report.eligible or any(rid not in checks or checks[rid].state!='PASS' or not checks[rid].mandatory for rid in required):
         raise ValueError('NOT_VERIFIED/FAIL required asset check: '+','.join(c.check_id for c in report.blocking))
     return report
+
+
+async def evaluate(asset, shot, plan, evaluator, deadline):
+    if evaluator is None:
+        raise ValueError('NOT_VERIFIED: configured A2 asset evaluator required')
+    from core.evaluation import EVALUATOR_VERSION
+    cached=getattr(asset,'evaluation',None)
+    version=getattr(evaluator,'version',EVALUATOR_VERSION)
+    if cached and cached.get('evaluator_version')==version and getattr(asset,'evaluation_intent_hash',None)==evaluation_intent(shot,plan):
+        # Exact bytes are re-inspected by the caller. Reuse only the same evaluator,
+        # intent and approved reference ledger; no paid remeasurement of unchanged media.
+        return validate_report(cached,asset,shot,plan)
+    raw = await evaluator(asset=asset, shot=shot, plan=plan, deadline=deadline)
+    return validate_report(raw,asset,shot,plan)
 
 
 def _copy_verified(asset, root):
@@ -229,7 +247,8 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
         args[route.reference_field] = values if route.reference_field.endswith('s') else values[0]
     result = await gateway.call(route.endpoint, args, operation=f'creative.{stage}:{shot.shot_id}',
         endpoint_class='video' if stage == 'motion' else 'image', requested_model=route.endpoint,
-        cost_estimate_usd=route.cost_estimate_usd, deadline=deadline)
+        cost_estimate_usd=route.cost_estimate_usd, deadline=deadline,
+        logical_id='creative:'+fingerprint([root.name,shot.shot_id,stage,route.endpoint,args]))
     if not result.ok:
         raise ValueError(f'{shot.shot_id}:{stage}:{result.status}; no automatic retry or still substitution')
     output = result.output or {}
@@ -252,16 +271,24 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
             'input_hashes':[item.sha256 for item in inputs],
             'input_ids':['asset:'+source.asset_id] if source else [r.reference_id for r in refs]})
     report = await evaluate(asset, shot, plan, evaluate_asset, deadline)
-    return asset.model_copy(update={'validation': 'PASS', 'evaluation': report.model_dump(mode='json')})
+    return asset.model_copy(update={'validation': 'PASS', 'evaluation': report.model_dump(mode='json'),
+                                    'evaluation_intent_hash':evaluation_intent(shot,plan)})
 
 
 async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=None, gateway=None,
-                 routes=None, provider_authorized=False, allow_reference_upload=False,
+                 routes=None, provider_authorized=None, allow_reference_upload=None,
                  evaluate_asset=None, analyzers=None, download_hosts=(), render_fn=None, **kw):
     from rendering import render_storyboard
     from . import _font, _shot_prompt, _motion_prompt
     deadline = deadline or current_deadline()
     gateway = gateway or current_gateway()
+    if provider_authorized is None:
+        provider_authorized = bool(gateway and gateway.spending.paid_authorized)
+    if allow_reference_upload is None:
+        allow_reference_upload = bool(gateway and gateway.spending.uploads_authorized)
+    if gateway is not None:
+        # Inline data URIs also transfer reference bytes. They cannot bypass A's upload policy.
+        allow_reference_upload = allow_reference_upload and gateway.spending.uploads_authorized
     if deadline is None:
         raise ValueError('Production requires the authoritative run deadline')
     ensure_generation_ready(plan, executor='modality-aware-v2')
@@ -274,8 +301,14 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     scope = revision_scope(plan, feedback, parent)
     verify_preservation(plan, parent, scope)
     refs_by_shot = {s.shot_id: locked_references(plan, s) for s in plan.shots}
-    routes = routes or {}
-    if evaluate_asset is None and analyzers is not None:
+    if routes is None:
+        from .routes import configured_routes
+        routes = configured_routes(plan)
+    if evaluate_asset is None and analyzers is None:
+        from core.analyzers import default
+        import asyncio
+        analyzers = await asyncio.to_thread(default)
+    if evaluate_asset is None and analyzers is not None and analyzers.inspect_image is not None:
         from .evaluation_adapter import asset_evaluator
         evaluate_asset = asset_evaluator(analyzers)
     generated = [s for s in plan.shots if s.modality in {'generated_still', 'generated_video'} and
@@ -313,7 +346,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     cache = json.loads(cache_path.read_text()) if cache_path.is_file() else {'assets': []}
     cached = {a['cache_key']: MediaAsset.model_validate(a) for a in cache['assets'] if a.get('cache_key')}
     design = getattr(plan, 'production_design', {})
-    output = getattr(plan, 'production_output', {'width': 1280, 'height': 720, 'fps': '24/1'})
+    from .routes import image_dimensions
+    output = getattr(plan, 'production_output', {**image_dimensions(plan.aspect_ratio),'fps':'24/1'})
     for shot in plan.shots:
         refs = refs_by_shot[shot.shot_id]
         spec = {'shot_id': shot.shot_id, 'duration_s': shot.duration_s, 'fit': 'contain', 'strict_source_duration': True}
@@ -399,7 +433,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     await inspect_media(asset.uri, 'video' if wanted == 'motion' else 'image', deadline=deadline)
                     # Cache never substitutes a stale quality decision for current evaluation.
                     report = await evaluate(asset, shot, plan, evaluate_asset, deadline)
-                    asset = asset.model_copy(update={'evaluation': report.model_dump(mode='json')})
+                    asset = asset.model_copy(update={'evaluation': report.model_dump(mode='json'),
+                        'evaluation_intent_hash':evaluation_intent(shot,plan)})
                 else:
                     asset = await _generate(shot=shot, stage=wanted, prompt=prompt, route=route, refs=refs,
                         source=source, root=root, gateway=gateway, deadline=deadline,
@@ -460,6 +495,6 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         tool_calls=[a.to_tool_call() for a in (gateway.attempts if gateway else [])
                     if a.attempt_id not in old_attempts and a.attempt_id in {i for x in assets for i in x.attempt_ids}],
         params={'creative_dir': str(root), 'repair_scope': {k: sorted(v) for k, v in scope.items()},
-                'plan_snapshot': plan.model_dump(mode='json'), 'shot_reports': shot_reports,
+                'plan_snapshot': plan.model_dump(mode='json'), 'clip_reports': shot_reports,
                 'render': result, 'evaluation_contract': '2.1', 'evaluation_checkpoint':'c2f8adabb6a6499b58f89d352c801291c32384a3'},
         producer='creative:modality-aware-v2')

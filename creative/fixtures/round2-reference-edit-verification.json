@@ -64,10 +64,19 @@
     "Audio composed locally; not a professionally mastered music library asset"
   ],
   "tests": {
-    "combined": "210 passed, 1 warning (71.79s)",
-    "final_focused": "166 passed, 1 warning (31.30s)"
+    "combined_integrated": "276 passed, 1 warning (89.24s)",
+    "final_owned": "102 passed, 1 warning (5.35s)",
+    "final_production": "50 passed, 1 warning (3.08s)"
   },
   "video_committed": false,
   "paid_requests": 0,
-  "external_uploads": 0
+  "external_uploads": 0,
+  "execution_checkpoint": "af978ff7321383c7c8dbdc56dfaa970cb1cb485a",
+  "integrated_checkpoint": "3552ecf07482c005023dcf236c9ef03e1234c012",
+  "verification_environment": {
+    "python": "3.10.6",
+    "scipy": "1.15.3",
+    "isolated": true,
+    "global_install": false
+  }
 }

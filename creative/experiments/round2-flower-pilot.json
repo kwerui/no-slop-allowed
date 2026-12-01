@@ -128,8 +128,9 @@
     "planning": 0,
     "keyframes": 2,
     "motion": 4,
-    "evaluation": 6,
-    "total_provider_requests": 12,
+    "evaluation_invocations": 6,
+    "evaluation_provider_requests": 24,
+    "total_provider_requests": 30,
     "automatic_retries": 0,
     "full_ad_additional_generation": 0
   },
@@ -140,7 +141,7 @@
     "keyframe_estimate_usd": "approximately 0.04 for two edits at 0.012 USD/processed MP; input and output counted; confirm rounding",
     "evaluation_estimate_usd": null,
     "estimated_total_usd": null,
-    "enforcement": "Agent A must admit worst-case total including evaluation. A1 Gateway accounts attempts and deadlines but has no financial/request cap. Stop until authoritative cap is integrated.",
+    "enforcement": "Consume Agent A SpendingPolicy in the single Gateway; configure a maximum total USD 3 and conservative per-call estimates before authorization. Unknown evaluation/account prices must be resolved or the request is refused. Submission accounting cannot guarantee a provider invoice against an underestimated price.",
     "limitations": "Public prices are approximate and may vary by resolution. Recheck account-specific prices before authorization."
   },
   "pricing_sources": [
@@ -175,7 +176,7 @@
   "acceptance": "Both motion shots pass every mandatory check. Only eligible clips enter a 14s edit. Independent review finds no critical defect and clear progression; Agent A owns final acceptance.",
   "stop_conditions": [
     "No paid/upload authorization",
-    "Missing configured A2 perception or authoritative financial admission",
+    "Missing configured A2 perception, localized full-action evidence, or financial admission",
     "Rejected keyframe: stop this initial pilot; no additional regeneration requests",
     "Unknown submission/timeout: retain record and stop, never automatically resubmit",
     "No suitable interval: fail route/shot rather than freeze or substitute still",
@@ -184,5 +185,7 @@
   "capability_status": "API input support verified; actual identity/action quality NOT_VERIFIED",
   "offline_reference_edit": "python -m creative.reference_edit --out <local-directory>; filmed-footage edit, not AI quality evidence",
   "evaluation_checkpoint_consumed": "c2f8adabb6a6499b58f89d352c801291c32384a3",
-  "required_action_localization": "A2 action/camera CheckResult.time_s or observed.action_range_s must bound the complete required action before trimming. A global action PASS alone is insufficient."
+  "required_action_localization": "A2 action/camera CheckResult.time_s or observed.action_range_s must bound the complete required action before trimming. A global action PASS alone is insufficient.",
+  "execution_checkpoint_consumed": "af978ff7321383c7c8dbdc56dfaa970cb1cb485a",
+  "evaluation_request_accounting": "An evaluation invocation is not one paid request: A default keyframe evaluation uses OCR, identity and image inspection; clip evaluation can use frame inspection and multiple identity requests. Up to 24 evaluation provider requests are proposed; stop if the fixed experiment would exceed that bound."
 }
