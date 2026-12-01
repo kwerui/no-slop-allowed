@@ -1,0 +1,156 @@
+{
+  "status": "OFFLINE_FAKE_PROVIDERS_REAL_LOCAL_RENDER",
+  "submitted_fake_requests": 6,
+  "real_provider_requests": 0,
+  "external_transfers": 0,
+  "spend": {
+    "confirmed_usd": 0.0,
+    "estimated_usd": 0.0,
+    "unknown_outcome_usd": 0.0,
+    "reserved_usd": 0.0,
+    "blocked_requests": 0,
+    "admitted_requests": 0,
+    "paid_transport": false,
+    "total_conservative_usd": 0.0
+  },
+  "source_report": "K:\\Codex\\Data\\.codex\\visualizations\\2026\\12\\01\\01a23202-16e9-7610-bd17-b4c6e1efc9dd\\unflat-w0\\pytest-pilot-runner\\test_offline_pilot_runs_fake_g0\\pilot\\pilot-report.json",
+  "cuts": {
+    "kling-2.5-turbo": {
+      "path": "K:\\Codex\\Data\\.codex\\visualizations\\2026\\12\\01\\01a23202-16e9-7610-bd17-b4c6e1efc9dd\\unflat-w0\\pytest-pilot-runner\\test_offline_pilot_runs_fake_g0\\pilot\\kling-2.5-turbo-MOCK-NOT-AI.mp4",
+      "sha256": "da8e72c3019bedc50086e27ad4da672dec6a751e76ae6ff75a164b90e2c492b5",
+      "frames": 336,
+      "duration_s": 14.0,
+      "width": 640,
+      "height": 360,
+      "qc": {
+        "technical_pass": true,
+        "decision": "pending_core",
+        "note": "Technical file QC only (decode, timing, format, loudness measurements). It is not an evaluation of creative or advertising quality and does not accept the video: the decision belongs to core (Nikolay).",
+        "warnings": [],
+        "loudness": {
+          "integrated_lufs": -16.2,
+          "true_peak_dbtp": -5.8,
+          "loudness_range_lu": 4.4,
+          "target": {
+            "target_lufs": -16.0,
+            "true_peak_dbtp": -1.5,
+            "lra": null,
+            "tolerance_lu": 1.0,
+            "true_peak_tolerance_db": 0.5
+          },
+          "normalization": {
+            "applied": true,
+            "normalization_type": "linear",
+            "target": {
+              "target_lufs": -16.0,
+              "true_peak_dbtp": -1.5,
+              "lra": null,
+              "tolerance_lu": 1.0,
+              "true_peak_tolerance_db": 0.5
+            },
+            "lra_target": 5.0,
+            "pass1": {
+              "input_i": "-32.06",
+              "input_tp": "-21.83",
+              "input_lra": "5.00",
+              "input_thresh": "-42.31",
+              "target_offset": "0.64"
+            },
+            "pass2": {
+              "output_i": "-16.21",
+              "output_tp": "-5.77",
+              "output_lra": "5.00",
+              "normalization_type": "linear"
+            }
+          }
+        },
+        "failed_checks": []
+      },
+      "actual_models": [
+        "MOCK_LOCAL_CC0_FIXTURE_NOT_GENERATED",
+        "source:approved"
+      ],
+      "asset_hashes": {
+        "s1:keyframe": "66c45f3a7a924099d0002bbb010d1d0e72fa501392a72582ad661d899d4b7969",
+        "s2:keyframe": "66c45f3a7a924099d0002bbb010d1d0e72fa501392a72582ad661d899d4b7969",
+        "s2:motion": "0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451",
+        "s3:keyframe": "6efb3aedf6073482e822bebf7e490d31a1c4bd049a38d5f296f35b479506ad39",
+        "s3:motion": "0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451"
+      },
+      "quality_state": "NOT_VERIFIED_MOCK_PERCEPTION",
+      "final_acceptance": "NOT_EVALUATED_NOT_ACCEPTED",
+      "stable_artifact_path": "K:\\Codex\\Data\\.codex\\visualizations\\2026\\12\\01\\01a23202-16e9-7610-bd17-b4c6e1efc9dd\\unflat-w0\\artifacts\\w5-offline\\kling-2.5-turbo-MOCK-NOT-AI.mp4"
+    },
+    "h3-max": {
+      "path": "K:\\Codex\\Data\\.codex\\visualizations\\2026\\12\\01\\01a23202-16e9-7610-bd17-b4c6e1efc9dd\\unflat-w0\\pytest-pilot-runner\\test_offline_pilot_runs_fake_g0\\pilot\\h3-max-MOCK-NOT-AI.mp4",
+      "sha256": "da8e72c3019bedc50086e27ad4da672dec6a751e76ae6ff75a164b90e2c492b5",
+      "frames": 336,
+      "duration_s": 14.0,
+      "width": 640,
+      "height": 360,
+      "qc": {
+        "technical_pass": true,
+        "decision": "pending_core",
+        "note": "Technical file QC only (decode, timing, format, loudness measurements). It is not an evaluation of creative or advertising quality and does not accept the video: the decision belongs to core (Nikolay).",
+        "warnings": [],
+        "loudness": {
+          "integrated_lufs": -16.2,
+          "true_peak_dbtp": -5.8,
+          "loudness_range_lu": 4.4,
+          "target": {
+            "target_lufs": -16.0,
+            "true_peak_dbtp": -1.5,
+            "lra": null,
+            "tolerance_lu": 1.0,
+            "true_peak_tolerance_db": 0.5
+          },
+          "normalization": {
+            "applied": true,
+            "normalization_type": "linear",
+            "target": {
+              "target_lufs": -16.0,
+              "true_peak_dbtp": -1.5,
+              "lra": null,
+              "tolerance_lu": 1.0,
+              "true_peak_tolerance_db": 0.5
+            },
+            "lra_target": 5.0,
+            "pass1": {
+              "input_i": "-32.06",
+              "input_tp": "-21.83",
+              "input_lra": "5.00",
+              "input_thresh": "-42.31",
+              "target_offset": "0.64"
+            },
+            "pass2": {
+              "output_i": "-16.21",
+              "output_tp": "-5.77",
+              "output_lra": "5.00",
+              "normalization_type": "linear"
+            }
+          }
+        },
+        "failed_checks": []
+      },
+      "actual_models": [
+        "MOCK_LOCAL_CC0_FIXTURE_NOT_GENERATED",
+        "source:approved"
+      ],
+      "asset_hashes": {
+        "s1:keyframe": "66c45f3a7a924099d0002bbb010d1d0e72fa501392a72582ad661d899d4b7969",
+        "s2:keyframe": "66c45f3a7a924099d0002bbb010d1d0e72fa501392a72582ad661d899d4b7969",
+        "s2:motion": "0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451",
+        "s3:keyframe": "6efb3aedf6073482e822bebf7e490d31a1c4bd049a38d5f296f35b479506ad39",
+        "s3:motion": "0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451"
+      },
+      "quality_state": "NOT_VERIFIED_MOCK_PERCEPTION",
+      "final_acceptance": "NOT_EVALUATED_NOT_ACCEPTED",
+      "stable_artifact_path": "K:\\Codex\\Data\\.codex\\visualizations\\2026\\12\\01\\01a23202-16e9-7610-bd17-b4c6e1efc9dd\\unflat-w0\\artifacts\\w5-offline\\h3-max-MOCK-NOT-AI.mp4"
+    }
+  },
+  "limitations": [
+    "Both model labels use the same CC0 fixture video; this is not a model-quality comparison.",
+    "Mock identity/action gates only exercise control flow and caching; no model capability or preference measured.",
+    "The separate filmed reference edit is available through python -m creative.reference_edit."
+  ]
+}

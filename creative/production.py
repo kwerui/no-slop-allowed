@@ -265,6 +265,8 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
         values = await offload(_reference_payload, deadline=deadline, operation='creative.reference_payload',
             refs=inputs, allow_reference_upload=allow_reference_upload)
         args[route.reference_field] = values if route.reference_field.endswith('s') else values[0]
+    from .provider_schema import validate_arguments
+    schema_sha256=validate_arguments(route.endpoint,args,required=gateway.paid)
     result = await gateway.call(route.endpoint, args, operation=f'creative.{stage}:{shot.shot_id}',
         endpoint_class='video' if stage == 'motion' else 'image', requested_model=route.endpoint,
         cost_estimate_usd=route.cost_estimate_usd, deadline=deadline,
@@ -287,6 +289,7 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
         attempt_ids=[a.attempt_id for a in result.attempts],
         source_hashes=[source.sha256] if source else [], reference_hashes=[r.sha256 for r in refs],
         provider_request_id=result.request_id, metadata=meta, keyframe_uri=source.uri if source else None,
+        provider_schema_sha256=schema_sha256,
         keyframe_asset_id=source.asset_id if source else None,
         conditioning={'mode':'validated_keyframe' if source else 'approved_references',
             'input_hashes':[item.sha256 for item in inputs],

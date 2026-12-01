@@ -470,7 +470,9 @@ def test_inline_references_cannot_override_shared_upload_denial(setup):
 
 @pytest.mark.parametrize('authorized,maximum,expected',[(False,1,'skipped_unauthorized'),(True,.1,'skipped_budget')])
 def test_production_cannot_override_shared_spending_policy(setup,authorized,maximum,expected):
+    from dataclasses import replace
     s=setup;s.transport.paid=True
+    s.routes['keyframe']=replace(s.routes['keyframe'],endpoint='fal-ai/flux-2/edit')
     gateway=ProviderGateway(s.transport,spending=SpendingPolicy(paid_authorized=authorized,
         uploads_authorized=True,max_total_usd=maximum,unknown_cost_usd=.5))
     with pytest.raises(ValueError,match=expected):
@@ -496,11 +498,12 @@ def test_cr_009_paid_provider_cannot_enable_local_fixture_results(setup):
     gateway=ProviderGateway(s.transport,spending=SpendingPolicy(paid_authorized=True,
         uploads_authorized=True,max_total_usd=1,max_requests=2))
     routes={key:replace(route,cost_estimate_usd=.1) for key,route in s.routes.items()}
+    routes['keyframe']=replace(routes['keyframe'],endpoint='fal-ai/flux-2/edit')
     with pytest.raises(ValueError,match='Unapproved local'):
         run(render(plan=s.make(),brief=s.brief,workdir=s.tmp_path/'paid-local',deadline=Deadline.after(30),
             gateway=gateway,routes=routes,evaluate_asset=fake_evaluator,render_fn=s.renderer,
             local_result_roots=(s.tmp_path,)))
-    assert [endpoint for endpoint,_ in s.transport.calls]==['mock/image']
+    assert [endpoint for endpoint,_ in s.transport.calls]==['fal-ai/flux-2/edit']
 
 
 def test_unknown_motion_submission_is_not_resubmitted_on_resume(setup):
