@@ -1,0 +1,335 @@
+"""Offline production contracts. Fake provider/evaluator results never prove creative quality."""
+import asyncio
+from copy import deepcopy
+import json
+from pathlib import Path
+from types import SimpleNamespace
+import pytest
+from PIL import Image
+from agent.planner import plan as async_plan, fallback_concept
+from core.deadline import Deadline
+from core.providers import ProviderGateway, TransportResult
+from core.schemas import Brief, DefectEvidence, NextAction, RepairTarget
+from creative.media import digest, inspect_media
+from creative.planning import ground_brief, select_concept, to_plan
+from creative.production import ModelRoute, render, revision_scope, select_interval
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+class FakeTransport:
+    supports_cancel = True
+    def __init__(self, image, video, response=None, fail=False, actual_model='provider-reported-model'):
+        self.image, self.video, self.response = image, video, response
+        self.calls = []; self.fail = fail; self.actual_model = actual_model
+    async def submit(self, endpoint, arguments):
+        self.calls.append((endpoint, arguments))
+        return str(len(self.calls))
+    async def result(self, endpoint, request_id):
+        if self.fail:
+            raise ValueError('MOCK provider rejected request')
+        output = self.response if self.response is not None else (
+            {'video': {'url': str(self.video)}} if endpoint == 'mock/motion' else {'images': [{'url': str(self.image)}]})
+        return TransportResult(output, actual_model=self.actual_model)
+    async def cancel(self, endpoint, request_id):
+        return True
+
+
+async def fake_evaluator(*, asset, shot, **kw):
+    return [DefectEvidence(state='PASS', candidate_sha256=asset.sha256, shot_ids=[shot.shot_id], stage=asset.stage,
+        requirement_ids=[f'technical:{asset.asset_id}', f'identity:{shot.shot_id}', f'motion:{shot.shot_id}'],
+        evidence_refs=['mock:evaluator-not-real-quality'], confidence=1, method='MOCK',
+        observed={'usable_intervals': [{'start_s': 0, 'end_s': 5, 'action_range_s': [1,2], 'quality': .8}]})]
+
+
+@pytest.fixture
+def setup(tmp_path, monkeypatch):
+    image = tmp_path/'reference.png'; Image.new('RGB', (32,32), '#AA3311').save(image)
+    video = tmp_path/'motion.mp4'; video.write_bytes(b'MOCK_VIDEO_ONLY')
+    audio = tmp_path/'music.wav'; audio.write_bytes(b'MOCK_AUDIO_ONLY')
+    brief = Brief(brief_id='b', path='fixture', title='Flower', text='# Flower\nPromote this red flower film.\nDelivery: 12 seconds, 16:9.')
+    ref = {'id': 'ref-flower', 'path': str(image), 'sha256': digest(image), 'kind': 'product',
+           'provenance': 'AUTHORED MOCK', 'approval': 'approved', 'allowed_uses': ['production']}
+    direction = ground_brief(brief, references=[ref]); concept = fallback_concept(direction)
+    caps = {'mock': {'state': 'VERIFIED', 'evidence_ref': 'mock:fixture-only',
+        'modalities': ['generative_motion', 'source_footage', 'deterministic_graphics'],
+        'actions': ['petals sway', 'fade_in'], 'camera_moves': ['hold']}}
+    async def inspect(path, kind, **kw):
+        data = Path(path).read_bytes()
+        if not data or data.startswith(b'CORRUPT'):
+            raise ValueError('MOCK invalid media')
+        return {'sha256': digest(path), 'duration_s': 5 if kind != 'image' else None,
+                'width': 32, 'height': 32, 'fps': '24/1'}
+    monkeypatch.setattr('creative.production.inspect_media', inspect)
+    boards = []
+    def renderer(**kw):
+        boards.append(kw)
+        target = Path(kw['out_dir']); target.mkdir(parents=True, exist_ok=True)
+        final = target/'final.mp4'; final.write_bytes(b'MOCK_RENDER_ONLY')
+        return SimpleNamespace(to_dict=lambda: {'video_path': str(final), 'sha256': digest(final),
+            'duration_s': 12, 'qc': {'technical_pass': True}})
+    def make(modality='generated_video', identity=True):
+        c = deepcopy(concept); s = c['shots'][0]
+        s.update(modality={'generated_video':'generative_motion', 'generated_still':'still_photography',
+            'source_photo':'still_photography', 'source_video':'source_footage', 'motion_graphic':'deterministic_graphics',
+            'title_card':'deterministic_graphics'}[modality],
+            reference_ids=['ref-flower'] if identity else [], requires_exact_identity=identity,
+            capability_id='mock', subject_actions=['fade_in'] if modality == 'motion_graphic' else
+                ['petals sway'] if modality in {'generated_video','source_video'} else [],
+            permitted_fallback='fail' if modality in {'generated_video','source_video','motion_graphic'} else 'hold_as_designed')
+        if modality == 'source_photo': s['use_source_reference'] = True
+        chosen, selected = select_concept([c], direction, capabilities=caps)
+        return to_plan(brief, chosen, direction, selected, 4, capabilities=caps)
+    transport = FakeTransport(image, video)
+    routes = {'keyframe': ModelRoute('mock/image', 'keyframe', 'mock:API-schema', 'image_urls', 4),
+              'motion': ModelRoute('mock/motion', 'motion', 'mock:API-schema', 'image_url', 1)}
+    async def execute(p, **kwargs):
+        return await render(plan=p, brief=brief, workdir=tmp_path/'work', deadline=Deadline.after(60),
+            gateway=ProviderGateway(transport), routes=routes, render_fn=renderer,
+            evaluate_asset=kwargs.pop('evaluate_asset', fake_evaluator),
+            provider_authorized=kwargs.pop('provider_authorized', True),
+            allow_reference_upload=kwargs.pop('allow_reference_upload', True), **kwargs)
+    return SimpleNamespace(**locals())
+
+
+def test_real_async_planner_uses_shared_gateway(setup):
+    s=setup; response={'concepts':[s.concept]}
+    transport=FakeTransport(s.image,s.video,response=response)
+    p=run(async_plan(brief=s.brief,gateway=ProviderGateway(transport),deadline=Deadline.after(30),
+        provider_authorized=True,planning_model='mock/llm',critique=False))
+    assert len(transport.calls)==1 and p.planner=='gateway:openrouter/router'
+    assert p.creative_planning['provider_integration']=='shared_gateway'
+
+
+def test_planner_does_not_spend_from_credentials_or_missing_authorization(setup, monkeypatch):
+    s=setup;monkeypatch.setenv('FAL_KEY','MOCK_NOT_A_CREDENTIAL')
+    p=run(async_plan(brief=s.brief,gateway=ProviderGateway(s.transport),deadline=Deadline.after(30),planning_model='mock/llm'))
+    assert not s.transport.calls and p.planner=='agent-b:grounded_fallback'
+
+
+@pytest.mark.parametrize('authorized,transfer', [(False, True), (True, False)])
+def test_no_provider_submission_without_authorization(setup, authorized, transfer):
+    s=setup
+    with pytest.raises(ValueError,match='authoriz'):
+        run(s.execute(s.make(),provider_authorized=authorized,allow_reference_upload=transfer))
+    assert not s.transport.calls
+
+
+@pytest.mark.parametrize('failure', ['approval','hash','missing'])
+def test_reference_prerequisites(setup, failure):
+    s=setup;p=s.make();r=p.references[0]
+    if failure=='approval':p=p.model_copy(update={'references':[r.model_copy(update={'approved':False})]})
+    elif failure=='hash':s.image.write_bytes(b'changed')
+    else:p=p.model_copy(update={'references':[]})
+    with pytest.raises(ValueError):run(s.execute(p))
+    assert not s.transport.calls
+
+
+def test_keyframe_evaluation_blocks_animation(setup):
+    s=setup
+    async def reject(**kw):return []
+    with pytest.raises(ValueError,match='required asset check'):
+        run(s.execute(s.make(),evaluate_asset=reject))
+    assert [x[0] for x in s.transport.calls]==['mock/image']
+
+
+def test_missing_evaluator_is_not_success(setup):
+    s=setup
+    with pytest.raises(ValueError,match='A2'):run(s.execute(s.make(),evaluate_asset=None))
+    assert not s.transport.calls
+
+
+def test_corrupt_keyframe_stops_before_motion(setup):
+    s=setup;bad=s.tmp_path/'bad.png';bad.write_bytes(b'CORRUPT')
+    s.transport.image=bad
+    with pytest.raises(ValueError,match='invalid media'):run(s.execute(s.make()))
+    assert len(s.transport.calls)==1
+
+
+def test_invalid_video_fails_explicitly(setup):
+    s=setup;s.video.write_bytes(b'CORRUPT')
+    with pytest.raises(ValueError,match='invalid media'):run(s.execute(s.make()))
+    assert len(s.transport.calls)==2 and not s.boards
+
+
+def test_failed_motion_never_becomes_still_and_never_retries(setup):
+    s=setup; original=s.transport.result
+    async def result(endpoint,rid):
+        if endpoint=='mock/motion':raise ValueError('MOCK failure')
+        return await original(endpoint,rid)
+    s.transport.result=result
+    with pytest.raises(ValueError,match='no automatic retry or still substitution'):run(s.execute(s.make()))
+    assert len(s.transport.calls)==2 and not s.boards
+
+
+@pytest.mark.parametrize('mode,requests', [('generated_video',2),('generated_still',1),('source_photo',0),('source_video',0),('title_card',0),('motion_graphic',0)])
+def test_modalities_use_only_required_provider_stages(setup, mode, requests):
+    s=setup;p=s.make(mode, identity=mode not in {'title_card','motion_graphic'})
+    c=run(s.execute(p))
+    assert len(s.transport.calls)==requests and c.asset_uri
+    if requests:
+        assert all(a.actual_model=='provider-reported-model' and a.attempt_ids for a in c.assets)
+        assert c.assets[0].reference_hashes==[digest(s.image)]
+    if mode=='generated_video':
+        assert c.assets[1].source_hashes==[c.assets[0].sha256]
+        assert 'image_url' in s.transport.calls[1][1]
+        assert s.boards[0]['storyboard']['shots'][0]['source_in_s']==0
+
+
+def test_unknown_actual_model_stays_unknown(setup):
+    s=setup;s.transport.actual_model=None
+    c=run(s.execute(s.make('generated_still')))
+    assert c.assets[0].actual_model is None and c.assets[0].requested_model=='mock/image'
+
+
+def test_route_rejects_reference_incompatibility(setup):
+    s=setup;s.routes['keyframe']=ModelRoute('mock/image','keyframe','mock:API')
+    with pytest.raises(ValueError,match='cannot condition'):run(s.execute(s.make()))
+    assert not s.transport.calls
+
+
+def test_exact_overlay_and_audio_normalization_settings(setup):
+    s=setup;p=s.make('source_photo')
+    p=p.model_copy(update={'production_audio':{'path':str(s.audio),'sha256':digest(s.audio),'approval':'approved'}})
+    c=run(s.execute(p));board=s.boards[0]['storyboard']
+    assert board['shots'][0]['on_screen_text']==p.shots[0].overlays[0].text
+    assert s.boards[0]['loudness']=={'target_lufs':-16,'true_peak_dbtp':-1.5}
+    assert sum(x['duration_s'] for x in board['shots'])==p.duration_s
+
+
+def test_targeted_motion_repair_preserves_anchor_and_audio(setup):
+    s=setup;p=s.make().model_copy(update={'production_audio':{'path':str(s.audio),'sha256':digest(s.audio),'approval':'approved'}})
+    parent=run(s.execute(p));before=len(s.transport.calls)
+    f=NextAction(route_to='creative',instructions='Resolve petal continuity',repair_targets=[RepairTarget(shot_ids=['s1'],stage='motion')])
+    child=run(s.execute(p,parent=parent,feedback=f))
+    assert len(s.transport.calls)==before+1 and s.transport.calls[-1][0]=='mock/motion'
+    for stage in ['keyframe','audio']:
+        a=next(a for a in parent.assets if a.stage==stage);b=next(a for a in child.assets if a.stage==stage)
+        assert a.sha256==b.sha256 and b.parent_asset_id==a.asset_id
+
+
+def test_overlay_repair_does_not_generate_media(setup):
+    s=setup;p=s.make();parent=run(s.execute(p));before=len(s.transport.calls)
+    f=NextAction(route_to='creative',instructions='Use unchanged exact copy',repair_targets=[RepairTarget(shot_ids=['s1'],stage='overlay')])
+    child=run(s.execute(p,parent=parent,feedback=f))
+    assert len(s.transport.calls)==before
+    assert [a.sha256 for a in parent.assets]==[a.sha256 for a in child.assets]
+
+
+def test_ambiguous_regeneration_does_not_reroll(setup):
+    s=setup;p=s.make();parent=run(s.execute(p))
+    with pytest.raises(ValueError,match='Ambiguous'):
+        revision_scope(p,NextAction(route_to='creative',targets=['slop:unrelated'],instructions='fix'),parent)
+
+
+def test_cache_integrity_and_verified_reuse(setup):
+    s=setup;p=s.make();c=run(s.execute(p));count=len(s.transport.calls)
+    current=run(s.execute(p));assert len(s.transport.calls)==count
+    Path(current.assets[0].uri).write_bytes(b'CORRUPT')
+    with pytest.raises(ValueError,match='integrity'):run(s.execute(p))
+    assert len(s.transport.calls)==count
+
+
+def test_interval_must_contain_action_and_fit_duration(setup):
+    s=setup;shot=s.make().shots[0]
+    def report(intervals):return [DefectEvidence(state='PASS',requirement_ids=['motion:s1'],observed={'usable_intervals':intervals})]
+    assert select_interval(shot,8,report([{'start_s':2,'end_s':7,'action_range_s':[4,5],'quality':1}]))==2
+    for interval in [{'start_s':0,'end_s':2,'action_range_s':[0,1]},
+                     {'start_s':0,'end_s':5,'action_range_s':[0,5]},
+                     {'start_s':0,'end_s':9,'action_range_s':[0,1]},
+                     {'start_s':0,'end_s':5}]:
+        with pytest.raises(ValueError,match='No continuous usable'):select_interval(shot,8,report([interval]))
+
+
+def test_hash_mismatched_evaluation_is_rejected(setup):
+    s=setup
+    async def stale(**kwargs):
+        reports=await fake_evaluator(**kwargs)
+        return [d.model_copy(update={'candidate_sha256':'wrong'}) for d in reports]
+    with pytest.raises(ValueError,match='required asset'):run(s.execute(s.make(),evaluate_asset=stale))
+
+
+def test_final_technical_qc_failure_is_not_a_candidate(setup):
+    s=setup
+    def failed(**kw):return SimpleNamespace(to_dict=lambda:{'qc':{'technical_pass':False}})
+    with pytest.raises(ValueError,match='technical QC'):
+        run(render(plan=s.make('title_card',False),brief=s.brief,workdir=s.tmp_path/'qc',deadline=Deadline.after(30),render_fn=failed))
+
+
+@pytest.mark.parametrize('kind,suffix', [('image','.png'),('video','.mp4')])
+def test_actual_media_inspector_rejects_corrupt_bytes(tmp_path,kind,suffix):
+    path=tmp_path/('bad'+suffix);path.write_bytes(b'not valid media')
+    with pytest.raises(ValueError):run(inspect_media(path,kind,deadline=Deadline.after(10)))
+
+
+def test_actual_media_inspector_rejects_image_as_motion(tmp_path):
+    path=tmp_path/'still.png';Image.new('RGB',(32,32)).save(path)
+    with pytest.raises(ValueError,match='received still'):run(inspect_media(path,'video',deadline=Deadline.after(10)))
+
+
+def test_research_unavailable_is_explicit_and_no_open_search():
+    from creative.research import collect_sources
+    sources,limitations=run(collect_sources([{'id':'brand','approval':'approved','url':'http://unapproved.invalid'}],deadline=Deadline.after(5)))
+    assert not sources and limitations[0]['state']=='NOT_VERIFIED'
+
+
+def test_core_runs_async_planner_and_production_with_one_gateway(setup,monkeypatch):
+    from functools import partial
+    import core.pipeline as pipeline
+    from core.modules import Modules
+    from core.policy import Policy
+    from core.execution import current_gateway, current_deadline
+    s=setup;monkeypatch.setattr(pipeline,'textcheck',None)
+    transport=s.transport;original=transport.result
+    proposal=s.make().creative_planning['selected_concept']
+    async def response(endpoint,rid):
+        if endpoint=='openrouter/router':
+            return TransportResult({'concepts':[proposal]},actual_model='mock/llm')
+        return await original(endpoint,rid)
+    transport.result=response;gateway=ProviderGateway(transport)
+    planner=partial(async_plan,provider_authorized=True,planning_model='mock/llm',critique=False,
+                    references=[s.ref],capabilities=s.caps)
+    async def production(**kw):
+        assert current_gateway() is gateway and kw['deadline'].end_monotonic<=current_deadline().end_monotonic
+        return await render(**kw,routes=s.routes,provider_authorized=True,allow_reference_upload=True,
+                            evaluate_asset=fake_evaluator,render_fn=s.renderer)
+    modules=Modules(render=production,measure_visual=None,apply_visual=None,measure_semantic=None,sources={})
+    result=run(pipeline.run_brief(s.brief,planner,modules,s.tmp_path/'core',Policy(max_rounds=0),
+                                 budget_s=120,gateway=gateway))
+    trace=json.loads(result.trace_path.read_text())
+    assert [e for e,_ in transport.calls]==['openrouter/router','mock/image','mock/motion']
+    assert len(trace['attempts'])==3 and result.final_video.exists()
+    assert not result.success  # mocked asset gates do not certify final-cut advertising quality
+
+
+def test_missing_anchor_does_not_broaden_motion_repair(setup):
+    s=setup;p=s.make();parent=run(s.execute(p))
+    parent=parent.model_copy(update={'assets':[a for a in parent.assets if a.stage!='keyframe']})
+    before=len(s.transport.calls)
+    f=NextAction(route_to='creative',instructions='',repair_targets=[RepairTarget(shot_ids=['s1'],stage='motion')])
+    with pytest.raises(ValueError,match='cannot broaden'):run(s.execute(p,parent=parent,feedback=f))
+    assert len(s.transport.calls)==before
+
+
+def test_stage_specific_instructions_reach_only_motion(setup):
+    s=setup;p=s.make();parent=run(s.execute(p))
+    f=NextAction(route_to='creative',instructions='',repair_targets=[RepairTarget(shot_ids=['s1'],stage='motion',instructions='Keep the original petal boundary')])
+    run(s.execute(p,parent=parent,feedback=f))
+    assert 'Keep the original petal boundary' in s.transport.calls[-1][1]['prompt']
+
+
+def test_reference_lock_cannot_be_rewritten_in_typed_plan_only(setup):
+    s=setup;p=s.make();r=p.references[0]
+    p=p.model_copy(update={'references':[r.model_copy(update={'sha256':'fake'})]})
+    with pytest.raises(ValueError,match='reference locks'):run(s.execute(p))
+    assert not s.transport.calls
+
+
+def test_unchanged_graphic_asset_is_preserved(setup):
+    s=setup;p=s.make('motion_graphic',False);parent=run(s.execute(p))
+    f=NextAction(route_to='creative',instructions='',repair_targets=[RepairTarget(shot_ids=['s2'],stage='overlay')])
+    child=run(s.execute(p,parent=parent,feedback=f))
+    assert child.assets[0].sha256==parent.assets[0].sha256
+    assert child.assets[0].parent_asset_id==parent.assets[0].asset_id

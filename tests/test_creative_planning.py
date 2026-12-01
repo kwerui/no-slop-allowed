@@ -28,7 +28,7 @@ def test_supplied_facts_have_exact_spans_and_assumptions(inputs):
     assert d['audience']['status']=='INFERRED'
     assert d['desired_emotion']['status']=='CREATIVE_ASSUMPTION'
 
-@pytest.mark.parametrize('wrong',['ВЈ4,000','$40,000','в‚¬4,000'])
+@pytest.mark.parametrize('wrong',['£4,000','$40,000','€4,000'])
 def test_wrong_currency_or_price_rejected(inputs,wrong):
     _,d,c=inputs
     c['shots'][-1]['overlays'][0]['text']=wrong
@@ -42,7 +42,7 @@ def test_unsupported_facts_rejected(inputs,text):
 
 def test_critic_cannot_change_prize(inputs):
     brief,_,c=inputs; calls=[]; wrong=deepcopy(c)
-    wrong['shots'][-1]['overlays'][0]['text']='ВЈ4,000'
+    wrong['shots'][-1]['overlays'][0]['text']='£4,000'
     result=plan(brief=brief,planning_request=lambda **kw:(calls.append('concept') or {'concepts':[c]}),
                 critic_request=lambda **kw:(calls.append('critic') or {'concept':wrong}))
     assert calls==['concept','critic']

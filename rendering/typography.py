@@ -192,7 +192,8 @@ def layout_items(items: list[dict], typo: dict, canvas: tuple[int, int], work: P
     out = []
     for item in items:
         frac_max = typo["end_card_max_frac"] if item["role"] == "end_card" else typo["caption_max_frac"]
-        size_max, size_min = max(8, round(h * frac_max)), max(8, round(h * typo["min_frac"]))
+        size_max = max(8, round(h * frac_max * item.get('size_scale', 1)))
+        size_min = min(size_max, max(8, round(h * typo['min_frac'])))
         words = item["text"].split(" ")
         uniq = sorted(set(words))
         result = None
@@ -222,6 +223,11 @@ def layout_items(items: list[dict], typo: dict, canvas: tuple[int, int], work: P
         x = (w - bw) // 2
         pos = "center" if item["role"] == "end_card" else item.get("position") or typo["position"]
         y = {"top": my, "center": (h - bh) // 2, "bottom": h - my - bh}[pos]
+        if 'y_fraction' in item:
+            y = round(h * item['y_fraction'] - bh / 2)
+            if y < my or y + bh > h - my:
+                overflow = True
+                reason = 'Explicit overlay position exceeds the title-safe area'
         fname = _write_text(work, f"{item['id']}.txt", "\n".join(lines))
         # x, y, width, height describe the whole text box (ink + box border) in canvas pixels
         out.append(Layout(item["id"], fname, lines, size, spacing, x, y, bw, bh,

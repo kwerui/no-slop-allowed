@@ -21,7 +21,7 @@ SHARED_CHECKPOINT = '72f719387a1c11500ad3f309f20ae7c2a76c2232'
 MODALITIES = {'generative_motion', 'still_photography', 'deterministic_graphics', 'source_footage'}
 RATINGS = ('brand_specificity', 'originality', 'message_clarity', 'emotional_potential',
            'visual_storytelling', 'technical_feasibility')
-MONEY = re.compile(r'[$ВЈв‚¬]\s*\d[\d,]*(?:\.\d+)?')
+MONEY = re.compile(r'[$£€]\s*\d[\d,]*(?:\.\d+)?')
 RISK = re.compile(r'\b(?:award[- ]winning|endorsed by|waterproof|clinically proven|guaranteed|world.s best|number one|\d+\s*(?:%|GB|MP|mAh|watts|hours|years))\b', re.I)
 
 
@@ -223,6 +223,10 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
                 add('OVERLAY','Overlay role must distinguish facts, brand and creative labels',sid=sid)
             if overlay.get('role')=='brand' and text!=direction['advertised_identity']:
                 add('OVERLAY','Brand copy must match supplied identity',sid=sid)
+            start, end = overlay.get('start_s',0), overlay.get('end_s',dur)
+            scale, y = overlay.get('size_scale',1), overlay.get('y_fraction',.5)
+            if any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) for v in (start,end,scale,y)) or not 0 <= start < end <= dur or not .5 <= scale <= 2 or not .1 <= y <= .9:
+                add('OVERLAY','Overlay timing, size and position must be bounded within the shot',sid=sid)
     if len(ids)!=len(set(ids)) or any(not isinstance(i,str) or not i for i in ids): add('SHOT_IDS','Unique shot IDs required')
     if not math.isclose(sum(durations),direction['delivery']['duration_s'],abs_tol=.001): add('TOTAL_DURATION','Shot durations differ from delivery')
     for required in direction['mandatory_copy']:
@@ -298,12 +302,13 @@ def to_plan(brief, concept, direction, selection, seed, *, capabilities=None, pu
             fact_ids=([o['fact_id']] if o.get('fact_id') else [])
             fact_ids+= [f['id'] for f in direction['facts'] if f['text'] in direction['mandatory_copy'] and f['text'] in o['text']]
             overlay_specs.append(OverlaySpec(overlay_id=f"{s['shot_id']}:o{i+1}",text=o['text'],fact_ids=list(dict.fromkeys(fact_ids)),
-                                              start_s=0,end_s=s['duration_s'],position='center'))
+                                              start_s=o.get('start_s',0),end_s=o.get('end_s',s['duration_s']),position=o.get('position','center'),
+                                              size_scale=o.get('size_scale',1),y_fraction=o.get('y_fraction',{'top':.18,'center':.5,'bottom':.84}.get(o.get('position','center')))))
         shots.append(Shot(shot_id=s['shot_id'],duration_s=s['duration_s'],description=s['keyframe'],
                           camera=s['camera_movement'],on_screen_text='\n'.join(o['text'] for o in s.get('overlays',[])),
                           audio=s.get('audio_intent',''),purpose=s['narrative_purpose'],modality=modality,
                           motion_requirement=motion,action='; '.join(s.get('subject_actions',[])) or (s['camera_movement'] if has_camera else ''),
-                          end_state=s['end_state'],reference_ids=s.get('reference_ids',[]),
+                          end_state=s['end_state'],reference_ids=s.get('reference_ids',[]),background=s.get('background'),
                           identity_ids=[f"identity:{direction['advertised_identity']}"] if s.get('requires_exact_identity') else [],
                           overlays=overlay_specs,allowed_fallbacks=[]))
     return Plan(brief_id=brief.brief_id,concept=concept['name'],format=concept.get('format',f"{direction['delivery']['duration_s']:g}s {direction['delivery']['aspect_ratio']} directed advertisement"),
@@ -348,12 +353,15 @@ def ensure_generation_ready(plan, *, executor=None):
     expected = to_plan(type('BriefID', (), {'brief_id': plan.brief_id})(), data['selected_concept'],
                        data['direction'], data['selection'], plan.seed,
                        capabilities=data.get('capabilities'), purpose=data['purpose'])
+    for field in ('facts', 'references', 'must_keep'):
+        if getattr(plan,field) != getattr(expected,field):
+            raise ValueError('Grounded facts/reference locks diverged: ' + field)
     # Typed intent must agree with the preflight proposal, including exact overlay copy.
     for shot, spec, typed in zip(plan.shots, data['shots'], expected.shots):
         if shot.shot_id != spec['shot_id'] or shot.duration_s != spec['duration_s']:
             raise ValueError('Typed storyboard diverged from validated planning metadata')
         if [o.text for o in shot.overlays] != [o['text'] for o in spec.get('overlays', [])]:
             raise ValueError('Exact overlays diverged from grounded planning metadata')
-        for field in ('modality', 'motion_requirement', 'action', 'end_state', 'reference_ids', 'identity_ids', 'allowed_fallbacks'):
-            if getattr(shot, field) != getattr(typed, field):
+        for field in ('description', 'camera', 'on_screen_text', 'modality', 'motion_requirement', 'action', 'end_state', 'reference_ids', 'identity_ids', 'allowed_fallbacks', 'overlays', 'background'):
+            if getattr(shot, field, None) != getattr(typed, field, None):
                 raise ValueError('Typed production intent diverged: ' + field)
