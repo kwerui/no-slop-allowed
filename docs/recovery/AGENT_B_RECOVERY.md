@@ -99,6 +99,15 @@ Tested source SHA: `79bbcc8b18f4bca2b8af6be2c26584325e31584a`. Result: **251 tes
 - Public OpenAPI raw response hashes: FLUX 9a60ad1d07028484b03a6a05327137d48f6f1da5ba3f30b7f21bcb29a1b76caa; Kling d761a21e557c9989e0d50e0b8770fea74707907bed3af1986e2c97a2ea4f05ec; H3 d513415a9b05f3af280f46c08870d82f205fe7fbd38ec8201f22d22585713710.
 - Proposed real total maximum remains unknown. Historical $3 is not authorization. Live prerequisites and exact complete-action evidence are recorded in the specification and README.
 
+### Consume exact A-W4 repair checkpoint
+
+Tested source SHA: `b900e9c52712d55a1ab7c43d03a990db855b764b`. Result: **97 production and W4 repair/semantic/vision tests passed in 18.79s**.
+- Merged exact published documentation checkpoint 8739578a36418f8d412d9b07ec82d0235e1a8aa0, implementation a2f1642 and routing tests d092586.
+- Existing B repairs already use derive_child; no competing repair factory or Core schema introduced.
+- Command: pytest tests/test_creative_production.py tests/test_w4_repair.py tests/test_w4_semantic.py tests/test_w4_vision.py -q
+- Next independent integration: frontend must import current checkout implementations and persist masks through serialize_layers(..., source=<exact video>).
+- Backend W6 checkpoint remains unavailable.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
