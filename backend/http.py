@@ -3,6 +3,9 @@
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import uuid
+import time
+import threading
 import os
 from pathlib import Path
 import re
@@ -13,17 +16,76 @@ from .service import Service
 from .store import APIError, encode
 
 
+LOOPBACK_HOSTS = ('127.0.0.1', 'localhost', '::1')
+
+
+def host_name(header):
+    """Host header -> bare host name: 'h', 'h:port', '[v6]', '[v6]:port' (BE-017). Malformed -> ''."""
+    header = (header or '').strip().lower()
+    if header.startswith('['):
+        end = header.find(']')
+        rest = header[end + 1:] if end > 0 else 'x'
+        if end < 0 or (rest and not (rest.startswith(':') and rest[1:].isdigit())):
+            return ''
+        return header[1:end]
+    name, _, port = header.partition(':')
+    if port and not port.isdigit():
+        return ''
+    return name
+
+
 def reject_constant(value):
     raise ValueError('Non-finite JSON number')
+
+
+MAX_HANDLERS = 32                 # concurrent request threads (BE-013)
+UPLOAD_DEADLINE_S = 300.0         # whole-body deadline for one upload, on top of the per-read socket timeout
 
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, address, service, *, token=None):
+    def __init__(self, address, service, *, token=None, max_handlers=MAX_HANDLERS):
         self.service, self.token = service, token
+        self.slots = threading.BoundedSemaphore(max_handlers)
         super().__init__(address, Handler)
+
+    def process_request(self, request, client_address):
+        """Bounded worker threads: when every slot is busy the connection gets an immediate 503."""
+        if not self.slots.acquire(blocking=False):
+            try:
+                body = b'{"error":{"code":"server_busy","message":"Too many concurrent requests"}}'
+                request.sendall(b'HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\n'
+                                b'Connection: close\r\nContent-Length: ' + str(len(body)).encode() + b'\r\n\r\n' + body)
+            except OSError:
+                pass
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
+    def diagnose(self, method, path, error):
+        """Record an unexpected failure under a request id with the shared Core scrub (BE-018)."""
+        from core.trace import scrub
+        request_id = 'req_' + uuid.uuid4().hex[:16]
+        entry = {'request_id': request_id, 'at': time.time(), 'method': method, 'path': path.split('?', 1)[0],
+                 'error_type': type(error).__name__, 'detail': scrub(str(error))[:2000]}
+        try:
+            with (self.service.root / 'diagnostics.jsonl').open('a', encoding='utf-8') as log:
+                log.write(json.dumps(entry) + '\n')
+        except OSError:
+            pass
+        return request_id
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -63,8 +125,7 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get('Origin')
         if origin and origin not in self.server.service.settings['allowed_origins']:
             raise APIError('origin_denied', 'Origin is not allowed', 403)
-        host = self.headers.get('Host', '').split(':')[0]
-        if host not in ('127.0.0.1', 'localhost', '[::1]'):
+        if host_name(self.headers.get('Host', '')) not in LOOPBACK_HOSTS:
             raise APIError('host_denied', 'Use the configured loopback host', 403)
         if self.command != 'OPTIONS' and self.server.token:
             supplied = self.headers.get('Authorization', '')
@@ -121,7 +182,10 @@ class Handler(BaseHTTPRequestHandler):
             path = Path(upload.name)
             try:
                 remaining = length
+                deadline = time.monotonic() + UPLOAD_DEADLINE_S
                 while remaining:
+                    if time.monotonic() > deadline:            # a slow client cannot hold a slot forever
+                        raise APIError('request_timeout', 'Upload exceeded the whole-request deadline', 408)
                     chunk = self.rfile.read(min(1024 * 1024, remaining))
                     if not chunk:
                         raise APIError('incomplete_body', 'Incomplete asset upload')
@@ -192,13 +256,13 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
         if parts == ['api', 'health'] and method == 'GET':
-            return self._json(200, {'status': 'ok', 'schema': 'unflat.backend/0.1',
+            readiness = service.capabilities()
+            return self._json(200, {'status': 'ok', 'schema': 'unflat.backend/0.2',
                 'fixture': service.settings['fixture'], 'paid_enabled': service.settings['allow_paid'],
-                'capabilities': {'generation': bool(service.settings['generation_callable']) and (
-                                     not service.settings['generation_requires_paid'] or service.settings['allow_paid']),
+                # booleans are true only when READY (BE-015); details carry ready/blocked/unavailable/unconfigured
+                'capabilities': {**{name: item['state'] == 'ready' for name, item in readiness.items()},
                                  'generation_configured': bool(service.settings['generation_callable']),
-                                 'decomposition': bool(service.settings['decomposition_callable']),
-                                 'layer_compositing': bool(service.settings['compositor_callable'])}})
+                                 'details': readiness}})
         if parts == ['api', 'projects']:
             if method == 'POST':
                 return self._json(201, store.create_project(self._body().get('brief')))
@@ -289,9 +353,11 @@ class Handler(BaseHTTPRequestHandler):
             self._json(error.status, {'error': {'code': error.code, 'message': error.message}})
         except (ConnectionError, TimeoutError, BrokenPipeError):
             self.close_connection = True
-        except Exception:
+        except Exception as error:
             self.close_connection = True
-            self._json(500, {'error': {'code': 'internal_error', 'message': 'Request could not be completed'}})
+            request_id = self.server.diagnose(self.command, self.path, error)
+            self._json(500, {'error': {'code': 'internal_error', 'message': 'Request could not be completed',
+                                       'request_id': request_id}})
 
     do_GET = _handle
     do_POST = _handle

@@ -527,3 +527,89 @@ def test_symlink_check_precedes_resolution_without_link_privileges(tmp_path):
         with pytest.raises(APIError) as e:
             store.asset_path(project['id'], asset['id'])
         assert e.value.code == 'unsafe_asset'
+
+
+# ── BE-004: adapter contracts are checked, not silently filtered ────────────────────────────────────
+def test_adapter_missing_an_essential_argument_is_a_contract_error(tmp_path, monkeypatch):
+    import types
+    mod = types.ModuleType('w6_fake_adapters')
+
+    def no_hash(*, workdir, metadata):            # would never see source_sha256: cannot bind its masks
+        return {}
+
+    def needs_more(*, context, secret_flag):      # requires an argument the backend never supplies
+        return {}
+
+    def tolerant(*, source_sha256, workdir, **kw):
+        return {'ok': True}
+    mod.no_hash, mod.needs_more, mod.tolerant = no_hash, needs_more, tolerant
+    monkeypatch.setitem(__import__('sys').modules, 'w6_fake_adapters', mod)
+    for ref, kind, kw in (('w6_fake_adapters:no_hash', 'decomposition', {'source_sha256': 'h', 'workdir': '.', 'metadata': {}}),
+                          ('w6_fake_adapters:needs_more', 'generation', {'context': None})):
+        with pytest.raises(APIError) as e:
+            adapters.invoke(ref, kind=kind, **kw)
+        assert e.value.code == 'adapter_contract_error'
+    assert adapters.invoke('w6_fake_adapters:tolerant', kind='decomposition', source_sha256='h', workdir='.',
+                           progress=None) == {'ok': True}
+
+
+# ── BE-015 / BE-031: capabilities report actual readiness ───────────────────────────────────────────
+def test_capabilities_report_readiness_not_configuration(tmp_path):
+    import importlib.util
+    unpaid = Service(tmp_path / 'a', {'decomposition_callable': 'backend.owner_adapters:decompose_local',
+                                      'compositor_callable': 'nope.missing:fn'}).capabilities()
+    assert unpaid['generation'] == {'state': 'blocked', 'reason': 'paid_not_authorized'}
+    assert unpaid['layer_compositing'] == {'state': 'unavailable', 'reason': 'adapter_import_failed'}
+    if importlib.util.find_spec('decompose') is None:
+        assert unpaid['decomposition'] == {'state': 'unavailable', 'reason': 'decompose_package_missing'}
+    paid = Service(tmp_path / 'b', PAID).capabilities()
+    assert paid['generation'] == {'state': 'blocked', 'reason': 'planner_unconfigured'}
+    assert paid['decomposition'] == {'state': 'unconfigured'}
+    ready = Service(tmp_path / 'c', {**PAID, 'planning_model': 'm'}).capabilities()
+    assert ready['generation'] == {'state': 'ready'}
+
+
+# ── BE-017: Host parsing handles ports and bracketed IPv6 ───────────────────────────────────────────
+def test_host_header_parser():
+    from backend.http import LOOPBACK_HOSTS, host_name
+    assert host_name('127.0.0.1:8080') == '127.0.0.1' and host_name('LOCALHOST') == 'localhost'
+    assert host_name('[::1]') == '::1' and host_name('[::1]:4173') == '::1'
+    for bad in ('[::1', '[::1]x', '[::1]:', 'evil.example:80', '127.0.0.1:abc', '[2001:db8::1]:80'):
+        assert host_name(bad) not in LOOPBACK_HOSTS, bad
+
+
+# ── BE-013 / BE-018: bounded handlers; unexpected errors are traceable without secrets ──────────────
+def test_server_caps_concurrency_and_diagnoses_500s(tmp_path, monkeypatch):
+    import http.client
+    import json
+    import threading
+    from backend.http import Server
+    service = Service(tmp_path / 's')
+    server = Server(('127.0.0.1', 0), service, max_handlers=1)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_port
+        monkeypatch.setenv('FAL_KEY', 'fal-canary-0123456789')
+        monkeypatch.setattr(service.store, 'projects', lambda: (_ for _ in ()).throw(RuntimeError('boom fal-canary-0123456789')))
+        conn = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+        conn.request('GET', '/api/projects', headers={'Host': f'127.0.0.1:{port}'})
+        response = conn.getresponse()
+        body = json.loads(response.read())
+        assert response.status == 500 and body['error']['request_id'].startswith('req_')
+        log = (service.root / 'diagnostics.jsonl').read_text(encoding='utf-8')
+        assert body['error']['request_id'] in log and 'RuntimeError' in log and 'fal-canary' not in log
+        conn.close()
+        assert server.slots.acquire(blocking=False)               # take the only slot
+        try:
+            import socket                                          # answered at accept, before any request bytes
+            with socket.create_connection(('127.0.0.1', port), timeout=10) as raw:
+                reply = b''
+                while chunk := raw.recv(4096):
+                    reply += chunk
+            assert reply.startswith(b'HTTP/1.1 503') and b'server_busy' in reply
+        finally:
+            server.slots.release()
+    finally:
+        server.shutdown()
+        server.server_close()

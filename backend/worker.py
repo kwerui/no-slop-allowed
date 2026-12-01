@@ -94,7 +94,7 @@ def generated(context):
         output = {'video_path': str(context.store.asset_path(context.project_id, source_id)),
                   'provenance': {'generator': 'existing_media_ingest', 'generation_performed': False}}
     else:
-        output = invoke(context.settings['generation_callable'], context=context)
+        output = invoke(context.settings['generation_callable'], kind='generation', context=context)
     video = context.file(output['video_path'])
     metadata = media_info(video)
     if not metadata.get('has_video') or not metadata.get('duration_s'):
@@ -156,7 +156,7 @@ def decomposed(context):
     context.progress('decomposition', 'running', fixture=context.settings['fixture'])
     if not context.settings['decomposition_callable']:
         raise APIError('decomposition_unavailable', 'Claude automatic decomposition callable/contract is not configured', 409)
-    output = invoke(context.settings['decomposition_callable'], source_video=path,
+    output = invoke(context.settings['decomposition_callable'], kind='decomposition', source_video=path,
         source_sha256=source['sha256'], workdir=context.workdir, metadata=metadata,
         progress=context.progress, cancelled=context.cancelled, context=context)
     if sha256_file(path) != source['sha256']:
@@ -200,7 +200,7 @@ def exported(context):
         if not context.settings['compositor_callable']:
             raise APIError('compositor_unavailable', 'Layer edits are saved but need the owner compositor adapter for export', 409)
         context.progress('compositing', 'running')
-        adapted = invoke(context.settings['compositor_callable'], context=context,
+        adapted = invoke(context.settings['compositor_callable'], kind='compositor', context=context,
                          manifest=deepcopy(manifest), workdir=context.workdir,
                          progress=context.progress, cancelled=context.cancelled)
         if adapted.get('artifact'):

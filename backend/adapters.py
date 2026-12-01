@@ -10,7 +10,13 @@ from pathlib import Path
 from .store import APIError
 
 
-def invoke(reference, **kwargs):
+# Arguments each adapter kind MUST accept: dropping one would silently change what the adapter does
+# (e.g. a decomposer that never sees the source hash cannot bind its masks to it) (BE-004).
+ESSENTIAL = {'generation': ('context',), 'decomposition': ('source_sha256', 'workdir'),
+             'compositor': ('context', 'manifest', 'workdir')}
+
+
+def invoke(reference, *, kind=None, **kwargs):
     if not reference:
         raise APIError('adapter_unavailable', 'The responsible owner has not supplied an adapter', 409)
     try:
@@ -19,7 +25,15 @@ def invoke(reference, **kwargs):
     except (ImportError, AttributeError, ValueError):
         raise APIError('adapter_unavailable', 'Configured owner module/callable is unavailable', 409) from None
     parameters = inspect.signature(function).parameters
-    if not any(p.kind == inspect.Parameter.VAR_KEYWORD for p in parameters.values()):
+    accepts_any = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in parameters.values())
+    required = [n for n, p in parameters.items() if p.default is inspect.Parameter.empty
+                and p.kind in (inspect.Parameter.KEYWORD_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)]
+    unmet = [n for n in required if n not in kwargs]
+    unsupported = [n for n in ESSENTIAL.get(kind, ()) if not accepts_any and n not in parameters]
+    if unmet or unsupported:
+        raise APIError('adapter_contract_error', f'Adapter contract mismatch: needs {unmet or "-"}, '
+                       f'does not accept {unsupported or "-"}', 409)
+    if not accepts_any:
         kwargs = {key: value for key, value in kwargs.items() if key in parameters}
     result = function(**kwargs)
     if inspect.isawaitable(result):

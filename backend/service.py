@@ -235,6 +235,53 @@ class Service:
             except Exception:
                 pass
 
+    @staticmethod
+    def _importable(reference):
+        """Whether `module:function` resolves without calling it (no provider contact)."""
+        import importlib
+        try:
+            module, name = reference.split(':', 1)
+            return callable(getattr(importlib.import_module(module), name))
+        except Exception:
+            return False
+
+    def capabilities(self):
+        """Actual readiness, not configured strings (BE-015/BE-031): each capability is `ready`, `blocked`
+        (present but not authorized/configured to run), `unavailable` (configured but its code or owner
+        package cannot be imported) or `unconfigured`. Nothing here calls a provider."""
+        import importlib.util
+        s = self.settings
+
+        def state(reference, requires_paid, extra=None):
+            if not reference:
+                return {'state': 'unconfigured'}
+            if not self._importable(reference):
+                return {'state': 'unavailable', 'reason': 'adapter_import_failed'}
+            if extra:
+                missing = extra()
+                if missing:
+                    return {'state': 'unavailable', 'reason': missing}
+            if requires_paid and (self._paid_blocker({'kind': 'generate'}) if requires_paid == 'generate' else
+                                  self._paid_blocker({'kind': 'decompose'})):
+                return {'state': 'blocked', 'reason': 'paid_not_authorized'}
+            if requires_paid == 'generate' and s['allow_paid'] and not s['planning_model']:
+                return {'state': 'blocked', 'reason': 'planner_unconfigured'}
+            return {'state': 'ready'}
+
+        def owner_package():
+            uses_owner = (s['decomposition_callable'] or '').startswith('backend.owner_adapters:')
+            return 'decompose_package_missing' if uses_owner and importlib.util.find_spec('decompose') is None else None
+
+        def compositor_owner():
+            uses_owner = (s['compositor_callable'] or '').startswith('backend.owner_adapters:')
+            return 'decompose_package_missing' if uses_owner and importlib.util.find_spec('decompose') is None else None
+        return {
+            'generation': state(s['generation_callable'], 'generate' if s['generation_requires_paid'] else None),
+            'decomposition': state(s['decomposition_callable'], 'decompose' if s['decomposition_requires_paid'] else None,
+                                   owner_package),
+            'layer_compositing': state(s['compositor_callable'], None, compositor_owner),
+        }
+
     def worker_env(self, source=None):
         """Allowlisted environment for a worker; credentials only when paid work is enabled (BE-009)."""
         source = os.environ if source is None else source
