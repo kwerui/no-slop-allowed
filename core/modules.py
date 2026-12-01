@@ -16,26 +16,73 @@ loop runs end to end from the first minute.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import importlib
 import inspect
 import logging
 import random
 import shutil
 import subprocess
+import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
+from . import execution
 from .schemas import (Brief, Candidate, NextAction, Plan, Preservation, SemanticReport, ToolCall, VisualCheck,
                       VisualReport)
 
 log = logging.getLogger("core.modules")
 
 
+UNTERMINATED: list[dict] = []        # process-wide record of abandoned sync calls (cannot be killed)
+
+
 async def call(fn: Callable, **kw) -> Any:
+    """Await an async module function, or run a sync one on its OWN daemon thread.
+
+    A dedicated thread (instead of the shared default executor) means a timed-out call can never occupy
+    a slot that later work needs (EXE-009). Python cannot stop a running thread: if the awaiting task is
+    cancelled while the thread is alive, the call is recorded as unterminated (here and in the run
+    context), never reported as stopped. The run context is copied into the thread."""
     if inspect.iscoroutinefunction(fn):
         return await fn(**kw)
-    return await asyncio.to_thread(fn, **kw)
+    loop = asyncio.get_running_loop()
+    fut: asyncio.Future = loop.create_future()
+    ctx = contextvars.copy_context()
+    name = getattr(fn, "__qualname__", None) or getattr(getattr(fn, "func", None), "__qualname__", None) or repr(fn)
+
+    def deliver(ok: bool, value: Any):
+        if not fut.done():
+            fut.set_result(value) if ok else fut.set_exception(value)
+
+    def runner():
+        try:
+            value, ok = ctx.run(fn, **kw), True
+        except Exception as e:
+            value, ok = e, False
+        except BaseException as e:                  # SystemExit etc. cannot travel through a Future
+            value, ok = RuntimeError(f"{type(e).__name__} in {name}"), False
+        try:
+            loop.call_soon_threadsafe(deliver, ok, value)
+        except RuntimeError:                        # loop already closed: nobody is waiting any more
+            pass
+
+    th = threading.Thread(target=runner, name=f"slon-call:{name}", daemon=True)
+    started = time.monotonic()
+    th.start()
+    try:
+        return await fut
+    except asyncio.CancelledError:
+        if th.is_alive():
+            rec = {"operation": name, "thread": th.name, "abandoned_after_s": round(time.monotonic() - started, 3),
+                   "note": "sync call still running; Python cannot terminate it"}
+            UNTERMINATED.append(rec)
+            run = execution.current()
+            if run is not None:
+                run.unterminated.append(rec)
+        raise
 
 
 @dataclass
@@ -91,10 +138,15 @@ def stub_render(*, plan: Plan, brief: Brief, feedback: NextAction | None = None,
     for i, s in enumerate(plan.shots):
         p = Path(workdir) / f"stub-r{rnd}-{i}.mp4"
         txt = _esc(s.on_screen_text or s.description)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
-                        "-i", f"color=c=0x{(37 * (i + 1) + 40 * rnd) % 200 + 30:02x}2030:s={w}x{h}:d={s.duration_s}",
-                        "-vf", f"drawtext=text='{txt}':fontcolor=white:fontsize={h // 18}:x=(w-text_w)/2:y=(h-text_h)/2",
-                        "-r", "24", "-pix_fmt", "yuv420p", str(p)], check=True)
+        src = ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
+               "-i", f"color=c=0x{(37 * (i + 1) + 40 * rnd) % 200 + 30:02x}2030:s={w}x{h}:d={s.duration_s}"]
+        tail = ["-r", "24", "-pix_fmt", "yuv420p", str(p)]
+        try:
+            subprocess.run(src + ["-vf", f"drawtext=text='{txt}':fontcolor=white:fontsize={h // 18}"
+                                         f":x=(w-text_w)/2:y=(h-text_h)/2"] + tail, check=True, timeout=60)
+        except subprocess.CalledProcessError:
+            # some ffmpeg builds (e.g. Windows without fontconfig) crash in drawtext: plain colour card
+            subprocess.run(src + tail, check=True, timeout=60)
         parts.append(p)
     lst = Path(workdir) / f"stub-r{rnd}.txt"
     lst.write_text("".join(f"file '{p.name}'\n" for p in parts))

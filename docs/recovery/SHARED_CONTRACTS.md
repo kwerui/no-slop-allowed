@@ -12,8 +12,9 @@ publication need explicit coordination between Agent A and Agent B.
 
 Source of truth: `core/schemas.py` (data), `core/deadline.py` (time), `core/providers.py` (provider
 lifecycle), `core/execution.py` (run context). Contract tests: `tests/test_contracts.py`.
-Checkpoint A1.1 publishes the schemas, `Deadline`/`StageBudgets` and this specification; the gateway
-and run context follow in the next commits on this branch with exactly the signatures in §3.
+Checkpoint A1.1 (`72f719387a1c11500ad3f309f20ae7c2a76c2232`) published the schemas, `Deadline`/
+`StageBudgets` and this specification. The gateway and run context landed next, with the §3 signatures
+unchanged. The only later addition is `StageBudgets.scaled(budget_s)`, which is additive.
 
 ## 1. Ownership
 
@@ -55,6 +56,9 @@ class StageBudgets:                       # defaults; all traced under traces.js
     repair_min ={"vision.apply":20,  "semantic.repair":30,  "creative.render":60}
     round_margin=1.2
 ```
+
+`StageBudgets.scaled(budget_s)` shrinks reserves and minimums, but not caps, in proportion for
+budgets under 900 s. The package reserve never goes below 2 s.
 
 Rules (Core enforces them in `core/pipeline.py`):
 
@@ -238,15 +242,59 @@ Lineage: `Candidate.parent_id` (candidate) and `MediaAsset.parent_asset_id` + `s
 ## 7. Run states and trace additions (`traces.json`)
 
 `state ∈ RUNNING | ACCEPTED | REJECTED_BEST_AVAILABLE | ROLLBACK_BEST_MEASURED | FAILED_PLAN |
-FAILED_NO_CANDIDATE | DEADLINE_EXCEEDED | INTERRUPTED`. Only `ACCEPTED` is success; `final.success`
-is false otherwise even if `final.mp4` exists. Added keys (existing keys unchanged):
-`contract_version, state, success, degraded[], deadline{budget_s, remaining_s}, budgets{}, run_env{},
-attempts[], costs{estimated_usd, confirmed_usd, at_risk_usd}, resources{unterminated_operations[]},
-failure{stage, error}`. The trace is created at run start and rewritten atomically after each stage.
+FAILED_NO_CANDIDATE | DEADLINE_EXCEEDED | INTERRUPTED`. Only `ACCEPTED` is success, so
+`success`/`final.success` stays false otherwise even when `final.mp4` exists.
+
+| State | Meaning |
+|---|---|
+| `DEADLINE_EXCEEDED` | No plan or no first candidate because the deadline did not admit the work, or the work timed out |
+| `FAILED_PLAN` / `FAILED_NO_CANDIDATE` | The planner or first render raised. A crashing first render is still re-raised, as before |
+| `REJECTED_BEST_AVAILABLE` / `ROLLBACK_BEST_MEASURED` | A video was exported but not accepted |
+| `INTERRUPTED` | The run task was cancelled. Open gateway requests are cancelled, and the trace is written before re-raising |
+
+When the deadline cuts later work, the run keeps its best candidate and adds `degraded` flags such as
+`creative.render:timeout:r1`, `unmeasured:semantic:r0` and `measure:skipped_no_time:r1`.
+
+Added keys (existing keys are unchanged):
+`contract_version, state, success, degraded[], deadline{budget_s, remaining_s, exceeded}, budgets{},
+run_env{git_sha, git_dirty, python, platform, packages, modules, ...}, attempts[],
+costs{estimated_usd, confirmed_usd, at_risk_usd}, resources{unterminated_operations[], open_provider_requests[]},
+failure{stage, error}, plan_intent`. A step that failed in a handled way gets `status`
+(`failed | timeout | skipped_no_time | interrupted`) plus `error`. `final.total_cost_usd` now counts every
+step (planner and evaluators too), not only candidates.
+
+The trace is created at run start and rewritten atomically (temp file, then `os.replace`) after every stage.
 
 ## 8. Migration status (honest)
 
-Round 1 ships the gateway; existing adapters still call providers directly:
-`agent/planner.py` (sync `fal_client.subscribe`), `creative/__init__.py` (`subscribe_async`,
-`urlretrieve`), `semantic/*`, `textcheck/*`. Their remote work is **not** cancelled by Core until they
-migrate to `ProviderGateway` (Agent B: planner/creative in Round 2; A: semantic/textcheck/vision).
+Round 1 ships the gateway, but the existing adapters still call providers directly:
+
+- `agent/planner.py` uses a sync `fal_client.subscribe`.
+- `creative/__init__.py` uses `subscribe_async` and `urlretrieve`.
+- `semantic/*` and `textcheck/*` also call providers directly.
+
+Core now bounds the time it **waits** for these adapters. It cannot cancel their remote work until they
+migrate to `ProviderGateway`. Agent B migrates the planner and creative adapters in Round 2; Agent A
+migrates semantic, textcheck and vision.
+
+Until then, the audit's EXE-006, EXE-007 and EXE-008 reproductions against `creative/__init__.py` still
+reproduce. A timed-out sync planner is listed under `resources.unterminated_operations`.
+
+`agent/cli.py` already creates one `FalTransport` gateway per process, with per-class limits
+`video=2, image=4, audio=2, llm=2, vlm=2, ocr=2`. `SLON_PROVIDER_LIMITS="video=1,image=2"` overrides them.
+The CLI also creates one shared deadline (`SLON_DEADLINE_EPOCH` can only make it earlier) and passes
+`template_plan` as the deterministic plan fallback.
+
+### What Agent B needs to do (Round 2)
+
+1. Call providers through `core.execution.current_gateway().call(...)`, with `endpoint_class`,
+   `requested_model` and `cost_estimate_usd`. Treat `ProviderResult.status` values other than
+   `succeeded` as inputs to your creative fallback.
+2. Set `MediaAsset.actual_model` only from `ProviderResult.actual_model` or a deterministic renderer, and
+   list each asset's attempts in `attempt_ids`.
+3. Fill `Candidate.assets` with an intended and an actual media type per shot and stage. A still that
+   replaces a video must set `fallback_reason`; Core then reports it as degraded.
+4. Respect the `deadline` keyword: never start a stage that cannot finish within `deadline.remaining()`.
+5. Emit 2.0 plan intent (`facts`, `modality`, `motion_requirement`, `action`, `end_state`, `overlays`,
+   `allowed_fallbacks`) and keep overlay text exact.
+6. Replace the blocking `urlretrieve` in async code with a bounded async download (EXE-008).

@@ -114,10 +114,21 @@ def test_broken_evaluator_does_not_kill_the_run(tmp_path):
 
 
 def test_no_revision_without_time(tmp_path):
+    # Until EXE-002 was fixed the first render had no deadline, so a 1 s budget still produced a round.
+    # Now every stage is bounded: give the run time for exactly one ~3 s round and check that no
+    # revision starts when another round cannot fit.
+    import time as _t
+
+    def slow_render(**kw):
+        _t.sleep(3.0)
+        return stub_render(**kw)
+
     res = asyncio.run(run_brief(read_brief(BRIEF), _planner,
-                                _mods(measure_visual=lambda candidate, **kw: vis(candidate.candidate_id, 0.2)),
-                                tmp_path, budget_s=1))
-    assert res.rounds == 1
+                                _mods(render=slow_render,
+                                      measure_visual=lambda candidate, **kw: vis(candidate.candidate_id, 0.2)),
+                                tmp_path, budget_s=10))
+    assert res.rounds == 1 and res.final_video.exists()
+    assert res.state == "REJECTED_BEST_AVAILABLE" and not res.success
 
 
 def test_crashed_evaluator_never_wins_rollback(tmp_path):
