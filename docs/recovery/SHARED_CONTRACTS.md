@@ -1,4 +1,4 @@
-# UNFLAT 2.0 — Shared Production Contracts (contract version 2.0)
+# UNFLAT 2.0 — Shared Production Contracts (contract version 2.1)
 
 Owner: Agent A (execution, Core contracts, evaluation, integration), branch `codex/unflat-v2-intelligence`.
 Consumer: Agent B (planning, generation, rendering, editing), branch `codex/unflat-v2-production`.
@@ -223,7 +223,7 @@ Expectations: `actual_*` describe what was produced (GEN-007); a still delivered
 sets `fallback_reason` (GEN-006). Core copies `Candidate.degradations()` into the trace and the run's
 `degraded` flags, so an exported MP4 with stills-for-video can never be reported as a clean success.
 
-## 6. Reserved for evaluation and repair (Round 2; not enforced in Round 1)
+## 6. Requirements, evidence and repair targets
 
 ```python
 CheckState = PASS | FAIL | NOT_VERIFIED | NOT_APPLICABLE
@@ -298,3 +298,108 @@ The CLI also creates one shared deadline (`SLON_DEADLINE_EPOCH` can only make it
 5. Emit 2.0 plan intent (`facts`, `modality`, `motion_requirement`, `action`, `end_state`, `overlays`,
    `allowed_fallbacks`) and keep overlay text exact.
 6. Replace the blocking `urlretrieve` in async code with a bounded async download (EXE-008).
+
+## 9. Evaluation (contract 2.1, `core/evaluation.py`; checkpoint A2.1)
+
+Four callables. Each returns an `EvaluationReport` (or `ComparisonResult`). None of them calls a provider:
+perception comes from injected `Analyzers`, and remote analyzers go through `ProviderGateway`.
+
+```python
+evaluate_keyframe(*, image_uri, shot, plan, workdir=None, deadline=None, analyzers=None, candidate_id=None)
+evaluate_clip(*, video_uri, shot, plan, workdir=None, keyframe_uri=None, deadline=None, analyzers=None,
+              candidate_id=None)
+evaluate_advertisement(*, candidate, plan, brief=None, workdir=None, visual=None, semantic=None,
+                       text_reads=None, text_error=None, deadline=None, analyzers=None, shot_reports=())
+compare_candidates(reports) -> ComparisonResult
+```
+
+`EvaluationReport` holds `kind`, `subject_uri`, `subject_sha256` (the exact bytes evaluated),
+`candidate_id`, `plan_id`, `shot_ids` and `reference_hashes` (the reference id mapped to the sha256
+actually compared). It also holds `checks[]`, `usable_intervals[]`, `artistic[]`, `evaluator_version`,
+`deadline_limited`, `tool_calls[]` and a computed `verdict`.
+
+`CheckResult` holds `check_id`, `family`, `mandatory`, `state`, `requirement_ids`, `shot_ids`, `time_s`,
+`region{bbox}`, `expected`, `observed`, `defects`, `confidence`, `method`, `evidence`, `reason` and
+`suggestion: CorrectionSuggestion`.
+
+`CorrectionSuggestion` holds:
+- `operation`: one of `none`, `remeasure`, `provide_reference`, `rerender_overlay`, `regenerate_keyframe`,
+  `regenerate_motion`, `regenerate_shot`, `trim`, `grade`, `reframe`, `remix_audio` or `restore_identity`;
+- `target: RepairTarget`;
+- `instructions`;
+- `must_remain_unchanged`.
+
+**Verdict rule.** `verdict` is:
+- `FAIL` if any mandatory check FAILs;
+- otherwise `NOT_VERIFIED` if any mandatory check is NOT_VERIFIED, or no mandatory check PASSed;
+- otherwise `PASS`.
+
+Diagnostic checks (`mandatory=False`) and `ArtisticObservation`s never change the verdict.
+NOT_VERIFIED and NOT_APPLICABLE require a `reason`. Only `verdict == "PASS"` (`report.eligible`) may be:
+- animated (keyframe);
+- edited into the cut as certified material (clip);
+- certified as ACCEPTED (advertisement).
+
+**Analyzers.** Each one is optional, and a missing analyzer makes its checks NOT_VERIFIED:
+- `ocr(path, *, deadline) -> [TextRead(text, confidence, bbox, time_s)]`;
+- `inspect_image(path, [Question], *, deadline) -> {question_id: Judgement}`;
+- `inspect_frames([(time_s, path)], [Question], *, deadline) -> {question_id: Judgement}`;
+- `identity(path, {ref_id: path}, *, deadline, time_s) -> Judgement`;
+- `artistic(path, plan, *, deadline) -> [ArtisticObservation]`.
+
+`Judgement(state, confidence, evidence, defects, observed, region, time_s, reason, method)`.
+An analyzer exception, or less than `MIN_ANALYZER_S` (5 s) left on the deadline, gives NOT_VERIFIED with
+the cause.
+
+### What each evaluator checks
+
+| Evaluator | Mandatory checks (`check_id`) |
+|---|---|
+| keyframe | `intent:declared@s` (modality and motion requirement declared); `technical:decode`, `delivery:aspect` (2 % tolerance), `technical:not_blank` (uniform image only); `provenance:reference:<id>@s` (declared, approved, local, sha256 equals the approved hash); `identity@s`; `text:unintended@s` (no model-drawn text; words from facts, `must_keep` or reference names are allowed); `composition:subject_visible@s`; `artifact:severe@s`; `action:start_compatible@s` (only when motion is required) |
+| clip | intent, decode, aspect, `delivery:duration` (clip ≥ shot − 0.1 s), references; `temporal:frozen@s` (every frame identical, or a repeated non-adjacent run; NOT_APPLICABLE for declared stillness); `action:s` (FAIL when there is no residual subject motion, because camera movement alone never performs a subject action; otherwise needs `inspect_frames`); `camera:s` (parsed push/pull/pan/tilt/static versus a measured similarity transform; ambiguous magnitudes are NOT_VERIFIED); `deformation:s`; `identity@s` (sampled frames, localized `time_s`). Diagnostic only: `temporal:cuts@s`, `temporal:flicker@s` |
+| advertisement | decode, aspect, duration (±max(0.1 s, 2 %)), `audio:present` when any shot has an audio cue; `technical:renderer_qc` (FAIL when the renderer QC is false, NOT_VERIFIED when it is bound to other bytes); `provenance:candidate` (declared sha256 equals the delivered bytes); `provenance:degradation@s` (FAIL unless the shot lists `allowed_fallbacks`); `visual:report` plus each `visual:<name>` with severity `fail`; `preservation:<item>` for every `plan.must_keep` item (missing gives NOT_VERIFIED; drifted or lost gives FAIL); `finding:<category>#n@s` (a model allegation of a product, brand or continuity defect is NOT_VERIFIED until corroborated; craft findings are diagnostic); `fact:spec:<overlay>@s` (overlay text against the supplied facts, matched exactly by `core/textmatch.py`); `text:rendered:<overlay>@s` (OCR inside the overlay interval matches exactly; OCR missing or failed gives NOT_VERIFIED); `motion:s` (taken from a clip report bound to the candidate's motion asset hash; NOT_APPLICABLE for declared `none`/`graphic`; NOT_VERIFIED for an undeclared legacy intent) |
+
+**Exact text.** `core/textmatch.py` compares the currency symbol together with the amount, URL host and
+path, every number, and every word. `$4,000` is not `£4,000`. `textcheck.norm()` stays only for fuzzy
+diagnostics.
+
+**Usable intervals.** `UsableInterval` holds `start_s`, `end_s`, `confidence`, `defects`,
+`subject_motion`, `camera_motion`, `action_evidence`, `action_state` and `satisfies_shot_duration`.
+- A clip is split at hard cuts and flicker spikes.
+- When motion is required, it is also split at frozen runs of 0.5 s or more.
+- Agent B may trim only inside an interval. It must use the interval's `action_state`, never assume PASS.
+
+**Measurement method.** The video is decoded as a grey proxy at 12 fps, 256 px wide.
+- Camera motion: Lucas-Kanade feature tracks, checked forward and backward, fitted with a RANSAC
+  similarity transform. It is reported as the centre shift and log scale.
+- Subject motion: the residual of the tracks after that fit.
+- The bands in `core/clip_checks.Bands` are provisional and are recorded in every check's `method`.
+  Values between bands are NOT_VERIFIED. They are not validated universal thresholds.
+
+**Comparison.** Eligibility comes first. The mean artistic score only orders eligible candidates, so an
+ineligible candidate never outranks an eligible one.
+- `best_effort_id` is the ineligible candidate with the fewest blocking FAILs, then the fewest
+  NOT_VERIFIED checks. It is never certified.
+- `comparable=False` when evaluator versions or mandatory check inventories differ.
+
+**Artistic observations.** `ArtisticObservation` holds `dimension`, `score` (1..5 or None), `rationale`,
+`evidence`, `source`, `confidence` and `shot_ids`.
+- `dimension` is one of `brand_specificity`, `originality`, `narrative_clarity`, `visual_composition`,
+  `emotional_impact`, `editing_rhythm`, `typography` or `audiovisual_cohesion`.
+- `source` is one of `deterministic_heuristic`, `model_prediction` or `human_review`.
+- A model prediction is never a human response.
+
+**Other contract changes.**
+- `NextAction.route_to` gains `"remeasure"`: re-acquire the evidence for the same candidate, with no
+  generation.
+- `ProviderAttempt.state` and `ToolCall.status` gain `skipped_unauthorized` and `skipped_budget`.
+
+### What Agent B needs to do (evaluation)
+
+1. Before motion, call `evaluate_keyframe`. Animate only `eligible` keyframes. For a FAIL, act on
+   `suggestion` only for the named shot.
+2. After motion, call `evaluate_clip(keyframe_uri=...)`. Put the clip's sha256 in its `MediaAsset`
+   (stage `motion`) so the advertisement evaluation can bind the clip report to the candidate.
+3. Edit with `usable_intervals`, and do not cut inside a frozen or flicker span.
+4. Render overlay text from `OverlaySpec.text` deterministically, and carry `fact_ids`.
+5. Pass `render.sha256` together with `render.qc`, so renderer QC can be reused for the exact bytes.

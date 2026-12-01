@@ -1,0 +1,316 @@
+"""Evaluation contract 2.1 (core/evaluation.py): offline, ffmpeg-generated fixtures, fake analyzers."""
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
+from core import textmatch
+from core.evaluation import (Analyzers, Judgement, TextRead, compare_candidates, evaluate_advertisement,
+                             evaluate_clip, evaluate_keyframe, sha256_file)
+from core.schemas import (ArtisticObservation, BriefFact, Candidate, CheckResult, EvaluationReport, OverlaySpec, Plan,
+                          Preservation, ReferenceAsset, SemanticReport, Shot, VisualCheck, VisualReport)
+from rendering.tools import find_tool
+
+FFMPEG = find_tool("ffmpeg")
+pytestmark = pytest.mark.skipif(FFMPEG is None, reason="ffmpeg not available")
+
+
+def ff(*args):
+    subprocess.run([FFMPEG, "-v", "error", "-y", *args], check=True, timeout=60)
+
+
+@pytest.fixture(scope="module")
+def media(tmp_path_factory):
+    d = tmp_path_factory.mktemp("media")
+    ff("-f", "lavfi", "-i", "testsrc2=size=640x360:rate=1:duration=1", "-frames:v", "1", str(d / "still.png"))
+    ff("-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=2", "-pix_fmt", "yuv420p", str(d / "moving.mp4"))
+    ff("-loop", "1", "-i", str(d / "still.png"), "-t", "2", "-r", "24", "-vf", "scale=320:180", "-pix_fmt", "yuv420p",
+       str(d / "frozen.mp4"))
+    ff("-loop", "1", "-i", str(d / "still.png"), "-t", "2", "-r", "24", "-vf",
+       "scale=w='trunc(640*(1+0.15*t)/2)*2':h=-2:eval=frame,crop=320:180,setsar=1", "-pix_fmt", "yuv420p",
+       str(d / "push.mp4"))
+    ff("-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=2", "-f", "lavfi", "-i",
+       "sine=frequency=440:duration=2", "-shortest", "-pix_fmt", "yuv420p", "-c:a", "aac", str(d / "cut.mp4"))
+    cv2.imwrite(str(d / "blank.png"), np.full((360, 640, 3), 128, np.uint8))
+    cv2.imwrite(str(d / "square.png"), cv2.resize(cv2.imread(str(d / "still.png")), (400, 400)))
+    (d / "corrupt.png").write_bytes(b"\x89PNG not really")
+    (d / "corrupt.mp4").write_bytes(b"\x00\x00\x00 ftypisom" + b"\x00" * 200)
+    ref = d / "hero.png"
+    cv2.imwrite(str(ref), cv2.imread(str(d / "still.png"))[50:250, 100:300])
+    return d
+
+
+def shot(**kw):
+    base = dict(shot_id="s1", duration_s=2.0, description="the hero bag rotates on a plinth", camera="",
+                modality="generated_video", motion_requirement="subject", action="the bag rotates 90 degrees")
+    base.update(kw)
+    return Shot(**base)
+
+
+def plan(*shots, **kw):
+    base = dict(plan_id="p1", brief_id="b", concept="c", format="ad", duration_s=sum(s.duration_s for s in shots),
+                shots=list(shots))
+    base.update(kw)
+    return Plan(**base)
+
+
+def yes(*_a, **_k):
+    return lambda subject, questions, deadline=None: {q.question_id: Judgement("PASS", 0.9, method="fake")
+                                                      for q in questions}
+
+
+ALL_PASS = Analyzers(ocr=lambda p, deadline=None: [], inspect_image=yes(), inspect_frames=yes(),
+                     identity=lambda s, refs, deadline=None, time_s=None: Judgement("PASS", 0.9, method="fake"))
+
+
+# ── schema ─────────────────────────────────────────────────────────────────────────────────────
+def test_unverified_needs_reason():
+    with pytest.raises(ValueError):
+        CheckResult(check_id="x", family="fact", mandatory=True, state="NOT_VERIFIED")
+    with pytest.raises(ValueError):
+        CheckResult(check_id="x", family="fact", mandatory=True, state="NOT_APPLICABLE")
+
+
+def test_verdict_aggregation_and_roundtrip():
+    ok = CheckResult(check_id="a", family="technical", mandatory=True, state="PASS")
+    diag_fail = CheckResult(check_id="b", family="temporal", mandatory=False, state="FAIL")
+    nv = CheckResult(check_id="c", family="fact", mandatory=True, state="NOT_VERIFIED", reason="ocr down")
+    fail = CheckResult(check_id="d", family="fact", mandatory=True, state="FAIL")
+    assert EvaluationReport(kind="clip", subject_uri="x", checks=[ok, diag_fail]).verdict == "PASS"
+    assert EvaluationReport(kind="clip", subject_uri="x", checks=[ok, nv]).verdict == "NOT_VERIFIED"
+    assert EvaluationReport(kind="clip", subject_uri="x", checks=[ok, nv, fail]).verdict == "FAIL"
+    assert EvaluationReport(kind="clip", subject_uri="x", checks=[diag_fail]).verdict == "NOT_VERIFIED"
+    assert EvaluationReport(kind="clip", subject_uri="x", checks=[]).verdict == "NOT_VERIFIED"
+    r = EvaluationReport(kind="clip", subject_uri="x", checks=[ok, nv])
+    dumped = r.model_dump(mode="json")
+    assert dumped["verdict"] == "NOT_VERIFIED"
+    back = EvaluationReport.model_validate(dumped)
+    assert back.verdict == "NOT_VERIFIED" and [c.check_id for c in back.blocking] == ["c"]
+
+
+def test_artistic_scores_cannot_rescue_ineligible_candidates():
+    ok = CheckResult(check_id="a", family="technical", mandatory=True, state="PASS")
+    fail = CheckResult(check_id="fact:prize", family="fact", mandatory=True, state="FAIL")
+    art = lambda s: [ArtisticObservation(dimension="originality", score=s, source="model_prediction")]  # noqa: E731
+    good = EvaluationReport(kind="advertisement", subject_uri="a", candidate_id="cA", checks=[ok], artistic=art(1.5))
+    pretty = EvaluationReport(kind="advertisement", subject_uri="b", candidate_id="cB", checks=[ok, fail],
+                              artistic=art(5))
+    res = compare_candidates([pretty, good])
+    assert res.winner_id == "cA" and res.ranking == ["cA"] and res.ineligible == {"cB": ["fact:prize"]}
+    none = compare_candidates([pretty])
+    assert none.winner_id is None and none.best_effort_id == "cB"
+
+
+# ── textmatch (QUA-004) ────────────────────────────────────────────────────────────────────────
+@pytest.mark.parametrize("expected,observed,ok", [
+    ("$4,000 in prizes", "$4,000 IN PRIZES", True),
+    ("$4,000 in prizes", "£4,000 in prizes", False),
+    ("$4,000 in prizes", "$40,000 in prizes", False),
+    ("Visit unflat.ai/join", "visit https://www.unflat.ai/join", True),
+    ("Visit unflat.ai/join", "visit unflat.io/join", False),
+    ("Nike Air Max", "NIKE AIR MAX", True),
+    ("Nike Air Max", "Nlke Air Max", False),
+])
+def test_exact_critical_text(expected, observed, ok):
+    assert textmatch.match(expected, observed)[0] is ok
+
+
+# ── keyframe ───────────────────────────────────────────────────────────────────────────────────
+def test_keyframe_without_analyzers_is_not_verified(media):
+    r = evaluate_keyframe(image_uri=str(media / "still.png"), shot=shot(), plan=plan(shot()))
+    assert r.verdict == "NOT_VERIFIED" and r.subject_sha256 == sha256_file(media / "still.png")
+    assert {c.state for c in r.checks if c.family == "technical"} == {"PASS"}
+
+
+def test_keyframe_passes_with_analyzers(media):
+    r = evaluate_keyframe(image_uri=str(media / "still.png"), shot=shot(), plan=plan(shot()), analyzers=ALL_PASS)
+    assert r.verdict == "PASS", [(c.check_id, c.state, c.reason) for c in r.blocking]
+
+
+@pytest.mark.parametrize("name,check", [("blank.png", "technical:not_blank"), ("square.png", "delivery:aspect"),
+                                        ("corrupt.png", "technical:decode")])
+def test_invalid_keyframes_fail(media, name, check):
+    r = evaluate_keyframe(image_uri=str(media / name), shot=shot(), plan=plan(shot()), analyzers=ALL_PASS)
+    assert r.verdict == "FAIL" and check in [c.check_id for c in r.blocking]
+    c = next(c for c in r.blocking if c.check_id == check)
+    assert c.suggestion.operation == "regenerate_keyframe" and c.suggestion.target.shot_ids == ["s1"]
+
+
+def test_keyframe_model_drawn_text_fails_with_region(media):
+    an = Analyzers(ocr=lambda p, deadline=None: [TextRead("SALE 50% OFF", 0.95, (10, 20, 120, 30))],
+                   inspect_image=yes())
+    r = evaluate_keyframe(image_uri=str(media / "still.png"), shot=shot(), plan=plan(shot()), analyzers=an)
+    c = next(c for c in r.checks if c.check_id == "text:unintended@s1")
+    assert c.state == "FAIL" and c.region == {"bbox": [10, 20, 120, 30]}
+
+
+def test_keyframe_identity_uses_approved_reference_hash(media):
+    ref = ReferenceAsset(reference_id="ref:hero", uri=str(media / "hero.png"), approved=True,
+                         sha256=sha256_file(media / "hero.png"))
+    s = shot(reference_ids=["ref:hero"], identity_ids=["ref:hero"])
+    drift = Analyzers(ocr=ALL_PASS.ocr, inspect_image=yes(),
+                      identity=lambda p, refs, deadline=None, time_s=None: Judgement(
+                          "FAIL", 0.8, defects=("logo shape differs",), region={"bbox": [1, 2, 3, 4]}))
+    r = evaluate_keyframe(image_uri=str(media / "still.png"), shot=s, plan=plan(s, references=[ref]), analyzers=drift)
+    assert r.verdict == "FAIL" and r.reference_hashes == {"ref:hero": ref.sha256}
+    assert next(c for c in r.blocking if c.family == "identity").region == {"bbox": [1, 2, 3, 4]}
+    stale = ref.model_copy(update={"sha256": "0" * 64})
+    r2 = evaluate_keyframe(image_uri=str(media / "still.png"), shot=s, plan=plan(s, references=[stale]),
+                           analyzers=ALL_PASS)
+    assert any(c.family == "provenance" and c.state == "FAIL" for c in r2.blocking)
+
+
+def test_undeclared_intent_blocks_certification(media):
+    legacy = Shot(shot_id="s1", duration_s=2.0, description="bag")
+    r = evaluate_keyframe(image_uri=str(media / "still.png"), shot=legacy, plan=plan(legacy), analyzers=ALL_PASS)
+    assert r.verdict == "NOT_VERIFIED" and "intent:declared@s1" in [c.check_id for c in r.blocking]
+
+
+# ── clip ───────────────────────────────────────────────────────────────────────────────────────
+def test_required_action_still_clip_fails(media):
+    r = evaluate_clip(video_uri=str(media / "frozen.mp4"), shot=shot(), plan=plan(shot()), analyzers=ALL_PASS,
+                      workdir=media)
+    ids = {c.check_id: c.state for c in r.blocking}
+    assert r.verdict == "FAIL" and ids.get("action:s1") == "FAIL" and ids.get("temporal:frozen@s1") == "FAIL"
+    assert next(c for c in r.blocking if c.check_id == "action:s1").suggestion.target.stage == "motion"
+
+
+def test_intentional_photography_is_not_a_failed_animation(media):
+    s = shot(modality="generated_still", motion_requirement="none", action="", camera="static")
+    r = evaluate_clip(video_uri=str(media / "frozen.mp4"), shot=s, plan=plan(s), analyzers=ALL_PASS, workdir=media)
+    assert r.verdict == "PASS", [(c.check_id, c.state, c.reason) for c in r.blocking]
+    assert next(c for c in r.checks if c.check_id == "temporal:frozen@s1").state == "NOT_APPLICABLE"
+
+
+def test_camera_move_alone_does_not_satisfy_subject_action(media):
+    s = shot(camera="slow push in")
+    r = evaluate_clip(video_uri=str(media / "push.mp4"), shot=s, plan=plan(s), analyzers=ALL_PASS, workdir=media)
+    states = {c.check_id: c.state for c in r.checks}
+    assert states["action:s1"] != "PASS"
+    s2 = shot(camera="slow push in", motion_requirement="camera", action="")
+    r2 = evaluate_clip(video_uri=str(media / "push.mp4"), shot=s2, plan=plan(s2), analyzers=ALL_PASS, workdir=media)
+    cam = next(c for c in r2.checks if c.check_id == "camera:s1")
+    assert cam.state == "PASS" and cam.observed["camera"] == "push_in"
+    s3 = shot(camera="pan left", motion_requirement="camera", action="")
+    r3 = evaluate_clip(video_uri=str(media / "push.mp4"), shot=s3, plan=plan(s3), analyzers=ALL_PASS, workdir=media)
+    assert next(c for c in r3.checks if c.check_id == "camera:s1").state != "PASS"
+
+
+def test_moving_clip_passes_and_exposes_usable_intervals(media):
+    # testsrc2's moving objects dominate the frame, so a "locked camera" claim stays NOT_VERIFIED there
+    # (camera and subject motion cannot be separated); with no camera claim the clip certifies.
+    s = shot(camera="")
+    r = evaluate_clip(video_uri=str(media / "moving.mp4"), shot=s, plan=plan(s), analyzers=ALL_PASS, workdir=media)
+    assert r.verdict == "PASS", [(c.check_id, c.state, c.reason) for c in r.blocking]
+    iv = r.usable_intervals
+    assert iv and iv[0].subject_motion is True and iv[0].action_state == "PASS"
+    assert iv[0].end_s - iv[0].start_s >= 1.5
+
+
+def test_clip_action_unverified_without_perception(media):
+    r = evaluate_clip(video_uri=str(media / "moving.mp4"), shot=shot(), plan=plan(shot()), workdir=media)
+    assert r.verdict == "NOT_VERIFIED"
+    assert next(c for c in r.checks if c.check_id == "action:s1").state == "NOT_VERIFIED"
+
+
+def test_temporal_identity_drift_is_localized(media):
+    ref = ReferenceAsset(reference_id="ref:hero", uri=str(media / "hero.png"), approved=True)
+    s = shot(reference_ids=["ref:hero"])
+
+    def identity(p, refs, deadline=None, time_s=None):
+        return Judgement("FAIL" if time_s and time_s > 1.0 else "PASS", 0.8, defects=("bag colour changed",))
+
+    an = Analyzers(inspect_frames=yes(), identity=identity)
+    r = evaluate_clip(video_uri=str(media / "moving.mp4"), shot=s, plan=plan(s, references=[ref]), analyzers=an,
+                      workdir=media)
+    c = next(c for c in r.blocking if c.family == "identity")
+    assert c.state == "FAIL" and c.time_s[0] > 1.0
+
+
+def test_invalid_clip_fails_technical(media):
+    r = evaluate_clip(video_uri=str(media / "corrupt.mp4"), shot=shot(), plan=plan(shot()), analyzers=ALL_PASS)
+    assert r.verdict in ("FAIL", "NOT_VERIFIED") and r.verdict != "PASS"
+    assert any(c.check_id == "technical:decode" for c in r.blocking)
+
+
+# ── complete advertisement ─────────────────────────────────────────────────────────────────────
+def _ad(media, **plan_kw):
+    s = shot(audio="upbeat track", overlays=[OverlaySpec(overlay_id="o1", text="$4,000 in prizes",
+                                                         fact_ids=["fact:prize"])])
+    p = plan(s, facts=[BriefFact(fact_id="fact:prize", value="$4,000 in prizes", source_id="brief#L3")],
+             must_keep=["bag"], **plan_kw)
+    cand = Candidate(candidate_id="c1", brief_id="b", plan_id="p1", asset_uri=str(media / "cut.mp4"))
+    clip = evaluate_clip(video_uri=str(media / "moving.mp4"), shot=s, plan=p, analyzers=ALL_PASS, workdir=media)
+    vis = VisualReport(candidate_id="c1", checks=[VisualCheck(name="composition", score=0.8)])
+    sem = SemanticReport(candidate_id="c1", reference_id="b", brief_coverage=0.9,
+                         preservation=[Preservation(element="bag", score=0.9, status="kept")])
+    return s, p, cand, clip, vis, sem
+
+
+def test_advertisement_passes_with_complete_evidence(media):
+    s, p, cand, clip, vis, sem = _ad(media)
+    r = evaluate_advertisement(candidate=cand, plan=p, visual=vis, semantic=sem, shot_reports=[clip],
+                               text_reads=[TextRead("$4,000 IN PRIZES", 0.9, time_s=1.0)])
+    assert r.verdict == "PASS", [(c.check_id, c.state, c.reason, c.defects) for c in r.blocking]
+
+
+@pytest.mark.parametrize("case,expect,check_prefix", [
+    ("wrong_currency", "FAIL", "text:rendered"),
+    ("ocr_error", "NOT_VERIFIED", "text:rendered"),
+    ("missing_visual", "NOT_VERIFIED", "visual:report"),
+    ("missing_semantic", "NOT_VERIFIED", "preservation:bag"),
+    ("logo_lost", "FAIL", "preservation:bag"),
+    ("qc_false", "FAIL", "technical:renderer_qc"),
+    ("stale_hash", "FAIL", "provenance:candidate"),
+    ("critical_finding", "NOT_VERIFIED", "finding:product_identity"),
+    ("no_clip_evidence", "NOT_VERIFIED", "motion:s1"),
+    ("silent_fallback", "FAIL", "provenance:degradation@s1"),
+])
+def test_advertisement_blocks(media, case, expect, check_prefix):
+    s, p, cand, clip, vis, sem = _ad(media)
+    reads, err, shots = [TextRead("$4,000 in prizes", 0.9, time_s=1.0)], None, [clip]
+    if case == "wrong_currency":
+        reads = [TextRead("£4,000 in prizes", 0.9, time_s=1.0)]
+    elif case == "ocr_error":
+        reads, err = None, "TimeoutError"
+    elif case == "missing_visual":
+        vis = None
+    elif case == "missing_semantic":
+        sem = None
+    elif case == "logo_lost":
+        sem = sem.model_copy(update={"preservation": [Preservation(element="bag", score=0.1, status="lost")]})
+    elif case == "qc_false":
+        cand = cand.model_copy(update={"params": {"render": {"qc": {"technical_pass": False, "checks": [
+            {"name": "loudness", "passed": False}]}}}})
+    elif case == "stale_hash":
+        cand = cand.model_copy(update={"sha256": "f" * 64})
+    elif case == "critical_finding":
+        sem = sem.model_copy(update={"creative_findings": [{
+            "shot_id": "s1", "timestamp_seconds": 1.0, "category": "product_identity", "severity": "fail",
+            "confidence": 0.9, "evidence": "bag has two handles", "suggested_correction": "one handle"}]})
+    elif case == "no_clip_evidence":
+        shots = []
+    elif case == "silent_fallback":
+        cand = cand.model_copy(update={"degraded": ["s1:still_instead_of_video:timeout"]})
+    r = evaluate_advertisement(candidate=cand, plan=p, visual=vis, semantic=sem, shot_reports=shots,
+                               text_reads=reads, text_error=err)
+    assert r.verdict == expect, [(c.check_id, c.state) for c in r.blocking]
+    assert any(c.check_id.startswith(check_prefix) and c.state == expect for c in r.blocking)
+
+
+def test_overlay_amount_not_in_brief_fails_spec(media):
+    s = shot(overlays=[OverlaySpec(overlay_id="o1", text="£4,000 in prizes")])
+    p = plan(s, facts=[BriefFact(fact_id="fact:prize", value="$4,000 in prizes", source_id="brief")])
+    cand = Candidate(candidate_id="c1", brief_id="b", plan_id="p1", asset_uri=str(media / "cut.mp4"))
+    r = evaluate_advertisement(candidate=cand, plan=p, text_reads=[TextRead("£4,000 in prizes", 0.9, time_s=1)])
+    assert any(c.check_id.startswith("fact:spec") and c.state == "FAIL" for c in r.blocking)
+
+
+def test_missing_cut_is_not_verified(tmp_path):
+    s = shot()
+    cand = Candidate(candidate_id="c1", brief_id="b", plan_id="p1", asset_uri=str(tmp_path / "nope.mp4"))
+    assert evaluate_advertisement(candidate=cand, plan=plan(s)).verdict == "NOT_VERIFIED"

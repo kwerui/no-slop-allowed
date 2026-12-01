@@ -1,0 +1,385 @@
+"""Temporal clip evidence for evaluate_clip: frozen/duplicated frames, camera vs subject motion, flicker,
+usable intervals; plus analyzer-backed identity, deformation and action checks on sampled frames.
+
+Motion is measured from dense optical flow (Farneback) on a decoded ~12 fps, 256-px-wide grey proxy.
+A similarity transform fitted to the flow (cv2.estimateAffinePartial2D, RANSAC) is the camera motion; the
+residual flow is subject motion. Only near-exact facts are used deterministically (bit-identical frames,
+no residual motion at all, camera direction far outside noise). Everything in between is reported with
+its measured value and becomes NOT_VERIFIED, not a guessed PASS/FAIL. The bands in `Bands` are provisional,
+recorded in every report, and are not validated as universal quality thresholds.
+"""
+from __future__ import annotations
+
+import math
+import re
+import subprocess
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+from .schemas import CheckResult, CorrectionSuggestion, RepairTarget, Shot, UsableInterval
+
+PROXY_FPS = 12
+PROXY_W = 256
+
+
+@dataclass(frozen=True)
+class Bands:
+    """Provisional decision bands (proxy pixels at 256 px width, luma 0..255). Values between a 'none'
+    and a 'clear' band are reported as NOT_VERIFIED."""
+    identical_mad: float = 0.5           # pair mean-abs-diff below this = repeated frame
+    cut_mad: float = 45.0                # pair MAD above this = hard cut / scene change
+    residual_none_px: float = 0.3        # median-over-pairs p90 track residual below this = no subject motion
+    residual_clear_px: float = 0.6       # ... above this = subject motion present
+    camera_none: float = 0.004           # |cumulative log-scale| or |dx|/w below this = no camera move
+    camera_clear: float = 0.03           # above this = camera move clearly present
+    flicker_luma: float = 6.0            # luma second difference above this counts as a flicker spike
+    min_frozen_run_s: float = 0.5        # frozen stretch longer than this splits usable intervals
+
+
+BANDS = Bands()
+
+CAMERA_WORDS = [
+    (r"\b(push(?:es|ing)?[- ]in|dolly[- ]in|zoom(?:s|ing)?[- ]in|push(?:es)?\b|move[s]? in|closer)", "push_in"),
+    (r"\b(pull(?:s|ing)?[- ](?:back|out)|dolly[- ]out|zoom(?:s|ing)?[- ]out|pull(?:s)?\b|move[s]? away)", "pull_out"),
+    (r"\bpan(?:s|ning)?[- ]left\b", "pan_left"),
+    (r"\bpan(?:s|ning)?[- ]right\b", "pan_right"),
+    (r"\btilt(?:s|ing)?[- ]up\b", "tilt_up"),
+    (r"\btilt(?:s|ing)?[- ]down\b", "tilt_down"),
+    (r"\b(static|locked(?:[- ]off)?|hold|still camera|tripod|fixed camera)\b", "static"),
+]
+
+
+def intended_camera(shot: Shot) -> str | None:
+    text = f"{shot.camera} {shot.action if shot.motion_requirement == 'camera' else ''}".lower()
+    for pat, label in CAMERA_WORDS:
+        if re.search(pat, text):
+            return label
+    return None
+
+
+# ── decoding and measurement ───────────────────────────────────────────────────────────────────
+def decode_proxy(path: Path, width: int, height: int, *, timeout_s: float):
+    import numpy as np
+    from rendering.tools import media_arg, require_tool
+    h = max(2, int(round(PROXY_W * height / width / 2)) * 2)
+    cmd = [require_tool("ffmpeg"), "-nostdin", "-v", "error", "-i", media_arg(path),
+           "-vf", f"fps={PROXY_FPS},scale={PROXY_W}:{h}:flags=area", "-f", "rawvideo", "-pix_fmt", "gray", "-"]
+    res = subprocess.run(cmd, capture_output=True, timeout=timeout_s, check=False)
+    if res.returncode != 0:
+        raise RuntimeError(f"proxy decode failed: {res.stderr.decode(errors='replace')[:300]}")
+    n = len(res.stdout) // (PROXY_W * h)
+    return np.frombuffer(res.stdout[: n * PROXY_W * h], np.uint8).reshape(n, h, PROXY_W)
+
+
+def measure_pairs(frames) -> list[dict]:
+    import cv2
+    import numpy as np
+    out = []
+    for i in range(len(frames) - 1):
+        a, b = frames[i], frames[i + 1]
+        mad = float(np.abs(a.astype(np.int16) - b.astype(np.int16)).mean())
+        rec = {"i": i, "mad": mad, "luma": float(a.mean())}
+        p0 = cv2.goodFeaturesToTrack(a, maxCorners=400, qualityLevel=0.01, minDistance=5)
+        if mad < BANDS.identical_mad:
+            rec.update(dx=0.0, dy=0.0, log_scale=0.0, rot=0.0, residual_p90=0.0, features=0)
+        elif p0 is None or len(p0) < 8:
+            rec.update(dx=None, dy=None, log_scale=None, rot=None, residual_p90=None, features=0)
+        else:
+            lk = dict(winSize=(15, 15), maxLevel=3)
+            p1, st, _ = cv2.calcOpticalFlowPyrLK(a, b, p0, None, **lk)
+            pb, st2, _ = cv2.calcOpticalFlowPyrLK(b, a, p1, None, **lk)
+            ok = (st.ravel() == 1) & (st2.ravel() == 1) & (np.linalg.norm((pb - p0).reshape(-1, 2), axis=1) < 0.5)
+            q0, q1 = p0.reshape(-1, 2)[ok], p1.reshape(-1, 2)[ok]   # forward-backward consistent tracks
+            M = cv2.estimateAffinePartial2D(q0, q1, method=cv2.RANSAC, ransacReprojThreshold=0.5)[0] \
+                if len(q0) >= 8 else None
+            if M is None:
+                rec.update(dx=None, dy=None, log_scale=None, rot=None, residual_p90=None, features=int(len(q0)))
+            else:
+                resid = np.linalg.norm(q1 - (q0 @ M[:, :2].T + M[:, 2]), axis=1)
+                rec["features"] = int(len(q0))
+                s = math.sqrt(abs(np.linalg.det(M[:, :2])))
+                c = np.array([a.shape[1] / 2, a.shape[0] / 2])
+                shift = M[:, :2] @ c + M[:, 2] - c          # translation of the frame centre (pan/tilt)
+                rec.update(dx=float(shift[0]), dy=float(shift[1]), log_scale=math.log(s) if s > 0 else 0.0,
+                           rot=math.atan2(M[1, 0], M[0, 0]), residual_p90=float(np.percentile(resid, 90)))
+        out.append(rec)
+    if len(frames):
+        out.append({"i": len(frames) - 1, "luma": float(frames[-1].mean()), "last": True})
+    return out
+
+
+def summarize(pairs: list[dict], width_px: int = PROXY_W) -> dict:
+    import numpy as np
+    real = [p for p in pairs if not p.get("last")]
+    cuts = [p["i"] for p in real if p["mad"] > BANDS.cut_mad]
+    moving = [p for p in real if p["i"] not in cuts and p.get("residual_p90") is not None]
+    frozen = [p["i"] for p in real if p["mad"] < BANDS.identical_mad]
+    lumas = [p["luma"] for p in pairs]
+    spikes = [i for i in range(1, len(lumas) - 1)
+              if abs(lumas[i] - (lumas[i - 1] + lumas[i + 1]) / 2) > BANDS.flicker_luma
+              and i - 1 not in cuts and i not in cuts]
+    res = [p["residual_p90"] for p in moving]
+    return {
+        "pairs": len(real), "frozen_pairs": len(frozen), "frozen_idx": frozen, "cuts": cuts, "flicker_idx": spikes,
+        "residual_p90_median": float(np.median(res)) if res else 0.0,
+        "residual_p90_max": float(max(res)) if res else 0.0,
+        "cum_log_scale": float(sum(p["log_scale"] for p in moving)),
+        "cum_dx_frac": float(sum(p["dx"] for p in moving)) / width_px,
+        "cum_dy_frac": float(sum(p["dy"] for p in moving)) / width_px,
+    }
+
+
+def camera_label(s: dict) -> tuple[str, float]:
+    """Dominant measured camera motion and its magnitude (fraction of frame / log-scale)."""
+    cands = {"push_in": s["cum_log_scale"], "pull_out": -s["cum_log_scale"],
+             # content moving left (dx<0) = camera panning right
+             "pan_right": -s["cum_dx_frac"], "pan_left": s["cum_dx_frac"],
+             "tilt_down": -s["cum_dy_frac"], "tilt_up": s["cum_dy_frac"]}
+    label, mag = max(cands.items(), key=lambda kv: kv[1])
+    return (label, mag) if mag > BANDS.camera_none else ("static", mag)
+
+
+def find_duplicate_sequences(frames, min_len: int = 3) -> list[tuple[int, int, int]]:
+    """Non-adjacent repeated runs (a, b, length): frames a.. repeat at b.. (looped/duplicated footage)."""
+    import numpy as np
+    n = len(frames)
+    if n < 2 * min_len:
+        return []
+    small = frames[:, ::4, ::4].astype(np.int16)
+    hits = []
+    for a in range(n - min_len):
+        for b in range(a + min_len, n - min_len + 1):
+            k = 0
+            while b + k < n and a + k < b and np.abs(small[a + k] - small[b + k]).mean() < BANDS.identical_mad:
+                k += 1
+            if k >= min_len and not np.all(np.abs(small[a] - small[a + 1]).mean() < BANDS.identical_mad):
+                hits.append((a, b, k))
+                break
+        if hits:
+            break
+    return hits
+
+
+def usable_intervals(s: dict, n_frames: int, shot: Shot, action_state: str, subject_motion: bool | None,
+                     camera: str) -> list[UsableInterval]:
+    """Split [0, n_frames) at hard cuts, flicker spikes and long frozen runs (when motion is required)."""
+    dt = 1.0 / PROXY_FPS
+    bad = set(s["cuts"]) | set(s["flicker_idx"])
+    need_motion = shot.motion_requirement in ("subject", "subject_and_camera", "camera")
+    if need_motion:
+        run, runs = [], []
+        for i in s["frozen_idx"]:
+            if run and i != run[-1] + 1:
+                runs.append(run)
+                run = []
+            run.append(i)
+        if run:
+            runs.append(run)
+        for r in runs:
+            if len(r) * dt >= BANDS.min_frozen_run_s:
+                bad |= set(r)
+    out, start = [], 0
+    for i in range(n_frames):
+        if i in bad or i == n_frames - 1:
+            end = i if i in bad else n_frames
+            if end - start >= 2:
+                dur = (end - start) * dt
+                out.append(UsableInterval(
+                    start_s=round(start * dt, 3), end_s=round(end * dt, 3), subject_motion=subject_motion,
+                    camera_motion=camera, action_state=action_state,  # type: ignore[arg-type]
+                    action_evidence=f"residual_p90_median={s['residual_p90_median']:.3f}px, camera={camera}",
+                    defects=[f"flicker@{round(j * dt, 2)}s" for j in s["flicker_idx"] if start <= j < end],
+                    satisfies_shot_duration=dur + 0.1 >= shot.duration_s))
+            start = i + 1
+    return out
+
+
+# ── frame sampling for analyzers ───────────────────────────────────────────────────────────────
+def sample_frames(path: Path, duration_s: float, workdir: Path, n: int, *, timeout_s: float) -> list[tuple[float, Path]]:
+    from rendering.tools import media_arg, require_tool
+    workdir.mkdir(parents=True, exist_ok=True)
+    out = []
+    for k in range(n):
+        t = duration_s * (k + 0.5) / n
+        p = workdir / f"{path.stem}_t{t:06.2f}.png"
+        subprocess.run([require_tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-ss", f"{t:.3f}",
+                        "-i", media_arg(path), "-frames:v", "1", "-vf", "scale=768:-2", str(p)],
+                       capture_output=True, timeout=timeout_s, check=False)
+        if p.exists():
+            out.append((round(t, 3), p))
+    return out
+
+
+# ── checks ─────────────────────────────────────────────────────────────────────────────────────
+def _c(check_id, family, state, **kw) -> CheckResult:
+    kw.setdefault("mandatory", True)
+    return CheckResult(check_id=check_id, family=family, state=state, **kw)
+
+
+def temporal_checks(path: Path, shot: Shot, plan, *, analyzers, ref_paths: dict, deadline, workdir=None):
+    """Returns (checks, usable_intervals, deadline_limited)."""
+    from rendering.probe import ffprobe_json, summarize as probe_summary
+    from .evaluation import MIN_ANALYZER_S, Question, _ask, _from_judgement
+    sid = shot.shot_id
+    regen = CorrectionSuggestion(operation="regenerate_motion", target=RepairTarget(shot_ids=[sid], stage="motion"),
+                                 must_remain_unchanged=["keyframe", "other shots"])
+    left = deadline.remaining() if deadline is not None else None
+    budget = 60.0 if left is None else max(1.0, min(60.0, left * 0.5))
+    method = f"optical_flow:farneback@{PROXY_FPS}fps/{PROXY_W}px; bands={asdict(BANDS)}"
+    try:
+        info = probe_summary(ffprobe_json(path, timeout=budget))
+        frames = decode_proxy(path, info.width, info.height, timeout_s=budget)
+        pairs = measure_pairs(frames)
+    except Exception as e:                    # noqa: BLE001
+        why = f"temporal analysis failed: {type(e).__name__}: {e}"[:300]
+        return [_c(f"temporal:analysis@{sid}", "temporal", "NOT_VERIFIED", shot_ids=[sid], reason=why,
+                   suggestion=CorrectionSuggestion(operation="remeasure"))], [], False
+    if len(frames) < 3:
+        return [_c(f"temporal:analysis@{sid}", "temporal", "NOT_VERIFIED", shot_ids=[sid],
+                   reason=f"only {len(frames)} frames decoded", suggestion=CorrectionSuggestion(operation="remeasure"))
+                ], [], False
+    s = summarize(pairs)
+    dt = 1.0 / PROXY_FPS
+    dur = len(frames) * dt
+    evidence = [f"pairs={s['pairs']} frozen={s['frozen_pairs']} cuts={len(s['cuts'])} "
+                f"flicker_spikes={len(s['flicker_idx'])}",
+                f"residual_p90 median={s['residual_p90_median']:.3f}px max={s['residual_p90_max']:.3f}px",
+                f"camera: log_scale={s['cum_log_scale']:+.4f} dx={s['cum_dx_frac']:+.4f} dy={s['cum_dy_frac']:+.4f}"]
+    checks: list[CheckResult] = []
+    need_subject = shot.motion_requirement in ("subject", "subject_and_camera")
+    need_camera = shot.motion_requirement in ("camera", "subject_and_camera")
+    still_ok = shot.motion_requirement in ("none", "graphic")
+
+    # frozen / duplicated frames
+    all_frozen = s["frozen_pairs"] == s["pairs"]
+    dups = find_duplicate_sequences(frames)
+    frozen_state = "PASS"
+    defects = []
+    if all_frozen and not still_ok:
+        frozen_state, defects = "FAIL", ["every frame identical: animation failed"]
+    elif dups and not still_ok:
+        a, b, k = dups[0]
+        frozen_state, defects = "FAIL", [f"frames {a * dt:.2f}s.. repeat at {b * dt:.2f}s for {k} frames (loop)"]
+    checks.append(_c(f"temporal:frozen@{sid}", "temporal", "NOT_APPLICABLE" if still_ok else frozen_state,
+                     shot_ids=[sid], method=method, evidence=evidence[:1], defects=defects,
+                     observed={"frozen_pairs": s["frozen_pairs"], "pairs": s["pairs"], "duplicate_runs": dups[:3]},
+                     reason="intentional stillness declared" if still_ok else "",
+                     suggestion=regen if frozen_state == "FAIL" and not still_ok else None))
+    checks.append(_c(f"temporal:cuts@{sid}", "temporal", "FAIL" if s["cuts"] else "PASS", shot_ids=[sid],
+                     mandatory=False, method=method, observed={"cuts_s": [round(i * dt, 2) for i in s["cuts"]]},
+                     defects=["hard cut inside a single generated shot"] if s["cuts"] else []))
+    checks.append(_c(f"temporal:flicker@{sid}", "temporal", "FAIL" if s["flicker_idx"] else "PASS", shot_ids=[sid],
+                     mandatory=False, method=method, observed={"spikes_s": [round(i * dt, 2) for i in s["flicker_idx"]]},
+                     evidence=[f"provisional band: luma 2nd difference > {BANDS.flicker_luma}"],
+                     defects=["luma flicker"] if s["flicker_idx"] else []))
+
+    # subject motion (camera movement alone never satisfies a required subject action)
+    res_med, res_max = s["residual_p90_median"], s["residual_p90_max"]
+    subject_motion = True if res_med >= BANDS.residual_clear_px else (False if res_med < BANDS.residual_none_px else None)
+    action_state = "NOT_APPLICABLE"
+    if need_subject:
+        if subject_motion is False or all_frozen:
+            checks.append(_c(f"action:{sid}", "action", "FAIL", shot_ids=[sid], method=method, evidence=evidence,
+                             expected={"action": shot.action}, observed={"residual_p90_max_px": res_max},
+                             defects=["no subject motion (camera movement alone does not perform the action)"],
+                             confidence=0.9, suggestion=regen))
+            action_state = "FAIL"
+        else:
+            action_state = "NOT_VERIFIED"      # motion present; what it is needs perception (below)
+    elif not still_ok and shot.motion_requirement == "camera":
+        action_state = "NOT_APPLICABLE"
+
+    # camera movement vs intent
+    cam_label, cam_mag = camera_label(s)
+    want = intended_camera(shot)
+    if need_camera or (want == "static" and not still_ok):
+        if want is None:
+            state, why = "NOT_VERIFIED", "camera intent not parseable from shot.camera"
+        elif want == "static":
+            state = "PASS" if cam_mag < BANDS.camera_none else ("FAIL" if cam_mag > BANDS.camera_clear else "NOT_VERIFIED")
+            why = "" if state != "NOT_VERIFIED" else f"camera drift {cam_mag:.4f} between bands"
+        elif cam_label == want and cam_mag > BANDS.camera_clear:
+            state, why = "PASS", ""
+        elif cam_mag < BANDS.camera_none or (cam_label != want and cam_mag > BANDS.camera_clear):
+            state, why = "FAIL", ""
+        else:
+            state, why = "NOT_VERIFIED", f"measured {cam_label} {cam_mag:.4f} between bands"
+        checks.append(_c(f"camera:{sid}", "camera", state, shot_ids=[sid], method=method, evidence=evidence[2:],
+                         expected={"camera": want, "text": shot.camera}, observed={"camera": cam_label,
+                                                                                   "magnitude": round(cam_mag, 4)},
+                         defects=[f"expected {want}, measured {cam_label}"] if state == "FAIL" else [], reason=why,
+                         suggestion=regen if state == "FAIL" else
+                         (CorrectionSuggestion(operation="remeasure") if state == "NOT_VERIFIED" else None)))
+
+    # perception on sampled frames: action semantics, deformation, temporal identity
+    limited = False
+    wd = Path(workdir or path.parent) / f"eval_{sid}"
+    frames_s: list = []
+    want_frames = analyzers.inspect_frames is not None or (analyzers.identity is not None and ref_paths)
+    left = deadline.remaining() if deadline is not None else None
+    if want_frames and (left is None or left >= MIN_ANALYZER_S):
+        try:
+            frames_s = sample_frames(path, dur, wd, 6, timeout_s=min(20.0, budget))
+        except Exception:                      # noqa: BLE001
+            frames_s = []
+    elif want_frames:
+        limited = True
+    qs = []
+    if need_subject and action_state == "NOT_VERIFIED":
+        qs.append(Question(f"action:{sid}", "action",
+                           f"Across these frames the subject itself performs: {shot.action or shot.description} "
+                           f"(camera movement alone does not count)", sid))
+    if not still_ok:
+        qs.append(Question(f"deformation:{sid}", "deformation",
+                           "No critical deformation across frames: no melting/morphing product, extra or missing "
+                           "limbs/fingers, warping faces, objects merging", sid))
+    if qs:
+        if frames_s or analyzers.inspect_frames is None:
+            got, lim = _ask(analyzers.inspect_frames, frames_s, qs, deadline, suggestion_for=lambda q: regen,
+                            label="frame inspection")
+        else:
+            got, lim = [_from_judgement(q, None, missing_reason="frames could not be sampled") for q in qs], False
+        checks += got
+        limited |= lim
+        for c in got:
+            if c.check_id == f"action:{sid}":
+                action_state = c.state
+    if shot.identity_ids or ref_paths:
+        cid = f"identity@{sid}"
+        if not ref_paths:
+            checks.append(_c(cid, "identity", "NOT_VERIFIED", shot_ids=[sid], requirement_ids=list(shot.identity_ids),
+                             reason="identity required but no approved local reference",
+                             suggestion=CorrectionSuggestion(operation="provide_reference")))
+        elif analyzers.identity is None or not frames_s:
+            checks.append(_c(cid, "identity", "NOT_VERIFIED", shot_ids=[sid], requirement_ids=list(ref_paths),
+                             reason="no identity analyzer" if analyzers.identity is None else "frames not sampled",
+                             suggestion=CorrectionSuggestion(operation="remeasure")))
+        else:
+            js = []
+            for t, fp in frames_s[:: max(1, len(frames_s) // 3)]:
+                try:
+                    js.append((t, analyzers.identity(fp, ref_paths, deadline=deadline, time_s=t)))
+                except Exception as e:         # noqa: BLE001
+                    js.append((t, None))
+            fails = [(t, j) for t, j in js if j is not None and j.state == "FAIL"]
+            passes = [j for _, j in js if j is not None and j.state == "PASS"]
+            if fails:
+                t, j = fails[0]
+                checks.append(_c(cid, "identity", "FAIL", shot_ids=[sid], requirement_ids=list(ref_paths),
+                                 time_s=(t, t), defects=list(j.defects) or ["identity drift"], confidence=j.confidence,
+                                 evidence=list(j.evidence), method=j.method or "identity", region=j.region,
+                                 suggestion=CorrectionSuggestion(
+                                     operation="regenerate_motion", target=RepairTarget(shot_ids=[sid], stage="motion",
+                                                                                        instructions="keep the referenced identity"),
+                                     must_remain_unchanged=["other shots"])))
+            elif js and len(passes) == len(js):
+                checks.append(_c(cid, "identity", "PASS", shot_ids=[sid], requirement_ids=list(ref_paths),
+                                 time_s=(js[0][0], js[-1][0]), method=passes[0].method or "identity",
+                                 confidence=min((j.confidence for j in passes if j.confidence is not None), default=None),
+                                 evidence=[f"{len(passes)} sampled frames match"]))
+            else:
+                checks.append(_c(cid, "identity", "NOT_VERIFIED", shot_ids=[sid], requirement_ids=list(ref_paths),
+                                 reason="identity analyzer undecided on some sampled frames",
+                                 suggestion=CorrectionSuggestion(operation="remeasure")))
+    intervals = usable_intervals(s, len(frames), shot, action_state, subject_motion, cam_label)
+    return checks, intervals, limited
