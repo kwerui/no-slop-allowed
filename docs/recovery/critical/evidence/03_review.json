@@ -1,0 +1,93 @@
+{
+  "review_type": "single AI auditor; visual contact-sheet inspection and independent signal analysis; no human preference panel",
+  "subjective_scores": null,
+  "audio_listening_complete": false,
+  "professional_media_comparison_complete": false,
+  "findings": [
+    {"id":"VID-001","severity":"P1","confidence":"high for stillness; creative intent interpreted from saved plans/prompts","type":"measurement plus intent comparison","summary":"Planned actions and camera moves are not delivered within held-image shots","videos":["drake-1","louis-vuitton-1","louis-vuitton-2","no-slop-allowed-1","no-slop-allowed-2"],"note":"LV-3 has no specific action contract; stillness alone is not a defect. Provider/implementation cause not determined."},
+    {"id":"VID-002","severity":"P1","confidence":"high","type":"visual observation","summary":"Malformed generated text and dense interfaces weaken readability and credibility","videos":["drake-1","no-slop-allowed-1","no-slop-allowed-2"]},
+    {"id":"VID-003","severity":"P1","confidence":"high for visible changes; authentic SKU identity unverified","type":"visual observation","summary":"LV-2 recurring bag changes color, silhouette and hardware across scenes","videos":["louis-vuitton-2"]},
+    {"id":"VID-004","severity":"P1","confidence":"high","type":"brief comparison plus creative observation","summary":"LV-3 middle scenes show cameras/filmmaking rather than explaining the fashion house","videos":["louis-vuitton-3"]},
+    {"id":"VID-005","severity":"P1","confidence":"high","type":"factual brief comparison","summary":"Event-2 displays GBP 4,000 instead of the brief's USD 4,000","videos":["no-slop-allowed-2"],"start_s":11.5,"end_s":14.0},
+    {"id":"VID-006","severity":"P2","confidence":"high for low luminance/density, subjective for aesthetic impact","type":"measurement plus creative observation","summary":"Event-2 tiny low-luminance terminal imagery is a weak opening and hard to read","videos":["no-slop-allowed-2"],"start_s":0.0,"end_s":1.3},
+    {"id":"VID-007","severity":"P2","confidence":"high for missing substantiation, not a claim of factual falsity","type":"evidence gap","summary":"LV-1 overlay '198 pieces' has no substantiation in the supplied brief","videos":["louis-vuitton-1"],"start_s":0.0,"end_s":1.6},
+    {"id":"VID-008","severity":"P2","confidence":"high for signal measurements, perceptual impact unassessed","type":"audio measurement","summary":"Drake integrated loudness is -27.69 LUFS, materially below the project's -14 LUFS target","videos":["drake-1"],"start_s":0.0,"end_s":15.0},
+    {"id":"VID-009","severity":"P2","confidence":"medium; creative interpretation, not a factual misstatement","type":"subjective creative observation","summary":"Drake predominantly presents annotation pages, weakening direct artist storytelling","videos":["drake-1"]}
+  ],
+  "observations_by_video": {
+    "louis-vuitton-1": {
+      "strengths":["Distinctive submerged-workshop motif", "Coherent green/brass palette", "Readable short overlays"],
+      "observations":[
+        {"time_s":[0.0,1.6],"finding":"VID-007","observation":"198 pieces overlay introduces an unsupported product fact."},
+        {"time_s":[3.9,7.9],"finding":"VID-001","observation":"Slats and studded fabric remain held images instead of the planned assembly actions."},
+        {"time_s":[12.0,14.2],"observation":"Lamp-lit trunk payoff is very dark; image remains fixed. Darkness alone does not prove incorrect exposure."}
+      ],
+      "creative_assessment":"Original visual premise, but the missing assembly motion removes the narrative payoff; heritage/product authentication remains unresolved.",
+      "sound_design_assessment":null
+    },
+    "louis-vuitton-2": {
+      "strengths":["Recognisable travel progression", "Contrarian luxury-in-everyday-use idea", "Readable restrained overlays"],
+      "observations":[
+        {"time_s":[0.0,7.8],"finding":"VID-003","observation":"Black rounded duffel, brown canvas-like bag, and orange-brown leather bag do not visually match as one recurring product."},
+        {"time_s":[7.8,9.2],"finding":"VID-003","observation":"Floor bag reads as a rigid case, contrasting with earlier duffels and the later Still soft-sided overlay."},
+        {"time_s":[11.6,13.5],"observation":"Bag sits across an aircraft toilet/sink; intentionally abrasive premise may undermine luxury appeal, a subjective brand-fit risk."},
+        {"time_s":[0.0,15.5],"finding":"VID-001","observation":"No sampled or measured within-shot action delivers the narrated travel interactions."}
+      ],
+      "creative_assessment":"Clearer setting progression than the other LV cuts, but identity drift breaks the product argument; confrontational treatment is a creative risk, not automatically wrong.",
+      "sound_design_assessment":null
+    },
+    "louis-vuitton-3": {
+      "strengths":["Recognisable LV-like opening motif", "Readable overlays and URL", "Warm photographic lighting"],
+      "observations":[
+        {"time_s":[3.0,6.0],"finding":"VID-004","observation":"What it does sits over a photography/film set, not a clear fashion-house proposition."},
+        {"time_s":[6.0,9.0],"finding":"VID-004","observation":"Made for you sits over a camera in hand; product category becomes confusing."},
+        {"time_s":[9.0,12.0],"observation":"Generic warm-lit luggage and a URL provide a brand cue but not a resolved selling idea."}
+      ],
+      "creative_assessment":"Technically clean photographic slideshow; generic copy and off-category middle undermine specificity. Four equal three-second holds provide little visual progression.",
+      "sound_design_assessment":null
+    },
+    "no-slop-allowed-1": {
+      "strengths":["Tactile paper motif", "Brief-to-used-paper visual progression", "Correct $4,000 overlay"],
+      "observations":[
+        {"time_s":[0.0,1.4],"finding":"VID-001","observation":"Paper tearing setup is held rather than visibly tearing."},
+        {"time_s":[3.4,5.3],"finding":"VID-002","observation":"Handwritten shot-duration content and imitation event mark compete with the clear main overlay style."},
+        {"time_s":[5.3,7.5],"observation":"Food/greasy paper on a keyboard is a strong tactile image but promotes mess more clearly than finished-video capability."},
+        {"time_s":[11.5,16.0],"finding":"VID-002","observation":"Dense scribbles and pseudo-neon signage do not cleanly establish the full event name or location."}
+      ],
+      "creative_assessment":"A potentially coherent making-process metaphor, weakened by frozen actions and an ending without a clearly readable complete event proposition.",
+      "sound_design_assessment":null
+    },
+    "no-slop-allowed-2": {
+      "strengths":["Clear error-to-success concept in the saved plan", "Readable deterministic event overlays", "Hackathon/technical context is evident"],
+      "observations":[
+        {"time_s":[0.0,1.3],"finding":"VID-006","observation":"Small error text sits in a nearly empty dark-blue frame; weak information hierarchy for an opening hook."},
+        {"time_s":[1.3,11.5],"finding":"VID-002","observation":"Static, dense pseudo-code and interfaces cannot demonstrate the planned typing/progress/video playback."},
+        {"time_s":[11.5,14.0],"finding":"VID-005","observation":"Main overlay explicitly uses the pound sign for 4,000, conflicting with the dollar-denominated brief."}
+      ],
+      "creative_assessment":"More explicit event information than event-1, but visual drama is told through captions rather than demonstrated; wrong currency is an objective factual defect.",
+      "sound_design_assessment":null
+    },
+    "drake-1": {
+      "strengths":["Album-name overlays and artist URL give concrete brand cues", "Annotation concept has a cultural angle"],
+      "observations":[
+        {"time_s":[0.0,1.3],"finding":"VID-002","observation":"Genius-like page is the first prominent identity; visible lettering is malformed."},
+        {"time_s":[3.4,5.2],"finding":"VID-002","observation":"Views/from-the-6 page contains visibly nonsensical word fragments."},
+        {"time_s":[5.2,9.5],"finding":"VID-009","observation":"Screens/annotations dominate rather than performer, city or musical identity; album captions carry most of the brief connection."},
+        {"time_s":[0.0,15.0],"finding":"VID-008","observation":"Signal loudness is 13.69 LU below the repository target; no auditory quality judgment was made."},
+        {"time_s":[13.6,15.0],"observation":"Artist URL is readable over a laptop, but no visible performer/payoff resolves the annotation premise."}
+      ],
+      "creative_assessment":"Artist-specific references exist, but readable credibility and visual storytelling are weak. No absence-of-Drake-face requirement is inferred from the brief.",
+      "sound_design_assessment":null
+    }
+  },
+  "benchmark": {
+    "dimensions":["originality","brand_specificity","narrative_clarity","cinematography","temporal_consistency","editing_rhythm","typography","sound_design","emotional_impact","overall_creative_effectiveness"],
+    "current_numeric_ratings":null,
+    "professional_reference_media_status":"Not acquired or decoded; documented standards only. Acquisition plan in report.",
+    "human_preference_data":null,
+    "proposed_panel_size":3,
+    "proposed_scale":"1 unusable, 2 major weakness, 3 coherent but ordinary, 4 strong and brief-specific, 5 exceptional; N/A or unassessed permitted",
+    "proposed_hard_gates":["zero critical factual/currency/brand errors","zero unapproved recurring-product identity changes","no unintentional invalid/black footage","required action visibly delivered or explicitly approved still/graphic treatment"],
+    "proposed_acceptance":"All hard gates; median >=4/5 on brand specificity, narrative clarity, typography, temporal consistency; overall median improves >=1/5 over baseline; sound and emotional dimensions require actual playback/listening. Pilot is descriptive, not statistical proof."
+  }
+}

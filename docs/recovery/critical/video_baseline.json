@@ -1,0 +1,3366 @@
+{
+  "schema_version": "unflat.independent-video-baseline/1",
+  "baseline_sha": "8af2b9faed9efc7d3626ee6f505db953b5022a79",
+  "audit_date": "2026-12-01",
+  "analysis_limits": {
+    "sequential": true,
+    "ffmpeg_threads": 1,
+    "max_seconds_per_input": 25,
+    "subprocess_timeout_s": 50,
+    "paid_calls": 0,
+    "new_generation": false,
+    "audio_listened": false,
+    "professional_reference_media_compared": false
+  },
+  "tool_versions": {
+    "python": "3.10.6",
+    "opencv": "5.0.0",
+    "numpy": "2.2.6",
+    "ffmpeg": "ffmpeg version 9.1-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers"
+  },
+  "videos": [
+    {
+      "id": "drake-1",
+      "video_path": "outputs/drake-1/final.mp4",
+      "video_sha256": "4c8b3a03c63c65589d0471440bf71d2d56011b6512345d3253238494fd0a6e9c",
+      "bytes": 3093186,
+      "trace_path": "outputs/drake-1/traces.json",
+      "trace_sha256": "892e2b7082c077b1a483eea84f06c2f82ede3c0def3b400728d73ce922285ce2",
+      "container_duration_s": 15.0,
+      "video_stream": {
+        "codec_name": "h264",
+        "pix_fmt": "yuv420p",
+        "width": 1080,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "30/1",
+        "nb_frames": "450",
+        "duration": "15.000000",
+        "start_time": "0.000000"
+      },
+      "integrity": {
+        "ffprobe_returncode": 0,
+        "ffmpeg_decode_returncode": 0,
+        "decoded_video_frames": 450,
+        "decode_errors": ""
+      },
+      "planned_shots": [
+        {
+          "shot_id": "s1",
+          "start_s": 0,
+          "duration_s": 1.3,
+          "description": null,
+          "camera": null,
+          "overlay": ""
+        },
+        {
+          "shot_id": "s2",
+          "start_s": 1.3,
+          "duration_s": 2.1,
+          "description": null,
+          "camera": null,
+          "overlay": "TAKE CARE"
+        },
+        {
+          "shot_id": "s3",
+          "start_s": 3.4,
+          "duration_s": 1.8,
+          "description": null,
+          "camera": null,
+          "overlay": ""
+        },
+        {
+          "shot_id": "s4",
+          "start_s": 5.2,
+          "duration_s": 2.3,
+          "description": null,
+          "camera": null,
+          "overlay": "VIEWS"
+        },
+        {
+          "shot_id": "s5",
+          "start_s": 7.5,
+          "duration_s": 2.0,
+          "description": null,
+          "camera": null,
+          "overlay": "SCORPION"
+        },
+        {
+          "shot_id": "s6",
+          "start_s": 9.5,
+          "duration_s": 1.9,
+          "description": null,
+          "camera": null,
+          "overlay": ""
+        },
+        {
+          "shot_id": "s7",
+          "start_s": 11.4,
+          "duration_s": 2.2,
+          "description": null,
+          "camera": null,
+          "overlay": "HIP-HOP R&B POP"
+        },
+        {
+          "shot_id": "s8",
+          "start_s": 13.6,
+          "duration_s": 1.4,
+          "description": null,
+          "camera": null,
+          "overlay": "DRAKERELATED.COM"
+        }
+      ],
+      "observed_shots": [
+        {
+          "shot_index": 1,
+          "start_s": 0.0,
+          "end_s": 1.3,
+          "duration_s": 1.3,
+          "noncut_rgb_mad": {
+            "min": 0.000262,
+            "p10": 0.000326,
+            "median": 0.002704,
+            "p90": 0.007295,
+            "p99": 0.042867,
+            "max": 0.058702
+          },
+          "mean_luma_0_255": 188.421,
+          "shadow_fraction_below_16": 0.04793,
+          "highlight_fraction_above_235": 0.00917,
+          "mean_rgb": [
+            168.01,
+            192.29,
+            210.24
+          ]
+        },
+        {
+          "shot_index": 2,
+          "start_s": 1.3,
+          "end_s": 3.4,
+          "duration_s": 2.1,
+          "noncut_rgb_mad": {
+            "min": 0.0,
+            "p10": 0.0,
+            "median": 0.000145,
+            "p90": 0.001308,
+            "p99": 0.003034,
+            "max": 0.003536
+          },
+          "mean_luma_0_255": 177.005,
+          "shadow_fraction_below_16": 0.00019,
+          "highlight_fraction_above_235": 0.01229,
+          "mean_rgb": [
+            164.56,
+            181.54,
+            168.71
+          ]
+        },
+        {
+          "shot_index": 3,
+          "start_s": 3.4,
+          "end_s": 5.2,
+          "duration_s": 1.8,
+          "noncut_rgb_mad": {
+            "min": 0.0,
+            "p10": 0.000586,
+            "median": 0.001465,
+            "p90": 0.004688,
+            "p99": 0.020495,
+            "max": 0.023645
+          },
+          "mean_luma_0_255": 226.649,
+          "shadow_fraction_below_16": 0.00244,
+          "highlight_fraction_above_235": 0.65755,
+          "mean_rgb": [
+            215.79,
+            229.24,
+            233.0
+          ]
+        },
+        {
+          "shot_index": 4,
+          "start_s": 5.2,
+          "end_s": 7.5,
+          "duration_s": 2.3,
+          "noncut_rgb_mad": {
+            "min": 0.000208,
+            "p10": 0.000235,
+            "median": 0.001171,
+            "p90": 0.002629,
+            "p99": 0.010861,
+            "max": 0.014829
+          },
+          "mean_luma_0_255": 81.955,
+          "shadow_fraction_below_16": 0.54093,
+          "highlight_fraction_above_235": 0.25418,
+          "mean_rgb": [
+            76.47,
+            83.2,
+            85.82
+          ]
+        },
+        {
+          "shot_index": 5,
+          "start_s": 7.5,
+          "end_s": 9.5,
+          "duration_s": 2.0,
+          "noncut_rgb_mad": {
+            "min": 0.000181,
+            "p10": 0.000208,
+            "median": 0.001266,
+            "p90": 0.003818,
+            "p99": 0.015849,
+            "max": 0.017632
+          },
+          "mean_luma_0_255": 151.666,
+          "shadow_fraction_below_16": 0.00024,
+          "highlight_fraction_above_235": 0.00537,
+          "mean_rgb": [
+            148.59,
+            152.61,
+            151.34
+          ]
+        },
+        {
+          "shot_index": 6,
+          "start_s": 9.5,
+          "end_s": 11.4,
+          "duration_s": 1.9,
+          "noncut_rgb_mad": {
+            "min": 0.0,
+            "p10": 0.000348,
+            "median": 0.001985,
+            "p90": 0.006348,
+            "p99": 0.029235,
+            "max": 0.036232
+          },
+          "mean_luma_0_255": 195.636,
+          "shadow_fraction_below_16": 0.01207,
+          "highlight_fraction_above_235": 0.00035,
+          "mean_rgb": [
+            170.77,
+            201.55,
+            210.26
+          ]
+        },
+        {
+          "shot_index": 7,
+          "start_s": 11.4,
+          "end_s": 13.6,
+          "duration_s": 2.2,
+          "noncut_rgb_mad": {
+            "min": 5.4e-05,
+            "p10": 0.000326,
+            "median": 0.000488,
+            "p90": 0.002671,
+            "p99": 0.009571,
+            "max": 0.012135
+          },
+          "mean_luma_0_255": 77.974,
+          "shadow_fraction_below_16": 0.41075,
+          "highlight_fraction_above_235": 0.01245,
+          "mean_rgb": [
+            49.1,
+            84.45,
+            98.8
+          ]
+        },
+        {
+          "shot_index": 8,
+          "start_s": 13.6,
+          "end_s": 15.0,
+          "duration_s": 1.4,
+          "noncut_rgb_mad": {
+            "min": 0.0,
+            "p10": 0.00019,
+            "median": 0.001465,
+            "p90": 0.005715,
+            "p99": 0.021842,
+            "max": 0.024957
+          },
+          "mean_luma_0_255": 92.472,
+          "shadow_fraction_below_16": 0.21509,
+          "highlight_fraction_above_235": 0.0568,
+          "mean_rgb": [
+            89.94,
+            93.59,
+            88.86
+          ]
+        }
+      ],
+      "cut_times_s": [
+        1.3,
+        3.4,
+        5.2,
+        7.5,
+        9.5,
+        11.4,
+        13.6
+      ],
+      "motion": {
+        "sample_width": 192,
+        "sample_height": 192,
+        "adjacent_pairs": 449,
+        "exact_duplicate_pair_ratio": 0.042316,
+        "near_duplicate_pair_ratio_rgb_mad_lt_0_1": 0.98441,
+        "noncut_near_duplicate_pair_ratio_rgb_mad_lt_0_1": 1.0,
+        "all_pair_rgb_mad": {
+          "min": 0.0,
+          "p10": 0.00019,
+          "median": 0.001094,
+          "p90": 0.00483,
+          "p99": 60.167121,
+          "max": 155.412887
+        },
+        "noncut_rgb_mad": {
+          "min": 0.0,
+          "p10": 0.00019,
+          "median": 0.001067,
+          "p90": 0.004548,
+          "p99": 0.0211,
+          "max": 0.058702
+        },
+        "changed_pixel_fraction_above_3": {
+          "min": 0.0,
+          "p10": 0.0,
+          "median": 0.0,
+          "p90": 0.0,
+          "p99": 5.4e-05,
+          "max": 0.00019
+        },
+        "threshold_sensitivity_noncut_ratio": {
+          "0.05": 0.997738,
+          "0.1": 1.0,
+          "0.5": 1.0,
+          "1.4025": 1.0
+        },
+        "near_static_pair_intervals_min_500ms": [
+          {
+            "start_s": 0.0,
+            "end_s": 1.2667,
+            "duration_s": 1.2667
+          },
+          {
+            "start_s": 1.3,
+            "end_s": 3.3667,
+            "duration_s": 2.0667
+          },
+          {
+            "start_s": 3.4,
+            "end_s": 5.1667,
+            "duration_s": 1.7667
+          },
+          {
+            "start_s": 5.2,
+            "end_s": 7.4667,
+            "duration_s": 2.2667
+          },
+          {
+            "start_s": 7.5,
+            "end_s": 9.4667,
+            "duration_s": 1.9667
+          },
+          {
+            "start_s": 9.5,
+            "end_s": 11.3667,
+            "duration_s": 1.8667
+          },
+          {
+            "start_s": 11.4,
+            "end_s": 13.5667,
+            "duration_s": 2.1667
+          },
+          {
+            "start_s": 13.6,
+            "end_s": 14.9667,
+            "duration_s": 1.3667
+          }
+        ]
+      },
+      "black_frames": {
+        "count": 0,
+        "intervals": []
+      },
+      "audio": {
+        "listened": false,
+        "perceptual_quality": null,
+        "streams": [
+          {
+            "index": 1,
+            "codec_name": "aac",
+            "sample_rate": "48000",
+            "channels": 2,
+            "channel_layout": "stereo",
+            "duration": "15.000000",
+            "start_time": "0.000000",
+            "bit_rate": "221639"
+          }
+        ],
+        "decode_returncode": 0,
+        "decode_errors": "",
+        "decoded_samples_per_channel": 240000,
+        "decoded_duration_s": 15.0,
+        "combined_channel_rms_dbfs": -33.315,
+        "sample_peak_dbfs": -6.307,
+        "rms_50ms_dbfs": {
+          "min": -79.472,
+          "p10": -57.7767,
+          "median": -39.392,
+          "p90": -28.7412,
+          "p99": -26.56795,
+          "max": -23.917
+        },
+        "silence_below_minus_50_dbfs_fraction": 0.186667,
+        "silence_intervals_min_100ms": [
+          {
+            "start_s": 1.1,
+            "end_s": 1.2,
+            "duration_s": 0.1
+          },
+          {
+            "start_s": 2.2,
+            "end_s": 2.3,
+            "duration_s": 0.1
+          },
+          {
+            "start_s": 5.15,
+            "end_s": 5.25,
+            "duration_s": 0.1
+          },
+          {
+            "start_s": 6.55,
+            "end_s": 6.7,
+            "duration_s": 0.15
+          },
+          {
+            "start_s": 6.75,
+            "end_s": 6.85,
+            "duration_s": 0.1
+          },
+          {
+            "start_s": 7.6,
+            "end_s": 7.7,
+            "duration_s": 0.1
+          },
+          {
+            "start_s": 13.45,
+            "end_s": 13.55,
+            "duration_s": 0.1
+          },
+          {
+            "start_s": 14.6,
+            "end_s": 15.0,
+            "duration_s": 0.4
+          }
+        ],
+        "input_loudness": {
+          "input_i": -27.69,
+          "input_tp": -5.84,
+          "input_lra": 9.8,
+          "input_thresh": -38.09
+        },
+        "amplitude_rise_times_s": [
+          0.25,
+          0.7000000000000001,
+          1.05,
+          1.5,
+          1.7000000000000002,
+          1.9500000000000002,
+          2.3000000000000003,
+          2.75,
+          2.95,
+          3.1500000000000004,
+          3.35,
+          3.6,
+          3.9000000000000004,
+          4.1000000000000005,
+          4.45,
+          4.75,
+          5.0,
+          5.25,
+          5.7,
+          6.050000000000001,
+          6.25,
+          6.7,
+          6.95,
+          7.2,
+          7.7,
+          8.8,
+          9.05,
+          9.3,
+          9.950000000000001
+        ],
+        "cut_to_nearest_amplitude_rise_s": [
+          0.2,
+          0.05,
+          0.05,
+          0.2,
+          0.2,
+          1.45,
+          3.65
+        ],
+        "sync_measurement_note": "Amplitude rises are not verified beats or semantic sync; no auditory inspection."
+      },
+      "contact_sheet": "docs/recovery/critical/evidence/03_drake-1_contact.jpg",
+      "inspection": {
+        "visual": "contact sheets, three full-source seeks per independently detected shot",
+        "heard": false,
+        "full_playback": false,
+        "representative_frame_times_s": [
+          0.1333,
+          0.6667,
+          1.1667,
+          1.5,
+          2.3667,
+          3.2,
+          3.5667,
+          4.3,
+          5.0333,
+          5.4333,
+          6.3333,
+          7.2667,
+          7.7,
+          8.5,
+          9.3,
+          9.7,
+          10.4333,
+          11.2,
+          11.6333,
+          12.5,
+          13.3667,
+          13.7333,
+          14.3,
+          14.8667
+        ]
+      },
+      "internal": {
+        "source_kind": "renderer output (run aborted after render)",
+        "final": {
+          "why": "render output, run aborted before measurement",
+          "verdict": null,
+          "score": null
+        },
+        "visual_checks": [],
+        "semantic_reports": []
+      },
+      "brief_path": "briefs/hidden/drake.md"
+    },
+    {
+      "id": "louis-vuitton-1",
+      "video_path": "outputs/louis-vuitton-1/final.mp4",
+      "video_sha256": "d769a80497b79c5b6d4b1fd27d64b388d638a326cd0886895f88fea1c7d4eb65",
+      "bytes": 3215102,
+      "trace_path": "outputs/louis-vuitton-1/traces.json",
+      "trace_sha256": "c15d17771439df7087732e7c453cf1ea8b40caea84aa1b0951a5117e69939002",
+      "container_duration_s": 14.3,
+      "video_stream": {
+        "codec_name": "h264",
+        "pix_fmt": "yuv420p",
+        "width": 1080,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "30/1",
+        "nb_frames": "426",
+        "duration": "14.200000",
+        "start_time": "0.000000"
+      },
+      "integrity": {
+        "ffprobe_returncode": 0,
+        "ffmpeg_decode_returncode": 0,
+        "decoded_video_frames": 426,
+        "decode_errors": ""
+      },
+      "planned_shots": [
+        {
+          "shot_id": "s1",
+          "start_s": 0,
+          "duration_s": 1.6,
+          "description": "Underwater medium shot: brass lock mechanism rests on silted atelier floor among scattered trunk components (hinges, nails, canvas scraps), single shaft of caustic light from surface above, air bubble escapes from lock chamber",
+          "camera": "Locked off, 45-degree angle down, light dances across frame",
+          "overlay": "198 pieces"
+        },
+        {
+          "shot_id": "s2",
+          "start_s": 1.6,
+          "duration_s": 2.3,
+          "description": "Closeup: brass corner protector levitates off sandy bottom in stop-motion increment, rotates to reveal hand-filed dovetail notch on its interior surface where it mates with poplar wood, sediment cascades off in slow motion",
+          "camera": "Macro, rotating with object, particles backlit",
+          "overlay": ""
+        },
+        {
+          "shot_id": "s3",
+          "start_s": 3.9,
+          "duration_s": 1.9,
+          "description": "Wide shot: six poplar slats rise vertically from floor in synchronized stop-motion, stand upright like cathedral columns, water current bends around them creating visible flow lines, Trianon grey canvas unfurls between slats like a sail catching current",
+          "camera": "Side profile, slow push through water toward slats",
+          "overlay": ""
+        },
+        {
+          "shot_id": "s4",
+          "start_s": 5.8,
+          "duration_s": 2.1,
+          "description": "Overhead shot: brass studs swim upward like tiny fish toward suspended canvas sheet, embed themselves into weave in rapid stop-motion sequence, each creates ripple ring on water surface when it penetrates fabric",
+          "camera": "Bird's eye through water column, focus racks from studs to canvas",
+          "overlay": ""
+        },
+        {
+          "shot_id": "s5",
+          "start_s": 7.9,
+          "duration_s": 1.7,
+          "description": "Detail shot: interior tray with beige striped lining floats down from above in exaggerated slow-motion, settles into half-assembled trunk frame, brass pulls trail tiny bubble streams, compartment fabric billows then settles",
+          "camera": "Closeup, follows tray descent, slight handheld drift mimicking water current",
+          "overlay": ""
+        },
+        {
+          "shot_id": "s6",
+          "start_s": 9.6,
+          "duration_s": 2.4,
+          "description": "Medium shot: trunk lid swings shut in stop-motion underwater, creates pressure wave that disturbs sediment on all surfaces, final brass lock rotates and clicks into place, releases large air pocket that rushes upward past lens",
+          "camera": "Front static, composition centered, slight shake from pressure wave",
+          "overlay": "Louis Vuitton"
+        },
+        {
+          "shot_id": "s7",
+          "start_s": 12.0,
+          "duration_s": 2.2,
+          "description": "Wide shot: completed Trianon trunk sits on atelier floor surrounded by settling particles, single work lamp on desk behind it flickers on (practical underwater light), illuminates suspended dust/bubbles around trunk like a relic in a shipwreck, caustic patterns play across its surface",
+          "camera": "Slow dolly circle around trunk, low angle worship shot",
+          "overlay": ""
+        }
+      ],
+      "observed_shots": [
+        {
+          "shot_index": 1,
+          "start_s": 0.0,
+          "end_s": 1.6,
+          "duration_s": 1.6,
+          "noncut_rgb_mad": {
+            "min": 0.000109,
+            "p10": 0.000109,
+            "median": 0.001555,
+            "p90": 0.012543,
+            "p99": 0.047525,
+            "max": 0.056613
+          },
+          "mean_luma_0_255": 44.875,
+          "shadow_fraction_below_16": 0.15183,
+          "highlight_fraction_above_235": 0.00437,
+          "mean_rgb": [
+            17.4,
+            52.97,
+            45.58
+          ]
+        },
+        {
+          "shot_index": 2,
+          "start_s": 1.6,
+          "end_s": 3.9,
+          "duration_s": 2.3,
+          "noncut_rgb_mad": {
+            "min": 0.000362,
+            "p10": 0.00038,
+            "median": 0.002016,
+            "p90": 0.004461,
+            "p99": 0.015688,
+            "max": 0.020571
+          },
+          "mean_luma_0_255": 81.124,
+          "shadow_fraction_below_16": 0.17795,
+          "highlight_fraction_above_235": 0.01492,
+          "mean_rgb": [
+            76.53,
+            85.45,
+            51.82
+          ]
+        },
+        {
+          "shot_index": 3,
+          "start_s": 3.9,
+          "end_s": 5.8,
+          "duration_s": 1.9,
+          "noncut_rgb_mad": {
+            "min": 0.000298,
+            "p10": 0.000298,
+            "median": 0.000922,
+            "p90": 0.004874,
+            "p99": 0.017168,
+            "max": 0.020038
+          },
+          "mean_luma_0_255": 61.691,
+          "shadow_fraction_below_16": 0.01432,
+          "highlight_fraction_above_235": 0.00165,
+          "mean_rgb": [
+            62.33,
+            63.39,
+            43.0
+          ]
+        },
+        {
+          "shot_index": 4,
+          "start_s": 5.8,
+          "end_s": 7.9,
+          "duration_s": 2.1,
+          "noncut_rgb_mad": {
+            "min": 0.000705,
+            "p10": 0.000705,
+            "median": 0.001854,
+            "p90": 0.006952,
+            "p99": 0.017731,
+            "max": 0.018989
+          },
+          "mean_luma_0_255": 116.146,
+          "shadow_fraction_below_16": 0.0,
+          "highlight_fraction_above_235": 0.00049,
+          "mean_rgb": [
+            71.84,
+            130.25,
+            106.9
+          ]
+        },
+        {
+          "shot_index": 5,
+          "start_s": 7.9,
+          "end_s": 9.6,
+          "duration_s": 1.7,
+          "noncut_rgb_mad": {
+            "min": 0.000253,
+            "p10": 0.000307,
+            "median": 0.001849,
+            "p90": 0.003095,
+            "p99": 0.019753,
+            "max": 0.025544
+          },
+          "mean_luma_0_255": 61.805,
+          "shadow_fraction_below_16": 0.26058,
+          "highlight_fraction_above_235": 0.00239,
+          "mean_rgb": [
+            50.94,
+            66.07,
+            51.59
+          ]
+        },
+        {
+          "shot_index": 6,
+          "start_s": 9.6,
+          "end_s": 12.0,
+          "duration_s": 2.4,
+          "noncut_rgb_mad": {
+            "min": 9e-05,
+            "p10": 9e-05,
+            "median": 0.000506,
+            "p90": 0.00434,
+            "p99": 0.016143,
+            "max": 0.020833
+          },
+          "mean_luma_0_255": 53.534,
+          "shadow_fraction_below_16": 0.18378,
+          "highlight_fraction_above_235": 0.0076,
+          "mean_rgb": [
+            31.69,
+            59.22,
+            61.49
+          ]
+        },
+        {
+          "shot_index": 7,
+          "start_s": 12.0,
+          "end_s": 14.2,
+          "duration_s": 2.2,
+          "noncut_rgb_mad": {
+            "min": 0.0,
+            "p10": 0.000188,
+            "median": 0.000832,
+            "p90": 0.003575,
+            "p99": 0.012843,
+            "max": 0.015661
+          },
+          "mean_luma_0_255": 35.312,
+          "shadow_fraction_below_16": 0.46992,
+          "highlight_fraction_above_235": 0.00176,
+          "mean_rgb": [
+            28.56,
+            37.36,
+            34.91
+          ]
+        }
+      ],
+      "cut_times_s": [
+        1.6,
+        3.9,
+        5.8,
+        7.9,
+        9.6,
+        12.0
+      ],
+      "motion": {
+        "sample_width": 192,
+        "sample_height": 192,
+        "adjacent_pairs": 425,
+        "exact_duplicate_pair_ratio": 0.002353,
+        "near_duplicate_pair_ratio_rgb_mad_lt_0_1": 0.985882,
+        "noncut_near_duplicate_pair_ratio_rgb_mad_lt_0_1": 1.0,
+        "all_pair_rgb_mad": {
+          "min": 0.0,
+          "p10": 0.000226,
+          "median": 0.001203,
+          "p90": 0.006234,
+          "p99": 51.301384,
+          "max": 78.794687
+        },
+        "noncut_rgb_mad": {
+          "min": 0.0,
+          "p10": 0.000226,
+          "median": 0.001157,
+          "p90": 0.005778,
+          "p99": 0.020786,
+          "max": 0.056613
+        },
+        "changed_pixel_fraction_above_3": {
+          "min": 0.0,
+          "p10": 0.0,
+          "median": 0.0,
+          "p90": 0.0,
+          "p99": 5.4e-05,
+          "max": 0.000271
+        },
+        "threshold_sensitivity_noncut_ratio": {
+          "0.05": 0.997613,
+          "0.1": 1.0,
+          "0.5": 1.0,
+          "1.4025": 1.0
+        },
+        "near_static_pair_intervals_min_500ms": [
+          {
+            "start_s": 0.0,
+            "end_s": 1.5667,
+            "duration_s": 1.5667
+          },
+          {
+            "start_s": 1.6,
+            "end_s": 3.8667,
+            "duration_s": 2.2667
+          },
+          {
+            "start_s": 3.9,
+            "end_s": 5.7667,
+            "duration_s": 1.8667
+          },
+          {
+            "start_s": 5.8,
+            "end_s": 7.8667,
+            "duration_s": 2.0667
+          },
+          {
+            "start_s": 7.9,
+            "end_s": 9.5667,
+            "duration_s": 1.6667
+          },
+          {
+            "start_s": 9.6,
+            "end_s": 11.9667,
+            "duration_s": 2.3667
+          },
+          {
+            "start_s": 12.0,
+            "end_s": 14.1667,
+            "duration_s": 2.1667
+          }
+        ]
+      },
+      "black_frames": {
+        "count": 0,
+        "intervals": []
+      },
+      "audio": {
+        "listened": false,
+        "perceptual_quality": null,
+        "streams": [
+          {
+            "index": 1,
+            "codec_name": "aac",
+            "sample_rate": "48000",
+            "channels": 2,
+            "channel_layout": "stereo",
+            "duration": "14.300000",
+            "start_time": "0.000000",
+            "bit_rate": "190519"
+          }
+        ],
+        "decode_returncode": 0,
+        "decode_errors": "",
+        "decoded_samples_per_channel": 227328,
+        "decoded_duration_s": 14.208,
+        "combined_channel_rms_dbfs": -11.494,
+        "sample_peak_dbfs": -0.767,
+        "rms_50ms_dbfs": {
+          "min": -77.004,
+          "p10": -19.033,
+          "median": -12.1115,
+          "p90": -8.4257,
+          "p99": -7.14331,
+          "max": -6.101
+        },
+        "silence_below_minus_50_dbfs_fraction": 0.010563,
+        "silence_intervals_min_100ms": [
+          {
+            "start_s": 0.0,
+            "end_s": 0.1,
+            "duration_s": 0.1
+          }
+        ],
+        "input_loudness": {
+          "input_i": -15.12,
+          "input_tp": -0.76,
+          "input_lra": 3.1,
+          "input_thresh": -25.32
+        },
+        "amplitude_rise_times_s": [
+          0.15000000000000002,
+          0.45,
+          0.9,
+          1.25,
+          2.0500000000000003,
+          2.6,
+          3.4000000000000004,
+          3.85,
+          4.65,
+          6.5,
+          9.3,
+          9.700000000000001,
+          10.200000000000001,
+          11.3,
+          11.65
+        ],
+        "cut_to_nearest_amplitude_rise_s": [
+          0.35,
+          0.05,
+          0.7,
+          1.4,
+          0.1,
+          0.35
+        ],
+        "sync_measurement_note": "Amplitude rises are not verified beats or semantic sync; no auditory inspection."
+      },
+      "contact_sheet": "docs/recovery/critical/evidence/03_louis-vuitton-1_contact.jpg",
+      "inspection": {
+        "visual": "contact sheets, three full-source seeks per independently detected shot",
+        "heard": false,
+        "full_playback": false,
+        "representative_frame_times_s": [
+          0.1667,
+          0.8,
+          1.4333,
+          1.8333,
+          2.7333,
+          3.6667,
+          4.1,
+          4.8333,
+          5.6,
+          6.0,
+          6.8667,
+          7.7,
+          8.0667,
+          8.7667,
+          9.4333,
+          9.8333,
+          10.8,
+          11.7667,
+          12.2333,
+          13.1,
+          13.9667
+        ]
+      },
+      "internal": {
+        "source_kind": "core checkpoint",
+        "final": {
+          "candidate_id": "cand_2057faa6096c",
+          "why": "best available (not accepted)",
+          "verdict": "reject",
+          "score": 0.6500380075222494,
+          "rounds": 1,
+          "complete": true,
+          "total_cost_usd": 0.071
+        },
+        "visual_checks": [
+          [
+            {
+              "schema_version": "0.1",
+              "name": "composition",
+              "score": 0.8968,
+              "severity": "info",
+              "evidence": "thirds=0.72, golden=0.84, symmetry=0.52, leading_lines=0.79, sharpness=713.4",
+              "region": null,
+              "confidence": 0.88
+            },
+            {
+              "schema_version": "0.1",
+              "name": "exposure",
+              "score": 0.5936,
+              "severity": "warn",
+              "evidence": "ev_delta=+0.64, luma_mean=0.107, clip_hi=0.2%, crush_lo=28.3%, wb_cast=0.47, flicker=0.000",
+              "region": null,
+              "confidence": 0.95
+            },
+            {
+              "schema_version": "0.1",
+              "name": "framing",
+              "score": 1.0,
+              "severity": "info",
+              "evidence": "size=1080x1080 (ar=1.00 vs target=1:1), letterbox=0.0%, edge_cut=0.00",
+              "region": null,
+              "confidence": 0.94
+            },
+            {
+              "schema_version": "0.1",
+              "name": "stability",
+              "score": 0.5,
+              "severity": "warn",
+              "evidence": "shake_rms=0.00px, rot_jitter=0.00deg, jerk=0.00",
+              "region": null,
+              "confidence": 0.9
+            },
+            {
+              "schema_version": "0.1",
+              "name": "geometry",
+              "score": 0.8908,
+              "severity": "info",
+              "evidence": "horizon_tilt=-1.02deg (conf=0.36), vert_plumb_dev=8.37deg, vp_consistency=0.62",
+              "region": null,
+              "confidence": 0.45
+            },
+            {
+              "schema_version": "0.1",
+              "name": "physics",
+              "score": 0.8989,
+              "severity": "info",
+              "evidence": "status=consistent_under_model (conf=0.77), reproj_med=0.00px, warp=0.00, specular_frac=0.00",
+              "region": null,
+              "confidence": 0.7687
+            },
+            {
+              "schema_version": "0.1",
+              "name": "motion",
+              "score": 0.5,
+              "severity": "warn",
+              "evidence": "duration=14.20s (target=14.2s), shots_detected=6, frozen_ratio=1.00, jump_spikes=0",
+              "region": null,
+              "confidence": 0.92
+            }
+          ]
+        ],
+        "semantic_reports": []
+      },
+      "brief_path": "briefs/hidden/louis-vuitton.md"
+    },
+    {
+      "id": "louis-vuitton-2",
+      "video_path": "outputs/louis-vuitton-2/final.mp4",
+      "video_sha256": "d33d238276e854bebf7759f7ff596868668c3392b415c674d0c5eff7499b4855",
+      "bytes": 4001670,
+      "trace_path": "outputs/louis-vuitton-2/traces.json",
+      "trace_sha256": "4a8ae24e19a83d21968fdeb6c552b75d6cb811a025a5dedaf10923830e836382",
+      "container_duration_s": 15.6,
+      "video_stream": {
+        "codec_name": "h264",
+        "pix_fmt": "yuv420p",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "30/1",
+        "nb_frames": "465",
+        "duration": "15.500000",
+        "start_time": "0.000000"
+      },
+      "integrity": {
+        "ffprobe_returncode": 0,
+        "ffmpeg_decode_returncode": 0,
+        "decoded_video_frames": 465,
+        "decode_errors": ""
+      },
+      "planned_shots": [
+        {
+          "shot_id": "s1",
+          "start_s": 0,
+          "duration_s": 1.6,
+          "description": null,
+          "camera": null,
+          "overlay": ""
+        },
+        {
+          "shot_id": "s2",
+          "start_s": 1.6,
+          "duration_s": 2.1,
+          "description": null,
+          "camera": null,
+          "overlay": "Terminal C"
+        },
+        {
+          "shot_id": "s3",
+          "start_s": 3.7,
+          "duration_s": 1.8,
+          "description": null,
+          "camera": null,
+          "overlay": ""
+        },
+        {
+          "shot_id": "s4",
+          "start_s": 5.5,
+          "duration_s": 2.3,
+          "description": null,
+          "camera": null,
+          "overlay": ""
+        },
+        {
+          "shot_id": "s5",
+          "start_s": 7.8,
+          "duration_s": 1.4,
+          "description": null,
+          "camera": null,
+          "overlay": ""
+        },
+        {
+          "shot_id": "s6",
+          "start_s": 9.2,
+          "duration_s": 2.4,
+          "description": null,
+          "camera": null,
+          "overlay": "Still soft-sided"
+        },
+        {
+          "shot_id": "s7",
+          "start_s": 11.6,
+          "duration_s": 1.9,
+          "description": null,
+          "camera": null,
+          "overlay": ""
+        },
+        {
+          "shot_id": "s8",
+          "start_s": 13.5,
+          "duration_s": 2.0,
+          "description": null,
+          "camera": null,
+          "overlay": "Louis Vuitton"
+        }
+      ],
+      "observed_shots": [
+        {
+          "shot_index": 1,
+          "start_s": 0.0,
+          "end_s": 1.6,
+          "duration_s": 1.6,
+          "noncut_rgb_mad": {
+            "min": 4.8e-05,
+            "p10": 4.8e-05,
+            "median": 0.001238,
+            "p90": 0.007237,
+            "p99": 0.026652,
+            "max": 0.033854
+          },
+          "mean_luma_0_255": 81.61,
+          "shadow_fraction_below_16": 0.19416,
+          "highlight_fraction_above_235": 0.06525,
+          "mean_rgb": [
+            69.79,
+            85.3,
+            79.86
+          ]
+        },
+        {
+          "shot_index": 2,
+          "start_s": 1.6,
+          "end_s": 3.7,
+          "duration_s": 2.1,
+          "noncut_rgb_mad": {
+            "min": 0.0,
+            "p10": 0.000193,
+            "median": 0.001077,
+            "p90": 0.002681,
+            "p99": 0.011894,
+            "max": 0.016091
+          },
+          "mean_luma_0_255": 81.436,
+          "shadow_fraction_below_16": 0.10841,
+          "highlight_fraction_above_235": 0.03091,
+          "mean_rgb": [
+            82.38,
+            83.28,
+            60.44
+          ]
+        },
+        {
+          "shot_index": 3,
+          "start_s": 3.7,
+          "end_s": 5.5,
+          "duration_s": 1.8,
+          "noncut_rgb_mad": {
+            "min": 0.0,
+            "p10": 0.000209,
+            "median": 0.000659,
+            "p90": 0.001624,
+            "p99": 0.007574,
+            "max": 0.010015
+          },
+          "mean_luma_0_255": 51.673,
+          "shadow_fraction_below_16": 0.3532,
+          "highlight_fraction_above_235": 0.01254,
+          "mean_rgb": [
+            59.9,
+            50.43,
+            39.78
+          ]
+        },
+        {
+          "shot_index": 4,
+          "start_s": 5.5,
+          "end_s": 7.8,
+          "duration_s": 2.3,
+          "noncut_rgb_mad": {
+            "min": 4.8e-05,
+            "p10": 9.6e-05,
+            "median": 0.001182,
+            "p90": 0.002746,
+            "p99": 0.011489,
+            "max": 0.01458
+          },
+          "mean_luma_0_255": 61.183,
+          "shadow_fraction_below_16": 0.06805,
+          "highlight_fraction_above_235": 0.00854,
+          "mean_rgb": [
+            60.89,
+            61.27,
+            61.14
+          ]
+        },
+        {
+          "shot_index": 5,
+          "start_s": 7.8,
+          "end_s": 9.2,
+          "duration_s": 1.4,
+          "noncut_rgb_mad": {
+            "min": 0.0,
+            "p10": 0.000547,
+            "median": 0.000739,
+            "p90": 0.002861,
+            "p99": 0.01178,
+            "max": 0.01466
+          },
+          "mean_luma_0_255": 50.826,
+          "shadow_fraction_below_16": 0.33975,
+          "highlight_fraction_above_235": 0.00039,
+          "mean_rgb": [
+            47.42,
+            52.21,
+            47.14
+          ]
+        },
+        {
+          "shot_index": 6,
+          "start_s": 9.2,
+          "end_s": 11.6,
+          "duration_s": 2.4,
+          "noncut_rgb_mad": {
+            "min": 0.00172,
+            "p10": 0.002009,
+            "median": 0.003504,
+            "p90": 0.007989,
+            "p99": 0.018949,
+            "max": 0.022618
+          },
+          "mean_luma_0_255": 52.501,
+          "shadow_fraction_below_16": 0.23331,
+          "highlight_fraction_above_235": 0.02238,
+          "mean_rgb": [
+            56.72,
+            51.95,
+            45.53
+          ]
+        },
+        {
+          "shot_index": 7,
+          "start_s": 11.6,
+          "end_s": 13.5,
+          "duration_s": 1.9,
+          "noncut_rgb_mad": {
+            "min": 9.6e-05,
+            "p10": 9.6e-05,
+            "median": 0.001439,
+            "p90": 0.00463,
+            "p99": 0.015107,
+            "max": 0.018679
+          },
+          "mean_luma_0_255": 93.867,
+          "shadow_fraction_below_16": 0.09081,
+          "highlight_fraction_above_235": 0.04996,
+          "mean_rgb": [
+            96.76,
+            95.33,
+            70.85
+          ]
+        },
+        {
+          "shot_index": 8,
+          "start_s": 13.5,
+          "end_s": 15.5,
+          "duration_s": 2.0,
+          "noncut_rgb_mad": {
+            "min": 0.000354,
+            "p10": 0.000418,
+            "median": 0.001109,
+            "p90": 0.003035,
+            "p99": 0.008242,
+            "max": 0.009324
+          },
+          "mean_luma_0_255": 57.407,
+          "shadow_fraction_below_16": 0.20274,
+          "highlight_fraction_above_235": 0.01919,
+          "mean_rgb": [
+            47.65,
+            60.55,
+            55.01
+          ]
+        }
+      ],
+      "cut_times_s": [
+        1.6,
+        3.7,
+        5.5,
+        7.8,
+        9.2,
+        11.6,
+        13.5
+      ],
+      "motion": {
+        "sample_width": 192,
+        "sample_height": 108,
+        "adjacent_pairs": 464,
+        "exact_duplicate_pair_ratio": 0.006466,
+        "near_duplicate_pair_ratio_rgb_mad_lt_0_1": 0.984914,
+        "noncut_near_duplicate_pair_ratio_rgb_mad_lt_0_1": 1.0,
+        "all_pair_rgb_mad": {
+          "min": 0.0,
+          "p10": 0.000122,
+          "median": 0.001415,
+          "p90": 0.005742,
+          "p99": 53.623487,
+          "max": 77.336693
+        },
+        "noncut_rgb_mad": {
+          "min": 0.0,
+          "p10": 0.000113,
+          "median": 0.001399,
+          "p90": 0.005195,
+          "p99": 0.016657,
+          "max": 0.033854
+        },
+        "changed_pixel_fraction_above_3": {
+          "min": 0.0,
+          "p10": 0.0,
+          "median": 0.0,
+          "p90": 0.0,
+          "p99": 4.8e-05,
+          "max": 9.6e-05
+        },
+        "threshold_sensitivity_noncut_ratio": {
+          "0.05": 1.0,
+          "0.1": 1.0,
+          "0.5": 1.0,
+          "1.4025": 1.0
+        },
+        "near_static_pair_intervals_min_500ms": [
+          {
+            "start_s": 0.0,
+            "end_s": 1.5667,
+            "duration_s": 1.5667
+          },
+          {
+            "start_s": 1.6,
+            "end_s": 3.6667,
+            "duration_s": 2.0667
+          },
+          {
+            "start_s": 3.7,
+            "end_s": 5.4667,
+            "duration_s": 1.7667
+          },
+          {
+            "start_s": 5.5,
+            "end_s": 7.7667,
+            "duration_s": 2.2667
+          },
+          {
+            "start_s": 7.8,
+            "end_s": 9.1667,
+            "duration_s": 1.3667
+          },
+          {
+            "start_s": 9.2,
+            "end_s": 11.5667,
+            "duration_s": 2.3667
+          },
+          {
+            "start_s": 11.6,
+            "end_s": 13.4667,
+            "duration_s": 1.8667
+          },
+          {
+            "start_s": 13.5,
+            "end_s": 15.4667,
+            "duration_s": 1.9667
+          }
+        ]
+      },
+      "black_frames": {
+        "count": 0,
+        "intervals": []
+      },
+      "audio": {
+        "listened": false,
+        "perceptual_quality": null,
+        "streams": [
+          {
+            "index": 1,
+            "codec_name": "aac",
+            "sample_rate": "48000",
+            "channels": 2,
+            "channel_layout": "stereo",
+            "duration": "15.600000",
+            "start_time": "0.000000",
+            "bit_rate": "191350"
+          }
+        ],
+        "decode_returncode": 0,
+        "decode_errors": "",
+        "decoded_samples_per_channel": 248149,
+        "decoded_duration_s": 15.5093,
+        "combined_channel_rms_dbfs": -15.028,
+        "sample_peak_dbfs": -1.266,
+        "rms_50ms_dbfs": {
+          "min": -49.491,
+          "p10": -18.7135,
+          "median": -15.1665,
+          "p90": -13.1463,
+          "p99": -10.97925,
+          "max": -8.252
+        },
+        "silence_below_minus_50_dbfs_fraction": 0.0,
+        "silence_intervals_min_100ms": [],
+        "input_loudness": {
+          "input_i": -14.09,
+          "input_tp": -1.02,
+          "input_lra": 1.1,
+          "input_thresh": -24.16
+        },
+        "amplitude_rise_times_s": [
+          0.15000000000000002,
+          0.6000000000000001,
+          0.8,
+          1.25,
+          1.5,
+          3.1,
+          5.1000000000000005,
+          5.75,
+          6.300000000000001,
+          6.7,
+          7.95,
+          8.25,
+          8.75,
+          9.25,
+          10.950000000000001,
+          12.3,
+          12.8,
+          15.15
+        ],
+        "cut_to_nearest_amplitude_rise_s": [
+          0.1,
+          0.6,
+          0.25,
+          0.15,
+          0.05,
+          0.65,
+          0.7
+        ],
+        "sync_measurement_note": "Amplitude rises are not verified beats or semantic sync; no auditory inspection."
+      },
+      "contact_sheet": "docs/recovery/critical/evidence/03_louis-vuitton-2_contact.jpg",
+      "inspection": {
+        "visual": "contact sheets, three full-source seeks per independently detected shot",
+        "heard": false,
+        "full_playback": false,
+        "representative_frame_times_s": [
+          0.1667,
+          0.8,
+          1.4333,
+          1.8,
+          2.6667,
+          3.5,
+          3.8667,
+          4.6,
+          5.3333,
+          5.7333,
+          6.6333,
+          7.5667,
+          7.9333,
+          8.5,
+          9.0667,
+          9.4333,
+          10.4,
+          11.3667,
+          11.8,
+          12.5333,
+          13.3,
+          13.7,
+          14.5,
+          15.3
+        ]
+      },
+      "internal": {
+        "source_kind": "renderer output (run aborted after render)",
+        "final": {
+          "why": "render output, run aborted before measurement",
+          "verdict": null,
+          "score": null
+        },
+        "visual_checks": [],
+        "semantic_reports": []
+      },
+      "brief_path": "briefs/hidden/louis-vuitton.md"
+    },
+    {
+      "id": "louis-vuitton-3",
+      "video_path": "outputs/louis-vuitton-3/final.mp4",
+      "video_sha256": "66a83ec33f7d2674ea36c83aee2392ab62efae44016cf96948d2a03ae05ab14d",
+      "bytes": 1725712,
+      "trace_path": "outputs/louis-vuitton-3/traces.json",
+      "trace_sha256": "d2b21aab3eef3a61ff70edb65744214cb7c3757310a2cc1618ff8ea285277446",
+      "container_duration_s": 12.01,
+      "video_stream": {
+        "codec_name": "h264",
+        "pix_fmt": "yuv420p",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "30/1",
+        "nb_frames": "360",
+        "duration": "12.000000",
+        "start_time": "0.000000"
+      },
+      "integrity": {
+        "ffprobe_returncode": 0,
+        "ffmpeg_decode_returncode": 0,
+        "decoded_video_frames": 360,
+        "decode_errors": ""
+      },
+      "planned_shots": [
+        {
+          "shot_id": "s1",
+          "start_s": 0,
+          "duration_s": 3.0,
+          "description": "Louis Vuitton: hero detail",
+          "camera": "",
+          "overlay": "Louis Vuitton"
+        },
+        {
+          "shot_id": "s2",
+          "start_s": 3.0,
+          "duration_s": 3.0,
+          "description": "what it does, in one image",
+          "camera": "",
+          "overlay": "What it does"
+        },
+        {
+          "shot_id": "s3",
+          "start_s": 6.0,
+          "duration_s": 3.0,
+          "description": "who it is for",
+          "camera": "",
+          "overlay": "Made for you"
+        },
+        {
+          "shot_id": "s4",
+          "start_s": 9.0,
+          "duration_s": 3.0,
+          "description": "logo and URL end card",
+          "camera": "",
+          "overlay": "https://www.louisvuitton.com/"
+        }
+      ],
+      "observed_shots": [
+        {
+          "shot_index": 1,
+          "start_s": 0.0,
+          "end_s": 3.0,
+          "duration_s": 3.0,
+          "noncut_rgb_mad": {
+            "min": 0.000225,
+            "p10": 0.000305,
+            "median": 0.001399,
+            "p90": 0.004382,
+            "p99": 0.025495,
+            "max": 0.036458
+          },
+          "mean_luma_0_255": 80.9,
+          "shadow_fraction_below_16": 0.07856,
+          "highlight_fraction_above_235": 0.00434,
+          "mean_rgb": [
+            92.31,
+            79.03,
+            65.83
+          ]
+        },
+        {
+          "shot_index": 2,
+          "start_s": 3.0,
+          "end_s": 6.0,
+          "duration_s": 3.0,
+          "noncut_rgb_mad": {
+            "min": 0.0,
+            "p10": 0.000209,
+            "median": 0.000772,
+            "p90": 0.002173,
+            "p99": 0.007553,
+            "max": 0.010368
+          },
+          "mean_luma_0_255": 59.695,
+          "shadow_fraction_below_16": 0.28318,
+          "highlight_fraction_above_235": 0.03511,
+          "mean_rgb": [
+            58.11,
+            60.67,
+            54.74
+          ]
+        },
+        {
+          "shot_index": 3,
+          "start_s": 6.0,
+          "end_s": 9.0,
+          "duration_s": 3.0,
+          "noncut_rgb_mad": {
+            "min": 0.0,
+            "p10": 0.000241,
+            "median": 0.000514,
+            "p90": 0.002704,
+            "p99": 0.007757,
+            "max": 0.012892
+          },
+          "mean_luma_0_255": 88.137,
+          "shadow_fraction_below_16": 0.13773,
+          "highlight_fraction_above_235": 0.11015,
+          "mean_rgb": [
+            104.92,
+            86.12,
+            58.72
+          ]
+        },
+        {
+          "shot_index": 4,
+          "start_s": 9.0,
+          "end_s": 12.0,
+          "duration_s": 3.0,
+          "noncut_rgb_mad": {
+            "min": 0.0,
+            "p10": 0.000257,
+            "median": 0.00135,
+            "p90": 0.002752,
+            "p99": 0.011827,
+            "max": 0.019692
+          },
+          "mean_luma_0_255": 97.422,
+          "shadow_fraction_below_16": 0.30237,
+          "highlight_fraction_above_235": 0.16536,
+          "mean_rgb": [
+            110.01,
+            96.17,
+            72.76
+          ]
+        }
+      ],
+      "cut_times_s": [
+        3.0,
+        6.0,
+        9.0
+      ],
+      "motion": {
+        "sample_width": 192,
+        "sample_height": 108,
+        "adjacent_pairs": 359,
+        "exact_duplicate_pair_ratio": 0.008357,
+        "near_duplicate_pair_ratio_rgb_mad_lt_0_1": 0.991643,
+        "noncut_near_duplicate_pair_ratio_rgb_mad_lt_0_1": 1.0,
+        "all_pair_rgb_mad": {
+          "min": 0.0,
+          "p10": 0.000257,
+          "median": 0.001399,
+          "p90": 0.00327,
+          "p99": 0.029233,
+          "max": 107.72092
+        },
+        "noncut_rgb_mad": {
+          "min": 0.0,
+          "p10": 0.000257,
+          "median": 0.001318,
+          "p90": 0.003046,
+          "p99": 0.013688,
+          "max": 0.036458
+        },
+        "changed_pixel_fraction_above_3": {
+          "min": 0.0,
+          "p10": 0.0,
+          "median": 0.0,
+          "p90": 0.0,
+          "p99": 2.2e-05,
+          "max": 0.000145
+        },
+        "threshold_sensitivity_noncut_ratio": {
+          "0.05": 1.0,
+          "0.1": 1.0,
+          "0.5": 1.0,
+          "1.4025": 1.0
+        },
+        "near_static_pair_intervals_min_500ms": [
+          {
+            "start_s": 0.0,
+            "end_s": 2.9667,
+            "duration_s": 2.9667
+          },
+          {
+            "start_s": 3.0,
+            "end_s": 5.9667,
+            "duration_s": 2.9667
+          },
+          {
+            "start_s": 6.0,
+            "end_s": 8.9667,
+            "duration_s": 2.9667
+          },
+          {
+            "start_s": 9.0,
+            "end_s": 11.9667,
+            "duration_s": 2.9667
+          }
+        ]
+      },
+      "black_frames": {
+        "count": 0,
+        "intervals": []
+      },
+      "audio": {
+        "listened": false,
+        "perceptual_quality": null,
+        "streams": [
+          {
+            "index": 1,
+            "codec_name": "aac",
+            "sample_rate": "48000",
+            "channels": 2,
+            "channel_layout": "stereo",
+            "duration": "12.010000",
+            "start_time": "0.000000",
+            "bit_rate": "191833"
+          }
+        ],
+        "decode_returncode": 0,
+        "decode_errors": "",
+        "decoded_samples_per_channel": 192160,
+        "decoded_duration_s": 12.01,
+        "combined_channel_rms_dbfs": -15.881,
+        "sample_peak_dbfs": -3.119,
+        "rms_50ms_dbfs": {
+          "min": -52.303,
+          "p10": -19.1308,
+          "median": -16.1115,
+          "p90": -14.3559,
+          "p99": -10.69926,
+          "max": -10.133
+        },
+        "silence_below_minus_50_dbfs_fraction": 0.004167,
+        "silence_intervals_min_100ms": [],
+        "input_loudness": {
+          "input_i": -14.0,
+          "input_tp": -2.97,
+          "input_lra": 1.8,
+          "input_thresh": -24.18
+        },
+        "amplitude_rise_times_s": [
+          0.05,
+          1.0,
+          2.0500000000000003,
+          3.5500000000000003,
+          4.4,
+          5.25,
+          6.1000000000000005,
+          7.800000000000001,
+          8.700000000000001,
+          9.55,
+          10.4
+        ],
+        "cut_to_nearest_amplitude_rise_s": [
+          0.55,
+          0.1,
+          0.3
+        ],
+        "sync_measurement_note": "Amplitude rises are not verified beats or semantic sync; no auditory inspection."
+      },
+      "contact_sheet": "docs/recovery/critical/evidence/03_louis-vuitton-3_contact.jpg",
+      "inspection": {
+        "visual": "contact sheets, three full-source seeks per independently detected shot",
+        "heard": false,
+        "full_playback": false,
+        "representative_frame_times_s": [
+          0.3,
+          1.5,
+          2.7,
+          3.3,
+          4.5,
+          5.7,
+          6.3,
+          7.5,
+          8.7,
+          9.3,
+          10.5,
+          11.7
+        ]
+      },
+      "internal": {
+        "source_kind": "core checkpoint",
+        "final": {
+          "candidate_id": "cand_0c8db17b0ef2",
+          "why": "best available (not accepted)",
+          "verdict": "reject",
+          "score": 0.6607907710085577,
+          "rounds": 1,
+          "complete": true,
+          "total_cost_usd": 0.062
+        },
+        "visual_checks": [
+          [
+            {
+              "schema_version": "0.1",
+              "name": "composition",
+              "score": 0.898,
+              "severity": "info",
+              "evidence": "thirds=0.66, golden=0.85, symmetry=0.32, leading_lines=0.76, sharpness=498.2",
+              "region": null,
+              "confidence": 0.88
+            },
+            {
+              "schema_version": "0.1",
+              "name": "exposure",
+              "score": 0.8345,
+              "severity": "info",
+              "evidence": "ev_delta=+0.00, luma_mean=0.182, clip_hi=2.0%, crush_lo=23.8%, wb_cast=0.56, flicker=0.000",
+              "region": null,
+              "confidence": 0.95
+            },
+            {
+              "schema_version": "0.1",
+              "name": "framing",
+              "score": 1.0,
+              "severity": "info",
+              "evidence": "size=1920x1080 (ar=1.78 vs target=16:9), letterbox=0.0%, edge_cut=0.00",
+              "region": null,
+              "confidence": 0.94
+            },
+            {
+              "schema_version": "0.1",
+              "name": "stability",
+              "score": 0.5,
+              "severity": "warn",
+              "evidence": "shake_rms=0.00px, rot_jitter=0.00deg, jerk=0.00",
+              "region": null,
+              "confidence": 0.9
+            },
+            {
+              "schema_version": "0.1",
+              "name": "geometry",
+              "score": 0.9531,
+              "severity": "info",
+              "evidence": "horizon_tilt=+0.00deg (conf=0.61), vert_plumb_dev=5.88deg, vp_consistency=0.44",
+              "region": null,
+              "confidence": 0.85
+            },
+            {
+              "schema_version": "0.1",
+              "name": "physics",
+              "score": 0.8479,
+              "severity": "info",
+              "evidence": "status=consistent_under_model (conf=0.73), reproj_med=0.00px, warp=0.00, specular_frac=0.04",
+              "region": null,
+              "confidence": 0.7311
+            },
+            {
+              "schema_version": "0.1",
+              "name": "motion",
+              "score": 0.5,
+              "severity": "warn",
+              "evidence": "duration=12.00s (target=12.0s), shots_detected=3, frozen_ratio=1.00, jump_spikes=0",
+              "region": null,
+              "confidence": 0.92
+            }
+          ]
+        ],
+        "semantic_reports": []
+      },
+      "brief_path": "briefs/hidden/louis-vuitton.md"
+    },
+    {
+      "id": "no-slop-allowed-1",
+      "video_path": "outputs/no-slop-allowed-1/final.mp4",
+      "video_sha256": "9c2cd0a5ad784cad44862228529b2f107a268b564e986eade716a3fbbe8a82e1",
+      "bytes": 3404683,
+      "trace_path": "outputs/no-slop-allowed-1/traces.json",
+      "trace_sha256": "75a6405dada156c84114170254f490d6977701d6ef0887d80bd31df2db787678",
+      "container_duration_s": 16.0,
+      "video_stream": {
+        "codec_name": "h264",
+        "pix_fmt": "yuv420p",
+        "width": 1080,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "30/1",
+        "nb_frames": "480",
+        "duration": "16.000000",
+        "start_time": "0.000000"
+      },
+      "integrity": {
+        "ffprobe_returncode": 0,
+        "ffmpeg_decode_returncode": 0,
+        "decoded_video_frames": 480,
+        "decode_errors": ""
+      },
+      "planned_shots": [
+        {
+          "shot_id": "s1",
+          "start_s": 0,
+          "duration_s": 1.4,
+          "description": null,
+          "camera": null,
+          "overlay": ""
+        },
+        {
+          "shot_id": "s2",
+          "start_s": 1.4,
+          "duration_s": 2.0,
+          "description": null,
+          "camera": null,
+          "overlay": "ONE DAY"
+        },
+        {
+          "shot_id": "s3",
+          "start_s": 3.4,
+          "duration_s": 1.9,
+          "description": null,
+          "camera": null,
+          "overlay": ""
+        },
+        {
+          "shot_id": "s4",
+          "start_s": 5.3,
+          "duration_s": 2.2,
+          "description": null,
+          "camera": null,
+          "overlay": ""
+        },
+        {
+          "shot_id": "s5",
+          "start_s": 7.5,
+          "duration_s": 2.1,
+          "description": null,
+          "camera": null,
+          "overlay": "$4,000"
+        },
+        {
+          "shot_id": "s6",
+          "start_s": 9.6,
+          "duration_s": 1.9,
+          "description": null,
+          "camera": null,
+          "overlay": ""
+        },
+        {
+          "shot_id": "s7",
+          "start_s": 11.5,
+          "duration_s": 2.3,
+          "description": null,
+          "camera": null,
+          "overlay": "NO SLOP"
+        },
+        {
+          "shot_id": "s8",
+          "start_s": 13.8,
+          "duration_s": 2.2,
+          "description": null,
+          "camera": null,
+          "overlay": ""
+        }
+      ],
+      "observed_shots": [
+        {
+          "shot_index": 1,
+          "start_s": 0.0,
+          "end_s": 1.4,
+          "duration_s": 1.4,
+          "noncut_rgb_mad": {
+            "min": 0.0,
+            "p10": 0.000298,
+            "median": 0.001582,
+            "p90": 0.023085,
+            "p99": 0.069034,
+            "max": 0.079599
+          },
+          "mean_luma_0_255": 125.644,
+          "shadow_fraction_below_16": 0.01891,
+          "highlight_fraction_above_235": 0.06342,
+          "mean_rgb": [
+            121.01,
+            127.39,
+            122.01
+          ]
+        },
+        {
+          "shot_index": 2,
+          "start_s": 1.4,
+          "end_s": 3.4,
+          "duration_s": 2.0,
+          "noncut_rgb_mad": {
+            "min": 0.00019,
+            "p10": 0.00019,
+            "median": 0.000859,
+            "p90": 0.003071,
+            "p99": 0.010639,
+            "max": 0.01473
+          },
+          "mean_luma_0_255": 60.554,
+          "shadow_fraction_below_16": 0.18886,
+          "highlight_fraction_above_235": 0.00727,
+          "mean_rgb": [
+            68.77,
+            59.74,
+            44.44
+          ]
+        },
+        {
+          "shot_index": 3,
+          "start_s": 3.4,
+          "end_s": 5.3,
+          "duration_s": 1.9,
+          "noncut_rgb_mad": {
+            "min": 5.4e-05,
+            "p10": 5.4e-05,
+            "median": 0.000244,
+            "p90": 0.005452,
+            "p99": 0.008026,
+            "max": 0.00821
+          },
+          "mean_luma_0_255": 90.701,
+          "shadow_fraction_below_16": 0.07861,
+          "highlight_fraction_above_235": 0.00654,
+          "mean_rgb": [
+            96.51,
+            90.25,
+            78.08
+          ]
+        },
+        {
+          "shot_index": 4,
+          "start_s": 5.3,
+          "end_s": 7.5,
+          "duration_s": 2.2,
+          "noncut_rgb_mad": {
+            "min": 0.0,
+            "p10": 0.000326,
+            "median": 0.000714,
+            "p90": 0.00327,
+            "p99": 0.01143,
+            "max": 0.01614
+          },
+          "mean_luma_0_255": 77.642,
+          "shadow_fraction_below_16": 0.09795,
+          "highlight_fraction_above_235": 0.02406,
+          "mean_rgb": [
+            83.66,
+            76.88,
+            67.46
+          ]
+        },
+        {
+          "shot_index": 5,
+          "start_s": 7.5,
+          "end_s": 9.6,
+          "duration_s": 2.1,
+          "noncut_rgb_mad": {
+            "min": 0.000226,
+            "p10": 0.000226,
+            "median": 0.000601,
+            "p90": 0.006784,
+            "p99": 0.020291,
+            "max": 0.025807
+          },
+          "mean_luma_0_255": 94.279,
+          "shadow_fraction_below_16": 0.02053,
+          "highlight_fraction_above_235": 0.00401,
+          "mean_rgb": [
+            111.03,
+            92.67,
+            60.9
+          ]
+        },
+        {
+          "shot_index": 6,
+          "start_s": 9.6,
+          "end_s": 11.5,
+          "duration_s": 1.9,
+          "noncut_rgb_mad": {
+            "min": 0.000262,
+            "p10": 0.00028,
+            "median": 0.000552,
+            "p90": 0.005828,
+            "p99": 0.01428,
+            "max": 0.015752
+          },
+          "mean_luma_0_255": 122.331,
+          "shadow_fraction_below_16": 0.05162,
+          "highlight_fraction_above_235": 0.00581,
+          "mean_rgb": [
+            125.85,
+            122.84,
+            106.91
+          ]
+        },
+        {
+          "shot_index": 7,
+          "start_s": 11.5,
+          "end_s": 13.8,
+          "duration_s": 2.3,
+          "noncut_rgb_mad": {
+            "min": 0.0,
+            "p10": 0.0,
+            "median": 5.4e-05,
+            "p90": 0.001191,
+            "p99": 0.00351,
+            "max": 0.005
+          },
+          "mean_luma_0_255": 159.405,
+          "shadow_fraction_below_16": 0.0,
+          "highlight_fraction_above_235": 0.00857,
+          "mean_rgb": [
+            160.15,
+            160.25,
+            148.8
+          ]
+        },
+        {
+          "shot_index": 8,
+          "start_s": 13.8,
+          "end_s": 16.0,
+          "duration_s": 2.2,
+          "noncut_rgb_mad": {
+            "min": 0.0,
+            "p10": 0.000335,
+            "median": 0.000524,
+            "p90": 0.001807,
+            "p99": 0.007131,
+            "max": 0.008943
+          },
+          "mean_luma_0_255": 60.861,
+          "shadow_fraction_below_16": 0.17022,
+          "highlight_fraction_above_235": 0.01072,
+          "mean_rgb": [
+            79.23,
+            57.85,
+            36.57
+          ]
+        }
+      ],
+      "cut_times_s": [
+        1.4,
+        3.4,
+        5.3,
+        7.5,
+        9.6,
+        11.5,
+        13.8
+      ],
+      "motion": {
+        "sample_width": 192,
+        "sample_height": 192,
+        "adjacent_pairs": 479,
+        "exact_duplicate_pair_ratio": 0.073069,
+        "near_duplicate_pair_ratio_rgb_mad_lt_0_1": 0.985386,
+        "noncut_near_duplicate_pair_ratio_rgb_mad_lt_0_1": 1.0,
+        "all_pair_rgb_mad": {
+          "min": 0.0,
+          "p10": 5.4e-05,
+          "median": 0.00057,
+          "p90": 0.005527,
+          "p99": 60.474996,
+          "max": 112.478787
+        },
+        "noncut_rgb_mad": {
+          "min": 0.0,
+          "p10": 5.4e-05,
+          "median": 0.000552,
+          "p90": 0.004994,
+          "p99": 0.023874,
+          "max": 0.079599
+        },
+        "changed_pixel_fraction_above_3": {
+          "min": 0.0,
+          "p10": 0.0,
+          "median": 0.0,
+          "p90": 0.0,
+          "p99": 0.000163,
+          "max": 0.000217
+        },
+        "threshold_sensitivity_noncut_ratio": {
+          "0.05": 0.995763,
+          "0.1": 1.0,
+          "0.5": 1.0,
+          "1.4025": 1.0
+        },
+        "near_static_pair_intervals_min_500ms": [
+          {
+            "start_s": 0.0,
+            "end_s": 1.3667,
+            "duration_s": 1.3667
+          },
+          {
+            "start_s": 1.4,
+            "end_s": 3.3667,
+            "duration_s": 1.9667
+          },
+          {
+            "start_s": 3.4,
+            "end_s": 5.2667,
+            "duration_s": 1.8667
+          },
+          {
+            "start_s": 5.3,
+            "end_s": 7.4667,
+            "duration_s": 2.1667
+          },
+          {
+            "start_s": 7.5,
+            "end_s": 9.5667,
+            "duration_s": 2.0667
+          },
+          {
+            "start_s": 9.6,
+            "end_s": 11.4667,
+            "duration_s": 1.8667
+          },
+          {
+            "start_s": 11.5,
+            "end_s": 13.7667,
+            "duration_s": 2.2667
+          },
+          {
+            "start_s": 13.8,
+            "end_s": 15.9667,
+            "duration_s": 2.1667
+          }
+        ]
+      },
+      "black_frames": {
+        "count": 0,
+        "intervals": []
+      },
+      "audio": {
+        "listened": false,
+        "perceptual_quality": null,
+        "streams": [
+          {
+            "index": 1,
+            "codec_name": "aac",
+            "sample_rate": "48000",
+            "channels": 2,
+            "channel_layout": "stereo",
+            "duration": "16.000000",
+            "start_time": "0.000000",
+            "bit_rate": "191887"
+          }
+        ],
+        "decode_returncode": 0,
+        "decode_errors": "",
+        "decoded_samples_per_channel": 256000,
+        "decoded_duration_s": 16.0,
+        "combined_channel_rms_dbfs": -21.66,
+        "sample_peak_dbfs": -0.959,
+        "rms_50ms_dbfs": {
+          "min": -65.143,
+          "p10": -37.7095,
+          "median": -30.561,
+          "p90": -16.4622,
+          "p99": -12.4734,
+          "max": -9.385
+        },
+        "silence_below_minus_50_dbfs_fraction": 0.009375,
+        "silence_intervals_min_100ms": [
+          {
+            "start_s": 15.8,
+            "end_s": 15.9,
+            "duration_s": 0.1
+          }
+        ],
+        "input_loudness": {
+          "input_i": -15.12,
+          "input_tp": -0.51,
+          "input_lra": 10.6,
+          "input_thresh": -26.31
+        },
+        "amplitude_rise_times_s": [
+          0.2,
+          0.45,
+          0.8,
+          1.05,
+          1.3,
+          1.55,
+          1.9000000000000001,
+          2.4000000000000004,
+          2.9000000000000004,
+          3.1,
+          3.6500000000000004,
+          4.3500000000000005,
+          5.300000000000001,
+          5.75,
+          6.0,
+          6.2,
+          6.550000000000001,
+          7.0,
+          7.4,
+          7.7,
+          8.05,
+          8.35,
+          8.75,
+          9.05,
+          9.3,
+          9.9,
+          10.5,
+          10.700000000000001,
+          10.9,
+          11.3,
+          11.75,
+          12.0,
+          12.200000000000001,
+          12.4,
+          12.850000000000001,
+          13.05,
+          13.5,
+          13.950000000000001,
+          14.15,
+          14.9,
+          15.25
+        ],
+        "cut_to_nearest_amplitude_rise_s": [
+          0.1,
+          0.25,
+          0.0,
+          0.1,
+          0.3,
+          0.2,
+          0.15
+        ],
+        "sync_measurement_note": "Amplitude rises are not verified beats or semantic sync; no auditory inspection."
+      },
+      "contact_sheet": "docs/recovery/critical/evidence/03_no-slop-allowed-1_contact.jpg",
+      "inspection": {
+        "visual": "contact sheets, three full-source seeks per independently detected shot",
+        "heard": false,
+        "full_playback": false,
+        "representative_frame_times_s": [
+          0.1333,
+          0.7,
+          1.2667,
+          1.6,
+          2.4,
+          3.2,
+          3.6,
+          4.3333,
+          5.1,
+          5.5333,
+          6.4,
+          7.2667,
+          7.7,
+          8.5667,
+          9.4,
+          9.8,
+          10.5333,
+          11.3,
+          11.7333,
+          12.6333,
+          13.5667,
+          14.0333,
+          14.9,
+          15.7667
+        ]
+      },
+      "internal": {
+        "source_kind": "renderer output (run aborted after render)",
+        "final": {
+          "why": "render output, run aborted before measurement",
+          "verdict": null,
+          "score": null
+        },
+        "visual_checks": [],
+        "semantic_reports": []
+      },
+      "brief_path": "briefs/hidden/no-slop-allowed.md"
+    },
+    {
+      "id": "no-slop-allowed-2",
+      "video_path": "outputs/no-slop-allowed-2/final.mp4",
+      "video_sha256": "a0cb946d49d338a4728d0c9c5cef522dd06a74df1c62d1bd2c33412b186bca34",
+      "bytes": 3147625,
+      "trace_path": "outputs/no-slop-allowed-2/traces.json",
+      "trace_sha256": "6d80a6b0152213a66079eb11010dab8cfcd85b1d03b700fa0a336c62594e1ea1",
+      "container_duration_s": 14.016,
+      "video_stream": {
+        "codec_name": "h264",
+        "pix_fmt": "yuv420p",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "avg_frame_rate": "30/1",
+        "nb_frames": "420",
+        "duration": "14.000000",
+        "start_time": "0.000000"
+      },
+      "integrity": {
+        "ffprobe_returncode": 0,
+        "ffmpeg_decode_returncode": 0,
+        "decoded_video_frames": 420,
+        "decode_errors": ""
+      },
+      "planned_shots": [
+        {
+          "shot_id": "s1",
+          "start_s": 0,
+          "duration_s": 1.3,
+          "description": "Terminal: `curl -X POST https://fal.ai/api/generate` immediately returns red error text: 'Error 401: Invalid API key' - cursor sits blinking after the error for uncomfortable full second",
+          "camera": "Static screen capture, mouse doesn't move, error text in authentic red",
+          "overlay": ""
+        },
+        {
+          "shot_id": "s2",
+          "start_s": 1.3,
+          "duration_s": 1.9,
+          "description": "Browser DevTools console floods with errors in real-time: CORS policy blocks, Failed to fetch, mixed content warnings - developer frantically scrolls trying to find the actual problem, red error count in tab title ticks from 12 to 47",
+          "camera": "Screen capture with visible mouse cursor panic-clicking between tabs",
+          "overlay": "24 HOURS. DALSTON."
+        },
+        {
+          "shot_id": "s3",
+          "start_s": 3.2,
+          "duration_s": 2.2,
+          "description": "Split screen: left shows fal documentation page with wrong code example, right shows VS Code where developer types then deletes same line three times, finally copy-pastes from GitHub issue comment thread dated 2 days ago",
+          "camera": "Static split screen, real browser and IDE",
+          "overlay": ""
+        },
+        {
+          "shot_id": "s4",
+          "start_s": 5.4,
+          "duration_s": 1.7,
+          "description": "Terminal running: `npm run dev` - logs scroll showing 'Waiting for file changes' when suddenly a wild POST request appears in network log, response status: 200, JSON payload expands showing 'status: processing'",
+          "camera": "Screen capture, slight CMD+Plus zoom on the 200 status code",
+          "overlay": ""
+        },
+        {
+          "shot_id": "s5",
+          "start_s": 7.1,
+          "duration_s": 2.1,
+          "description": "Browser window shows fal dashboard with actual render queue: 3 jobs failed (crossed out), job #4 says 'rendering' with real progress percentage jumping 23%...67%...89%, timestamp shows 11:47 PM",
+          "camera": "Screen capture, cursor hovers nervously over refresh button without clicking",
+          "overlay": "36 LABS \u00d7 fal"
+        },
+        {
+          "shot_id": "s6",
+          "start_s": 9.2,
+          "duration_s": 2.3,
+          "description": "Video player embedded in localhost:3000 preview, actual AI-generated video plays showing weird artifacting for first 2 seconds (visible failure) then suddenly locks into coherent output, developer's hand enters frame pointing at screen with pen, tapping moment it works",
+          "camera": "Screen capture with IRL hand intrusion, breaks the fourth wall",
+          "overlay": "BRIEF \u2192 VIDEO"
+        },
+        {
+          "shot_id": "s7",
+          "start_s": 11.5,
+          "duration_s": 2.5,
+          "description": "Slack window: message being typed in #no-slop-hackathon channel: 'holy shit it actually works' (typo left in), below shows 47 other messages of people sharing localhost screenshots, someone posts '\u00a34000 is MINE', another reacts with eyes emoji, timestamp 11:51 PM, Ramen Space WiFi name visible in menu bar",
+          "camera": "Screen capture, typing in real-time with typo visible then sent anyway",
+          "overlay": "\u00a34,000 IN PRIZES"
+        }
+      ],
+      "observed_shots": [
+        {
+          "shot_index": 1,
+          "start_s": 0.0,
+          "end_s": 1.3,
+          "duration_s": 1.3,
+          "noncut_rgb_mad": {
+            "min": 1.6e-05,
+            "p10": 1.6e-05,
+            "median": 0.001503,
+            "p90": 0.002924,
+            "p99": 0.018874,
+            "max": 0.024531
+          },
+          "mean_luma_0_255": 8.888,
+          "shadow_fraction_below_16": 0.96827,
+          "highlight_fraction_above_235": 0.0,
+          "mean_rgb": [
+            2.86,
+            1.51,
+            99.72
+          ]
+        },
+        {
+          "shot_index": 2,
+          "start_s": 1.3,
+          "end_s": 3.2,
+          "duration_s": 1.9,
+          "noncut_rgb_mad": {
+            "min": 0.0,
+            "p10": 0.0,
+            "median": 0.000691,
+            "p90": 0.001455,
+            "p99": 0.00664,
+            "max": 0.009549
+          },
+          "mean_luma_0_255": 18.347,
+          "shadow_fraction_below_16": 0.68195,
+          "highlight_fraction_above_235": 0.00227,
+          "mean_rgb": [
+            17.39,
+            16.78,
+            36.74
+          ]
+        },
+        {
+          "shot_index": 3,
+          "start_s": 3.2,
+          "end_s": 5.4,
+          "duration_s": 2.2,
+          "noncut_rgb_mad": {
+            "min": 0.0,
+            "p10": 0.000225,
+            "median": 0.000852,
+            "p90": 0.002861,
+            "p99": 0.009187,
+            "max": 0.012201
+          },
+          "mean_luma_0_255": 123.962,
+          "shadow_fraction_below_16": 0.19541,
+          "highlight_fraction_above_235": 0.09163,
+          "mean_rgb": [
+            99.6,
+            129.3,
+            142.81
+          ]
+        },
+        {
+          "shot_index": 4,
+          "start_s": 5.4,
+          "end_s": 7.1,
+          "duration_s": 1.7,
+          "noncut_rgb_mad": {
+            "min": 3.2e-05,
+            "p10": 6.4e-05,
+            "median": 0.000836,
+            "p90": 0.001498,
+            "p99": 0.005476,
+            "max": 0.007153
+          },
+          "mean_luma_0_255": 18.985,
+          "shadow_fraction_below_16": 0.71865,
+          "highlight_fraction_above_235": 0.0,
+          "mean_rgb": [
+            5.48,
+            20.16,
+            47.16
+          ]
+        },
+        {
+          "shot_index": 5,
+          "start_s": 7.1,
+          "end_s": 9.2,
+          "duration_s": 2.1,
+          "noncut_rgb_mad": {
+            "min": 0.0,
+            "p10": 0.0,
+            "median": 0.000129,
+            "p90": 0.00053,
+            "p99": 0.003442,
+            "max": 0.005482
+          },
+          "mean_luma_0_255": 14.189,
+          "shadow_fraction_below_16": 0.80859,
+          "highlight_fraction_above_235": 0.00096,
+          "mean_rgb": [
+            8.82,
+            14.95,
+            22.48
+          ]
+        },
+        {
+          "shot_index": 6,
+          "start_s": 9.2,
+          "end_s": 11.5,
+          "duration_s": 2.3,
+          "noncut_rgb_mad": {
+            "min": 4.8e-05,
+            "p10": 4.8e-05,
+            "median": 0.000916,
+            "p90": 0.001712,
+            "p99": 0.010341,
+            "max": 0.015802
+          },
+          "mean_luma_0_255": 42.48,
+          "shadow_fraction_below_16": 0.2569,
+          "highlight_fraction_above_235": 0.00164,
+          "mean_rgb": [
+            24.69,
+            42.78,
+            91.94
+          ]
+        },
+        {
+          "shot_index": 7,
+          "start_s": 11.5,
+          "end_s": 14.0,
+          "duration_s": 2.5,
+          "noncut_rgb_mad": {
+            "min": 6.4e-05,
+            "p10": 0.000113,
+            "median": 0.000595,
+            "p90": 0.000844,
+            "p99": 0.005672,
+            "max": 0.009099
+          },
+          "mean_luma_0_255": 18.387,
+          "shadow_fraction_below_16": 0.79649,
+          "highlight_fraction_above_235": 0.00174,
+          "mean_rgb": [
+            10.51,
+            13.31,
+            91.86
+          ]
+        }
+      ],
+      "cut_times_s": [
+        1.3,
+        3.2,
+        5.4,
+        7.1,
+        9.2,
+        11.5
+      ],
+      "motion": {
+        "sample_width": 192,
+        "sample_height": 108,
+        "adjacent_pairs": 419,
+        "exact_duplicate_pair_ratio": 0.085919,
+        "near_duplicate_pair_ratio_rgb_mad_lt_0_1": 0.98568,
+        "noncut_near_duplicate_pair_ratio_rgb_mad_lt_0_1": 1.0,
+        "all_pair_rgb_mad": {
+          "min": 0.0,
+          "p10": 1.6e-05,
+          "median": 0.000289,
+          "p90": 0.002328,
+          "p99": 33.562821,
+          "max": 109.809108
+        },
+        "noncut_rgb_mad": {
+          "min": 0.0,
+          "p10": 1.6e-05,
+          "median": 0.000273,
+          "p90": 0.002022,
+          "p99": 0.009226,
+          "max": 0.024531
+        },
+        "changed_pixel_fraction_above_3": {
+          "min": 0.0,
+          "p10": 0.0,
+          "median": 0.0,
+          "p90": 0.0,
+          "p99": 4.8e-05,
+          "max": 0.000772
+        },
+        "threshold_sensitivity_noncut_ratio": {
+          "0.05": 1.0,
+          "0.1": 1.0,
+          "0.5": 1.0,
+          "1.4025": 1.0
+        },
+        "near_static_pair_intervals_min_500ms": [
+          {
+            "start_s": 0.0,
+            "end_s": 1.2667,
+            "duration_s": 1.2667
+          },
+          {
+            "start_s": 1.3,
+            "end_s": 3.1667,
+            "duration_s": 1.8667
+          },
+          {
+            "start_s": 3.2,
+            "end_s": 5.3667,
+            "duration_s": 2.1667
+          },
+          {
+            "start_s": 5.4,
+            "end_s": 7.0667,
+            "duration_s": 1.6667
+          },
+          {
+            "start_s": 7.1,
+            "end_s": 9.1667,
+            "duration_s": 2.0667
+          },
+          {
+            "start_s": 9.2,
+            "end_s": 11.4667,
+            "duration_s": 2.2667
+          },
+          {
+            "start_s": 11.5,
+            "end_s": 13.9667,
+            "duration_s": 2.4667
+          }
+        ]
+      },
+      "black_frames": {
+        "count": 0,
+        "intervals": []
+      },
+      "audio": {
+        "listened": false,
+        "perceptual_quality": null,
+        "streams": [
+          {
+            "index": 1,
+            "codec_name": "aac",
+            "sample_rate": "48000",
+            "channels": 2,
+            "channel_layout": "stereo",
+            "duration": "14.016000",
+            "start_time": "0.000000",
+            "bit_rate": "192319"
+          }
+        ],
+        "decode_returncode": 0,
+        "decode_errors": "",
+        "decoded_samples_per_channel": 224256,
+        "decoded_duration_s": 14.016,
+        "combined_channel_rms_dbfs": -21.532,
+        "sample_peak_dbfs": -3.766,
+        "rms_50ms_dbfs": {
+          "min": -107.887,
+          "p10": -77.5012,
+          "median": -77.294,
+          "p90": -15.1621,
+          "p99": -13.2816,
+          "max": -12.757
+        },
+        "silence_below_minus_50_dbfs_fraction": 0.7,
+        "silence_intervals_min_100ms": [
+          {
+            "start_s": 0.0,
+            "end_s": 0.1,
+            "duration_s": 0.1
+          },
+          {
+            "start_s": 0.35,
+            "end_s": 2.0,
+            "duration_s": 1.65
+          },
+          {
+            "start_s": 2.25,
+            "end_s": 2.95,
+            "duration_s": 0.7
+          },
+          {
+            "start_s": 3.1,
+            "end_s": 4.4,
+            "duration_s": 1.3
+          },
+          {
+            "start_s": 4.6,
+            "end_s": 5.65,
+            "duration_s": 1.05
+          },
+          {
+            "start_s": 5.9,
+            "end_s": 6.85,
+            "duration_s": 0.95
+          },
+          {
+            "start_s": 7.4,
+            "end_s": 8.1,
+            "duration_s": 0.7
+          },
+          {
+            "start_s": 8.75,
+            "end_s": 9.5,
+            "duration_s": 0.75
+          },
+          {
+            "start_s": 9.9,
+            "end_s": 10.55,
+            "duration_s": 0.65
+          },
+          {
+            "start_s": 10.7,
+            "end_s": 11.45,
+            "duration_s": 0.75
+          },
+          {
+            "start_s": 12.3,
+            "end_s": 13.15,
+            "duration_s": 0.85
+          },
+          {
+            "start_s": 13.85,
+            "end_s": 14.0,
+            "duration_s": 0.15
+          }
+        ],
+        "input_loudness": {
+          "input_i": -14.06,
+          "input_tp": -3.77,
+          "input_lra": 4.9,
+          "input_thresh": -24.35
+        },
+        "amplitude_rise_times_s": [
+          0.1,
+          2.0,
+          2.95,
+          4.4,
+          5.65,
+          5.8500000000000005,
+          6.8500000000000005,
+          8.1,
+          8.3,
+          9.5,
+          9.75,
+          10.55,
+          11.450000000000001,
+          11.8,
+          13.15,
+          13.350000000000001,
+          13.700000000000001
+        ],
+        "cut_to_nearest_amplitude_rise_s": [
+          0.7,
+          0.25,
+          0.25,
+          0.25,
+          0.3,
+          0.05
+        ],
+        "sync_measurement_note": "Amplitude rises are not verified beats or semantic sync; no auditory inspection."
+      },
+      "contact_sheet": "docs/recovery/critical/evidence/03_no-slop-allowed-2_contact.jpg",
+      "inspection": {
+        "visual": "contact sheets, three full-source seeks per independently detected shot",
+        "heard": false,
+        "full_playback": false,
+        "representative_frame_times_s": [
+          0.1333,
+          0.6667,
+          1.1667,
+          1.5,
+          2.2333,
+          3.0,
+          3.4333,
+          4.3,
+          5.1667,
+          5.5667,
+          6.2667,
+          6.9333,
+          7.3,
+          8.1667,
+          9.0,
+          9.4333,
+          10.3333,
+          11.2667,
+          11.7667,
+          12.7667,
+          13.7667
+        ]
+      },
+      "internal": {
+        "source_kind": "core checkpoint",
+        "final": {
+          "candidate_id": "cand_5aa37898a584",
+          "why": "best available (not accepted)",
+          "verdict": "reject",
+          "score": 0.6984496901288627,
+          "rounds": 1,
+          "complete": true,
+          "total_cost_usd": 0.071
+        },
+        "visual_checks": [
+          [
+            {
+              "schema_version": "0.1",
+              "name": "composition",
+              "score": 0.8904,
+              "severity": "info",
+              "evidence": "thirds=0.76, golden=0.92, symmetry=0.52, leading_lines=0.78, sharpness=1949.2",
+              "region": null,
+              "confidence": 0.88
+            },
+            {
+              "schema_version": "0.1",
+              "name": "exposure",
+              "score": 0.1639,
+              "severity": "warn",
+              "evidence": "ev_delta=+1.74, luma_mean=0.070, clip_hi=1.2%, crush_lo=53.0%, wb_cast=0.81, flicker=0.000",
+              "region": null,
+              "confidence": 0.95
+            },
+            {
+              "schema_version": "0.1",
+              "name": "framing",
+              "score": 1.0,
+              "severity": "info",
+              "evidence": "size=1920x1080 (ar=1.78 vs target=16:9), letterbox=0.0%, edge_cut=0.00",
+              "region": null,
+              "confidence": 0.94
+            },
+            {
+              "schema_version": "0.1",
+              "name": "stability",
+              "score": 0.5,
+              "severity": "warn",
+              "evidence": "shake_rms=0.00px, rot_jitter=0.00deg, jerk=0.00",
+              "region": null,
+              "confidence": 0.9
+            },
+            {
+              "schema_version": "0.1",
+              "name": "geometry",
+              "score": 1.0,
+              "severity": "info",
+              "evidence": "horizon_tilt=+0.00deg (conf=0.78), vert_plumb_dev=1.19deg, vp_consistency=0.78",
+              "region": null,
+              "confidence": 0.85
+            },
+            {
+              "schema_version": "0.1",
+              "name": "physics",
+              "score": 0.887,
+              "severity": "info",
+              "evidence": "status=consistent_under_model (conf=0.75), reproj_med=0.00px, warp=0.00, specular_frac=0.02",
+              "region": null,
+              "confidence": 0.7508
+            },
+            {
+              "schema_version": "0.1",
+              "name": "motion",
+              "score": 0.5,
+              "severity": "warn",
+              "evidence": "duration=14.00s (target=14.0s), shots_detected=3, frozen_ratio=1.00, jump_spikes=0",
+              "region": null,
+              "confidence": 0.92
+            }
+          ]
+        ],
+        "semantic_reports": [
+          {
+            "brief_coverage": 0.8,
+            "engagement": 0.7,
+            "notes": "The video fulfills most of the 'must keep' elements of the brief, presenting them as on-screen text or within code. The 'Hackathon one-day constraint' is visually represented as '24 HOURS' and the 'Dalston location' is also present. The names '36 Labs x fal' appear. The 'prize money figure' appears as '\u00a34,000 IN PRIZES'. The 'AI video generation focus' is less explicit but is implied through the 'BRIEF -> VIDEO' text and the overall context of coding and 'generate' calls. The 'Ramen Space' location is the only explicit 'must keep' item that is not clearly visible in the provided frames. The overall 'Error-Driven Development - Debugging as Drama' plan is conveyed through the recurring error messages and the gradual appearance of functional code/results."
+          }
+        ]
+      },
+      "brief_path": "briefs/hidden/no-slop-allowed.md"
+    }
+  ],
+  "independent_review": {
+    "review_type": "single AI auditor; visual contact-sheet inspection and independent signal analysis; no human preference panel",
+    "subjective_scores": null,
+    "audio_listening_complete": false,
+    "professional_media_comparison_complete": false,
+    "findings": [
+      {
+        "id": "VID-001",
+        "severity": "P1",
+        "confidence": "high for stillness; creative intent interpreted from saved plans/prompts",
+        "type": "measurement plus intent comparison",
+        "summary": "Planned actions and camera moves are not delivered within held-image shots",
+        "videos": [
+          "drake-1",
+          "louis-vuitton-1",
+          "louis-vuitton-2",
+          "no-slop-allowed-1",
+          "no-slop-allowed-2"
+        ],
+        "note": "LV-3 has no specific action contract; stillness alone is not a defect. Provider/implementation cause not determined."
+      },
+      {
+        "id": "VID-002",
+        "severity": "P1",
+        "confidence": "high",
+        "type": "visual observation",
+        "summary": "Malformed generated text and dense interfaces weaken readability and credibility",
+        "videos": [
+          "drake-1",
+          "no-slop-allowed-1",
+          "no-slop-allowed-2"
+        ]
+      },
+      {
+        "id": "VID-003",
+        "severity": "P1",
+        "confidence": "high for visible changes; authentic SKU identity unverified",
+        "type": "visual observation",
+        "summary": "LV-2 recurring bag changes color, silhouette and hardware across scenes",
+        "videos": [
+          "louis-vuitton-2"
+        ]
+      },
+      {
+        "id": "VID-004",
+        "severity": "P1",
+        "confidence": "high",
+        "type": "brief comparison plus creative observation",
+        "summary": "LV-3 middle scenes show cameras/filmmaking rather than explaining the fashion house",
+        "videos": [
+          "louis-vuitton-3"
+        ]
+      },
+      {
+        "id": "VID-005",
+        "severity": "P1",
+        "confidence": "high",
+        "type": "factual brief comparison",
+        "summary": "Event-2 displays GBP 4,000 instead of the brief's USD 4,000",
+        "videos": [
+          "no-slop-allowed-2"
+        ],
+        "start_s": 11.5,
+        "end_s": 14.0
+      },
+      {
+        "id": "VID-006",
+        "severity": "P2",
+        "confidence": "high for low luminance/density, subjective for aesthetic impact",
+        "type": "measurement plus creative observation",
+        "summary": "Event-2 tiny low-luminance terminal imagery is a weak opening and hard to read",
+        "videos": [
+          "no-slop-allowed-2"
+        ],
+        "start_s": 0.0,
+        "end_s": 1.3
+      },
+      {
+        "id": "VID-007",
+        "severity": "P2",
+        "confidence": "high for missing substantiation, not a claim of factual falsity",
+        "type": "evidence gap",
+        "summary": "LV-1 overlay '198 pieces' has no substantiation in the supplied brief",
+        "videos": [
+          "louis-vuitton-1"
+        ],
+        "start_s": 0.0,
+        "end_s": 1.6
+      },
+      {
+        "id": "VID-008",
+        "severity": "P2",
+        "confidence": "high for signal measurements, perceptual impact unassessed",
+        "type": "audio measurement",
+        "summary": "Drake integrated loudness is -27.69 LUFS, materially below the project's -14 LUFS target",
+        "videos": [
+          "drake-1"
+        ],
+        "start_s": 0.0,
+        "end_s": 15.0
+      },
+      {
+        "id": "VID-009",
+        "severity": "P2",
+        "confidence": "medium; creative interpretation, not a factual misstatement",
+        "type": "subjective creative observation",
+        "summary": "Drake predominantly presents annotation pages, weakening direct artist storytelling",
+        "videos": [
+          "drake-1"
+        ]
+      }
+    ],
+    "observations_by_video": {
+      "louis-vuitton-1": {
+        "strengths": [
+          "Distinctive submerged-workshop motif",
+          "Coherent green/brass palette",
+          "Readable short overlays"
+        ],
+        "observations": [
+          {
+            "time_s": [
+              0.0,
+              1.6
+            ],
+            "finding": "VID-007",
+            "observation": "198 pieces overlay introduces an unsupported product fact."
+          },
+          {
+            "time_s": [
+              3.9,
+              7.9
+            ],
+            "finding": "VID-001",
+            "observation": "Slats and studded fabric remain held images instead of the planned assembly actions."
+          },
+          {
+            "time_s": [
+              12.0,
+              14.2
+            ],
+            "observation": "Lamp-lit trunk payoff is very dark; image remains fixed. Darkness alone does not prove incorrect exposure."
+          }
+        ],
+        "creative_assessment": "Original visual premise, but the missing assembly motion removes the narrative payoff; heritage/product authentication remains unresolved.",
+        "sound_design_assessment": null
+      },
+      "louis-vuitton-2": {
+        "strengths": [
+          "Recognisable travel progression",
+          "Contrarian luxury-in-everyday-use idea",
+          "Readable restrained overlays"
+        ],
+        "observations": [
+          {
+            "time_s": [
+              0.0,
+              7.8
+            ],
+            "finding": "VID-003",
+            "observation": "Black rounded duffel, brown canvas-like bag, and orange-brown leather bag do not visually match as one recurring product."
+          },
+          {
+            "time_s": [
+              7.8,
+              9.2
+            ],
+            "finding": "VID-003",
+            "observation": "Floor bag reads as a rigid case, contrasting with earlier duffels and the later Still soft-sided overlay."
+          },
+          {
+            "time_s": [
+              11.6,
+              13.5
+            ],
+            "observation": "Bag sits across an aircraft toilet/sink; intentionally abrasive premise may undermine luxury appeal, a subjective brand-fit risk."
+          },
+          {
+            "time_s": [
+              0.0,
+              15.5
+            ],
+            "finding": "VID-001",
+            "observation": "No sampled or measured within-shot action delivers the narrated travel interactions."
+          }
+        ],
+        "creative_assessment": "Clearer setting progression than the other LV cuts, but identity drift breaks the product argument; confrontational treatment is a creative risk, not automatically wrong.",
+        "sound_design_assessment": null
+      },
+      "louis-vuitton-3": {
+        "strengths": [
+          "Recognisable LV-like opening motif",
+          "Readable overlays and URL",
+          "Warm photographic lighting"
+        ],
+        "observations": [
+          {
+            "time_s": [
+              3.0,
+              6.0
+            ],
+            "finding": "VID-004",
+            "observation": "What it does sits over a photography/film set, not a clear fashion-house proposition."
+          },
+          {
+            "time_s": [
+              6.0,
+              9.0
+            ],
+            "finding": "VID-004",
+            "observation": "Made for you sits over a camera in hand; product category becomes confusing."
+          },
+          {
+            "time_s": [
+              9.0,
+              12.0
+            ],
+            "observation": "Generic warm-lit luggage and a URL provide a brand cue but not a resolved selling idea."
+          }
+        ],
+        "creative_assessment": "Technically clean photographic slideshow; generic copy and off-category middle undermine specificity. Four equal three-second holds provide little visual progression.",
+        "sound_design_assessment": null
+      },
+      "no-slop-allowed-1": {
+        "strengths": [
+          "Tactile paper motif",
+          "Brief-to-used-paper visual progression",
+          "Correct $4,000 overlay"
+        ],
+        "observations": [
+          {
+            "time_s": [
+              0.0,
+              1.4
+            ],
+            "finding": "VID-001",
+            "observation": "Paper tearing setup is held rather than visibly tearing."
+          },
+          {
+            "time_s": [
+              3.4,
+              5.3
+            ],
+            "finding": "VID-002",
+            "observation": "Handwritten shot-duration content and imitation event mark compete with the clear main overlay style."
+          },
+          {
+            "time_s": [
+              5.3,
+              7.5
+            ],
+            "observation": "Food/greasy paper on a keyboard is a strong tactile image but promotes mess more clearly than finished-video capability."
+          },
+          {
+            "time_s": [
+              11.5,
+              16.0
+            ],
+            "finding": "VID-002",
+            "observation": "Dense scribbles and pseudo-neon signage do not cleanly establish the full event name or location."
+          }
+        ],
+        "creative_assessment": "A potentially coherent making-process metaphor, weakened by frozen actions and an ending without a clearly readable complete event proposition.",
+        "sound_design_assessment": null
+      },
+      "no-slop-allowed-2": {
+        "strengths": [
+          "Clear error-to-success concept in the saved plan",
+          "Readable deterministic event overlays",
+          "Hackathon/technical context is evident"
+        ],
+        "observations": [
+          {
+            "time_s": [
+              0.0,
+              1.3
+            ],
+            "finding": "VID-006",
+            "observation": "Small error text sits in a nearly empty dark-blue frame; weak information hierarchy for an opening hook."
+          },
+          {
+            "time_s": [
+              1.3,
+              11.5
+            ],
+            "finding": "VID-002",
+            "observation": "Static, dense pseudo-code and interfaces cannot demonstrate the planned typing/progress/video playback."
+          },
+          {
+            "time_s": [
+              11.5,
+              14.0
+            ],
+            "finding": "VID-005",
+            "observation": "Main overlay explicitly uses the pound sign for 4,000, conflicting with the dollar-denominated brief."
+          }
+        ],
+        "creative_assessment": "More explicit event information than event-1, but visual drama is told through captions rather than demonstrated; wrong currency is an objective factual defect.",
+        "sound_design_assessment": null
+      },
+      "drake-1": {
+        "strengths": [
+          "Album-name overlays and artist URL give concrete brand cues",
+          "Annotation concept has a cultural angle"
+        ],
+        "observations": [
+          {
+            "time_s": [
+              0.0,
+              1.3
+            ],
+            "finding": "VID-002",
+            "observation": "Genius-like page is the first prominent identity; visible lettering is malformed."
+          },
+          {
+            "time_s": [
+              3.4,
+              5.2
+            ],
+            "finding": "VID-002",
+            "observation": "Views/from-the-6 page contains visibly nonsensical word fragments."
+          },
+          {
+            "time_s": [
+              5.2,
+              9.5
+            ],
+            "finding": "VID-009",
+            "observation": "Screens/annotations dominate rather than performer, city or musical identity; album captions carry most of the brief connection."
+          },
+          {
+            "time_s": [
+              0.0,
+              15.0
+            ],
+            "finding": "VID-008",
+            "observation": "Signal loudness is 13.69 LU below the repository target; no auditory quality judgment was made."
+          },
+          {
+            "time_s": [
+              13.6,
+              15.0
+            ],
+            "observation": "Artist URL is readable over a laptop, but no visible performer/payoff resolves the annotation premise."
+          }
+        ],
+        "creative_assessment": "Artist-specific references exist, but readable credibility and visual storytelling are weak. No absence-of-Drake-face requirement is inferred from the brief.",
+        "sound_design_assessment": null
+      }
+    },
+    "benchmark": {
+      "dimensions": [
+        "originality",
+        "brand_specificity",
+        "narrative_clarity",
+        "cinematography",
+        "temporal_consistency",
+        "editing_rhythm",
+        "typography",
+        "sound_design",
+        "emotional_impact",
+        "overall_creative_effectiveness"
+      ],
+      "current_numeric_ratings": null,
+      "professional_reference_media_status": "Not acquired or decoded; documented standards only. Acquisition plan in report.",
+      "human_preference_data": null,
+      "proposed_panel_size": 3,
+      "proposed_scale": "1 unusable, 2 major weakness, 3 coherent but ordinary, 4 strong and brief-specific, 5 exceptional; N/A or unassessed permitted",
+      "proposed_hard_gates": [
+        "zero critical factual/currency/brand errors",
+        "zero unapproved recurring-product identity changes",
+        "no unintentional invalid/black footage",
+        "required action visibly delivered or explicitly approved still/graphic treatment"
+      ],
+      "proposed_acceptance": "All hard gates; median >=4/5 on brand specificity, narrative clarity, typography, temporal consistency; overall median improves >=1/5 over baseline; sound and emotional dimensions require actual playback/listening. Pilot is descriptive, not statistical proof."
+    }
+  },
+  "source_inventory": {
+    "competition_mp4_count": 6,
+    "competition_trace_count": 6,
+    "original_keyframes_available": false,
+    "original_provider_clips_available": false,
+    "standalone_competition_asset_manifests_available": false,
+    "embedded_storyboards_available_for_renderer_only_traces": true,
+    "other_media": "frontend/tests/fixtures and outputs/semantic-demo are editing fixtures, not authenticated competition sources"
+  }
+}
