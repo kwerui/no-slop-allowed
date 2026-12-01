@@ -21,7 +21,16 @@ DEFAULTS = {'generation_callable': 'backend.adapters:core_generation', 'generati
             'max_workers': 1, 'max_timeout_s': 900, 'font_file': None,
             'allowed_origins': ['http://127.0.0.1:4173', 'http://localhost:4173', 'http://127.0.0.1:5173'],
             'max_upload_bytes': 50 * 1024 * 1024, 'project_quota_bytes': 512 * 1024 * 1024,
-            'fixture': False, 'creative_config': None}
+            'fixture': False, 'creative_config': None,
+            # paid Core runs (BE-001/002/008): route, per-job cap and request bound; all optional when unpaid
+            'planning_model': None, 'planning_endpoint': None, 'max_requests': None, 'max_call_usd': None,
+            'max_job_usd': None, 'uploads_authorized': False}
+# Only these parent variables reach a worker; provider credentials only when paid work is enabled (BE-009).
+WORKER_ENV = ('PATH', 'PATHEXT', 'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'TEMP', 'TMP', 'TMPDIR', 'HOME',
+              'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'PROGRAMDATA', 'LANG', 'LC_ALL', 'TZ', 'VIRTUAL_ENV',
+              'PYTHONPATH', 'PYTHONIOENCODING', 'SLON_CREATIVE_CONFIG', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE')
+PAID_ENV = ('FAL_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'OPENROUTER_API_KEY', 'GX10_URL')
+KILL_TIMEOUT_S = 10
 TERMINAL = {'completed', 'failed', 'blocked', 'cancelled', 'timed_out', 'interrupted'}
 
 
@@ -37,13 +46,24 @@ class Service:
         if not isinstance(self.settings['max_workers'], int) or self.settings['max_workers'] > 8:
             raise APIError('invalid_settings', 'max_workers must be an integer in [1,8]')
         for name in ('allow_paid', 'fixture', 'generation_requires_paid', 'decomposition_requires_paid',
-                     'generation_resume_safe', 'decomposition_resume_safe'):
+                     'generation_resume_safe', 'decomposition_resume_safe', 'uploads_authorized'):
             if not isinstance(self.settings[name], bool):
                 raise APIError('invalid_settings', f'{name} must be a boolean')
         if self.settings['allow_paid']:
             budget = self.settings['budget_usd']
             if isinstance(budget, bool) or not isinstance(budget, (int, float)) or not math.isfinite(budget) or budget <= 0 or not isinstance(self.settings['approval_id'], str) or not self.settings['approval_id'].strip():
                 raise APIError('paid_not_authorized', 'Enabled live mode requires a positive approved budget and approval_id')
+            requests = self.settings['max_requests']
+            if isinstance(requests, bool) or not isinstance(requests, int) or requests <= 0:
+                raise APIError('paid_not_authorized', 'Enabled live mode requires max_requests (a bounded number of billable requests)')
+            for name in ('max_call_usd', 'max_job_usd'):
+                value = self.settings[name]
+                if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))
+                                          or not math.isfinite(value) or value <= 0):
+                    raise APIError('invalid_settings', f'{name} must be a positive number')
+        for name in ('planning_model', 'planning_endpoint'):
+            if self.settings[name] is not None and (not isinstance(self.settings[name], str) or not self.settings[name].strip()):
+                raise APIError('invalid_settings', f'{name} must be a non-empty string')
         for name in ('generation_callable', 'decomposition_callable', 'compositor_callable'):
             value = self.settings[name]
             if value is not None and (not isinstance(value, str) or ':' not in value):
@@ -52,6 +72,7 @@ class Service:
         self.root = self.store.root
         self.owner = uid('service')
         self.running = {}
+        self.supervision_errors = []
         self.lock = threading.RLock()
         self.stopping = threading.Event()
         self.thread = None
@@ -73,7 +94,7 @@ class Service:
         except OSError:
             self.guard.close()
             raise APIError('service_already_running', 'One backend instance may own a state directory', 409) from None
-        self.store.recover()  # no automatic replay of potentially paid work
+        self.store.recover(ambiguous=self._needs_paid)  # no automatic replay of potentially paid work (BE-028)
         (self.root / (self.owner + '.heartbeat')).touch()
         self.thread = threading.Thread(target=self._loop, name='backend-supervisor', daemon=True)
         self.thread.start()
@@ -138,16 +159,21 @@ class Service:
             raise APIError('reconciliation_required', 'Reconcile provider request IDs before retrying potentially paid work', 409)
         with self.store.db(write=True) as db:
             try:
-                db.execute("UPDATE jobs SET state='queued',error=NULL,result=NULL,lease=NULL,finished=NULL WHERE id=?", (job_id,))
+                changed = db.execute("UPDATE jobs SET state='queued',error=NULL,result=NULL,lease=NULL,finished=NULL "
+                                     "WHERE id=? AND state=? AND attempt=?", (job_id, job['state'], job['attempt'])).rowcount
             except Exception:
                 raise APIError('project_busy', 'Project already has an active job', 409) from None
+            if not changed:                                   # raced with another retry/recovery: nothing re-queued
+                raise APIError('retry_conflict', 'Job changed while retrying; reload and try again', 409)
             self.store._event(db, job_id, 'recovery', 'queued', {'attempt': job['attempt'] + 1})
         return self.store.job(job_id)
 
+    def _needs_paid(self, job):
+        return bool((job['kind'] == 'generate' and self.settings['generation_requires_paid']) or (
+            job['kind'] == 'decompose' and self.settings['decomposition_callable'] and self.settings['decomposition_requires_paid']))
+
     def _paid_blocker(self, job):
-        needs_paid = (job['kind'] == 'generate' and self.settings['generation_requires_paid']) or (
-            job['kind'] == 'decompose' and self.settings['decomposition_callable'] and self.settings['decomposition_requires_paid'])
-        if needs_paid:
+        if self._needs_paid(job):
             budget = self.settings['budget_usd']
             if not self.settings['allow_paid'] or isinstance(budget, bool) or not isinstance(budget, (int, float)) or not math.isfinite(budget) or budget <= 0 or not self.settings['approval_id']:
                 return 'paid_not_authorized'
@@ -155,26 +181,65 @@ class Service:
 
     def _loop(self):
         while not self.stopping.wait(.1):
-            (self.root / (self.owner + '.heartbeat')).touch()
             try:
-                with self.lock:
-                    for job_id, (process, deadline, log) in list(self.running.items()):
-                        if process.poll() is not None:
-                            job = self.store.job(job_id)
-                            if job['state'] == 'running':
-                                self.store.stop(job_id, 'failed', 'worker_exited')
-                            log.close()
-                            del self.running[job_id]
-                        elif time.monotonic() > deadline:
-                            self.store.stop(job_id, 'timed_out', 'deadline_exceeded')
-                            self._kill(process)
-                    for job_id in self.store.queued():
-                        if len(self.running) >= self.settings['max_workers']:
-                            break
-                        self._launch(job_id)
+                (self.root / (self.owner + '.heartbeat')).touch()
+                self.supervise_once()
+            except Exception as error:                        # supervision itself never dies
+                self._supervision_error(None, 'loop', error)
+
+    def supervise_once(self):
+        """One supervision pass. Each job is handled in isolation: a failure while reaping, timing out or
+        launching one job is recorded for that job (code only, no exception text) and never skips the
+        others (BE-006)."""
+        with self.lock:
+            for job_id, (process, deadline, log) in list(self.running.items()):
+                try:
+                    if process.poll() is not None:
+                        job = self.store.job(job_id)
+                        if job['state'] == 'running':
+                            self.store.stop(job_id, 'failed', 'worker_exited')
+                        log.close()
+                        del self.running[job_id]
+                    elif time.monotonic() > deadline:
+                        self.store.stop(job_id, 'timed_out', 'deadline_exceeded')
+                        self._kill(process)
+                except Exception as error:
+                    self._supervision_error(job_id, 'reap', error)
+            try:
+                queued = self.store.queued()
+            except Exception as error:
+                self._supervision_error(None, 'queue', error)
+                return
+            for job_id in queued:
+                if len(self.running) >= self.settings['max_workers']:
+                    break
+                try:
+                    self._launch(job_id)
+                except Exception as error:
+                    self._supervision_error(job_id, 'launch', error)
+                    try:
+                        self.store.stop(job_id, 'failed', 'supervisor_error')
+                    except Exception:
+                        pass
+
+    def _supervision_error(self, job_id, phase, error):
+        """Record a supervision failure: the type and phase only; messages may carry paths or secrets."""
+        self.supervision_errors.append({'job_id': job_id, 'phase': phase, 'error_type': type(error).__name__,
+                                        'at': time.time()})
+        del self.supervision_errors[:-100]
+        if job_id is not None:
+            try:
+                self.store.event(job_id, 'supervisor', 'error', {'phase': phase, 'error_type': type(error).__name__})
             except Exception:
-                # A per-job failure must not terminate supervision. Public errors contain codes only.
-                continue
+                pass
+
+    def worker_env(self, source=None):
+        """Allowlisted environment for a worker; credentials only when paid work is enabled (BE-009)."""
+        source = os.environ if source is None else source
+        names = WORKER_ENV + (PAID_ENV if self.settings['allow_paid'] else ())
+        env = {key: source[key] for key in names if key in source}
+        env['PYTHONDONTWRITEBYTECODE'] = '1'
+        return env
 
     def _launch(self, job_id):
         job = self.store.job(job_id)
@@ -182,25 +247,33 @@ class Service:
         if blocker:
             self.store.stop(job_id, 'blocked', blocker)
             return
-        lease = self.store.claim(job_id)
-        directory = self.root / 'jobs' / job_id
-        directory.mkdir(parents=True, exist_ok=True)
-        settings_path = directory / 'settings.json'
-        settings_path.write_text(encode(self.settings), encoding='utf-8')
-        log = (directory / f"worker-{job['attempt'] + 1}.log").open('wb')
-        args = [sys.executable, '-m', 'backend.worker', '--root', str(self.root), '--job', job_id,
-                '--lease', lease, '--owner', self.owner, '--settings', str(settings_path)]
-        env = dict(os.environ)
-        env['PYTHONDONTWRITEBYTECODE'] = '1'
-        if not self.settings['allow_paid']:
-            for key in ('FAL_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GX10_URL'):
-                env.pop(key, None)
+        spend = None
+        if self._needs_paid(job):
+            spend = (self.settings['approval_id'], self.settings['budget_usd'], self.settings['max_job_usd'])
         try:
-            process = subprocess.Popen(args, cwd=Path(__file__).resolve().parents[1], env=env,
+            lease = self.store.claim(job_id, spend=spend)
+        except APIError as error:
+            if error.code == 'budget_exhausted':
+                self.store.stop(job_id, 'blocked', 'budget_exhausted')
+            return
+        log = None
+        try:                                                  # every post-claim step is protected (BE-005)
+            job = self.store.job(job_id)
+            reservation = self.store.reservation(job_id)
+            directory = self.root / 'jobs' / job_id
+            directory.mkdir(parents=True, exist_ok=True)
+            settings_path = directory / f"settings-{job['attempt']}.json"
+            per_job = {**self.settings, 'job_budget_usd': reservation['reserved'] if reservation else None}
+            settings_path.write_text(encode(per_job), encoding='utf-8')
+            log = (directory / f"worker-{job['attempt']}.log").open('wb')
+            args = [sys.executable, '-m', 'backend.worker', '--root', str(self.root), '--job', job_id,
+                    '--lease', lease, '--owner', self.owner, '--settings', str(settings_path)]
+            process = subprocess.Popen(args, cwd=Path(__file__).resolve().parents[1], env=self.worker_env(),
                 stdout=log, stderr=log, start_new_session=os.name != 'nt',
                 creationflags=(subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW) if os.name == 'nt' else 0)
         except Exception:
-            log.close()
+            if log is not None:
+                log.close()
             self.store.stop(job_id, 'failed', 'worker_start_failed')
             return
         self.running[job_id] = (process, time.monotonic() + job['timeout_s'], log)
@@ -210,14 +283,22 @@ class Service:
         if process.poll() is not None:
             return
         if os.name == 'nt':
-            subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'], stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+            try:                                              # bounded: a hung taskkill cannot stall supervision (BE-010)
+                subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW, timeout=KILL_TIMEOUT_S)
+            except (subprocess.TimeoutExpired, OSError):
+                pass
         else:
             try:
                 os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
+            except (ProcessLookupError, PermissionError):
                 pass
         try:
             process.wait(timeout=5)
         except subprocess.TimeoutExpired:
             process.kill()
+            try:                                              # reap: never leave a zombie/handle behind
+                process.wait(timeout=KILL_TIMEOUT_S)
+            except subprocess.TimeoutExpired:
+                return False
+        return True

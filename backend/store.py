@@ -25,6 +25,28 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
 
 
+MIN_CHILD_TIMEOUT_S = 5.0      # below this a decomposition cannot even start its worker (BE-027)
+
+
+def validate_manifest(manifest):
+    """Structural invariants every stored version must satisfy (BE-019); checked inside finish()."""
+    if not isinstance(manifest, dict):
+        raise APIError('invalid_manifest', 'Manifest must be an object')
+    try:
+        encode(manifest)
+    except (TypeError, ValueError):
+        raise APIError('invalid_manifest', 'Manifest must be finite JSON') from None
+    for key in ('assets', 'layers'):
+        if key in manifest and not isinstance(manifest[key], list):
+            raise APIError('invalid_manifest', f'{key} must be a list')
+    for key in ('source_asset_id', 'preview_asset_id', 'trace_asset_id'):
+        if manifest.get(key) is not None and not isinstance(manifest[key], str):
+            raise APIError('invalid_manifest', f'{key} must be an asset id')
+    for entry in manifest.get('assets') or []:
+        if not isinstance(entry, dict) or not isinstance(entry.get('asset_id'), str):
+            raise APIError('invalid_manifest', 'Every asset entry needs an asset_id')
+
+
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,brief TEXT NOT NULL,current_version TEXT,
  created REAL NOT NULL,updated REAL NOT NULL);
@@ -43,6 +65,8 @@ CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,job_id T
  at REAL NOT NULL,stage TEXT NOT NULL,state TEXT NOT NULL,data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS idempotency(project_id TEXT NOT NULL,key TEXT NOT NULL,
  fingerprint TEXT NOT NULL,job_id TEXT NOT NULL,PRIMARY KEY(project_id,key));
+CREATE TABLE IF NOT EXISTS spend(job_id TEXT NOT NULL,attempt INTEGER NOT NULL,approval_id TEXT NOT NULL,
+ reserved REAL NOT NULL,actual REAL,created REAL NOT NULL,settled REAL,PRIMARY KEY(job_id,attempt));
 '''
 
 
@@ -224,6 +248,13 @@ class Store:
                         raise APIError('idempotency_conflict', 'Idempotency key was used for a different request', 409)
                     return prior['job_id']
             job_id = uid('j')
+            if request.get('kind') == 'generate' and 'references' not in request:
+                # admission snapshot (BE-032): the job uses exactly the references registered now, by id+hash;
+                # a reference added or replaced after enqueue cannot change what this job sends
+                request = {**request, 'references': [
+                    {'asset_id': row['id'], 'sha256': row['sha256']}
+                    for row in db.execute('SELECT id,sha256,metadata FROM assets WHERE project_id=? ORDER BY created,id', (project_id,))
+                    if json.loads(row['metadata']).get('role') == 'reference']}
             try:
                 db.execute('INSERT INTO jobs(id,project_id,kind,state,request,base_version,created,timeout_s) VALUES(?,?,?,?,?,?,?,?)',
                     (job_id, project_id, request['kind'], 'queued', encode(request),
@@ -251,25 +282,68 @@ class Store:
             return [dict(row) | {'data': json.loads(row['data'])} for row in db.execute(
                 'SELECT * FROM events WHERE job_id=? AND seq>? ORDER BY seq LIMIT 500', (job_id, after))]
 
-    def claim(self, job_id):
+    def claim(self, job_id, *, spend=None):
+        """Claim a queued job. `spend=(approval_id, approved_usd, cap_usd)` reserves this attempt's share of
+        the approval in the same transaction (BE-008): reserved = min(cap, approved - already charged), where
+        a job's charge is its settled actual spend or, while unknown, its whole reservation. Nothing left ->
+        APIError budget_exhausted and the job is not claimed."""
         lease = uid('lease')
         with self.db(write=True) as db:
+            reserved = None
+            if spend is not None:
+                approval_id, approved, cap = spend
+                charged = db.execute('SELECT COALESCE(SUM(COALESCE(actual,reserved)),0) FROM spend WHERE approval_id=?',
+                                     (approval_id,)).fetchone()[0]
+                reserved = min(float(cap) if cap is not None else float('inf'), float(approved) - float(charged))
+                if not reserved > 0:
+                    raise APIError('budget_exhausted', 'The approved budget is fully reserved or spent', 409)
             changed = db.execute("UPDATE jobs SET state='running',lease=?,started=?,attempt=attempt+1 WHERE id=? AND state='queued'",
                                  (lease, time.time(), job_id)).rowcount
             if not changed:
                 raise APIError('job_not_queued', 'Job cannot be started', 409)
-            self._event(db, job_id, 'worker', 'running', {})
+            if reserved is not None:
+                attempt = db.execute('SELECT attempt FROM jobs WHERE id=?', (job_id,)).fetchone()[0]
+                db.execute('INSERT INTO spend(job_id,attempt,approval_id,reserved,created) VALUES(?,?,?,?,?)',
+                           (job_id, attempt, approval_id, reserved, time.time()))
+            self._event(db, job_id, 'worker', 'running', {'reserved_usd': reserved} if reserved is not None else {})
         return lease
+
+    def lease(self, job_id):
+        """(state, lease) of a job, read directly (the public job view hides the lease)."""
+        with self.db() as db:
+            row = db.execute('SELECT state,lease FROM jobs WHERE id=?', (job_id,)).fetchone()
+        return (row['state'], row['lease']) if row else (None, None)
+
+    def reservation(self, job_id):
+        """This job's current-attempt reservation (None when the attempt is not paid)."""
+        with self.db() as db:
+            row = db.execute('SELECT s.* FROM spend s JOIN jobs j ON j.id=s.job_id AND j.attempt=s.attempt WHERE s.job_id=?',
+                             (job_id,)).fetchone()
+            return dict(row) if row else None
+
+    def spend_summary(self, approval_id):
+        with self.db() as db:
+            rows = [dict(r) for r in db.execute('SELECT * FROM spend WHERE approval_id=? ORDER BY created', (approval_id,))]
+        return {'approval_id': approval_id, 'charged_usd': sum(r['actual'] if r['actual'] is not None else r['reserved'] for r in rows),
+                'unsettled_jobs': [r['job_id'] for r in rows if r['actual'] is None], 'entries': rows}
 
     def _assert_lease(self, db, job_id, lease):
         row = db.execute('SELECT state,lease FROM jobs WHERE id=?', (job_id,)).fetchone()
         if row is None or row['state'] != 'running' or row['lease'] != lease:
             raise APIError('job_inactive', 'Job was cancelled, timed out or recovered', 409)
 
-    def finish(self, job_id, lease, *, state='completed', result=None, error=None, manifest=None):
+    def finish(self, job_id, lease, *, state='completed', result=None, error=None, manifest=None, spend_usd=None):
         with self.db(write=True) as db:
             self._assert_lease(db, job_id, lease)
             job = db.execute('SELECT * FROM jobs WHERE id=?', (job_id,)).fetchone()
+            if manifest is not None:
+                validate_manifest(manifest)                   # inside the transaction (BE-019)
+            if spend_usd is not None:
+                # settle only a known, finite spend; an unknown one stays charged at the reservation (BE-008)
+                if isinstance(spend_usd, bool) or not isinstance(spend_usd, (int, float)) or not math.isfinite(spend_usd) or spend_usd < 0:
+                    raise APIError('invalid_spend', 'Reported spend must be a finite non-negative number')
+                db.execute('UPDATE spend SET actual=?,settled=? WHERE job_id=? AND attempt=? AND actual IS NULL',
+                           (float(spend_usd), time.time(), job_id, job['attempt']))
             if manifest is not None:
                 current = db.execute('SELECT current_version FROM projects WHERE id=?', (job['project_id'],)).fetchone()[0]
                 activate = current == job['base_version']
@@ -279,11 +353,19 @@ class Store:
                        (state, encode(result) if result is not None else None, encode(error) if error else None, time.time(), job_id))
             self._event(db, job_id, 'job', state, {'result': result, 'error': error})
             if job['kind'] in ('generate', 'ingest') and state == 'completed' and manifest is not None:
+                # the follow-up decomposition gets what is left of the workflow's own time, never a fresh
+                # full timeout; too little left -> no child job, recorded (BE-027)
+                remaining = float(job['timeout_s']) - (time.time() - (job['started'] or job['created']))
+                if remaining < MIN_CHILD_TIMEOUT_S:
+                    result['decomposition_skipped'] = {'code': 'insufficient_time', 'remaining_s': round(max(remaining, 0), 1)}
+                    db.execute('UPDATE jobs SET result=? WHERE id=?', (encode(result), job_id))
+                    self._event(db, job_id, 'queue', 'skipped', {'child': 'decompose', 'code': 'insufficient_time'})
+                    return
                 child = uid('j')
                 request = {'kind': 'decompose', 'base_version': version_id,
-                           'source_asset_id': result['source_asset_id'], 'timeout_s': job['timeout_s']}
+                           'source_asset_id': result['source_asset_id'], 'timeout_s': remaining}
                 db.execute('INSERT INTO jobs(id,project_id,kind,state,request,base_version,created,timeout_s) VALUES(?,?,?,?,?,?,?,?)',
-                    (child, job['project_id'], 'decompose', 'queued', encode(request), version_id, time.time(), job['timeout_s']))
+                    (child, job['project_id'], 'decompose', 'queued', encode(request), version_id, time.time(), remaining))
                 result['decomposition_job_id'] = child
                 db.execute('UPDATE jobs SET result=? WHERE id=?', (encode(result), job_id))
                 self._event(db, child, 'queue', 'queued', {'trigger': job['kind'] + '_completed', 'parent_job_id': job_id})
@@ -309,9 +391,19 @@ class Store:
         with self.db() as db:
             return [row[0] for row in db.execute("SELECT id FROM jobs WHERE state='queued' ORDER BY created")]
 
-    def recover(self):
+    def recover(self, ambiguous=None):
+        """Restart recovery (BE-028). Queued jobs never started, so they stay queued (their launch still
+        passes the paid gate and the ledger). Running jobs are interrupted: a local job with
+        `service_restarted` (safe to retry), a job that may have reached a paid provider with
+        `reconciliation_required` (its provider requests must be reconciled before any retry).
+        `ambiguous(job) -> bool` decides which; by default generate/decompose are treated as possibly paid.
+        Returns the interrupted job ids."""
+        ambiguous = ambiguous or (lambda job: job['kind'] in ('generate', 'decompose'))
         with self.db() as db:
-            ids = [row[0] for row in db.execute("SELECT id FROM jobs WHERE state IN ('queued','running')")]
-        for job_id in ids:
-            self.stop(job_id, 'interrupted', 'service_restarted')
-        return ids
+            rows = [dict(row) for row in db.execute("SELECT * FROM jobs WHERE state='running'")]
+        interrupted = []
+        for job in rows:
+            code = 'reconciliation_required' if ambiguous(job) else 'service_restarted'
+            if self.stop(job['id'], 'interrupted', code):
+                interrupted.append(job['id'])
+        return interrupted
