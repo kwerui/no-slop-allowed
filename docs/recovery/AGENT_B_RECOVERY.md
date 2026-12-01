@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: OPEN=80, PARTIAL=7, VERIFIED=23.
+Status totals: LIMITATION=1, OPEN=75, PARTIAL=9, VERIFIED=25.
 
 ## Checkpoints
 
@@ -89,6 +89,16 @@ Tested source SHA: `0b0a358d2503c2922996597c8ac2c13803052f14`. Result: **98 rend
 - Renderer now consumes Core run_bounded, preserves CompletedProcess compatibility and reports unreaped work.
 - pytest rendering/tests tests/test_production_rendering.py -q; actual bounded local FFmpeg encoding, decoding and audio QC included.
 
+### W5 executable offline pilot and verified public API input schemas
+
+Tested source SHA: `79bbcc8b18f4bca2b8af6be2c26584325e31584a`. Result: **251 tests passed in 54.53s; 12 pilot tests passed separately**.
+- CLI: python -m creative.experiments.run_flower_pilot --dry-run --out <report.json>; no provider instantiated.
+- Offline mode: six explicit fake submissions, two shared generated-keyframe placeholders and four motion placeholders; no real inference or external transfer.
+- Both preserved cuts: 14 seconds, 336 frames, 640x360; sha256 da8e72c3019bedc50086e27ad4da672dec6a751e76ae6ff75a164b90e2c492b5. Identical hashes are expected because the same filmed fixture is returned for both routes. No comparative model score exists.
+- Stable local artifacts and actual QC are recorded in docs/recovery/agent_b_evidence/W5_OFFLINE_PILOT.json. Two extracted frames at 1.5s and 8.5s were visually inspected; no listening claim.
+- Public OpenAPI raw response hashes: FLUX 9a60ad1d07028484b03a6a05327137d48f6f1da5ba3f30b7f21bcb29a1b76caa; Kling d761a21e557c9989e0d50e0b8770fea74707907bed3af1986e2c97a2ea4f05ec; H3 d513415a9b05f3af280f46c08870d82f205fe7fbd38ec8201f22d22585713710.
+- Proposed real total maximum remains unknown. Historical $3 is not authorization. Live prerequisites and exact complete-action evidence are recorded in the specification and README.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -100,16 +110,16 @@ Tested source SHA: `0b0a358d2503c2922996597c8ac2c13803052f14`. Result: **98 rend
 | CR-001 | VERIFIED | `creative/production.py:124` | No paid model capability or artistic improvement claimed. Cache invalidation is conservative when any plan requirement changes. |
 | CR-002 | OPEN | `creative/animatic.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-003 | PARTIAL | `creative/media.py:24` | Production and renderer now use W1 helpers. Cancellation cannot terminate Python threads; residual work is tracked by Core. Offline reference-edit fixture preparation still performs local authored audio synthesis synchronously. |
-| CR-004 | OPEN | `creative/experiments/prepare_flower_pilot.py` (line unverified) | Current source anchor and applicability require verification |
-| CR-005 | OPEN | `creative/experiments/prepare_flower_pilot.py` (line unverified) | Current source anchor and applicability require verification |
-| CR-006 | PARTIAL | `creative/experiments/round2-flower-pilot.json:127` | Spec already distinguishes evaluator invocations from provider calls; executable worst-case enumeration remains open. |
+| CR-004 | VERIFIED | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
+| CR-005 | VERIFIED | `creative/experiments/prepare_flower_pilot.py:13` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
+| CR-006 | PARTIAL | `creative/experiments/run_flower_pilot.py:46` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
 | CR-007 | VERIFIED | `creative/media.py:140` | HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed. |
 | CR-008 | PARTIAL | `creative/media.py:105` | Renderer process-tree helper adaptation remains outstanding; small synchronous cache reads remain. |
 | CR-009 | VERIFIED | `creative/media.py:140` | HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed. |
 | CR-010 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-011 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-012 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
-| CR-013 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-013 | PARTIAL | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
 | CR-014 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-015 | VERIFIED | `creative/planning.py:333` | Real generated visual quality remains unmeasured. |
 | CR-016 | OPEN | `creative/planning_examples.py` (line unverified) | Current source anchor and applicability require verification |
@@ -123,11 +133,11 @@ Tested source SHA: `0b0a358d2503c2922996597c8ac2c13803052f14`. Result: **98 rend
 | CR-024 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-025 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-026 | PARTIAL | `creative/production.py:543` | Full-cut protection/approval and audio-only repair remain outstanding. |
-| CR-027 | OPEN | `creative/reference_edit.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-027 | PARTIAL | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
 | CR-028 | OPEN | `creative/research.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-029 | VERIFIED | `creative/research.py:22` | Approved source discovery is still bounded supplied-source collection, not autonomous discovery. |
 | CR-030 | OPEN | `creative/routes.py` (line unverified) | Current source anchor and applicability require verification |
-| CR-031 | OPEN | `creative/routes.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-031 | LIMITATION | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
 | REN-NEW-001 | OPEN | `rendering/api.py` (line unverified) | Current source anchor and applicability require verification |
 | REN-NEW-002 | VERIFIED | `rendering/probe.py:113` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-003 | VERIFIED | `rendering/probe.py:102` | No live-model quality claim. Other renderer observations retain separate statuses. |
@@ -256,15 +266,35 @@ Current source: `creative/media.py:24`. Implementation commit: `0b0a358d2503c292
 - Actual result: 211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension. Renderer W1 package: 98 actual/unit renderer and production-rendering tests passed in 131.08s.
 - Remaining: Production and renderer now use W1 helpers. Cancellation cannot terminate Python threads; residual work is tracked by Core. Offline reference-edit fixture preparation still performs local authored audio synthesis synchronously.
 
+### CR-004 — VERIFIED
+
+Current source: `creative/experiments/run_flower_pilot.py:111`. Implementation commit: `79bbcc8b18f4bca2b8af6be2c26584325e31584a`.
+- Reproduction: CR-005 reproduced before the fix: preparation wrote reference URIs for creative/fixtures despite writing the bytes into a different requested directory.; Actual CLI dry-run wrote six enumerated requests, requiring shared keyframes before four matched motion requests.; Offline fake transport submitted six requests through one W1 Gateway and produced two actual 336-frame, 14-second, 640x360 local cuts. Shared anchor hashes were preserved.; Public OpenAPI schemas retrieved without authentication/inference; full-response hashes recorded in creative/fixtures/provider-schema-snapshot.json.
+- Root cause: Experiment was a specification without an executable control-flow runner; reference paths assumed one machine layout; API support/pricing evidence was insufficiently bound to actual inputs.
+- Implementation: Executable dry-run/offline-only runner consumes the existing production executor, Core configuration/gateway/deadline/journal and renderer. Explicit path bases and source hashes. Paid generation arguments validated against recorded public schemas; unknown paid routes refused. Stale H3 cost removed.
+- Regression: `tests/test_creative_pilot.py`, `tests/test_creative_production.py`
+- Actual result: 251 production/planning/I-O/pilot/rendering and W1/W2 integration tests passed in 54.53s; pilot-specific 12 passed in 23.21s.
+- Remaining: No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0.
+
+### CR-005 — VERIFIED
+
+Current source: `creative/experiments/prepare_flower_pilot.py:13`. Implementation commit: `79bbcc8b18f4bca2b8af6be2c26584325e31584a`.
+- Reproduction: CR-005 reproduced before the fix: preparation wrote reference URIs for creative/fixtures despite writing the bytes into a different requested directory.; Actual CLI dry-run wrote six enumerated requests, requiring shared keyframes before four matched motion requests.; Offline fake transport submitted six requests through one W1 Gateway and produced two actual 336-frame, 14-second, 640x360 local cuts. Shared anchor hashes were preserved.; Public OpenAPI schemas retrieved without authentication/inference; full-response hashes recorded in creative/fixtures/provider-schema-snapshot.json.
+- Root cause: Experiment was a specification without an executable control-flow runner; reference paths assumed one machine layout; API support/pricing evidence was insufficiently bound to actual inputs.
+- Implementation: Executable dry-run/offline-only runner consumes the existing production executor, Core configuration/gateway/deadline/journal and renderer. Explicit path bases and source hashes. Paid generation arguments validated against recorded public schemas; unknown paid routes refused. Stale H3 cost removed.
+- Regression: `tests/test_creative_pilot.py`, `tests/test_creative_production.py`
+- Actual result: 251 production/planning/I-O/pilot/rendering and W1/W2 integration tests passed in 54.53s; pilot-specific 12 passed in 23.21s.
+- Remaining: No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0.
+
 ### CR-006 — PARTIAL
 
-Current source: `creative/experiments/round2-flower-pilot.json:127`. Implementation commit: `ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945`.
-- Reproduction: Reviewed current source and existing regression suite at ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945
-- Root cause: Part of the baseline observation was addressed after the recorded audit head; remaining behavior still needs the new contract/runner.
-- Implementation: Existing ac69a8f behavior retained; no closure claimed.
-- Regression: `tests/test_creative_production.py`
-- Actual result: 50 production tests passed within the 175-test W0 suite
-- Remaining: Spec already distinguishes evaluator invocations from provider calls; executable worst-case enumeration remains open.
+Current source: `creative/experiments/run_flower_pilot.py:46`. Implementation commit: `79bbcc8b18f4bca2b8af6be2c26584325e31584a`.
+- Reproduction: CR-005 reproduced before the fix: preparation wrote reference URIs for creative/fixtures despite writing the bytes into a different requested directory.; Actual CLI dry-run wrote six enumerated requests, requiring shared keyframes before four matched motion requests.; Offline fake transport submitted six requests through one W1 Gateway and produced two actual 336-frame, 14-second, 640x360 local cuts. Shared anchor hashes were preserved.; Public OpenAPI schemas retrieved without authentication/inference; full-response hashes recorded in creative/fixtures/provider-schema-snapshot.json.
+- Root cause: Experiment was a specification without an executable control-flow runner; reference paths assumed one machine layout; API support/pricing evidence was insufficiently bound to actual inputs.
+- Implementation: Executable dry-run/offline-only runner consumes the existing production executor, Core configuration/gateway/deadline/journal and renderer. Explicit path bases and source hashes. Paid generation arguments validated against recorded public schemas; unknown paid routes refused. Stale H3 cost removed.
+- Regression: `tests/test_creative_pilot.py`, `tests/test_creative_production.py`
+- Actual result: 251 production/planning/I-O/pilot/rendering and W1/W2 integration tests passed in 54.53s; pilot-specific 12 passed in 23.21s.
+- Remaining: No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0.
 
 ### CR-007 — VERIFIED
 
@@ -295,6 +325,16 @@ Current source: `creative/media.py:140`. Implementation commit: `c09da776f7e5a9a
 - Regression: `tests/test_creative_io.py`, `tests/test_creative_production.py`
 - Actual result: 211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension.
 - Remaining: HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed.
+
+### CR-013 — PARTIAL
+
+Current source: `creative/experiments/run_flower_pilot.py:111`. Implementation commit: `79bbcc8b18f4bca2b8af6be2c26584325e31584a`.
+- Reproduction: CR-005 reproduced before the fix: preparation wrote reference URIs for creative/fixtures despite writing the bytes into a different requested directory.; Actual CLI dry-run wrote six enumerated requests, requiring shared keyframes before four matched motion requests.; Offline fake transport submitted six requests through one W1 Gateway and produced two actual 336-frame, 14-second, 640x360 local cuts. Shared anchor hashes were preserved.; Public OpenAPI schemas retrieved without authentication/inference; full-response hashes recorded in creative/fixtures/provider-schema-snapshot.json.
+- Root cause: Experiment was a specification without an executable control-flow runner; reference paths assumed one machine layout; API support/pricing evidence was insufficiently bound to actual inputs.
+- Implementation: Executable dry-run/offline-only runner consumes the existing production executor, Core configuration/gateway/deadline/journal and renderer. Explicit path bases and source hashes. Paid generation arguments validated against recorded public schemas; unknown paid routes refused. Stale H3 cost removed.
+- Regression: `tests/test_creative_pilot.py`, `tests/test_creative_production.py`
+- Actual result: 251 production/planning/I-O/pilot/rendering and W1/W2 integration tests passed in 54.53s; pilot-specific 12 passed in 23.21s.
+- Remaining: No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0.
 
 ### CR-015 — VERIFIED
 
@@ -356,6 +396,16 @@ Current source: `creative/production.py:543`. Implementation commit: `9bb293e873
 - Actual result: 237 planning/production/I-O/rendering and W1/W2 contract tests passed in 35.15s. Real repair alone passed in 11.43s.
 - Remaining: Full-cut protection/approval and audio-only repair remain outstanding.
 
+### CR-027 — PARTIAL
+
+Current source: `creative/experiments/run_flower_pilot.py:111`. Implementation commit: `79bbcc8b18f4bca2b8af6be2c26584325e31584a`.
+- Reproduction: CR-005 reproduced before the fix: preparation wrote reference URIs for creative/fixtures despite writing the bytes into a different requested directory.; Actual CLI dry-run wrote six enumerated requests, requiring shared keyframes before four matched motion requests.; Offline fake transport submitted six requests through one W1 Gateway and produced two actual 336-frame, 14-second, 640x360 local cuts. Shared anchor hashes were preserved.; Public OpenAPI schemas retrieved without authentication/inference; full-response hashes recorded in creative/fixtures/provider-schema-snapshot.json.
+- Root cause: Experiment was a specification without an executable control-flow runner; reference paths assumed one machine layout; API support/pricing evidence was insufficiently bound to actual inputs.
+- Implementation: Executable dry-run/offline-only runner consumes the existing production executor, Core configuration/gateway/deadline/journal and renderer. Explicit path bases and source hashes. Paid generation arguments validated against recorded public schemas; unknown paid routes refused. Stale H3 cost removed.
+- Regression: `tests/test_creative_pilot.py`, `tests/test_creative_production.py`
+- Actual result: 251 production/planning/I-O/pilot/rendering and W1/W2 integration tests passed in 54.53s; pilot-specific 12 passed in 23.21s.
+- Remaining: No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0.
+
 ### CR-029 — VERIFIED
 
 Current source: `creative/research.py:22`. Implementation commit: `03a551107ceba002cae72e624a1698eb4c0146ab`.
@@ -365,6 +415,16 @@ Current source: `creative/research.py:22`. Implementation commit: `03a551107ceba
 - Regression: `tests/test_creative_production.py`
 - Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
 - Remaining: Approved source discovery is still bounded supplied-source collection, not autonomous discovery.
+
+### CR-031 — LIMITATION
+
+Current source: `creative/experiments/run_flower_pilot.py:111`. Implementation commit: `79bbcc8b18f4bca2b8af6be2c26584325e31584a`.
+- Reproduction: CR-005 reproduced before the fix: preparation wrote reference URIs for creative/fixtures despite writing the bytes into a different requested directory.; Actual CLI dry-run wrote six enumerated requests, requiring shared keyframes before four matched motion requests.; Offline fake transport submitted six requests through one W1 Gateway and produced two actual 336-frame, 14-second, 640x360 local cuts. Shared anchor hashes were preserved.; Public OpenAPI schemas retrieved without authentication/inference; full-response hashes recorded in creative/fixtures/provider-schema-snapshot.json.
+- Root cause: Experiment was a specification without an executable control-flow runner; reference paths assumed one machine layout; API support/pricing evidence was insufficiently bound to actual inputs.
+- Implementation: Executable dry-run/offline-only runner consumes the existing production executor, Core configuration/gateway/deadline/journal and renderer. Explicit path bases and source hashes. Paid generation arguments validated against recorded public schemas; unknown paid routes refused. Stale H3 cost removed.
+- Regression: `tests/test_creative_pilot.py`, `tests/test_creative_production.py`
+- Actual result: 251 production/planning/I-O/pilot/rendering and W1/W2 integration tests passed in 54.53s; pilot-specific 12 passed in 23.21s.
+- Remaining: No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0.
 
 ### REN-NEW-002 — VERIFIED
 
@@ -505,4 +565,24 @@ Current source: `frontend/src/editor-scene.js:63`. Implementation commit: `adac9
 - Regression: `frontend/tests/editor-scene.test.mjs`, `frontend/tests/browser/editor.spec.js`
 - Actual result: 40 Node client/editor tests passed; exact adac972 browser suite 10 passed in 34.7s.
 - Remaining: Concurrent media seek/audio synchronization still needs review; canonical Backend graph mapping awaits W6.
+
+## Additional findings (original 110 IDs unchanged)
+
+### B-NEW-001 — VERIFIED
+
+Current source: `creative/production.py:137`. Commit: `9bb293e8730af5c718a2de1e3d63c2e164fc5218`.
+- Root cause: A sampled CheckResult.time_s was treated as a complete action interval and could authorize trimming away the actual action.
+- Implementation: Only explicit observed.action_range_s can authorize a crop; require subject and camera ranges when both are mandatory. No crop preserves the entire original interval.
+- Regression: `tests/test_creative_production.py::test_cr_complete_action_cannot_be_inferred_from_sampled_time_range`
+- Actual result: Reproduced before fix; passed after fix in 237-test checkpoint.
+- Remaining: Agent A must supply verified complete action ranges for real crops; sampled-frame judgements remain insufficient.
+
+### B-NEW-002 — VERIFIED
+
+Current source: `creative/routes.py:38`. Commit: `79bbcc8b18f4bca2b8af6be2c26584325e31584a`.
+- Root cause: Stored H3 Max 768P five-second cost bound was $0.15. Public fal guidance inspected 2026-12-01 lists $0.08 per output second, contradicting the old $0.03/second assumption. Actual account billing was not executed or measured.
+- Implementation: Remove the stale numeric admission bound from the route/spec. Retain unknown total exposure and $0 authorization; Core W2 refuses the unpriced production request.
+- Regression: `tests/test_creative_pilot.py::test_stale_h3_price_cannot_authorize_production`
+- Actual result: Passed within the 251-test checkpoint. Source: https://fal.ai/learn/tools/how-to-generate-ai-videos-with-an-api (updated 2026-10-18, inspected 2026-12-01).
+- Remaining: Verified account-specific maximum charges including possible output overrun and evaluation remain unavailable.
 

@@ -36,6 +36,14 @@ def main():
             '- Regression: '+', '.join('`'+p+'`' for p in row['regression_test_paths']),
             '- Actual result: '+row['actual_test_result'],
             '- Remaining: '+row['remaining_limitation'],'']
+    if data.get('new_findings'):
+        lines += ['## Additional findings (original 110 IDs unchanged)','']
+        for item in data['new_findings']:
+            lines += [f"### {item['id']} — {item['status']}",'',
+                f"Current source: `{item['current_file']}:{item['current_line']}`. Commit: `{item.get('commit_sha')}`.",
+                '- Root cause: '+item['root_cause'],'- Implementation: '+item['implementation'],
+                '- Regression: `'+item['regression_test_path']+'`',
+                '- Actual result: '+item['actual_result'],'- Remaining: '+item['remaining_limitation'],'']
     (folder/'AGENT_B_RECOVERY.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
 
 
