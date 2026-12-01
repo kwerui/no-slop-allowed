@@ -154,14 +154,14 @@
         "Added fault injection for interrupted/invalid JSON publication, hash-mismatched copies, worker cap, disallowed protocols and paid-classified fake local results."
       ],
       "root_cause": "Creative media/process operations bypassed published W1 helpers; provider local filenames were implicitly trusted; cache writes replaced valid data directly.",
-      "implementation": "Consume core.modules.call, core.procs.run_bounded, core.fetch.fetch and core.fileops for capped tracked workers, streamed/hash-verified atomic files and explicit offline-only local fixture roots.",
+      "implementation": "Consume core.modules.call, core.procs.run_bounded, core.fetch.fetch and core.fileops for capped tracked workers, streamed/hash-verified atomic files and explicit offline-only local fixture roots. Renderer FFmpeg calls now also use W1 process-tree execution and active Core stage deadlines.",
       "regression_test_paths": [
         "tests/test_creative_io.py",
         "tests/test_creative_production.py"
       ],
-      "actual_test_result": "211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension.",
-      "commit_sha": "c09da776f7e5a9aa81fa2bcbf82ad704051ffb90",
-      "remaining_limitation": "Renderer process-tree helper adaptation remains outstanding; small synchronous cache reads remain."
+      "actual_test_result": "211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension. Renderer W1 package: 98 actual/unit renderer and production-rendering tests passed in 131.08s.",
+      "commit_sha": "0b0a358d2503c2922996597c8ac2c13803052f14",
+      "remaining_limitation": "Production and renderer now use W1 helpers. Cancellation cannot terminate Python threads; residual work is tracked by Core. Offline reference-edit fixture preparation still performs local authored audio synthesis synchronously."
     },
     {
       "id": "CR-004",
@@ -968,7 +968,7 @@
       "regression_test_paths": [
         "rendering/tests/test_recovery.py"
       ],
-      "actual_test_result": "37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s",
+      "actual_test_result": "37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s Shared Core deadline/process-tree integration: 98 passed in 131.08s.",
       "commit_sha": "7a60f8537ae9a8ae8ff5dc120844d6c1e4629082",
       "remaining_limitation": "No live-model quality claim. Other renderer observations retain separate statuses."
     },
@@ -1498,7 +1498,7 @@
       "status": "VERIFIED",
       "baseline_source": "`frontend/src/editor-scene.js:53–58`",
       "current_file": "frontend/src/editor-scene.js",
-      "current_line": 105,
+      "current_line": 101,
       "observation": "Mask index clamped to last frame.",
       "required_change": "Exact source-time mask match; explicit held source/mask only.",
       "acceptance": "Missing mask cannot silently reuse stale position.",
@@ -1540,7 +1540,7 @@
       "status": "VERIFIED",
       "baseline_source": "`frontend/src/editor-scene.js:5–6`",
       "current_file": "frontend/src/editor-scene.js",
-      "current_line": 5,
+      "current_line": 17,
       "observation": "Unbounded image cache; rejected promises retained.",
       "required_change": "Size-aware LRU, dispose and remove failed entries.",
       "acceptance": "Failed load retryable; long clip cache bounded.",
@@ -1618,7 +1618,7 @@
       "status": "VERIFIED",
       "baseline_source": "`frontend/src/editor-scene.js:47–60`",
       "current_file": "frontend/src/editor-scene.js",
-      "current_line": 84,
+      "current_line": 83,
       "observation": "Async error after context.save skips restore.",
       "required_change": "try/finally around Canvas state; isolate layer failure.",
       "acceptance": "Failed mask load does not corrupt subsequent transform.",
@@ -1786,7 +1786,7 @@
       "status": "PARTIAL",
       "baseline_source": "`frontend/src/editor.js:183–185`",
       "current_file": "frontend/src/editor-scene.js",
-      "current_line": 66,
+      "current_line": 63,
       "observation": "Stale async draw can mismatch playhead.",
       "required_change": "Frame/revision token and discard stale draw output.",
       "acceptance": "Fast seek cannot display obsolete frame as current.",
@@ -2243,6 +2243,16 @@
         "Existing Core mandatory provenance gate rejects the declared diagnostic degradation; no policy thresholds changed.",
         "A legitimate intentionally static concept built through ordinary to_plan is not marked diagnostic merely for being still or graphical.",
         "Unpriced production planning remains blocked with an explicit retained reason; no spending occurred."
+      ]
+    },
+    {
+      "package": "Renderer consumes W1 process-tree executor",
+      "tested_sha": "0b0a358d2503c2922996597c8ac2c13803052f14",
+      "result": "98 renderer/production-rendering tests passed in 131.08s",
+      "evidence": [
+        "Two new pre-fix tests reproduced shared process/deadline bypass.",
+        "Renderer now consumes Core run_bounded, preserves CompletedProcess compatibility and reports unreaped work.",
+        "pytest rendering/tests tests/test_production_rendering.py -q; actual bounded local FFmpeg encoding, decoding and audio QC included."
       ]
     }
   ],

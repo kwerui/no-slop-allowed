@@ -82,6 +82,13 @@ Tested source SHA: `2e3349ffd7327e2c9b5f1f2d77cb86dfa05a611e`. Result: **115 off
 - A legitimate intentionally static concept built through ordinary to_plan is not marked diagnostic merely for being still or graphical.
 - Unpriced production planning remains blocked with an explicit retained reason; no spending occurred.
 
+### Renderer consumes W1 process-tree executor
+
+Tested source SHA: `0b0a358d2503c2922996597c8ac2c13803052f14`. Result: **98 renderer/production-rendering tests passed in 131.08s**.
+- Two new pre-fix tests reproduced shared process/deadline bypass.
+- Renderer now consumes Core run_bounded, preserves CompletedProcess compatibility and reports unreaped work.
+- pytest rendering/tests tests/test_production_rendering.py -q; actual bounded local FFmpeg encoding, decoding and audio QC included.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -92,7 +99,7 @@ Tested source SHA: `2e3349ffd7327e2c9b5f1f2d77cb86dfa05a611e`. Result: **115 off
 | AG-008 | OPEN | `agent/planner.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-001 | VERIFIED | `creative/production.py:124` | No paid model capability or artistic improvement claimed. Cache invalidation is conservative when any plan requirement changes. |
 | CR-002 | OPEN | `creative/animatic.py` (line unverified) | Current source anchor and applicability require verification |
-| CR-003 | PARTIAL | `creative/media.py:24` | Renderer process-tree helper adaptation remains outstanding; small synchronous cache reads remain. |
+| CR-003 | PARTIAL | `creative/media.py:24` | Production and renderer now use W1 helpers. Cancellation cannot terminate Python threads; residual work is tracked by Core. Offline reference-edit fixture preparation still performs local authored audio synthesis synchronously. |
 | CR-004 | OPEN | `creative/experiments/prepare_flower_pilot.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-005 | OPEN | `creative/experiments/prepare_flower_pilot.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-006 | PARTIAL | `creative/experiments/round2-flower-pilot.json:127` | Spec already distinguishes evaluator invocations from provider calls; executable worst-case enumeration remains open. |
@@ -161,13 +168,13 @@ Tested source SHA: `2e3349ffd7327e2c9b5f1f2d77cb86dfa05a611e`. Result: **115 off
 | FE-021 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-022 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-023 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-024 | VERIFIED | `frontend/src/editor-scene.js:105` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
+| FE-024 | VERIFIED | `frontend/src/editor-scene.js:101` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
 | FE-025 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-026 | VERIFIED | `frontend/src/editor-scene.js:5` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
+| FE-026 | VERIFIED | `frontend/src/editor-scene.js:17` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
 | FE-027 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-028 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-029 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-030 | VERIFIED | `frontend/src/editor-scene.js:84` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
+| FE-030 | VERIFIED | `frontend/src/editor-scene.js:83` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
 | FE-031 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-032 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-033 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
@@ -176,7 +183,7 @@ Tested source SHA: `2e3349ffd7327e2c9b5f1f2d77cb86dfa05a611e`. Result: **115 off
 | FE-036 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-037 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-038 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-039 | PARTIAL | `frontend/src/editor-scene.js:66` | Concurrent media seek/audio synchronization still needs review; canonical Backend graph mapping awaits W6. |
+| FE-039 | PARTIAL | `frontend/src/editor-scene.js:63` | Concurrent media seek/audio synchronization still needs review; canonical Backend graph mapping awaits W6. |
 | FE-040 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-041 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-042 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
@@ -241,13 +248,13 @@ Current source: `creative/production.py:124`. Implementation commit: `9bb293e873
 
 ### CR-003 — PARTIAL
 
-Current source: `creative/media.py:24`. Implementation commit: `c09da776f7e5a9aa81fa2bcbf82ad704051ffb90`.
+Current source: `creative/media.py:24`. Implementation commit: `0b0a358d2503c2922996597c8ac2c13803052f14`.
 - Reproduction: Three new regressions failed at c3e4144 before the fix: arbitrary local result accepted, buffered media fetch used, shared process helper bypassed.; Added fault injection for interrupted/invalid JSON publication, hash-mismatched copies, worker cap, disallowed protocols and paid-classified fake local results.
 - Root cause: Creative media/process operations bypassed published W1 helpers; provider local filenames were implicitly trusted; cache writes replaced valid data directly.
-- Implementation: Consume core.modules.call, core.procs.run_bounded, core.fetch.fetch and core.fileops for capped tracked workers, streamed/hash-verified atomic files and explicit offline-only local fixture roots.
+- Implementation: Consume core.modules.call, core.procs.run_bounded, core.fetch.fetch and core.fileops for capped tracked workers, streamed/hash-verified atomic files and explicit offline-only local fixture roots. Renderer FFmpeg calls now also use W1 process-tree execution and active Core stage deadlines.
 - Regression: `tests/test_creative_io.py`, `tests/test_creative_production.py`
-- Actual result: 211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension.
-- Remaining: Renderer process-tree helper adaptation remains outstanding; small synchronous cache reads remain.
+- Actual result: 211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension. Renderer W1 package: 98 actual/unit renderer and production-rendering tests passed in 131.08s.
+- Remaining: Production and renderer now use W1 helpers. Cancellation cannot terminate Python threads; residual work is tracked by Core. Offline reference-edit fixture preparation still performs local authored audio synthesis synchronously.
 
 ### CR-006 — PARTIAL
 
@@ -416,7 +423,7 @@ Current source: `rendering/trace.py:44`. Implementation commit: `7a60f8537ae9a8a
 - Root cause: A truthiness check interpreted timeout zero as no deadline; nonfinite values were accepted.
 - Implementation: Distinguish None from zero, reject nonfinite/negative values, and refuse exhausted operation allowance.
 - Regression: `rendering/tests/test_recovery.py`
-- Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s
+- Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s Shared Core deadline/process-tree integration: 98 passed in 131.08s.
 - Remaining: No live-model quality claim. Other renderer observations retain separate statuses.
 
 ### BE-040 — VERIFIED
@@ -461,7 +468,7 @@ Current source: `frontend/src/contracts.js:13`. Implementation commit: `f60a0e72
 
 ### FE-024 — VERIFIED
 
-Current source: `frontend/src/editor-scene.js:105`. Implementation commit: `adac972e52e511a492fdf34f3d624ebd801c8e7e`.
+Current source: `frontend/src/editor-scene.js:101`. Implementation commit: `adac972e52e511a492fdf34f3d624ebd801c8e7e`.
 - Reproduction: Pre-fix deterministic regressions reproduced mask clamping, retained rejected image promises, cache growth, leaked canvas save state and an old async frame painting over a new playhead.; The first canvas-error fixture lacked pause(); corrected the fixture and independently reproduced leaked save depth before changing production behavior.
 - Root cause: Mask indexes were clamped, caches had no eviction, context restore was not in finally and asynchronous draws lacked generation guards.
 - Implementation: Exact available source-time masks only; bounded count/estimated decoded-byte LRU caches with failed-promise eviction; load asynchronously before canvas save and restore in finally; abandon stale draws before painting.
@@ -471,7 +478,7 @@ Current source: `frontend/src/editor-scene.js:105`. Implementation commit: `adac
 
 ### FE-026 — VERIFIED
 
-Current source: `frontend/src/editor-scene.js:5`. Implementation commit: `adac972e52e511a492fdf34f3d624ebd801c8e7e`.
+Current source: `frontend/src/editor-scene.js:17`. Implementation commit: `adac972e52e511a492fdf34f3d624ebd801c8e7e`.
 - Reproduction: Pre-fix deterministic regressions reproduced mask clamping, retained rejected image promises, cache growth, leaked canvas save state and an old async frame painting over a new playhead.; The first canvas-error fixture lacked pause(); corrected the fixture and independently reproduced leaked save depth before changing production behavior.
 - Root cause: Mask indexes were clamped, caches had no eviction, context restore was not in finally and asynchronous draws lacked generation guards.
 - Implementation: Exact available source-time masks only; bounded count/estimated decoded-byte LRU caches with failed-promise eviction; load asynchronously before canvas save and restore in finally; abandon stale draws before painting.
@@ -481,7 +488,7 @@ Current source: `frontend/src/editor-scene.js:5`. Implementation commit: `adac97
 
 ### FE-030 — VERIFIED
 
-Current source: `frontend/src/editor-scene.js:84`. Implementation commit: `adac972e52e511a492fdf34f3d624ebd801c8e7e`.
+Current source: `frontend/src/editor-scene.js:83`. Implementation commit: `adac972e52e511a492fdf34f3d624ebd801c8e7e`.
 - Reproduction: Pre-fix deterministic regressions reproduced mask clamping, retained rejected image promises, cache growth, leaked canvas save state and an old async frame painting over a new playhead.; The first canvas-error fixture lacked pause(); corrected the fixture and independently reproduced leaked save depth before changing production behavior.
 - Root cause: Mask indexes were clamped, caches had no eviction, context restore was not in finally and asynchronous draws lacked generation guards.
 - Implementation: Exact available source-time masks only; bounded count/estimated decoded-byte LRU caches with failed-promise eviction; load asynchronously before canvas save and restore in finally; abandon stale draws before painting.
@@ -491,7 +498,7 @@ Current source: `frontend/src/editor-scene.js:84`. Implementation commit: `adac9
 
 ### FE-039 — PARTIAL
 
-Current source: `frontend/src/editor-scene.js:66`. Implementation commit: `adac972e52e511a492fdf34f3d624ebd801c8e7e`.
+Current source: `frontend/src/editor-scene.js:63`. Implementation commit: `adac972e52e511a492fdf34f3d624ebd801c8e7e`.
 - Reproduction: Pre-fix deterministic regressions reproduced mask clamping, retained rejected image promises, cache growth, leaked canvas save state and an old async frame painting over a new playhead.; The first canvas-error fixture lacked pause(); corrected the fixture and independently reproduced leaked save depth before changing production behavior.
 - Root cause: Mask indexes were clamped, caches had no eviction, context restore was not in finally and asynchronous draws lacked generation guards.
 - Implementation: Exact available source-time masks only; bounded count/estimated decoded-byte LRU caches with failed-promise eviction; load asynchronously before canvas save and restore in finally; abandon stale draws before painting.
