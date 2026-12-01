@@ -1,0 +1,423 @@
+{
+  "baseline_sha": "8af2b9faed9efc7d3626ee6f505db953b5022a79",
+  "paid_calls": 0,
+  "network": "blocked",
+  "python": "3.10.6",
+  "pydantic": "2.13.4",
+  "cases": {
+    "missing_both": {
+      "verdict": "revise",
+      "score": 0.6,
+      "gates": {
+        "no_visual_fail": true,
+        "nothing_lost": true,
+        "brief_coverage": true
+      },
+      "dimensions": {
+        "visual": 0.6,
+        "brief_coverage": 0.6,
+        "preservation": 0.6,
+        "engagement": 0.6
+      },
+      "next_action": {
+        "schema_version": "0.1",
+        "route_to": "creative",
+        "instructions": "Revise the cut. Weakest dimension: visual (0.60). Keep what works; change only what these notes point at.",
+        "targets": []
+      }
+    },
+    "missing_semantics": {
+      "verdict": "revise",
+      "score": 0.7174610235172758,
+      "gates": {
+        "no_visual_fail": true,
+        "nothing_lost": true,
+        "brief_coverage": true
+      },
+      "dimensions": {
+        "visual": 1.0,
+        "brief_coverage": 0.6,
+        "preservation": 0.6,
+        "engagement": 0.6
+      },
+      "next_action": {
+        "schema_version": "0.1",
+        "route_to": "creative",
+        "instructions": "Revise the cut. Weakest dimension: brief_coverage (0.60). Keep what works; change only what these notes point at.",
+        "targets": []
+      }
+    },
+    "missing_vision": {
+      "verdict": "accept",
+      "score": 0.8362823628502692,
+      "gates": {
+        "no_visual_fail": true,
+        "nothing_lost": true,
+        "brief_coverage": true
+      },
+      "dimensions": {
+        "visual": 0.6,
+        "brief_coverage": 1.0,
+        "preservation": 1.0,
+        "engagement": 1.0
+      },
+      "next_action": null
+    },
+    "empty_vision": {
+      "verdict": "accept",
+      "score": 0.8362823628502692,
+      "gates": {
+        "no_visual_fail": true,
+        "nothing_lost": true,
+        "brief_coverage": true
+      },
+      "dimensions": {
+        "visual": 0.6,
+        "brief_coverage": 1.0,
+        "preservation": 1.0,
+        "engagement": 1.0
+      },
+      "next_action": null
+    },
+    "preservation_missing": {
+      "verdict": "accept",
+      "score": 0.8801117367933934,
+      "gates": {
+        "no_visual_fail": true,
+        "nothing_lost": true,
+        "brief_coverage": true
+      },
+      "dimensions": {
+        "visual": 1.0,
+        "brief_coverage": 1.0,
+        "preservation": 0.6,
+        "engagement": 1.0
+      },
+      "next_action": null
+    },
+    "required_logo_unreported": {
+      "verdict": "accept",
+      "score": 1.0,
+      "gates": {
+        "no_visual_fail": true,
+        "nothing_lost": true,
+        "brief_coverage": true
+      },
+      "dimensions": {
+        "visual": 1.0,
+        "brief_coverage": 1.0,
+        "preservation": 1.0,
+        "engagement": 1.0
+      },
+      "next_action": null
+    },
+    "brief_coverage_0_3": {
+      "verdict": "accept",
+      "score": 0.7400828044922853,
+      "gates": {
+        "no_visual_fail": true,
+        "nothing_lost": true,
+        "brief_coverage": true
+      },
+      "dimensions": {
+        "visual": 1.0,
+        "brief_coverage": 0.3,
+        "preservation": 1.0,
+        "engagement": 1.0
+      },
+      "next_action": null
+    },
+    "semantic_critical_finding_ignored": {
+      "verdict": "accept",
+      "score": 1.0,
+      "gates": {
+        "no_visual_fail": true,
+        "nothing_lost": true,
+        "brief_coverage": true
+      },
+      "dimensions": {
+        "visual": 1.0,
+        "brief_coverage": 1.0,
+        "preservation": 1.0,
+        "engagement": 1.0
+      },
+      "next_action": null
+    },
+    "required_motion_warning": {
+      "verdict": "accept",
+      "score": 0.9743957046327881,
+      "gates": {
+        "no_visual_fail": true,
+        "nothing_lost": true,
+        "brief_coverage": true
+      },
+      "dimensions": {
+        "visual": 0.9285714285714286,
+        "brief_coverage": 1.0,
+        "preservation": 1.0,
+        "engagement": 1.0
+      },
+      "next_action": null
+    },
+    "currency_ocr_similarity": 1.0,
+    "ocr_error_check": [
+      {
+        "name": "text:s1",
+        "score": 0.5,
+        "severity": "info",
+        "confidence": 0.0
+      }
+    ],
+    "ocr_error_policy": {
+      "verdict": "accept",
+      "score": 0.904214448113396,
+      "gates": {
+        "no_visual_fail": true,
+        "nothing_lost": true,
+        "brief_coverage": true
+      },
+      "dimensions": {
+        "visual": 0.75,
+        "brief_coverage": 1.0,
+        "preservation": 1.0,
+        "engagement": 1.0
+      },
+      "next_action": null
+    },
+    "ambiguous_repair_targets": [
+      "s1",
+      "s2"
+    ],
+    "drifted_object_locked_repair": {
+      "route": "semantic",
+      "target_pixels_unchanged_from_bad_candidate": true,
+      "still_wrong_vs_reference": true,
+      "local_preservation": {
+        "protected_pixels": 16,
+        "changed_protected_pixels": 0,
+        "max_channel_delta": 0,
+        "mean_channel_delta": 0.0
+      }
+    },
+    "technical_qc_false_accepted": {
+      "verdict": "accept",
+      "technical_pass": false
+    },
+    "missing_vision_pipeline_accepted": {
+      "verdict": "accept",
+      "visual_report": null
+    },
+    "invalid_child_accepted": {
+      "verdict": "accept",
+      "candidate_ids": [
+        "c0",
+        "c0"
+      ],
+      "child_parent_id": "wrong-parent",
+      "child_plan_id": "wrong-plan"
+    },
+    "semantic_failure_fresh_render_fallback": {
+      "events": [
+        "render",
+        "semantic",
+        "render"
+      ],
+      "repair_failed_recorded": true
+    },
+    "rollback_prefers_complete_failed_candidate": {
+      "chosen": "bad",
+      "failed_rank": [
+        2,
+        0.0,
+        2,
+        0
+      ],
+      "partial_rank": [
+        1,
+        0.8362823628502692,
+        3,
+        0
+      ]
+    },
+    "patience_one_rounds": 3,
+    "saved_static_vision": {
+      "motion_score": 0.5,
+      "motion_severity": "warn",
+      "evidence": "duration=14.20s (target=14.2s), shots_detected=6, frozen_ratio=1.00, jump_spikes=0"
+    },
+    "saved_static_policy_with_mock_semantics": {
+      "verdict": "accept",
+      "score": 0.9060255347886463,
+      "gates": {
+        "no_visual_fail": true,
+        "nothing_lost": true,
+        "brief_coverage": true
+      },
+      "dimensions": {
+        "visual": 0.7543,
+        "brief_coverage": 1.0,
+        "preservation": 1.0,
+        "engagement": 1.0
+      },
+      "next_action": null
+    },
+    "semantic_unavailable_preservation": {
+      "preservation": [],
+      "unavailable": [
+        {
+          "element": "shoe",
+          "reason": "no local reference video was supplied"
+        },
+        {
+          "element": "logo",
+          "reason": "no local reference video was supplied"
+        }
+      ],
+      "findings_retained": 1
+    },
+    "vision_apply_drops_provenance": {
+      "parent_param_keys": [
+        "creative_dir",
+        "semantic_layers_uri",
+        "source_hash"
+      ],
+      "child_param_keys": [
+        "mean_exposure_ev",
+        "mean_horizon_correction_deg",
+        "mean_wb_gains",
+        "operations",
+        "target_size"
+      ]
+    }
+  },
+  "competition": [
+    {
+      "id": "drake-1",
+      "source_kind": "renderer output (run aborted after render)",
+      "lineage_count": 0,
+      "repair_steps": [],
+      "decisions": [],
+      "evaluation_errors": []
+    },
+    {
+      "id": "louis-vuitton-1",
+      "source_kind": "core checkpoint",
+      "lineage_count": 1,
+      "repair_steps": [],
+      "decisions": [
+        {
+          "inputs": {
+            "candidate_id": "cand_2057faa6096c",
+            "round": 0,
+            "time_left_s": -528,
+            "slowest_round_s": 788
+          },
+          "decision": {
+            "verdict": "reject",
+            "score": 0.6500380075222494,
+            "gates": {
+              "no_visual_fail": true,
+              "nothing_lost": true,
+              "brief_coverage": true
+            },
+            "next_action": null
+          }
+        }
+      ],
+      "evaluation_errors": [
+        {
+          "step": "measure_semantic",
+          "error": "TimeoutError: "
+        },
+        {
+          "step": "measure_text_ocr",
+          "error": "TimeoutError: "
+        }
+      ]
+    },
+    {
+      "id": "louis-vuitton-2",
+      "source_kind": "renderer output (run aborted after render)",
+      "lineage_count": 0,
+      "repair_steps": [],
+      "decisions": [],
+      "evaluation_errors": []
+    },
+    {
+      "id": "louis-vuitton-3",
+      "source_kind": "core checkpoint",
+      "lineage_count": 1,
+      "repair_steps": [],
+      "decisions": [
+        {
+          "inputs": {
+            "candidate_id": "cand_0c8db17b0ef2",
+            "round": 0,
+            "time_left_s": 116,
+            "slowest_round_s": 484
+          },
+          "decision": {
+            "verdict": "reject",
+            "score": 0.6607907710085577,
+            "gates": {
+              "no_visual_fail": true,
+              "nothing_lost": true,
+              "brief_coverage": true
+            },
+            "next_action": null
+          }
+        }
+      ],
+      "evaluation_errors": [
+        {
+          "step": "measure_semantic",
+          "error": "TimeoutError: "
+        },
+        {
+          "step": "measure_text_ocr",
+          "error": "TimeoutError: "
+        }
+      ]
+    },
+    {
+      "id": "no-slop-allowed-1",
+      "source_kind": "renderer output (run aborted after render)",
+      "lineage_count": 0,
+      "repair_steps": [],
+      "decisions": [],
+      "evaluation_errors": []
+    },
+    {
+      "id": "no-slop-allowed-2",
+      "source_kind": "core checkpoint",
+      "lineage_count": 1,
+      "repair_steps": [],
+      "decisions": [
+        {
+          "inputs": {
+            "candidate_id": "cand_5aa37898a584",
+            "round": 0,
+            "time_left_s": -997,
+            "slowest_round_s": 509
+          },
+          "decision": {
+            "verdict": "reject",
+            "score": 0.6984496901288627,
+            "gates": {
+              "no_visual_fail": true,
+              "nothing_lost": true,
+              "brief_coverage": true
+            },
+            "next_action": null
+          }
+        }
+      ],
+      "evaluation_errors": [
+        {
+          "step": "measure_text_ocr",
+          "error": "TimeoutError: "
+        }
+      ]
+    }
+  ]
+}
