@@ -1,0 +1,111 @@
+{
+  "baseline": "8af2b9faed9efc7d3626ee6f505db953b5022a79",
+  "paid_calls": 0,
+  "traces": [
+    {
+      "run": "drake-1",
+      "source_kind": "renderer output (run aborted after render)",
+      "generation_records": {
+        "fal-ai/flux/schnell": 8,
+        "fal-ai/stable-audio": 1
+      },
+      "declared_models": [
+        "fal-ai/flux/schnell -> fal-ai/ltx-video-13b-distilled + fal-ai/stable-audio"
+      ],
+      "score": null,
+      "verdict": null
+    },
+    {
+      "run": "louis-vuitton-1",
+      "source_kind": "core checkpoint",
+      "generation_records": {
+        "fal-ai/flux/schnell": 7,
+        "fal-ai/stable-audio": 1
+      },
+      "declared_models": [
+        "fal-ai/flux/schnell -> fal-ai/ltx-video-13b-distilled/image-to-video + fal-ai/stable-audio"
+      ],
+      "score": 0.6500380075222494,
+      "verdict": "reject",
+      "planner": "llm+slop-critic",
+      "motion_evidence": [
+        "duration=14.20s (target=14.2s), shots_detected=6, frozen_ratio=1.00, jump_spikes=0"
+      ]
+    },
+    {
+      "run": "louis-vuitton-2",
+      "source_kind": "renderer output (run aborted after render)",
+      "generation_records": {
+        "fal-ai/flux/schnell": 8,
+        "fal-ai/stable-audio": 1
+      },
+      "declared_models": [
+        "fal-ai/flux/schnell -> fal-ai/ltx-video-13b-distilled + fal-ai/stable-audio"
+      ],
+      "score": null,
+      "verdict": null
+    },
+    {
+      "run": "louis-vuitton-3",
+      "source_kind": "core checkpoint",
+      "generation_records": {
+        "fal-ai/flux/schnell": 4,
+        "fal-ai/stable-audio": 1
+      },
+      "declared_models": [
+        "fal-ai/flux/schnell -> fal-ai/ltx-video-13b-distilled/image-to-video + fal-ai/stable-audio"
+      ],
+      "score": 0.6607907710085577,
+      "verdict": "reject",
+      "planner": "template",
+      "motion_evidence": [
+        "duration=12.00s (target=12.0s), shots_detected=3, frozen_ratio=1.00, jump_spikes=0"
+      ]
+    },
+    {
+      "run": "no-slop-allowed-1",
+      "source_kind": "renderer output (run aborted after render)",
+      "generation_records": {
+        "fal-ai/flux/schnell": 8,
+        "fal-ai/stable-audio": 1
+      },
+      "declared_models": [
+        "fal-ai/flux/schnell -> fal-ai/ltx-video-13b-distilled + fal-ai/stable-audio"
+      ],
+      "score": null,
+      "verdict": null
+    },
+    {
+      "run": "no-slop-allowed-2",
+      "source_kind": "core checkpoint",
+      "generation_records": {
+        "fal-ai/stable-audio": 1,
+        "fal-ai/flux/schnell": 7
+      },
+      "declared_models": [
+        "fal-ai/flux/schnell -> fal-ai/ltx-video-13b-distilled/image-to-video + fal-ai/stable-audio"
+      ],
+      "score": 0.6984496901288627,
+      "verdict": "reject",
+      "planner": "llm+slop-critic",
+      "motion_evidence": [
+        "duration=14.00s (target=14.0s), shots_detected=3, frozen_ratio=1.00, jump_spikes=0"
+      ]
+    }
+  ],
+  "reproductions": {
+    "video_failure_returns_image_without_status": true,
+    "invalid_image_bytes_accepted_before_i2v": true,
+    "motion_feedback_absent_from_all_i2v_prompts": true,
+    "contradictory_image_prompt": "Black shoe stays on a red plinth. Camera: locked off. Style: flat vector animation, hard studio spotlight. shot on 35mm film, natural skin texture with pores, subtle film grain, soft natural light, candid and imperfect, relaxed natural hands and anatomy, no text, no letters, no words, no signage, no logos, plain unlabeled packaging, no watermark. Fix: FIX_MOTION: keep the shoe stationary",
+    "image_fallback_recorded_as_primary": true,
+    "ambiguous_target_regenerates_all": [
+      "s1",
+      "s2"
+    ],
+    "exact_text_target_supported": [
+      "s2"
+    ],
+    "cancelled_fal_call_records": 0
+  }
+}
