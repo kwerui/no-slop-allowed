@@ -126,16 +126,16 @@
   "commit": "7d9ea67"
  },
  "SEM-003": {
-  "status": "PARTIAL",
-  "note": "Factory core.lineage.derive_child published; semantic/apply.py adoption pending (W2).",
-  "test": "tests/test_w1_contracts.py::test_derive_child_preserves_lineage_and_never_mutates_parent",
-  "commit": "7d9ea67"
+  "status": "VERIFIED",
+  "note": "semantic.apply returns derive_child(operation=semantic.background_composite): parent untouched, lineage/costs/attempts kept, stale evaluation/clip reports dropped.",
+  "test": "tests/test_w4_semantic.py::test_child_keeps_lineage_and_drops_stale_measurements",
+  "commit": "a2f1642"
  },
  "VIS-001": {
-  "status": "PARTIAL",
-  "note": "Factory published; vision/engine.py adoption pending (W2).",
-  "test": "",
-  "commit": "7d9ea67"
+  "status": "VERIFIED",
+  "note": "vision.apply returns derive_child(operation=vision.<ops>, scope, geometric): lineage kept, evaluation dropped.",
+  "test": "tests/test_w4_vision.py::test_grade_child_keeps_lineage_and_masks",
+  "commit": "a2f1642"
  },
  "SEM-007": {
   "status": "PARTIAL",
@@ -144,34 +144,35 @@
   "commit": "7d9ea67"
  },
  "VIS-008": {
-  "status": "PARTIAL",
-  "note": "core/fetch.fetch published; vision/engine urlretrieve adoption pending.",
-  "test": "tests/test_w1_contracts.py::test_download_refuses_http_disallowed_hosts_and_oversize",
-  "commit": "7d9ea67"
+  "status": "VERIFIED",
+  "note": "_localize_candidate_asset uses core.fetch (allowlisted https hosts, safe_url); signed query never echoed.",
+  "test": "tests/test_w4_vision.py::test_download_is_allowlisted_and_signature_is_never_echoed",
+  "commit": "a2f1642"
  },
  "SEM-009": {
-  "status": "PARTIAL",
-  "note": "core/fileops alias check + atomic publish published; semantic/video_io adoption pending.",
-  "test": "tests/test_w1_contracts.py::test_output_aliasing_a_source_is_refused",
-  "commit": "7d9ea67"
+  "status": "VERIFIED",
+  "note": "assert_not_alias + temp_beside/publish: output may not alias the source (path, hard link).",
+  "test": "tests/test_w4_semantic.py::test_output_aliasing_the_source_is_refused",
+  "commit": "a2f1642"
  },
  "VIS-021": {
-  "status": "PARTIAL",
-  "note": "core/fileops published; vision/correct adoption pending.",
-  "test": "tests/test_w1_contracts.py::test_output_aliasing_a_source_is_refused",
-  "commit": "7d9ea67"
+  "status": "VERIFIED",
+  "note": "assert_not_alias: output may not be the source or a hard link to it.",
+  "test": "tests/test_w4_vision.py::test_output_may_not_alias_the_source",
+  "commit": "a2f1642"
  },
  "VIS-009": {
-  "status": "PARTIAL",
-  "note": "core/procs.run_bounded published; vision/correct adoption pending.",
-  "test": "tests/test_w1_contracts.py::test_noisy_hanging_child_is_killed_within_bound",
-  "commit": "7d9ea67"
+  "status": "VERIFIED",
+  "note": "render_plan: absolute deadline, stderr drain thread, kill+reap, temp then publish; nothing left on timeout.",
+  "test": "tests/test_w4_vision.py::test_encoder_has_an_absolute_bound_and_leaves_nothing",
+  "commit": "a2f1642"
  },
  "SEM-011": {
-  "status": "PARTIAL",
-  "note": "core/procs.run_bounded published; semantic/apply adoption pending.",
+  "status": "FIXED",
+  "note": "semantic.apply mux/decode use core.procs.run_bounded (killed on timeout).",
   "test": "",
-  "commit": "7d9ea67"
+  "commit": "a2f1642",
+  "limitation": "No dedicated hung-ffmpeg regression test for semantic.apply; run_bounded itself is covered by W1 tests."
  },
  "BE-044": {
   "status": "CONFIRMED",
@@ -311,5 +312,96 @@
   "note": "require_preservation raises when protected_pixels == 0.",
   "test": "tests/test_w2_evaluation.py::test_empty_protected_mask_never_certifies",
   "commit": "33aba18"
+ },
+ "CORE-019": {
+  "status": "VERIFIED",
+  "note": "Failed semantic repair keeps the parent (degrade semantic.repair:failed_parent_retained:rN); no broad fallback re-render.",
+  "test": "tests/test_execution.py::test_failed_repair_is_bounded_and_retains_parent_without_broad_rerender",
+  "commit": "a2f1642"
+ },
+ "CORE-020": {
+  "status": "VERIFIED",
+  "note": "op_key/round_estimate: a round is admitted by the observed time of THIS operation class plus measurement, not the slowest past round; revise with left <= need becomes reject.",
+  "test": "tests/test_w4_repair.py::test_cheap_text_edit_is_not_priced_as_the_initial_render, ::test_full_cut_scope_is_never_a_light_edit",
+  "commit": "a2f1642"
+ },
+ "CORE-021": {
+  "status": "VERIFIED",
+  "note": "requirements.degradation_allowed: required motion substituted by a still/graphic FAILs even if declared; undeclared or other-type fallbacks FAIL (provenance:degradation@shot).",
+  "test": "tests/test_w4_repair.py::test_required_motion_degraded_to_still_is_never_accepted_even_if_fallback_declared, ::test_fallback_of_an_undeclared_type_fails, ::test_declared_matching_fallback_for_non_motion_shot_is_allowed",
+  "commit": "a2f1642"
+ },
+ "CORE-022": {
+  "status": "VERIFIED",
+  "note": "decide: evaluation FAIL -> targeted safe_route; missing/NOT_VERIFIED evaluation -> remeasure the same candidate, never a paid repair; reject when remeasure exhausted.",
+  "test": "tests/test_w4_repair.py::test_missing_evaluation_never_causes_regeneration, ::test_unverified_evaluation_with_low_q_remeasures_instead_of_rerendering, ::test_confirmed_failure_still_admits_a_targeted_repair; tests/test_core.py routing tests (d092586)",
+  "commit": "a2f1642, d092586"
+ },
+ "SEM-004": {
+  "status": "VERIFIED",
+  "note": "Edit targets vs protected objects (must_keep, non-text) are separate; an edit target is never locked; unsupported targets and unprotected must_keep are errors.",
+  "test": "tests/test_w4_semantic.py::test_edit_target_is_never_locked_as_protection",
+  "commit": "a2f1642"
+ },
+ "SEM-005": {
+  "status": "VERIFIED",
+  "note": "MaskBinding(source_sha256, w, h, fps, frame_count); serialize_layers(source=) writes binding + mask_sha256; load_layers/repair refuse unbound, other-bytes or tampered masks.",
+  "test": "tests/test_w4_semantic.py::test_masks_bound_to_other_bytes_with_same_dimensions_are_rejected, ::test_unbound_masks_are_rejected_by_core_repair, ::test_tampered_mask_asset_is_rejected, ::test_bound_masks_repair_succeeds",
+  "commit": "a2f1642"
+ },
+ "SEM-012": {
+  "status": "VERIFIED",
+  "note": "No -shortest; -t = video duration; audio_preserved recorded.",
+  "test": "tests/test_w4_semantic.py::test_short_audio_does_not_shorten_the_video",
+  "commit": "a2f1642"
+ },
+ "SEM-013": {
+  "status": "VERIFIED",
+  "note": "A missing mask frame raises IndexError; the compositor never repeats the last mask.",
+  "test": "tests/test_w4_semantic.py::test_missing_mask_frame_is_an_error_not_a_repeat",
+  "commit": "a2f1642"
+ },
+ "SEM-015": {
+  "status": "VERIFIED",
+  "note": "MaskSequence keeps private read-only copies.",
+  "test": "tests/test_w4_semantic.py::test_stored_masks_are_private_and_read_only",
+  "commit": "a2f1642"
+ },
+ "SEM-016": {
+  "status": "VERIFIED",
+  "note": "Strict RLE: non-negative integer runs only; fractional/bool/garbage rejected; binding must match mask shape.",
+  "test": "tests/test_w4_semantic.py::test_invalid_rle_is_rejected, ::test_binding_must_match_mask_shape",
+  "commit": "a2f1642"
+ },
+ "SEM-020": {
+  "status": "VERIFIED",
+  "note": "quad_masks_for_edit: editable = target AND NOT protected; no implicit whole-background unless whole_background=True.",
+  "test": "tests/test_w4_semantic.py::test_editable_is_target_and_not_protected",
+  "commit": "a2f1642"
+ },
+ "VIS-002": {
+  "status": "VERIFIED",
+  "note": "vision/admission: admitted_ops(action) + restrict_plan neutralise every non-admitted transform; nothing admitted -> UnsupportedVisionRepair, nothing written.",
+  "test": "tests/test_w4_vision.py::test_admitted_ops_from_typed_targets_and_suggested_edit_names, ::test_exposure_only_edit_does_not_crop_stabilize_or_rotate, ::test_nothing_admitted_is_an_unsupported_repair, ::test_unsupported_vision_action_raises_and_writes_nothing",
+  "commit": "a2f1642"
+ },
+ "VIS-006": {
+  "status": "VERIFIED",
+  "note": "Geometric child drops SPATIAL_PARAMS (masks) and records invalidated_params; grade-only child keeps them.",
+  "test": "tests/test_w4_vision.py::test_geometric_child_invalidates_masks, ::test_grade_child_keeps_lineage_and_masks",
+  "commit": "a2f1642"
+ },
+ "VIS-007": {
+  "status": "VERIFIED",
+  "note": "Correction accepted only if a targeted fixable issue resolved (or target geometry reached), no new error, score not lower; otherwise rolled back.",
+  "test": "tests/test_w4_vision.py::test_correction_without_target_improvement_is_rolled_back",
+  "commit": "a2f1642",
+  "limitation": "Test skips if the analyzer plans no correction for the synthetic fixture (it planned one in every verified run)."
+ },
+ "VIS-020": {
+  "status": "VERIFIED",
+  "note": "No -shortest; -t frame_count/fps: short audio keeps every video frame.",
+  "test": "tests/test_w4_vision.py::test_short_audio_keeps_every_video_frame",
+  "commit": "a2f1642"
  }
 }
