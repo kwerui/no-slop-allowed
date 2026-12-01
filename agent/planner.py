@@ -35,6 +35,11 @@ feasibility, references and complexity. Return JSON {concept: revised_concept,re
 or {reason: str} to retain the draft. Use the draft's structure and source facts. Do not change
 mandatory currency/claims or introduce readable generated interfaces or complex transformations.
 Keep intentional photography/graphics when appropriate. One bounded review, no recursive agents.
+For a rewrite also return comparison:{evidence:[{dimension,before,after,reason}]}.
+Use the existing six assessment dimensions. Before/after must quote different literal parts of the
+original/rewrite that support an improvement. Ratings alone are not evidence. Preserve a draft when
+there is no supported improvement or a rubric dimension regresses. These are advisory craft judgments,
+never measured audience response or real generation-quality evidence.
 """
 
 def read_brief(path: str | Path) -> Brief:
@@ -97,6 +102,30 @@ def template_plan(brief: Brief, seed: int, **kw):
     return result.model_copy(update={'planner':'agent-b:grounded_fallback','creative_planning':{**result.creative_planning,'planner_mode':'grounded_fallback',
         'limitations':['Factual previsualization only; no artistic originality or live quality claim']}})
 
+
+def supported_rewrite(original,rewrite,review,direction,**kwargs):
+    """Compare through the same bounded rubric, without treating self-ratings as proof."""
+    _,before=select_concept([original],direction,**kwargs)
+    _,after=select_concept([rewrite],direction,**kwargs)
+    old,new=before['concepts'][0],after['concepts'][0]
+    old_scores,new_scores=old['advisory_ratings'],new['advisory_ratings']
+    if any(new_scores[key]<old_scores[key] for key in old_scores):
+        return False,'Rewrite regresses an existing advisory rubric dimension'
+    improved={key for key in old_scores if new_scores[key]>old_scores[key]}
+    if not old['validation']['preproduction_ready'] and new['validation']['preproduction_ready']:
+        improved.add('technical_feasibility')
+    comparison=review.get('comparison') or {}
+    evidence=comparison.get('evidence',[]) if isinstance(comparison,dict) else []
+    relevant=lambda value:{k:value.get(k) for k in ('shots','art_direction','message','story_logic')}
+    old_text=json.dumps(relevant(original),ensure_ascii=False)
+    new_text=json.dumps(relevant(rewrite),ensure_ascii=False)
+    supported=any(isinstance(item,dict) and item.get('dimension') in improved and
+        isinstance(item.get('before'),str) and bool(item['before']) and item['before'] in old_text and
+        isinstance(item.get('after'),str) and bool(item['after']) and item['after'] in new_text and
+        item['before']!=item['after'] and isinstance(item.get('reason'),str) and bool(item['reason'].strip())
+        for item in evidence) if isinstance(evidence,list) else False
+    return supported,'Source-bound advisory comparison supports improvement' if supported else 'No supported rubric improvement; retained draft'
+
 def plan_sync(*, brief: Brief, seed: int | None=None, tracer_step=None, offline=False,
          planning_request=None, critic_request=None, deadline=None, **kw):
     """One injected concept request and optional one critique, no internal retries.
@@ -132,7 +161,12 @@ def plan_sync(*, brief: Brief, seed: int | None=None, tracer_step=None, offline=
                 if validation['state']=='FAIL' or (old['preproduction_ready'] and not validation['preproduction_ready']):
                     critique={'state':'rejected_rewrite','issues':validation['issues']}
                 else:
-                    selected=deepcopy(rewrite); critique={'state':'validated_rewrite','reason':review.get('reason','')}
+                    improved,reason=supported_rewrite(selected,rewrite,review,direction,capabilities=capabilities,purpose=purpose)
+                    if improved:
+                        selected=deepcopy(rewrite); critique={'state':'validated_rewrite','reason':reason,
+                            'quality_status':'advisory_comparison_not_empirical_artistic_quality'}
+                    else:
+                        critique={'state':'rejected_rewrite','reason':reason}
             else: critique={'state':'retained_draft','reason':review.get('reason','')}
         except (ValueError,TypeError,KeyError,DeadlineExceeded,TimeoutError) as error:
             critique={'state':'retained_draft','reason':f'invalid_critic_response: {type(error).__name__}'}

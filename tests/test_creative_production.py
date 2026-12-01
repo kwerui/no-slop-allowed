@@ -467,3 +467,14 @@ def test_delivery_aspect_cannot_diverge_from_grounded_plan(setup):
     s=setup;p=s.make().model_copy(update={'aspect_ratio':'9:16'})
     with pytest.raises(ValueError,match='aspect_ratio'):run(s.execute(p))
     assert not s.transport.calls
+
+
+def test_cr_029_collector_excludes_tampered_and_hashless_inline_sources():
+    from creative.research import collect_sources,source_text_hash
+    original={'id':'approved','approval':'approved','text':'Approved source text',
+              'sha256':source_text_hash('Approved source text')}
+    sources,limits=run(collect_sources([original],deadline=Deadline.after(5)))
+    assert sources[0]['text']==original['text'] and not limits
+    for invalid in [{**original,'text':'Tampered source text'},{**original,'sha256':None}]:
+        sources,limits=run(collect_sources([invalid],deadline=Deadline.after(5)))
+        assert not sources and limits[0]['state']=='NOT_VERIFIED'

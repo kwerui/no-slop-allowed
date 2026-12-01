@@ -45,7 +45,8 @@ def ground_brief(brief, *, references=(), approved_sources=(), duration_s=None, 
             raise ValueError('Additional factual sources need explicit approval, id and text')
         if source['id'] in {s['id'] for s in sources}:
             raise ValueError('Duplicate factual source ID')
-        sources.append({**source, 'sha256': hashlib.sha256(source['text'].encode()).hexdigest()})
+        from .research import approved_source_text
+        sources.append({**source,'text':approved_source_text(source)})
     facts = []
     for source in sources:
         for match in re.finditer(r'[^\n]+', source['text']):
@@ -331,7 +332,14 @@ def to_plan(brief, concept, direction, selection, seed, *, capabilities=None, pu
 
 def instructions_for(plan, shot):
     data=getattr(plan,'creative_planning',{}) or {}
-    return next((s['instructions'] for s in data.get('shots',[]) if s['shot_id']==shot.shot_id),None)
+    stored=next((s.get('instructions') for s in data.get('shots',[]) if s['shot_id']==shot.shot_id),None)
+    concept=data.get('selected_concept')
+    if concept is None:return stored
+    source=next((s for s in concept['shots'] if s['shot_id']==shot.shot_id),None)
+    if source is None:raise ValueError('Shot is missing from selected concept metadata')
+    compiled=compile_instructions(concept,source)
+    if stored!=compiled:raise ValueError('Stored instructions diverged from canonical selected concept')
+    return compiled
 
 
 def ensure_generation_ready(plan, *, executor=None):
@@ -353,6 +361,8 @@ def ensure_generation_ready(plan, *, executor=None):
     expected = to_plan(type('BriefID', (), {'brief_id': plan.brief_id})(), data['selected_concept'],
                        data['direction'], data['selection'], plan.seed,
                        capabilities=data.get('capabilities'), purpose=data['purpose'])
+    if data['shots']!=expected.creative_planning['shots']:
+        raise ValueError('Stored production instructions or shot metadata diverged from selected concept')
     for field in ('facts', 'references', 'must_keep', 'aspect_ratio', 'duration_s', 'style', 'concept'):
         if getattr(plan,field) != getattr(expected,field):
             raise ValueError('Grounded facts/reference locks diverged: ' + field)
