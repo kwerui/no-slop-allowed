@@ -31,6 +31,9 @@ from .cinematography import (
     parse_aspect_ratio,
     plan_shot_corrections,
 )
+from core.lineage import derive_child
+
+from .admission import UnsupportedVisionRepair, admitted_ops, restrict_plan
 from .correct import render_plan
 from .fal_geometry import escalate_shot_geometry_moge, probe_fal_keyframe_geometry
 from .media import (
@@ -569,16 +572,22 @@ def evaluate_and_correct(
         post_high = {i.code for i in post_rep.issues if i.severity == "error"}
         new_high = sorted(post_high - pre_high)
 
-        # Accept if no new high-severity failure and either overall score improved or target aspect/deletterbox ran
+        # VIS-007: adopt only a verified improvement of the targeted defects - a targeted issue resolved (or the
+        # requested output geometry reached), no new high-severity issue and no score decrease at all
         structural_op = bool({"reframe", "deletterbox"} & set(report.plan.operations))
-        score_ok = (post_rep.scores.overall >= report.scores.overall - 0.01) if structural_op else (
-            post_rep.scores.overall >= report.scores.overall
-        )
-        accepted = (len(new_high) == 0) and score_ok
+        targeted = {i.code for i in report.issues if i.fixable_by_vision}
+        resolved = sorted(targeted - {i.code for i in post_rep.issues})
+        geometry_reached = structural_op and (post_rep.media_info.width, post_rep.media_info.height) == (
+            report.plan.target_width, report.plan.target_height)
+        improved = bool(resolved) or geometry_reached
+        score_ok = post_rep.scores.overall >= report.scores.overall
+        accepted = (len(new_high) == 0) and score_ok and improved
         reason = (
-            f"accepted: post_score={post_rep.scores.overall:.3f} vs pre_score={report.scores.overall:.3f}"
+            f"accepted: resolved={resolved or 'geometry'}; post_score={post_rep.scores.overall:.3f} vs "
+            f"pre_score={report.scores.overall:.3f}"
             if accepted
-            else f"rejected (rollback to original): post_score={post_rep.scores.overall:.3f}, new_errors={new_high}"
+            else (f"rejected (rollback to original): post_score={post_rep.scores.overall:.3f} vs "
+                  f"{report.scores.overall:.3f}, new_errors={new_high}, targeted_resolved={resolved}")
         )
         verification = CorrectionVerification(
             verified=True,
@@ -663,12 +672,14 @@ def _localize_candidate_asset(candidate: CoreCandidate, workdir: Path) -> tuple[
         suffix = Path(uri.split("?", 1)[0]).suffix or (".mp4" if candidate.kind == "video" else ".png")
         local_p = workdir / f"dl-{candidate.candidate_id}{suffix}"
         if not local_p.exists():
+            from core.execution import current_deadline
+            from core.fetch import fetch, safe_url
             t0 = time.perf_counter()
-            urllib.request.urlretrieve(uri, local_p)
+            fetch(uri, local_p, deadline=current_deadline(), timeout_s=180.0)   # VIS-008: bounded, allowlisted
             tcs.append(
                 ToolCall(
                     tool="http.download",
-                    arguments={"url": uri},
+                    arguments={"url": safe_url(uri)},                              # signature never traced
                     result={"path": str(local_p), "bytes": local_p.stat().st_size},
                     duration_ms=int(round((time.perf_counter() - t0) * 1000)),
                     cost_usd=0.0,
@@ -1124,8 +1135,12 @@ def apply(
             CandidateMedia(asset_id=candidate.candidate_id, kind=cand_kind, path=str(local_path)),
             intent=intent,
         )
-        assert fresh_rep.plan is not None
+        if fresh_rep.plan is None:
+            raise UnsupportedVisionRepair("vision produced no correction plan for this candidate")
         shot_plan = fresh_rep.plan
+
+    # VIS-002: execute only what the action admitted; every other transform is neutralised
+    shot_plan, scope = restrict_plan(shot_plan, admitted_ops(action), info)
 
     ext = ".mp4" if info.kind == "video" else (local_path.suffix or ".png")
     next_round = candidate.round + 1
@@ -1145,27 +1160,17 @@ def apply(
     ]
     elapsed_ms = int(round((time.perf_counter() - t0) * 1000))
 
-    return CoreCandidate(
-        brief_id=candidate.brief_id,
-        plan_id=candidate.plan_id,
-        parent_id=candidate.candidate_id,
-        round=next_round,
-        kind=candidate.kind,
-        asset_uri=str(out_path),
+    # VIS-001/006: immutable child keeps lineage/assets/history; geometric ops invalidate spatial evidence
+    return derive_child(
+        candidate, asset_uri=out_path, operation="vision." + "+".join(shot_plan.operations), producer="vision",
+        scope=scope, model="vision/deterministic-cinematography", prompt=action.instructions,
         duration_s=post_info.duration_s if info.kind == "video" else candidate.duration_s,
-        model="vision/deterministic-cinematography",
-        prompt=action.instructions,
-        seed=candidate.seed,
-        params={
+        latency_ms=elapsed_ms, tool_calls=all_tcs, geometric=scope["geometric"],
+        params={"vision_correction": {
             "operations": list(shot_plan.operations),
             "target_size": [shot_plan.target_width, shot_plan.target_height],
             "mean_exposure_ev": shot_plan.mean_exposure_ev,
             "mean_wb_gains": list(shot_plan.mean_wb_gains),
             "mean_horizon_correction_deg": shot_plan.mean_horizon_correction_deg,
-        },
-        fal_request_ids=[],
-        cost_usd=0.0,
-        latency_ms=elapsed_ms,
-        tool_calls=all_tcs,
-        producer="vision",
+            "neutralised": scope["neutralised"]}},
     )

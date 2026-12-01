@@ -695,3 +695,70 @@ the overlay; a fade frame that merely lacks words does not.
 3. Remove any reliance on `--allow-unpriced` in production paths. Give verified per-call estimates.
 4. Tests: the `FakeTransport.paid = False` mocks are unaffected. Paid mocks that rely on unpriced admission
    need `purpose="test"`.
+
+## 13. W4 repair-lifecycle contracts (checkpoint A-W4, `d092586`; implementation `a2f1642`)
+
+Verified on a clean detached worktree of exactly `d092586`: 541 passed, 0 failed, 4 skipped; Node 2/2.
+
+### Every repair produces an immutable child (VIS-001, SEM-003)
+- `core.lineage.derive_child(parent, *, asset_uri, operation, scope, geometric, params=None)` is the only way a
+  repair creates a candidate. The parent is never mutated. The child keeps `parent_id`, the asset list,
+  `attempt_ids`, `fal_request_ids`, `cost_usd` and `degraded`. It drops stale measurements (`evaluation`,
+  `clip_reports`). It records `params["derivation"] = {operation, parent_sha256, scope, spatial_evidence_stale,
+  invalidated_params}`.
+- `geometric=True` (crop, reframe, stabilize, rotate) drops spatial evidence such as `semantic_layers_uri` and
+  lists it in `invalidated_params`. Colour/grade-only children keep it.
+
+### Vision admits only the requested operations (VIS-002)
+- `vision.admission.admitted_ops(action)` maps typed `RepairTarget.stage` (`grade` -> exposure/white_balance)
+  and explicit op names (`reframe`, `regrade`, `stabilize_and_level`, `exposure`, ...) to operations.
+  `restrict_plan(plan, ops, info)` neutralises every other transform.
+- An action that admits nothing raises `UnsupportedVisionRepair`, nothing is written, and the caller keeps the
+  parent. **B:** a vision `NextAction` must name its operation (typed target or op name). "Make it nicer"
+  is refused.
+- A correction is accepted only if a targeted issue resolved (or the target geometry was reached), no new
+  error appeared and the score did not drop (VIS-007). Otherwise it is rolled back.
+
+### Semantic masks are bound to exact bytes (SEM-004/005/013/015/016/020)
+- `serialize_layers(layers, out_dir, source=<video>)` writes `binding = MaskBinding(source_sha256, width,
+  height, fps, frame_count)` and `mask_sha256` per layer. `load_layers` and `semantic.repair` refuse masks
+  that are unbound, bound to other bytes, or tampered with.
+- **Edit targets vs protected objects:** `NextAction.targets` names what to edit (`background` today).
+  `Plan.must_keep` (non-text) names what is protected. A target that would be locked, an unsupported target,
+  or a `must_keep` object without a locked layer is an error, never a silent broad edit.
+- `quad_masks_for_edit(layers, frame_count, shape, targets=None, *, whole_background=False)`: editable =
+  target AND NOT protected. No targets and no `whole_background=True` raises.
+- A missing mask frame raises `IndexError` (no repetition of the last mask). Stored masks are private and
+  read-only. RLE runs must be non-negative integers.
+
+### Media safety (SEM-009/011/012, VIS-008/009/020/021)
+- Outputs are written to a temp file beside the target and published atomically. `assert_not_alias` refuses
+  an output that is the source or a hard link to it.
+- Encoders/muxers run bounded (`run_bounded`, or `render_plan(timeout_s=)` with an absolute deadline) and
+  are killed and reaped on timeout. No `-shortest`: the video keeps every frame even when audio is shorter.
+- Remote candidate assets are fetched only through `core.fetch` (allowlisted https hosts). Signed URL
+  queries are never echoed.
+
+### Fallbacks and degradation (CORE-021)
+- `requirements.degradation_allowed(shot, actual_media, text)`: if the shot requires motion, a still or
+  graphic substitute FAILs `provenance:degradation@<shot>`, even when declared. A fallback of an
+  undeclared or different type also FAILs. **B:** set `MediaAsset.actual_media_type` and the typed
+  degradation truthfully. A declared fallback is only valid for shots that do not require motion.
+
+### Policy and the repair loop (CORE-019/020/022)
+- `decide`: evaluation FAIL -> targeted `safe_route`. Missing or NOT_VERIFIED mandatory evaluation ->
+  `remeasure` on the same candidate (no generation, no paid repair). When remeasure is exhausted -> reject
+  (uncertified). Legacy routing applies only once the mandatory evaluation is complete.
+- A failed semantic repair keeps the parent (`semantic.repair:failed_parent_retained:r<n>`). There is no
+  broad fallback re-render.
+- Round admission: `op_key(action, rnd)` classifies the operation (`creative.edit`, `creative.render`,
+  `remeasure`, `vision.apply`, `semantic.repair`). `round_estimate(...)` uses the observed time of that
+  class plus measurement time. A revise that does not fit the remaining time becomes reject.
+
+### What Agent B needs to do (W4)
+1. Creative repair paths: build repaired candidates with `derive_child`, never by mutating the parent or
+   reusing its `params["evaluation"]`.
+2. Planner/router actions: give vision actions an explicit operation; give semantic actions explicit
+   `targets`; keep protected products in `must_keep`.
+3. Anything that persists masks must call `serialize_layers(..., source=<exact video>)`.
+4. Report degradations truthfully (`actual_media_type`). A still never satisfies a motion requirement.

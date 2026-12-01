@@ -26,9 +26,27 @@ def local_background_edit(
     return replace_background_frames(original_frames, generated_background_frames, layers)
 
 
-def quad_masks_for_edit(layers: Sequence[SemanticLayer], frame_count: int, shape: tuple[int, int]) -> list[np.ndarray]:
-    """VOID convention: 0 is editable, 255 is protected/kept. Locked layers remain 255."""
-    return [np.where(protected_mask(layers, index, shape), 255, 0).astype(np.uint8) for index in range(frame_count)]
+def quad_masks_for_edit(layers: Sequence[SemanticLayer], frame_count: int, shape: tuple[int, int],
+                        targets: Sequence[SemanticLayer] | None = None, *,
+                        whole_background: bool = False) -> list[np.ndarray]:
+    """VOID convention: 0 is editable, 255 is protected/kept.
+
+    SEM-020: editable = target mask AND NOT protected. Only an explicit `whole_background=True` makes every
+    unlocked pixel editable (a background replacement); otherwise target layers are required."""
+    if not whole_background and not targets:
+        raise ValueError("targeted edit needs target layers (or explicit whole_background=True)")
+    out = []
+    for index in range(frame_count):
+        protected = protected_mask(layers, index, shape)
+        if whole_background:
+            editable = ~protected
+        else:
+            editable = np.zeros(shape, dtype=bool)
+            for t in targets or ():
+                editable |= t.masks.frame(index)
+            editable &= ~protected
+        out.append(np.where(editable, 0, 255).astype(np.uint8))
+    return out
 
 
 class FalVoidVideoInpainter:

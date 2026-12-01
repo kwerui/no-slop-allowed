@@ -20,7 +20,9 @@ import numpy as np
 from core.schemas import Candidate, ToolCall
 
 from .apply import apply
-from .models import MaskSequence, SemanticLayer
+from core.fileops import sha256_file
+
+from .models import MaskBinding, MaskSequence, SemanticLayer
 from .tracking import tracking_manifest
 
 
@@ -37,22 +39,46 @@ def _safe_name(value: str, index: int) -> str:
     return f"{index:02d}-{re.sub(r'[^A-Za-z0-9_.-]+', '-', value).strip('-') or 'layer'}"
 
 
-def serialize_layers(layers: Sequence[SemanticLayer], destination: Path, *, fps: float | None = None) -> str:
-    """Persist locked-mask data as frontend-consumable JSON plus one NPY per layer."""
+def bind_to_source(layers: Sequence[SemanticLayer], source: Path) -> list[SemanticLayer]:
+    """Attach the exact source binding (sha256, size, fps, frame count) to masks measured on `source`."""
+    width, height, fps = _video_geometry(source)
+    frames = _frame_count(source)
+    digest = sha256_file(source)
+    out = []
+    for layer in layers:
+        b = MaskBinding(source_sha256=digest, width=width, height=height, fps=fps, frame_count=frames)
+        out.append(SemanticLayer(layer.tracking_id, layer.name, layer.masks.bound(b), layer.locked,
+                                 dict(layer.metadata)))
+    return out
+
+
+def serialize_layers(layers: Sequence[SemanticLayer], destination: Path, *, fps: float | None = None,
+                     source: Path | str | None = None) -> str:
+    """Persist locked-mask data as frontend-consumable JSON plus one NPY per layer.
+
+    SEM-005: with `source`, every layer is bound to that exact video (sha256, size, fps, frame count) and the
+    manifest records the binding plus a mask_sha256, so the masks cannot be applied to other bytes."""
     if not layers:
         raise ValueError("at least one semantic layer is required")
+    if source is not None:
+        layers = bind_to_source(layers, Path(source))
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
     entries: list[dict[str, Any]] = []
     for index, layer in enumerate(layers):
         masks_path = destination / f"{_safe_name(layer.tracking_id, index)}.masks.npy"
         np.save(masks_path, np.stack([layer.masks.frame(frame) for frame in range(layer.masks.frame_count)]))
+        b = layer.masks.binding
         entries.append({
             "tracking_id": layer.tracking_id,
             "name": layer.name,
             "locked": layer.locked,
             "frame_count": layer.masks.frame_count,
             "masks_uri": str(masks_path.resolve()),
+            "mask_sha256": layer.masks.mask_sha256(),
+            "binding": None if b is None else {
+                "source_sha256": b.source_sha256, "width": b.width, "height": b.height, "fps": b.fps,
+                "frame_count": b.frame_count, "coordinate_space": b.coordinate_space},
             "metadata": dict(layer.metadata),
         })
     manifest = destination / "layers.json"
@@ -89,8 +115,23 @@ def load_layers(manifest_uri: str | Path) -> list[SemanticLayer]:
         metadata = item.get("metadata", {})
         if not isinstance(metadata, Mapping):
             raise ValueError("semantic.repair layer metadata is invalid")
+        raw_binding = item.get("binding")
+        binding = None
+        if raw_binding is not None:
+            if not isinstance(raw_binding, Mapping):
+                raise ValueError("semantic.repair mask binding is invalid")
+            try:
+                binding = MaskBinding(source_sha256=str(raw_binding["source_sha256"]),
+                                      width=int(raw_binding["width"]), height=int(raw_binding["height"]),
+                                      fps=float(raw_binding["fps"]), frame_count=int(raw_binding["frame_count"]),
+                                      coordinate_space=str(raw_binding.get("coordinate_space", "pixel")))
+            except (KeyError, TypeError, ValueError) as error:
+                raise ValueError("semantic.repair mask binding is invalid") from error
+        sequence = MaskSequence(tracking_id, [frame.astype(bool) for frame in masks], binding)
+        if item.get("mask_sha256") is not None and item["mask_sha256"] != sequence.mask_sha256():
+            raise ValueError(f"semantic.repair mask asset for {tracking_id} was modified (mask_sha256 mismatch)")
         layers.append(SemanticLayer(
-            tracking_id, name, MaskSequence(tracking_id, [frame.astype(bool) for frame in masks]),
+            tracking_id, name, sequence,
             locked=bool(item.get("locked")), metadata={str(key): str(value) for key, value in metadata.items()},
         ))
     return layers
@@ -104,6 +145,18 @@ def _repair_config(candidate: Candidate, report: Any) -> Mapping[str, Any]:
     return {**(dict(report_extra) if isinstance(report_extra, Mapping) else {}), **dict(config)}
 
 
+def _frame_count(path: Path) -> int:
+    capture = cv2.VideoCapture(str(path))
+    n = 0
+    while capture.isOpened():
+        ok, _ = capture.read()
+        if not ok:
+            break
+        n += 1
+    capture.release()
+    return n
+
+
 def _video_geometry(path: Path) -> tuple[int, int, float]:
     capture = cv2.VideoCapture(str(path))
     if not capture.isOpened():
@@ -115,32 +168,64 @@ def _video_geometry(path: Path) -> tuple[int, int, float]:
     return width, height, fps
 
 
-def _resolve_layers(*, candidate: Candidate, action: Any, config: Mapping[str, Any], kw: Mapping[str, Any]) -> list[SemanticLayer]:
+BACKGROUND_TARGETS = {"background", "bg", "backdrop", "environment", "scene"}
+
+
+def _protected_objects(plan: Any, config: Mapping[str, Any]) -> list[str]:
+    """SEM-004: what is locked comes from the plan's visual must_keep (or an explicit config list), never from
+    the repair's edit targets."""
+    explicit = config.get("protected_objects")
+    if explicit is not None:
+        if not isinstance(explicit, Sequence) or isinstance(explicit, (str, bytes)):
+            raise ValueError("semantic_repair.protected_objects must be a list")
+        return [str(x) for x in explicit]
+    items = list(getattr(plan, "must_keep", []) or [])
+    try:
+        from core.requirements import must_keep_kind
+        return [i for i in items if must_keep_kind(i, plan) != "text"]
+    except Exception:                                   # noqa: BLE001 - plan-like test doubles
+        return items
+
+
+def _resolve_layers(*, candidate: Candidate, protected: Sequence[str], config: Mapping[str, Any],
+                    kw: Mapping[str, Any]) -> tuple[list[SemanticLayer], bool]:
+    """(layers, freshly_segmented_from_source)."""
     supplied = kw.get("layers") or config.get("layers") or candidate.params.get("semantic_layers")
     if isinstance(supplied, Sequence) and not isinstance(supplied, (str, bytes)) and all(isinstance(layer, SemanticLayer) for layer in supplied):
-        return list(supplied)
+        return list(supplied), False
     manifest = kw.get("layers_uri") or config.get("layers_uri") or candidate.params.get("semantic_layers_uri")
     if manifest:
-        return load_layers(manifest)
+        return load_layers(manifest), False
     segmenter = kw.get("segmenter")
     if segmenter is None or not kw.get("allow_remote_segmentation"):
         raise ValueError("semantic.repair has no valid locked masks; provide semantic_repair.layers_uri")
     source = _local_file(candidate.asset_uri, "source video")
     width, height, _ = _video_geometry(source)
-    targets = list(getattr(action, "targets", []) or [])
-    if not targets:
-        raise ValueError("semantic.repair cannot acquire masks without action targets")
-    return list(segmenter.segment_many(source, [(target, target) for target in targets], height=height, width=width))
+    if not protected:
+        raise ValueError("semantic.repair cannot acquire masks without protected objects")
+    layers = segmenter.segment_many(source, [(p, p) for p in protected], height=height, width=width)
+    return list(layers), True
 
 
-def _validate_layers(layers: Sequence[SemanticLayer], targets: Sequence[str], fps: float) -> None:
+def _validate_layers(layers: Sequence[SemanticLayer], edit_targets: Sequence[str], protected: Sequence[str],
+                     fps: float, *, allow_conflict: bool = False) -> None:
     if not layers or any(not layer.locked for layer in layers):
         raise ValueError("semantic.repair requires locked semantic layers")
     if any(not any(layer.masks.frame(index).any() for index in range(layer.masks.frame_count)) for layer in layers):
         raise ValueError("semantic.repair requires protected pixels in every repair layer")
-    unresolved = [target for target in targets if not any(target in {layer.tracking_id, layer.name} for layer in layers)]
+    names = lambda layer: {layer.tracking_id.casefold(), layer.name.casefold()}  # noqa: E731
+    # SEM-004: an object the repair must CHANGE can never be locked as a protected object
+    conflicts = [t for t in edit_targets if t.casefold() not in BACKGROUND_TARGETS
+                 and any(t.casefold() in names(layer) for layer in layers)]
+    if conflicts and not allow_conflict:
+        raise ValueError(f"semantic.repair edit targets would be locked as protected objects: {', '.join(conflicts)}")
+    unsupported = [t for t in edit_targets if t.casefold() not in BACKGROUND_TARGETS and t not in conflicts]
+    if unsupported:
+        raise ValueError("semantic.repair only replaces the background around protected objects; unsupported "
+                         f"edit targets: {', '.join(unsupported)}")
+    unresolved = [p for p in protected if not any(p.casefold() in names(layer) for layer in layers)]
     if unresolved:
-        raise ValueError(f"semantic.repair has no locked layer for targets: {', '.join(unresolved)}")
+        raise ValueError(f"semantic.repair has no locked layer for protected objects: {', '.join(unresolved)}")
     for layer in layers:
         if any(item.state == "identity-risk" for item in tracking_manifest(layer, fps)):
             raise ValueError(f"semantic.repair rejects identity-risk mask track: {layer.tracking_id}")
@@ -156,10 +241,22 @@ def repair(
     background_uri = kw.get("background_asset_uri") or config.get("background_asset_uri") or candidate.params.get("background_asset_uri")
     background = _local_file(background_uri, "background asset")
     width, height, fps = _video_geometry(source)
-    layers = _resolve_layers(candidate=candidate, action=action, config=config, kw=kw)
-    _validate_layers(layers, list(getattr(action, "targets", []) or []), fps)
+    edit_targets = list(getattr(action, "targets", []) or []) or ["background"]
+    protected = _protected_objects(plan, config)
+    layers, fresh = _resolve_layers(candidate=candidate, protected=protected, config=config, kw=kw)
+    _validate_layers(layers, edit_targets, protected, fps,
+                     allow_conflict=bool(config.get("allow_protect_edit_target")))
     if any(layer.masks.frame(0).shape != (height, width) for layer in layers):
         raise ValueError("semantic.repair mask dimensions do not match source video")
+    if fresh:
+        layers = bind_to_source(layers, source)       # measured on these exact bytes just now
+    # SEM-005: masks must be bound to the exact source video (bytes, size, fps, frame count)
+    unbound = [layer.tracking_id for layer in layers if layer.masks.binding is None]
+    if unbound:
+        raise ValueError(f"semantic.repair masks are not bound to the source video: {', '.join(unbound)}")
+    digest, frames = sha256_file(source), _frame_count(source)
+    for layer in layers:
+        layer.masks.binding.check(source_sha256=digest, width=width, height=height, fps=fps, frame_count=frames)
 
     artifact_dir = Path(workdir) / "semantic" / f"{candidate.candidate_id}-repair-artifacts"
     layers_uri = serialize_layers(layers, artifact_dir, fps=fps)
@@ -168,7 +265,7 @@ def repair(
     tracking_uri = artifact_dir / "tracking.json"
     tracking_uri.write_text(json.dumps({"schema": "semantic.tracking/v1", "source_video_uri": str(source), "observations": observations}, indent=2) + "\n")
     repaired = apply(candidate=candidate, workdir=workdir, layers=layers, background_asset_uri=str(background),
-                     report=report, action=action, plan=plan, parent=parent)
+                     report=report, action=action, plan=plan, parent=parent, deadline=kw.get("deadline"))
     artifacts = {
         "layers_uri": layers_uri,
         "tracking_manifest_uri": str(tracking_uri.resolve()),
@@ -180,7 +277,7 @@ def repair(
         "tool_calls": [*repaired.tool_calls, ToolCall(
             tool="semantic.repair",
             arguments={"source_video_uri": str(source), "background_asset_uri": str(background),
-                       "targets": list(getattr(action, "targets", []) or []), "layers_uri": layers_uri},
+                       "edit_targets": edit_targets, "protected_objects": protected, "layers_uri": layers_uri},
             result={"asset_uri": repaired.asset_uri, "artifacts": artifacts, "source_unchanged": True},
         )],
     })

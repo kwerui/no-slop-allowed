@@ -13,7 +13,7 @@ def protected_mask(layers: Sequence[SemanticLayer], frame_index: int, shape: tup
     mask = np.zeros(shape, dtype=bool)
     for layer in layers:
         if layer.locked:
-            mask |= layer.masks.frame(min(frame_index, layer.masks.frame_count - 1))
+            mask |= layer.masks.frame(frame_index)       # SEM-013: missing frame raises, never repeats
     return mask
 
 

@@ -9,12 +9,15 @@ from __future__ import annotations
 
 import math
 import subprocess
+import threading
 import time
 from pathlib import Path
 from typing import Any
 
 import cv2
 import numpy as np
+
+from core.fileops import assert_not_alias, publish, temp_beside
 
 from .media import get_ffmpeg_bin
 from .physics import linear_to_srgb, srgb_to_linear
@@ -154,17 +157,37 @@ def transform_frame_bgr(
     return cropped
 
 
+RENDER_TIMEOUT_S = 600.0
+
+
 def render_plan(
     media_info: MediaInfo,
     plan: ShotPlan,
     output_path: str | Path,
+    timeout_s: float = RENDER_TIMEOUT_S,
 ) -> dict[str, Any]:
     """Render ``ShotPlan`` deterministically to ``output_path`` and return tool-call telemetry."""
     t0 = time.perf_counter()
-    dst = Path(output_path)
-    dst.parent.mkdir(parents=True, exist_ok=True)
+    final = Path(output_path)
+    final.parent.mkdir(parents=True, exist_ok=True)
+    assert_not_alias(final, media_info.path)             # VIS-021: never overwrite the source
+    dst = temp_beside(final)                             # rendered here, published atomically at the end
     out_w, out_h = plan.target_width, plan.target_height
+    try:
+        result = _render(media_info, plan, dst, out_w, out_h, timeout_s)
+        publish(dst, final, sources=(media_info.path,))
+    finally:
+        dst.unlink(missing_ok=True)
+    result["arguments"]["output"] = str(final)
+    result["result"]["path"] = str(final)
+    result["result"]["bytes"] = final.stat().st_size
+    result["duration_ms"] = int(round((time.perf_counter() - t0) * 1000))
+    return result
 
+
+def _render(media_info: MediaInfo, plan: ShotPlan, dst: Path, out_w: int, out_h: int,
+            timeout_s: float) -> dict[str, Any]:
+    t0 = time.perf_counter()
     if media_info.kind == "image":
         bgr = cv2.imread(media_info.path, cv2.IMREAD_COLOR)
         if bgr is None:
@@ -213,7 +236,10 @@ def render_plan(
         "pipe:0",
     ]
     if media_info.has_audio:
-        cmd.extend(["-i", media_info.path, "-map", "0:v:0", "-map", "1:a:0?", "-c:a", "copy", "-shortest"])
+        # VIS-020: no -shortest (a short audio track must not drop video frames); audio longer than the
+        # video is cut at the video's duration
+        cmd.extend(["-i", media_info.path, "-map", "0:v:0", "-map", "1:a:0?", "-c:a", "copy",
+                    "-t", f"{max(media_info.frame_count, 1) / fps:.6f}"])
     cmd.extend(
         [
             "-c:v",
@@ -230,11 +256,20 @@ def render_plan(
         ]
     )
 
+    # VIS-009: stderr is drained concurrently (no pipe deadlock) and the whole encode has one absolute
+    # deadline; on expiry the encoder is killed and reaped
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    err_chunks: list[bytes] = []
+    drain = threading.Thread(target=lambda: err_chunks.append(proc.stderr.read() if proc.stderr else b""),
+                             daemon=True)
+    drain.start()
+    deadline_at = time.monotonic() + timeout_s
     frames_written = 0
     try:
         assert proc.stdin is not None
         while True:
+            if time.monotonic() > deadline_at:
+                raise TimeoutError(f"vision render exceeded {timeout_s:.0f}s")
             ok, bgr = cap.read()
             if not ok or bgr is None:
                 break
@@ -244,14 +279,19 @@ def render_plan(
             proc.stdin.write(out_bgr.tobytes())
             frames_written += 1
         proc.stdin.close()
-        stderr_bytes = proc.stderr.read() if proc.stderr else b""
-        ret = proc.wait(timeout=120)
+        ret = proc.wait(timeout=max(1.0, deadline_at - time.monotonic()))
+        drain.join(timeout=5)
         if ret != 0:
-            raise RuntimeError(f"FFmpeg encode failed (exit {ret}): {stderr_bytes.decode('utf-8', errors='replace')}")
+            raise RuntimeError(f"FFmpeg encode failed (exit {ret}): "
+                               f"{b''.join(err_chunks).decode('utf-8', errors='replace')[-2000:]}")
     finally:
         cap.release()
         if proc.poll() is None:
             proc.kill()
+            try:
+                proc.wait(timeout=10)                    # reap
+            except subprocess.TimeoutExpired:
+                pass
 
     dur_ms = int(round((time.perf_counter() - t0) * 1000))
     return {

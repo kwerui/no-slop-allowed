@@ -32,6 +32,9 @@ from .schemas import Candidate, MediaAsset, ToolCall
 GEOMETRIC_OPS = frozenset({"reframe", "crop", "stabilize", "rotate", "scale", "regenerate_keyframe",
                            "regenerate_motion", "regenerate_shot", "full_cut"})
 # Parent params that describe measurements of the parent's bytes, never valid for the child.
+# Spatial artefacts measured in the parent's pixel grid (masks, boxes, tracks): invalid after a geometric op.
+SPATIAL_PARAMS = frozenset({"semantic_layers", "semantic_layers_uri", "semantic_repair", "semantic_repair_artifacts",
+                            "subject_regions", "tracking_manifest", "vision_subject_regions"})
 MEASUREMENT_PARAMS = frozenset({"evaluation", "visual_report", "semantic_report", "clip_reports",
                                 "preservation_pre", "preservation_post", "media_verification", "qc",
                                 "technical_qc", "text_reads", "ocr"})
@@ -56,7 +59,11 @@ def derive_child(parent: Candidate, *, asset_uri: str | Path, operation: str, pr
     if not str(parent.asset_uri).startswith(("http://", "https://")):
         assert_not_alias(out, parent_path)
     child_sha = sha256_file(out) if out.is_file() else None
-    if child_sha is not None and parent.sha256 and child_sha == parent.sha256:
+    parent_sha = parent.sha256
+    if parent_sha is None and not str(parent.asset_uri).startswith(("http://", "https://")) and parent_path.is_file():
+        parent_sha = sha256_file(parent_path)          # hash the parent bytes when it was never recorded
+        parent = parent.model_copy(update={"sha256": parent_sha})
+    if child_sha is not None and parent_sha and child_sha == parent_sha:
         no_op = True
     else:
         no_op = False
@@ -67,7 +74,8 @@ def derive_child(parent: Candidate, *, asset_uri: str | Path, operation: str, pr
     kept = [a.model_copy(deep=True) for a in parent.assets if a.asset_id not in replaced_ids]
 
     inherited = {k: copy.deepcopy(v) for k, v in parent.params.items()
-                 if k not in MEASUREMENT_PARAMS and k != "derivation"}
+                 if k not in MEASUREMENT_PARAMS and k != "derivation" and not (geometric and k in SPATIAL_PARAMS)}
+    dropped_spatial = sorted(k for k in parent.params if geometric and k in SPATIAL_PARAMS)   # VIS-006
     history = list(copy.deepcopy(parent.params.get("derivation", {}).get("history", [])))
     history.append({"candidate_id": parent.candidate_id, "sha256": parent.sha256, "producer": parent.producer,
                     "operation": parent.params.get("derivation", {}).get("operation", "initial")})
@@ -81,6 +89,7 @@ def derive_child(parent: Candidate, *, asset_uri: str | Path, operation: str, pr
         "invalidated_evidence": ["all reports bound to parent_sha256"] + (
             ["spatial masks/boxes (geometry changed)"] if geometric else []),
         "spatial_evidence_stale": geometric,
+        "invalidated_params": dropped_spatial,
         "no_op": no_op,
         "history": history,
     }

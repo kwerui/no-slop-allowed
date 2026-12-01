@@ -152,18 +152,47 @@ def provenance(candidate, plan: Plan, digest: str | None) -> list[CheckResult]:
         out.append(_c("provenance:candidate", "provenance", "PASS" if digest else "NOT_VERIFIED",
                       observed={"sha256": digest}, method="sha256", reason="" if digest else "file not hashable"))
     shots = {s.shot_id: s for s in plan.shots}
-    for d in candidate.degradations():
+    typed = {}                                     # degradation text -> actual media type of the asset
+    for a in getattr(candidate, "assets", []):
+        if a.degraded:
+            typed[f"{a.shot_id or '-'}:{a.stage}:{a.intended_media_type}->{a.actual_media_type}:"
+                  f"{a.fallback_reason or 'no reason given'}"] = a.actual_media_type
+    for n, d in enumerate(candidate.degradations()):
         sid = d.split(":", 1)[0]
         shot = shots.get(sid)
-        allowed = bool(shot and shot.allowed_fallbacks)
-        out.append(_c(f"provenance:degradation@{sid}", "provenance", "FAIL" if not allowed else "PASS",
-                      mandatory=True, shot_ids=[sid] if shot else [], observed={"degradation": d},
-                      defects=[] if allowed else [f"undeclared substitution: {d}"],
-                      evidence=[f"allowed_fallbacks={list(shot.allowed_fallbacks)}"] if allowed else [],
+        allowed, why = degradation_allowed(shot, typed.get(d), d)
+        out.append(_c(f"provenance:degradation@{sid}" + (f"#{n}" if n else ""), "provenance",
+                      "PASS" if allowed else "FAIL", mandatory=True, shot_ids=[sid] if shot else [],
+                      observed={"degradation": d}, defects=[] if allowed else [why],
+                      evidence=[why] if allowed else [],
                       suggestion=None if allowed or not shot else CorrectionSuggestion(
                           operation="regenerate_shot", target=RepairTarget(shot_ids=[sid], stage="motion"),
                           must_remain_unchanged=[s for s in shots if s != sid])))
     return out
+
+
+MEDIA_OF_MODALITY = {"generated_video": "video", "source_video": "video", "generated_still": "image",
+                     "source_photo": "image", "motion_graphic": "graphic", "title_card": "graphic"}
+MOVING = ("subject", "camera", "subject_and_camera")
+
+
+def degradation_allowed(shot, actual_media: str | None, text: str) -> tuple[bool, str]:
+    """CORE-021: a substitution is acceptable only when the plan declared that fallback for that shot, and
+    never when the shot requires real motion and the substitute is a still or a graphic card."""
+    if shot is None:
+        return False, f"degradation of an unknown shot: {text}"
+    low = text.lower()
+    still = actual_media in ("image", "graphic") or (actual_media is None and ("still" in low or "image" in low))
+    if shot.motion_requirement in MOVING and still:
+        return False, f"required {shot.motion_requirement} motion degraded to a still: {text}"
+    if not shot.allowed_fallbacks:
+        return False, f"undeclared substitution: {text}"
+    if actual_media is not None and actual_media != "unspecified":
+        ok = any(MEDIA_OF_MODALITY.get(m) == actual_media for m in shot.allowed_fallbacks)
+        if not ok:
+            return False, (f"substitute media {actual_media} is not among the declared fallbacks "
+                           f"{list(shot.allowed_fallbacks)}: {text}")
+    return True, f"declared fallback (allowed_fallbacks={list(shot.allowed_fallbacks)}): {text}"
 
 
 def visual_checks(visual, candidate_id: str) -> list[CheckResult]:
