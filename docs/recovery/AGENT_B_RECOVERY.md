@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: OPEN=100, PARTIAL=3, VERIFIED=7.
+Status totals: OPEN=95, PARTIAL=3, VERIFIED=12.
 
 ## Checkpoints
 
@@ -30,11 +30,20 @@ Tested source SHA: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`. Result: **PASS**.
 - Actual fractional edit: 36 frames, 1.5s; actual landscape/portrait/square defaults: 144 frames, 6s each.
 - W1 execution/evidence, W4 immutable child and W6 Backend API publication remain dependencies. Independent planner and frontend fixes continue.
 
+### W1 integration, grounded critic and immutable frontend imports
+
+Tested source SHA: `bbfb5d27111c612f1c0da0c34d6737cdf7987c87`. Result: **102 Python + 26 Node passed; 10 browser passed at f60a0e7**.
+- Consumed exact Agent A W1 checkpoint 7d9ea67d050d36d582da4811130a0164e75f8b0f with a clean merge.
+- All provider outputs and evaluator results in these production regressions are explicit mocks, not measured model capability.
+- Backend W6 and strict evaluation/action W2 checkpoints remain outstanding dependencies.
+- W1 deliberately blocks paid requests without a verified cost bound; planner pricing and FLUX edit bounds remain unavailable. No authorization is implied by this checkpoint.
+- Handoff published on this branch; no direct Agent A chat transport available in this session.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
 |---|---|---|---|
-| AG-005 | OPEN | `agent/planner.py` (line unverified) | Current source anchor and applicability require verification |
+| AG-005 | VERIFIED | `agent/planner.py:106` | Advisory comparison is not empirical artistic-quality evidence. |
 | AG-006 | OPEN | `agent/planner.py` (line unverified) | Current source anchor and applicability require verification |
 | AG-007 | OPEN | `agent/planner.py` (line unverified) | Current source anchor and applicability require verification |
 | AG-008 | OPEN | `agent/planner.py` (line unverified) | Current source anchor and applicability require verification |
@@ -52,7 +61,7 @@ Tested source SHA: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`. Result: **PASS**.
 | CR-012 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-013 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-014 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
-| CR-015 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-015 | VERIFIED | `creative/planning.py:333` | Real generated visual quality remains unmeasured. |
 | CR-016 | OPEN | `creative/planning_examples.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-017 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-018 | VERIFIED | `creative/production.py:350` | Artistic composition and intentional framing are separate checks. |
@@ -66,7 +75,7 @@ Tested source SHA: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`. Result: **PASS**.
 | CR-026 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-027 | OPEN | `creative/reference_edit.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-028 | OPEN | `creative/research.py` (line unverified) | Current source anchor and applicability require verification |
-| CR-029 | OPEN | `creative/research.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-029 | VERIFIED | `creative/research.py:22` | Approved source discovery is still bounded supplied-source collection, not autonomous discovery. |
 | CR-030 | OPEN | `creative/routes.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-031 | OPEN | `creative/routes.py` (line unverified) | Current source anchor and applicability require verification |
 | REN-NEW-001 | OPEN | `rendering/api.py` (line unverified) | Current source anchor and applicability require verification |
@@ -96,9 +105,9 @@ Tested source SHA: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`. Result: **PASS**.
 | FE-008 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-009 | OPEN | `frontend/src/contracts.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-010 | OPEN | `frontend/src/contracts.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-011 | OPEN | `frontend/src/contracts.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-011 | VERIFIED | `frontend/src/contracts.js:97` | Canonical Backend graph integration awaits Agent A W6. |
 | FE-012 | OPEN | `frontend/src/contracts.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-013 | OPEN | `frontend/src/contracts.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-013 | VERIFIED | `frontend/src/contracts.js:13` | Legacy reports without explicit report IDs use candidate identity; revisions require new report IDs. |
 | FE-014 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-015 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-016 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
@@ -147,6 +156,16 @@ Tested source SHA: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`. Result: **PASS**.
 
 ## Reviewed observation evidence
 
+### AG-005 — VERIFIED
+
+Current source: `agent/planner.py:106`. Implementation commit: `03a551107ceba002cae72e624a1698eb4c0146ab`.
+- Reproduction: New deterministic regressions executed and failed before the behavior fix.
+- Root cause: Valid but weaker critic rewrites replaced the selected draft without supported comparison.
+- Implementation: Retain original unless literal production changes support a non-regressing rubric improvement.
+- Regression: `tests/test_creative_planning.py`
+- Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
+- Remaining: Advisory comparison is not empirical artistic-quality evidence.
+
 ### CR-006 — PARTIAL
 
 Current source: `creative/experiments/round2-flower-pilot.json:127`. Implementation commit: `ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945`.
@@ -156,6 +175,16 @@ Current source: `creative/experiments/round2-flower-pilot.json:127`. Implementat
 - Regression: `tests/test_creative_production.py`
 - Actual result: 50 production tests passed within the 175-test W0 suite
 - Remaining: Spec already distinguishes evaluator invocations from provider calls; executable worst-case enumeration remains open.
+
+### CR-015 — VERIFIED
+
+Current source: `creative/planning.py:333`. Implementation commit: `03a551107ceba002cae72e624a1698eb4c0146ab`.
+- Reproduction: New deterministic regressions executed and failed before the behavior fix.
+- Root cause: Private cached instructions could diverge from reconstructed selected concept.
+- Implementation: Rebuild instructions and preflight complete private shot specifications against the grounded concept.
+- Regression: `tests/test_creative_planning.py`
+- Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
+- Remaining: Real generated visual quality remains unmeasured.
 
 ### CR-018 — VERIFIED
 
@@ -186,6 +215,16 @@ Current source: `creative/production.py:251`. Implementation commit: `ac69a8f7ce
 - Regression: `tests/test_creative_production.py`
 - Actual result: 50 production tests passed within the 175-test W0 suite
 - Remaining: Stable in-process IDs and unknown-outcome nonresubmission are tested; persisted restart journal depends on W1.
+
+### CR-029 — VERIFIED
+
+Current source: `creative/research.py:22`. Implementation commit: `03a551107ceba002cae72e624a1698eb4c0146ab`.
+- Reproduction: New deterministic regressions executed and failed before the behavior fix.
+- Root cause: Inline supplied-source text lacked hash verification.
+- Implementation: Require normalized UTF-8 text hashes; retain raw remote snapshot provenance before deterministic extraction.
+- Regression: `tests/test_creative_production.py`
+- Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
+- Remaining: Approved source discovery is still bounded supplied-source collection, not autonomous discovery.
 
 ### REN-NEW-002 — VERIFIED
 
@@ -246,4 +285,24 @@ Current source: `rendering/trace.py:44`. Implementation commit: `7a60f8537ae9a8a
 - Regression: `rendering/tests/test_recovery.py`
 - Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s
 - Remaining: No live-model quality claim. Other renderer observations retain separate statuses.
+
+### FE-011 — VERIFIED
+
+Current source: `frontend/src/contracts.js:97`. Implementation commit: `f60a0e726c991cfed1cc9be60dee5e855d8555b0`.
+- Reproduction: New deterministic regressions executed and failed before the behavior fix.
+- Root cause: Nonfinite, zero-denominator and unbounded frame rates entered imported timelines.
+- Implementation: Validate finite rational or numeric frame rates from 1 through 120.
+- Regression: `frontend/tests/contracts.test.mjs`
+- Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
+- Remaining: Canonical Backend graph integration awaits Agent A W6.
+
+### FE-013 — VERIFIED
+
+Current source: `frontend/src/contracts.js:13`. Implementation commit: `f60a0e726c991cfed1cc9be60dee5e855d8555b0`.
+- Reproduction: New deterministic regressions executed and failed before the behavior fix.
+- Root cause: Duplicate identified artifacts silently replaced immutable evidence and shared caller objects.
+- Implementation: Snapshot and deep-freeze imports; reject conflicting same-ID content atomically; preserve explicit report revisions.
+- Regression: `frontend/tests/contracts.test.mjs`
+- Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
+- Remaining: Legacy reports without explicit report IDs use candidate identity; revisions require new report IDs.
 

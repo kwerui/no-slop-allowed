@@ -11,20 +11,24 @@
     {
       "id": "AG-005",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`agent/planner.py:127–134`",
       "current_file": "agent/planner.py",
-      "current_line": null,
+      "current_line": 106,
       "observation": "Formally valid critic rewrite can replace better concept.",
       "required_change": "Compare original and rewrite using same rubric; retain original if no supported improvement.",
       "acceptance": "Worse valid rewrite is rejected; reason recorded.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "New deterministic regressions executed and failed before the behavior fix."
+      ],
+      "root_cause": "Valid but weaker critic rewrites replaced the selected draft without supported comparison.",
+      "implementation": "Retain original unless literal production changes support a non-regressing rubric improvement.",
+      "regression_test_paths": [
+        "tests/test_creative_planning.py"
+      ],
+      "actual_test_result": "Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.",
+      "commit_sha": "03a551107ceba002cae72e624a1698eb4c0146ab",
+      "remaining_limitation": "Advisory comparison is not empirical artistic-quality evidence."
     },
     {
       "id": "AG-006",
@@ -339,20 +343,24 @@
     {
       "id": "CR-015",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`creative/planning.py: ensure_generation_ready`",
       "current_file": "creative/planning.py",
-      "current_line": null,
+      "current_line": 333,
       "observation": "Stored generation instructions may diverge from validated plan.",
       "required_change": "Canonical immutable plan snapshot and recompute/compare compiled instructions.",
       "acceptance": "Modified motion prompt after validation invalidates readiness.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "New deterministic regressions executed and failed before the behavior fix."
+      ],
+      "root_cause": "Private cached instructions could diverge from reconstructed selected concept.",
+      "implementation": "Rebuild instructions and preflight complete private shot specifications against the grounded concept.",
+      "regression_test_paths": [
+        "tests/test_creative_planning.py"
+      ],
+      "actual_test_result": "Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.",
+      "commit_sha": "03a551107ceba002cae72e624a1698eb4c0146ab",
+      "remaining_limitation": "Real generated visual quality remains unmeasured."
     },
     {
       "id": "CR-016",
@@ -604,20 +612,24 @@
     {
       "id": "CR-029",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`creative/research.py`",
       "current_file": "creative/research.py",
-      "current_line": null,
+      "current_line": 22,
       "observation": "Inline supplied text not checked against approved hash.",
       "required_change": "Hash normalized source bytes and bind approval to exact content.",
       "acceptance": "Tampered supplied text rejected or unverified.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "New deterministic regressions executed and failed before the behavior fix."
+      ],
+      "root_cause": "Inline supplied-source text lacked hash verification.",
+      "implementation": "Require normalized UTF-8 text hashes; retain raw remote snapshot provenance before deterministic extraction.",
+      "regression_test_paths": [
+        "tests/test_creative_production.py"
+      ],
+      "actual_test_result": "Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.",
+      "commit_sha": "03a551107ceba002cae72e624a1698eb4c0146ab",
+      "remaining_limitation": "Approved source discovery is still bounded supplied-source collection, not autonomous discovery."
     },
     {
       "id": "CR-030",
@@ -1174,20 +1186,24 @@
     {
       "id": "FE-011",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`frontend/src/contracts.js:81–84`",
       "current_file": "frontend/src/contracts.js",
-      "current_line": null,
+      "current_line": 97,
       "observation": "30/0 -> Infinity.",
       "required_change": "Reject zero denominator, nonfinite/out-of-range FPS.",
       "acceptance": "30/0, NaN rejected; 30000/1001 valid.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "New deterministic regressions executed and failed before the behavior fix."
+      ],
+      "root_cause": "Nonfinite, zero-denominator and unbounded frame rates entered imported timelines.",
+      "implementation": "Validate finite rational or numeric frame rates from 1 through 120.",
+      "regression_test_paths": [
+        "frontend/tests/contracts.test.mjs"
+      ],
+      "actual_test_result": "Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.",
+      "commit_sha": "f60a0e726c991cfed1cc9be60dee5e855d8555b0",
+      "remaining_limitation": "Canonical Backend graph integration awaits Agent A W6."
     },
     {
       "id": "FE-012",
@@ -1210,20 +1226,24 @@
     {
       "id": "FE-013",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`frontend/src/contracts.js:61–67`",
       "current_file": "frontend/src/contracts.js",
-      "current_line": null,
+      "current_line": 13,
       "observation": "Duplicate ID silently replaces immutable artifact.",
       "required_change": "Reject conflicting content or create explicit new version.",
       "acceptance": "Same ID different payload fails atomic import.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "New deterministic regressions executed and failed before the behavior fix."
+      ],
+      "root_cause": "Duplicate identified artifacts silently replaced immutable evidence and shared caller objects.",
+      "implementation": "Snapshot and deep-freeze imports; reject conflicting same-ID content atomically; preserve explicit report revisions.",
+      "regression_test_paths": [
+        "frontend/tests/contracts.test.mjs"
+      ],
+      "actual_test_result": "Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.",
+      "commit_sha": "f60a0e726c991cfed1cc9be60dee5e855d8555b0",
+      "remaining_limitation": "Legacy reports without explicit report IDs use candidate identity; revisions require new report IDs."
     },
     {
       "id": "FE-014",
@@ -2063,6 +2083,19 @@
         "Actual fractional edit: 36 frames, 1.5s; actual landscape/portrait/square defaults: 144 frames, 6s each.",
         "W1 execution/evidence, W4 immutable child and W6 Backend API publication remain dependencies. Independent planner and frontend fixes continue."
       ]
+    },
+    {
+      "package": "W1 integration, grounded critic and immutable frontend imports",
+      "tested_sha": "bbfb5d27111c612f1c0da0c34d6737cdf7987c87",
+      "result": "102 Python + 26 Node passed; 10 browser passed at f60a0e7",
+      "evidence": [
+        "Consumed exact Agent A W1 checkpoint 7d9ea67d050d36d582da4811130a0164e75f8b0f with a clean merge.",
+        "All provider outputs and evaluator results in these production regressions are explicit mocks, not measured model capability.",
+        "Backend W6 and strict evaluation/action W2 checkpoints remain outstanding dependencies.",
+        "W1 deliberately blocks paid requests without a verified cost bound; planner pricing and FLUX edit bounds remain unavailable. No authorization is implied by this checkpoint.",
+        "Handoff published on this branch; no direct Agent A chat transport available in this session."
+      ]
     }
-  ]
+  ],
+  "shared_contract_checkpoint": "7d9ea67d050d36d582da4811130a0164e75f8b0f"
 }
