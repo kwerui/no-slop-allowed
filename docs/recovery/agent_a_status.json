@@ -1,0 +1,315 @@
+{
+ "AG-001": {
+  "status": "FIXED",
+  "note": "CLI passes the authorized route (planning_model, endpoint) from ExecutionConfig to agent.planner.plan; without authorization or model the planner records grounded_fallback. Fake live planner test pending.",
+  "test": "",
+  "commit": "7d9ea67"
+ },
+ "AG-002": {
+  "status": "PARTIAL",
+  "note": "load(allow_fallback=False): missing production modules raise ModuleUnavailable (no silent stub); analyzers/routes are not yet bound by one factory.",
+  "test": "tests/test_w1_contracts.py::test_production_load_refuses_missing_module",
+  "commit": "7d9ea67"
+ },
+ "AG-003": {
+  "status": "FIXED",
+  "note": "asyncio.Semaphore(max_concurrent_runs) around run_brief; one gateway and ledger for every brief of the invocation.",
+  "test": "",
+  "commit": "7d9ea67"
+ },
+ "AG-004": {
+  "status": "VERIFIED",
+  "note": "ExecutionConfig.resolve rejects NaN/inf/negative/out-of-range budget, cost, rounds, requests before scheduling; CLI exits 2.",
+  "test": "tests/test_w1_contracts.py::test_execution_config_rejects_invalid_values, ::test_cli_rejects_invalid_limits_before_any_work",
+  "commit": "7d9ea67"
+ },
+ "CORE-010": {
+  "status": "VERIFIED",
+  "note": "Deadline.after/from_env/child reject non-finite/negative; SLON_DEADLINE_EPOCH must be finite; clip(nan)=0.",
+  "test": "tests/test_w1_contracts.py::test_deadline_rejects_nonfinite_and_nan_never_grants_time",
+  "commit": "7d9ea67"
+ },
+ "CORE-014": {
+  "status": "VERIFIED",
+  "note": "execution.stage(); modules.call binds the stage child deadline for sync threads and coroutines; gateway uses current_deadline().",
+  "test": "tests/test_w1_contracts.py::test_nested_consumer_sees_stage_deadline_not_run_deadline",
+  "commit": "7d9ea67"
+ },
+ "CORE-015": {
+  "status": "VERIFIED",
+  "note": "SLON_MAX_SYNC_THREADS caps live (active + abandoned) sync workers.",
+  "test": "tests/test_w1_contracts.py::test_live_sync_threads_are_bounded",
+  "commit": "7d9ea67"
+ },
+ "CORE-016": {
+  "status": "VERIFIED",
+  "note": "core/procs.run_bounded (concurrent drain, absolute allowance, tree kill + reap); stub subprocesses migrated.",
+  "test": "tests/test_w1_contracts.py::test_noisy_hanging_child_is_killed_within_bound, ::test_no_time_means_no_process_started",
+  "commit": "7d9ea67"
+ },
+ "CORE-017": {
+  "status": "VERIFIED",
+  "note": "Strict module readiness for production (CLI without --allow-stubs).",
+  "test": "tests/test_w1_contracts.py::test_production_load_refuses_missing_module",
+  "commit": "7d9ea67"
+ },
+ "CORE-018": {
+  "status": "VERIFIED",
+  "note": "Run lock per brief dir (pid, stale takeover); concurrent run writes to runs/<run_id>/; work/<run_id>/ always.",
+  "test": "tests/test_w1_contracts.py::test_concurrent_runs_of_same_brief_get_separate_outputs, ::test_stale_lock_of_dead_process_is_taken_over",
+  "commit": "7d9ea67"
+ },
+ "CORE-023": {
+  "status": "VERIFIED",
+  "note": "Unpriced paid calls refused; allow_unpriced only with purpose diagnostic/test (SpendingPolicy, ExecutionConfig, --diagnostic, SLON_RUN_PURPOSE).",
+  "test": "tests/test_w1_contracts.py::test_unpriced_paid_call_is_refused_before_submission, tests/test_w2b_inventory.py::test_production_refuses_allow_unpriced",
+  "commit": "33aba18"
+ },
+ "CORE-024": {
+  "status": "VERIFIED",
+  "note": "SpendingPolicy.max_requests counts billable submissions + uploads; N+1 skipped_budget.",
+  "test": "tests/test_w1_contracts.py::test_request_cap_blocks_n_plus_one_including_uploads",
+  "commit": "7d9ea67"
+ },
+ "CORE-025": {
+  "status": "VERIFIED",
+  "note": "Paid calls always get a stable logical id (derived when absent); JSONL journal survives restart; unknown/succeeded never resubmitted.",
+  "test": "tests/test_w1_contracts.py::test_restart_with_journal_never_duplicates_unknown_or_succeeded_paid_work",
+  "commit": "7d9ea67"
+ },
+ "CORE-026": {
+  "status": "VERIFIED",
+  "note": "SpendingPolicy.__post_init__ and per-call estimate validation fail closed on NaN/inf/negative.",
+  "test": "tests/test_w1_contracts.py::test_spending_policy_nonfinite_fails_closed, ::test_invalid_cost_estimate_is_refused",
+  "commit": "7d9ea67"
+ },
+ "CORE-031": {
+  "status": "PARTIAL",
+  "note": "core/lineage.derive_child deep-copies nested data and records canonical hashes; frozen models elsewhere can still hold mutable nested dicts.",
+  "test": "tests/test_w1_contracts.py::test_derive_child_preserves_lineage_and_never_mutates_parent",
+  "commit": "7d9ea67"
+ },
+ "CORE-032": {
+  "status": "VERIFIED",
+  "note": "(word, number) associations preserved; changed association is a defect.",
+  "test": "tests/test_w2_evaluation.py::test_critical_text_matching",
+  "commit": "33aba18"
+ },
+ "CORE-033": {
+  "status": "VERIFIED",
+  "note": "Percent kept; '50%' vs '50' fails.",
+  "test": "tests/test_w2_evaluation.py::test_critical_text_matching",
+  "commit": "33aba18"
+ },
+ "CORE-034": {
+  "status": "VERIFIED",
+  "note": "ISO codes case-insensitive (USD, EUR, GBP, JPY, INR, RUB, ...); unambiguous symbol<->code equivalence; ¥ never assumed.",
+  "test": "tests/test_w2_evaluation.py::test_critical_text_matching",
+  "commit": "33aba18"
+ },
+ "CORE-035": {
+  "status": "VERIFIED",
+  "note": "Trace costs exclude skipped_unauthorized/skipped_budget; gateway.spend_breakdown separates confirmed/estimated/unknown/reserved/blocked.",
+  "test": "tests/test_w1_contracts.py::test_blocked_calls_cost_zero_in_trace_and_breakdown",
+  "commit": "7d9ea67"
+ },
+ "CORE-036": {
+  "status": "VERIFIED",
+  "note": "finished_at null while RUNNING; checkpointed_at on each write.",
+  "test": "tests/test_w1_contracts.py::test_running_checkpoint_has_no_finished_at_and_secrets_are_scrubbed",
+  "commit": "7d9ea67"
+ },
+ "CORE-037": {
+  "status": "VERIFIED",
+  "note": "core.trace.scrub over the whole trace (secret keys, env secret values, bearer tokens, signed URLs).",
+  "test": "tests/test_w1_contracts.py::test_running_checkpoint_has_no_finished_at_and_secrets_are_scrubbed",
+  "commit": "7d9ea67"
+ },
+ "SEM-003": {
+  "status": "PARTIAL",
+  "note": "Factory core.lineage.derive_child published; semantic/apply.py adoption pending (W2).",
+  "test": "tests/test_w1_contracts.py::test_derive_child_preserves_lineage_and_never_mutates_parent",
+  "commit": "7d9ea67"
+ },
+ "VIS-001": {
+  "status": "PARTIAL",
+  "note": "Factory published; vision/engine.py adoption pending (W2).",
+  "test": "",
+  "commit": "7d9ea67"
+ },
+ "SEM-007": {
+  "status": "PARTIAL",
+  "note": "core/fetch.fetch bounded HTTPS downloader published; semantic/fal_sam adoption pending.",
+  "test": "tests/test_w1_contracts.py::test_download_refuses_http_disallowed_hosts_and_oversize",
+  "commit": "7d9ea67"
+ },
+ "VIS-008": {
+  "status": "PARTIAL",
+  "note": "core/fetch.fetch published; vision/engine urlretrieve adoption pending.",
+  "test": "tests/test_w1_contracts.py::test_download_refuses_http_disallowed_hosts_and_oversize",
+  "commit": "7d9ea67"
+ },
+ "SEM-009": {
+  "status": "PARTIAL",
+  "note": "core/fileops alias check + atomic publish published; semantic/video_io adoption pending.",
+  "test": "tests/test_w1_contracts.py::test_output_aliasing_a_source_is_refused",
+  "commit": "7d9ea67"
+ },
+ "VIS-021": {
+  "status": "PARTIAL",
+  "note": "core/fileops published; vision/correct adoption pending.",
+  "test": "tests/test_w1_contracts.py::test_output_aliasing_a_source_is_refused",
+  "commit": "7d9ea67"
+ },
+ "VIS-009": {
+  "status": "PARTIAL",
+  "note": "core/procs.run_bounded published; vision/correct adoption pending.",
+  "test": "tests/test_w1_contracts.py::test_noisy_hanging_child_is_killed_within_bound",
+  "commit": "7d9ea67"
+ },
+ "SEM-011": {
+  "status": "PARTIAL",
+  "note": "core/procs.run_bounded published; semantic/apply adoption pending.",
+  "test": "",
+  "commit": "7d9ea67"
+ },
+ "BE-044": {
+  "status": "CONFIRMED",
+  "note": "backend/VERIFICATION.json is historical; current combined results are in AGENT_A_RECOVERY.md W0/W1 sections.",
+  "test": "",
+  "commit": ""
+ },
+ "CORE-001": {
+  "status": "VERIFIED",
+  "note": "Canonical params['clip_reports']; legacy 'shot_reports' accepted; each report consumed once (report_id).",
+  "test": "tests/test_w2_evaluation.py::test_legacy_shot_reports_key_is_read_once",
+  "commit": "33aba18"
+ },
+ "CORE-012": {
+  "status": "VERIFIED",
+  "note": "Shot.audio_intent enum + audio_intent(plan): explicit silence/music/voice/sound; legacy silence cue = intentional silence; silence verified by volumedetect (<= -50 dBFS) or no track.",
+  "test": "tests/test_w2_evaluation.py::test_audio_intent_resolution, ::test_silence_rule_and_required_music",
+  "commit": "33aba18"
+ },
+ "CORE-013": {
+  "status": "VERIFIED",
+  "note": "compare_candidates: no winner unless eligible reports share evaluator version, plan_hash, mandatory inventory and have subject hashes; basis says remeasure.",
+  "test": "tests/test_w2_evaluation.py::test_incomparable_reports_select_no_winner",
+  "commit": "33aba18"
+ },
+ "CORE-027": {
+  "status": "VERIFIED",
+  "note": "shot_evidence requires asset sha256 == report.subject_sha256 and plan_id match; hashless/unbound reports satisfy nothing.",
+  "test": "tests/test_w2_evaluation.py::test_hashless_or_stale_clip_report_satisfies_nothing",
+  "commit": "33aba18"
+ },
+ "CORE-028": {
+  "status": "VERIFIED",
+  "note": "Identity required in every modality: still shots use hash-bound keyframe report identity checks, else NOT_VERIFIED.",
+  "test": "tests/test_w2_evaluation.py::test_still_shot_identity_uses_hash_bound_keyframe_evidence",
+  "commit": "33aba18"
+ },
+ "CORE-029": {
+  "status": "VERIFIED",
+  "note": "Any sampled frame showing a different amount/currency/percent/association fails the overlay; missing words in a fade frame do not.",
+  "test": "tests/test_w2_evaluation.py::test_wrong_amount_in_one_frame_fails_even_if_another_frame_is_correct, ::test_fade_frame_missing_words_is_not_a_contradiction",
+  "commit": "33aba18"
+ },
+ "CORE-030": {
+  "status": "VERIFIED",
+  "note": "expected_inventory(plan): overlay spec+rendered, required-fact coverage, must_keep, identity, unexpected-text per generative shot; missing id -> NOT_VERIFIED, never accepted (policy.decide).",
+  "test": "tests/test_w2b_inventory.py::test_partial_check_list_never_passes_complete_inventory, ::test_evaluated_advertisement_without_identity_evidence_is_not_accepted",
+  "commit": "33aba18"
+ },
+ "TXT-001": {
+  "status": "VERIFIED",
+  "note": "textcheck.norm and core.textmatch are Unicode-aware; critical values compared exactly.",
+  "test": "tests/test_w2_evaluation.py::test_critical_text_matching",
+  "commit": "33aba18"
+ },
+ "TXT-002": {
+  "status": "VERIFIED",
+  "note": "read_text samples distinct timestamps once for all overlays; OCR cached by frame sha256 + backend family.",
+  "test": "tests/test_w2_evaluation.py::test_ocr_frames_are_shared_and_partial_on_failure",
+  "commit": "33aba18"
+ },
+ "TXT-003": {
+  "status": "VERIFIED",
+  "note": "GX10 used only with SLON_GX10_AUTHORIZED=1; each transfer recorded in textcheck.TRANSFERS.",
+  "test": "tests/test_w2_evaluation.py::test_gx10_needs_explicit_transfer_authorization",
+  "commit": "33aba18"
+ },
+ "TXT-004": {
+  "status": "VERIFIED",
+  "note": "OCR failure keeps earlier reads; overlays without a sample are NOT_VERIFIED with the error.",
+  "test": "tests/test_w2_evaluation.py::test_partial_ocr_uses_successful_reads_and_marks_the_rest_unverified",
+  "commit": "33aba18"
+ },
+ "TXT-005": {
+  "status": "VERIFIED",
+  "note": "Offline contract: text:unexpected@shot for generative shots (Shot.permitted_text allowed), ocr_sample_plan admission (SLON_MAX_OCR_FRAMES, overlays first), refused frames NOT_VERIFIED.",
+  "test": "tests/test_w2b_inventory.py::test_gibberish_on_text_free_product_is_flagged, ::test_intentional_permitted_text_is_not_penalized, ::test_read_text_respects_frame_cap_and_reports_refusal",
+  "commit": "33aba18",
+  "limitation": "Live paid fal OCR / GX10 execution DEFERRED until authorized; fal OCR price only from operator SLON_OCR_COST_USD (unpriced -> refused in production)."
+ },
+ "TXT-006": {
+  "status": "VERIFIED",
+  "note": "Frame extraction via run_bounded with the stage deadline; GX10 timeout = min(TIMEOUT_S, remaining), refused under 5 s; OCR loop stops under 3 s.",
+  "test": "tests/test_w2_evaluation.py::test_gx10_never_starts_without_time",
+  "commit": "33aba18"
+ },
+ "VIS-003": {
+  "status": "VERIFIED",
+  "note": "VlmCritique failure = state NOT_VERIFIED with None scores; engine blends only measured values and treats severe_slop None as not flagged-but-unverified.",
+  "test": "tests/test_w2_evaluation.py::test_failed_vlm_returns_not_verified_without_scores",
+  "commit": "33aba18"
+ },
+ "VIS-004": {
+  "status": "VERIFIED",
+  "note": "No optimistic defaults: missing/invalid fields are None (state PARTIAL); character consistency None gives no credit.",
+  "test": "tests/test_w2_evaluation.py::test_vlm_missing_fields_stay_unknown",
+  "commit": "33aba18"
+ },
+ "VIS-005": {
+  "status": "VERIFIED",
+  "note": "Missing/invalid/NaN/out-of-range tracking confidence rejected (both input branches); 0 stays 0.",
+  "test": "tests/test_w2b_inventory.py::test_zero_tracking_confidence_stays_zero_and_invalid_is_rejected, ::test_normalized_region_without_confidence_is_not_trusted",
+  "commit": "33aba18"
+ },
+ "VIS-014": {
+  "status": "VERIFIED",
+  "note": "No inlier data -> static_inlier_ratio None and physical_status 'abstain'.",
+  "test": "tests/test_w2b_inventory.py::test_no_inlier_data_is_not_ideal_geometry",
+  "commit": "33aba18"
+ },
+ "VIS-015": {
+  "status": "VERIFIED",
+  "note": "< 2 FoV measurements -> fov_delta_deg None + fov_delta_reason; engine penalises only a measured delta.",
+  "test": "tests/test_w2b_inventory.py::test_single_fov_measurement_is_unknown_delta",
+  "commit": "33aba18"
+ },
+ "VIS-018": {
+  "status": "VERIFIED",
+  "note": "SubjectRegion validator: 0 <= x1 < x2 <= 1 and y; degenerate external boxes skipped.",
+  "test": "tests/test_w2_evaluation.py::test_subject_box_must_be_ordered",
+  "commit": "33aba18"
+ },
+ "SEM-001": {
+  "status": "VERIFIED",
+  "note": "Initial candidate: must_keep is reference compliance via identity requirements (NOT_APPLICABLE when covered, NOT_VERIFIED otherwise); revisions still need parent preservation evidence.",
+  "test": "tests/test_w2_evaluation.py::test_initial_candidate_must_keep_is_reference_compliance_not_preservation",
+  "commit": "33aba18"
+ },
+ "SEM-002": {
+  "status": "VERIFIED",
+  "note": "must_keep_kind: text/fact items go to OCR overlay checks (never masks); semantic adapter skips them.",
+  "test": "tests/test_w2_evaluation.py::test_text_must_keep_routes_to_ocr_not_masks",
+  "commit": "33aba18"
+ },
+ "SEM-006": {
+  "status": "VERIFIED",
+  "note": "require_preservation raises when protected_pixels == 0.",
+  "test": "tests/test_w2_evaluation.py::test_empty_protected_mask_never_certifies",
+  "commit": "33aba18"
+ }
+}
