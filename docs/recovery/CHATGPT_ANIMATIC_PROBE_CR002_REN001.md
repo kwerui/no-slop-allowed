@@ -1,0 +1,13 @@
+# CR-002 / REN-NEW-001 — isolated implementation package
+
+Parent: 1fd1e90135534d80152aeb12ed94c70ef1084ab9 (the earlier CR-011/012 proposal; its own base is B d289f40).
+Scope: existing recovery observations only. No provider, schema, core, frontend, timeline, or final QC changes.
+
+- CR-002: accept arbitrary bounded Plan JSON or typed Plan. Compile shot IDs, order, durations, aspect ratio and exact overlay timing to the existing renderer storyboard. Generate explicitly labelled diagnostic panels, not simulated production footage. The demo command still works without --plan. Generic command: python -m creative.animatic --plan PLAN.json --out OUT --work WORK --font-file FONT.ttf. Separate new plan-animatic subdirectories prevent overwriting existing work. No implicit audio or AI generation; diagnostic annotations may be shortened; actual visual/audio intent is explicitly NOT realized. This is a preview, not a production candidate.
+- REN-NEW-001: reuse successful technical probe/decode for an exact measured hash of the same resolved local source within one validate_assets call. Hash every manifest entry; independently validate kind, colour, declared metadata and hash. Recheck bytes on cache miss after probe/decode; reject changed source. Do not reuse failed decode, metadata-only results for a decode check, other paths or later invocations. Final delivered output QC unchanged.
+
+Evidence: exact new helper/test files (verified git blob hashes) ran 9 isolated tests: 9 passed, 2 real-renderer cases deselected, 0 failed. Python 3.13.5/Pillow 12.3.0; compiler tests created and inspected actual local PNGs. The repository checkout, existing renderer integration and actual FFmpeg rendering have NOT been independently exercised here. The added actual renderer integration regression for repeated source decoding is also not yet executed. All four original observations CR-011/012, CR-002 and REN-NEW-001 remain pending repository-side verification; do not mark VERIFIED from the isolated tests.
+
+At one package boundary, after preserving B's current work and checking for overlap, integrate the two proposal commits in order, then run:
+python -m pytest -q tests/test_concept_selection.py tests/test_creative_planning.py tests/test_creative_production.py tests/test_plan_animatic.py rendering/tests/test_probe_cache_unit.py rendering/tests/test_probe_cache_integration.py rendering/tests/test_recovery.py
+Record exact tested SHA, counts, skip reasons, and per-ID dispositions only. If tests fail, preserve logs, report exact failure, and return the implementation to ChatGPT instead of redoing it. Final full suite at stable integration boundary. No main merge, force-push, paid inference or uploads.

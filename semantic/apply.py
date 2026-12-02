@@ -36,16 +36,31 @@ def _frames(path: Path) -> tuple[list[np.ndarray], float]:
     return frames, fps
 
 
-def _iter_frames(path: Path):
-    """Yield decoded BGR frames one at a time (SEM-010); the capture is always released."""
+class VariableFrameRateSource(ValueError):
+    """The source's frame timestamps are not on one constant rate (G2). Re-encoding it at a constant rate would
+    silently re-time its motion and audio sync, so the edit is refused; convert the source to CFR first."""
+
+
+def _iter_frames(path: Path, fps: float | None = None):
+    """Yield decoded BGR frames one at a time (SEM-010); the capture is always released. With ``fps``, every
+    frame's own timestamp must sit on that constant rate (within half a frame), else VariableFrameRateSource."""
     capture = cv2.VideoCapture(str(path))
     if not capture.isOpened():
         raise ValueError(f"cannot decode video: {path}")
     try:
+        index, first = 0, None
         while True:
             ok, frame = capture.read()
             if not ok:
                 return
+            if fps:
+                t = capture.get(cv2.CAP_PROP_POS_MSEC) / 1000.0
+                first = t if first is None else first
+                if abs((t - first) - index / fps) > 0.5 / fps:
+                    raise VariableFrameRateSource(
+                        f"{Path(path).name}: frame {index} is at {t - first:.4f}s, a constant {fps:g} fps puts it at "
+                        f"{index / fps:.4f}s; variable-frame-rate sources are refused (convert to CFR first)")
+            index += 1
             yield frame
     finally:
         capture.release()
@@ -153,8 +168,8 @@ def apply(
         pre_acc = PreservationAccumulator(layers)
         count = 0
         with _encoder(silent, w, h, fps, deadline) as enc:
-            backgrounds = _iter_frames(background)
-            for count, original in enumerate(_iter_frames(source), start=1):
+            backgrounds = _iter_frames(background, background_fps)
+            for count, original in enumerate(_iter_frames(source, fps), start=1):
                 if count > n_expected:
                     raise ValueError("each semantic mask track must align exactly with source frame count")
                 replacement = next(backgrounds, None)

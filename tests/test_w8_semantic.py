@@ -336,3 +336,40 @@ def test_composite_keeps_the_original_approved_audio(tmp_path):
     assert kinds == {"video", "audio"}, kinds         # OpenCV alone would drop the audio
     audio = next(s for s in info["streams"] if s["codec_type"] == "audio")
     assert abs(float(audio["duration"]) - 2.0) < 0.15
+
+
+# ── G2: variable-frame-rate sources ──────────────────────────────────────────────────────────────
+def _vfr(path, colour):
+    subprocess.run([_ffmpeg(), "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c={colour}:s=96x64:r=30",
+                    "-frames:v", "40", "-vf", "setpts='if(lt(N,30),N/30,1+(N-30)/10)/TB'", "-fps_mode", "vfr",
+                    "-video_track_timescale", "300", "-c:v", "libx264rgb", "-crf", "0", str(path)],
+                   check=True, timeout=60)
+    return path
+
+
+def test_vfr_source_is_refused_not_silently_retimed(tmp_path):
+    from semantic.apply import VariableFrameRateSource, apply
+    src, bg = _vfr(tmp_path / "src.mp4", "red"), _vfr(tmp_path / "bg.mp4", "blue")
+    cand = Candidate(candidate_id="vfr", brief_id="b", plan_id="p", asset_uri=str(src))
+    with pytest.raises(VariableFrameRateSource):
+        apply(candidate=cand, workdir=tmp_path / "w", layers=[_layer(40)], background_asset_uri=str(bg))
+    assert not list((tmp_path / "w").rglob("*.mp4"))  # nothing published, no partial file
+
+
+def test_vfr_contact_sheet_samples_use_true_frame_times(tmp_path):
+    import cv2
+
+    from semantic.multimodal import _shot_aware_contact_sheet
+    clip = _vfr(tmp_path / "v.mp4", "green")
+    truth, cap = [], cv2.VideoCapture(str(clip))
+    while cap.read()[0]:
+        truth.append(cap.get(cv2.CAP_PROP_POS_MSEC) / 1000)
+    cap.release()
+    plan = Plan(brief_id="b", concept="c", format="f", duration_s=2.0,
+                shots=[Shot(shot_id="s1", duration_s=1.0, description="a"),
+                       Shot(shot_id="s2", duration_s=1.0, description="b")])
+    spans = [{"shot_id": "s1", "start_s": 0.0, "end_s": 1.0}, {"shot_id": "s2", "start_s": 1.0, "end_s": 1.9}]
+    samples = _shot_aware_contact_sheet(clip, tmp_path / "sheet.jpg", plan, spans)
+    for s in samples:
+        assert abs(s["timestamp_seconds"] - truth[s["frame_index"]]) < 0.002, s
+        assert (s["shot_id"] == "s2") == (truth[s["frame_index"]] >= 1.0), s

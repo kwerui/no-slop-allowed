@@ -193,3 +193,27 @@ def test_short_injected_artifact_is_sampled_and_coverage_recorded(tmp_path):
     assert {"max_gap_s", "unsampled_intervals_s", "complete"} <= set(report)
     _, _, uniform, _ = sample_media_frames(info, max_frames=24, adaptive=False)
     assert 61 not in uniform                          # what the fixed sampler would have missed
+
+
+# ── G2: variable frame rate keeps true timestamps ────────────────────────────────────────────────
+def _vfr_clip(path: Path, size="160x96", colour=None) -> Path:
+    """40 frames: 30 at 30 fps (0..0.967 s), then 10 at 10 fps (1.0..1.9 s) - true VFR, explicit timestamps."""
+    src = f"color=c={colour}:s={size}:r=30" if colour else f"testsrc2=s={size}:r=30"
+    subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", src, "-frames:v", "40",
+                    "-vf", "setpts='if(lt(N,30),N/30,1+(N-30)/10)/TB'", "-fps_mode", "vfr",
+                    "-video_track_timescale", "300", "-pix_fmt", "yuv420p", str(path)], check=True, timeout=60)
+    return path
+
+
+def true_time(n: int) -> float:
+    return n / 30 if n < 30 else 1 + (n - 30) / 10
+
+
+def test_vfr_samples_carry_each_frames_true_timestamp(tmp_path):
+    from vision.media import probe_media, sample_media_frames
+    info = probe_media(str(_vfr_clip(tmp_path / "vfr.mp4")), kind="video")
+    report: dict = {}
+    _, ts, idx, _ = sample_media_frames(info, max_frames=40, report=report)
+    assert len(idx) == 40
+    for i, t in zip(idx, ts):                         # index/avg-fps put frame 39 at 1.755 s instead of 1.9 s
+        assert abs(t - true_time(i)) < 0.002, (i, t)

@@ -197,10 +197,9 @@ def change_spikes(path: str, max_spikes: int = MAX_SPIKES) -> list[int]:
     return sorted(sorted(cand, key=lambda i: -mads[i])[:max_spikes])
 
 
-def sampling_coverage(indices: list[int], fps: float, frame_count: int) -> dict:
-    fps = fps if fps > 0 else 24.0
-    end = max(0.0, (frame_count - 1) / fps)
-    edges = [0.0, *sorted(i / fps for i in indices), end]
+def sampling_coverage(times_s: list[float], end_s: float) -> dict:
+    end = max(0.0, end_s, *times_s) if times_s else max(0.0, end_s)
+    edges = [0.0, *sorted(times_s), end]
     gaps = [(a, b) for a, b in zip(edges, edges[1:]) if b - a > COVERAGE_GAP_S]
     return {"max_gap_s": round(max((b - a for a, b in zip(edges, edges[1:])), default=end), 3),
             "unsampled_intervals_s": [[round(a, 3), round(b, 3)] for a, b in gaps],
@@ -281,7 +280,9 @@ def sample_media_frames(
                     rgb = cv2.resize(rgb, (nw, nh), interpolation=cv2.INTER_AREA)
                 frames.append(rgb)
                 indices.append(idx)
-                timestamps.append(round(idx / fps, 4))
+                # G2: the decoded frame's own timestamp; index/fps is wrong for variable-frame-rate media
+                pts = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000.0
+                timestamps.append(round(pts if pts > 0 or idx == 0 else idx / fps, 4))
                 if len(frames) >= max_frames:
                     break
             idx += 1
@@ -290,7 +291,7 @@ def sample_media_frames(
             raise ValueError(f"Decoded 0 frames from video: {p}")
         if report is not None:
             report.update(suspicious_frames=spikes, adaptive=bool(adaptive and total > max_frames),
-                          **sampling_coverage(indices, fps, total))
+                          **sampling_coverage(timestamps, max(media_info.duration_s - 1.0 / fps, 0.0)))
         return np.stack(frames, axis=0), timestamps, indices, scale
     finally:
         cap.release()

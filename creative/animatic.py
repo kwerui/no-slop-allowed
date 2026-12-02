@@ -74,4 +74,18 @@ def build(out,work,*,root=None):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--out',required=True);parser.add_argument('--work',required=True)
-    args=parser.parse_args();print(json.dumps(build(args.out,args.work),indent=2))
+    parser.add_argument('--plan', help='Optional existing Plan JSON for a generic diagnostic animatic')
+    parser.add_argument('--font-file', help='Explicit font for the generic plan path')
+    parser.add_argument('--fps', default='24/1')
+    args=parser.parse_args()
+    if args.plan:
+        if not args.font_file:
+            parser.error('--plan requires --font-file')
+        from .animatic_plan import render_plan_animatic
+        plan=json.loads(Path(args.plan).read_text(encoding='utf-8'))
+        result=render_plan_animatic(plan, workdir=Path(args.work)/'plan-animatic',
+                                    out_dir=Path(args.out)/'plan-animatic',
+                                    font_file=args.font_file, fps=args.fps)
+    else:
+        result=build(args.out,args.work)
+    print(json.dumps(result,indent=2))

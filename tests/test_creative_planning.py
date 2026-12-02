@@ -428,3 +428,59 @@ def test_malformed_structured_response_falls_back_once(inputs,field):
     calls=[]
     result=plan(brief=brief,planning_request=lambda **kw:(calls.append(1) or {'concepts':[c]}))
     assert calls==[1] and result.planner=='agent-b:grounded_fallback'
+
+
+def test_cr011_real_selector_rejects_paraphrase_and_keeps_ready_representative(inputs):
+    _, d, a = inputs
+    b = deepcopy(a)
+    b.update(name='Different wording', central_idea='Evidence is presented through a graphic sequence',
+             story_logic='Visual panels alternate facts with the advertised identity')
+    b['art_direction']['palette'] = 'blue'
+    _, review = select_concept([a, b], d)
+    assert review['concepts'][1]['validation']['state'] == 'FAIL'
+    assert review['concepts'][1]['duplicate_evidence']['source'] == 'ordered_visual_beats'
+    bad = deepcopy(a)
+    bad['generic'] = True
+    selected, _ = select_concept([bad, b], d)
+    assert selected['name'] == b['name']
+
+
+def test_cr011_existing_planner_response_binds_pair_review_to_selected_alternatives(inputs):
+    brief, d, a = inputs
+    b = deepcopy(a)
+    b.update(name='Paraphrased graphic study', central_idea='A series of visual evidence panels',
+             story_logic='Alternate the evidence and the identity without a forced ending')
+    b['shots'][0]['keyframe'] = 'A graphic canvas with an empty area for deliberate lettering'
+    b['shots'][1]['keyframe'] = 'A quiet graphic surface with room for exact deterministic words'
+    pair = {'left_index': 0, 'right_index': 1, 'verdict': 'duplicate',
+            'left_mechanism': a['story_logic'], 'right_mechanism': b['story_logic'],
+            'left_visual': [{'shot_index': i, 'quote': a['shots'][i]['keyframe']} for i in (0, 1)],
+            'right_visual': [{'shot_index': i, 'quote': b['shots'][i]['keyframe']} for i in (0, 1)],
+            'reason': 'Both use the same alternating factual graphic study.'}
+    calls = []
+    def request(**kw):
+        calls.append(kw)
+        return {'concepts': [a, b], 'pair_reviews': [pair]}
+    result = plan(brief=brief, planning_request=request)
+    assert len(calls) == 1
+    selection = result.creative_planning['selection']
+    assert selection['concepts'][1]['duplicate_evidence']['source'] == 'planner_semantic_advisory'
+    assert b['name'] not in result.alternatives
+
+
+def test_cr012_actual_selector_can_choose_feasible_original_alternative(inputs):
+    _, d, generic = inputs
+    original = deepcopy(generic)
+    original.update(name='A deliberate alternative', central_idea='An abstract frame changes scale between facts',
+                    narrative_device='scale_contrast', story_logic='Alternate large and small factual fields')
+    original['shots'][0]['keyframe'] = 'A small paper rectangle surrounded by dark space'
+    generic['assessment'].update(brand_specificity=4, originality=1, message_clarity=4,
+                                 visual_storytelling=4, emotional_potential=3, technical_feasibility=5)
+    original['assessment'].update(brand_specificity=4, originality=5, message_clarity=4,
+                                  visual_storytelling=4, emotional_potential=3, technical_feasibility=3)
+    assert validate_concept(original, d)['preproduction_ready']
+    winner, _ = select_concept([generic, original], d)
+    assert winner['name'] == original['name']
+    original['shots'][0]['requires_exact_identity'] = True
+    winner, _ = select_concept([generic, original], d)
+    assert winner['name'] == generic['name']
