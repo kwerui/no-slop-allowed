@@ -920,3 +920,20 @@ def test_b2_concurrent_reuse_of_identical_source_bytes_has_stage_owned_paths(set
 def test_b2_scalar_route_cannot_silently_drop_required_references():
     route=ModelRoute('mock/scalar','keyframe','mock:API','image_url',4)
     with pytest.raises(ValueError,match='all required references'):route.validate('keyframe',['one','two'])
+
+def test_b3_gateway_planner_emits_controls_consumed_by_existing_graphic_renderer(setup):
+    s=setup;fixture=s.make('motion_graphic',False)
+    concept=fixture.model_dump(mode='json')['creative_planning']['selected_concept']
+    concept['shots'][0]['overlays'][0]['animation']={'type':'fade_in','duration_s':.25}
+    transport=FakeTransport(s.image,s.video,response={'concepts':[concept]})
+    p=run(async_plan(brief=s.brief,gateway=ProviderGateway(transport),deadline=Deadline.after(20),
+        provider_authorized=True,planning_model='mock/planner',critique=False,
+        capabilities=s.caps,references=[s.ref]))
+    request=json.loads(transport.calls[0][1]['prompt'])
+    assert request['render_canvas']=={'width':1280,'height':720,'fps':'24/1'}
+    assert p.shots[0].modality=='motion_graphic'
+    result=run(s.execute(p))
+    assert result.assets[0].actual_model=='deterministic:existing-renderer-graphics-v1'
+    assert result.assets[0].metadata['sha256']==result.assets[0].sha256
+    assert not s.transport.calls
+    assert s.boards[0]['storyboard']['shots'][0]['text_layers'][0]['animation']=={'type':'fade_in','duration_s':.25}
