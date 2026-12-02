@@ -593,8 +593,9 @@ def timeline_id(timeline: dict) -> str:
 
 def visual_timeline_id(timeline: dict) -> str:
     """Canonical visual intent for audio-only stream copying; source paths are excluded as in timeline_id."""
-    return timeline_id({key:timeline[key] for key in
-        ('time_base','fps','canvas','duration_ticks','duration_s','video_track','text','dropped_text')})
+    keys=('time_base','fps','canvas','duration_ticks','duration_s','video_track','text','dropped_text',
+        'graphics','protected_regions')
+    return timeline_id({key:timeline[key] for key in keys if key in timeline})
 
 
 def dump_timeline(timeline: dict) -> str:

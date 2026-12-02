@@ -117,3 +117,11 @@ def test_actual_source_bound_product_cannot_be_obscured_by_type(tmp_path):
 def test_animation_limits_are_checked_before_render(value):
     from rendering.production_intent import animation
     with pytest.raises(CompileError):animation(value,12,Fraction(12))
+
+
+@pytest.mark.parametrize('field',['graphics','protected_regions'])
+def test_audio_copy_fingerprint_cannot_ignore_new_visual_layers_or_protection(field):
+    from rendering.timeline import visual_timeline_id
+    original=compile_timeline({'shots':[{'shot_id':'s','duration_s':1,'asset_id':'img1'}]},report(*BASE_ASSETS))
+    changed=deepcopy(original);changed[field]=[{'explicit':'changed intent/evidence'}]
+    assert visual_timeline_id(original)!=visual_timeline_id(changed)
