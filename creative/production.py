@@ -19,7 +19,7 @@ from core.lineage import derive_child
 from .media import digest, fingerprint, inspect_media, materialize, process, offload, copy_local, write_json,read_json
 from .planning import ensure_generation_ready, instructions_for
 
-EVALUATION_CHECKPOINT='91f54db159ddaf5d0d0c6a414040fe190800c819'
+EVALUATION_CHECKPOINT='600d5561107ace439e43338ea26bc13865b4dc7c'
 
 
 @dataclass(frozen=True)
