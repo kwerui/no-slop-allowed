@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: LIMITATION=1, OPEN=68, PARTIAL=12, VERIFIED=29.
+Status totals: LIMITATION=1, OPEN=67, PARTIAL=12, VERIFIED=30.
 
 ## Checkpoints
 
@@ -119,6 +119,17 @@ Tested source SHA: `942468374d94c81c240f133b37b35a373901f381`. Result: **136 off
 - Native export decision and exact cross-owner interfaces are recorded in docs/recovery/AGENT_B_HANDOFF.md. Backend W6 is consumed; media authorization/idempotent project creation/schema fingerprint interfaces remain dependencies.
 - No paid inference, external reference transfer or live GX10 calls. Next implementation package: scoped audio-only correction and independent W3/renderer blockers; frontend is not used as a reason to delay CLI recovery.
 
+### W4 scoped audio repair and explicit full-cut protection
+
+Tested source SHA: `67ec17a5af9a2c9356ee0ddcc9d51b3d3559a96c`. Result: **PARTIAL**.
+- Baseline 37dc004686d8b9062ad942365b9f3de31a7f3a82; consumed A 91f54db159ddaf5d0d0c6a414040fe190800c819. Implementation 67ec17a5af9a2c9356ee0ddcc9d51b3d3559a96c.
+- Changed creative/media.py, creative/production.py, rendering/{api,render,timeline}.py and README, existing production tests; evidence agent_b_evidence/W4_AUDIO_REPAIR.json.
+- Python 3.11.15 isolated venv, FFmpeg/ffprobe 9.1, Windows PowerShell. Command: python -m pytest tests/test_creative_planning.py tests/test_creative_production.py tests/test_creative_io.py tests/test_production_rendering.py rendering/tests tests/test_w4_repair.py -q --basetemp=<K verification root>/pytest-audio-verify.
+- Actual: 241 passed in 188.84s; failed=0, skipped=0, deselected=0. Test tree now recorded as implementation commit; prior interrupted result was not used.
+- Real local 144-frame / 6s replacement and remix retained encoded video hashes; delivered loudness -15.8 and -15.9 LUFS. Parent immutable; all unrelated asset hashes preserved. Zero provider requests, uploads, spend/reserved/unresolved exposure.
+- CR-025 VERIFIED; CR-026 PARTIAL. Global soundtrack scope only; mixed visual/audio repair refused. No inference, listening or artistic-quality claim.
+- Next gate: approved autonomous audio source selection and remaining W3 route/price/research blockers. Native Backend export and scoped browser media authorization still require published A integration contracts.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -151,8 +162,8 @@ Tested source SHA: `942468374d94c81c240f133b37b35a373901f381`. Result: **136 off
 | CR-022 | PARTIAL | `creative/production.py:251` | Stable in-process IDs and unknown-outcome nonresubmission are tested; persisted restart journal depends on W1. |
 | CR-023 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-024 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
-| CR-025 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
-| CR-026 | PARTIAL | `creative/production.py:543` | Full-cut protection/approval and audio-only repair remain outstanding. |
+| CR-025 | VERIFIED | `creative/production.py:349` | Supports approved local soundtrack replacement/remix/removal. Local SFX-only repair and autonomous authorized audio selection remain separate work. Audio artistic quality not evaluated. |
+| CR-026 | PARTIAL | `creative/production.py:78` | PARTIAL: no implicit full-cut expansion; complete operation-level financial quote/admission and additional protection-region validation remain outstanding. |
 | CR-027 | PARTIAL | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
 | CR-028 | OPEN | `creative/research.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-029 | VERIFIED | `creative/research.py:22` | Approved source discovery is still bounded supplied-source collection, not autonomous discovery. |
@@ -406,15 +417,25 @@ Current source: `creative/production.py:251`. Implementation commit: `ac69a8f7ce
 - Actual result: 50 production tests passed within the 175-test W0 suite
 - Remaining: Stable in-process IDs and unknown-outcome nonresubmission are tested; persisted restart journal depends on W1.
 
+### CR-025 — VERIFIED
+
+Current source: `creative/production.py:349`. Implementation commit: `67ec17a5af9a2c9356ee0ddcc9d51b3d3559a96c`.
+- Reproduction: At parent 37dc004 production rejects every audio repair; renderer has no preserve_video_from argument. Deterministic regressions reproduced both before implementation.; Real local replacement and remix: 144 frames / 6 seconds, parent and child encoded-video stream hashes identical, parent snapshots and unrelated source hashes unchanged.
+- Root cause: Audio repair had no executable operation; the visual production path rejected audio targets.
+- Implementation: Typed all-shot audio scope routes to existing renderer audio mixer/loudness/QC with hash-bound parent timeline and video-packet copy. Immutable child records replacement/remix and preserves visual sources. Visual changes and parent-output aliases are rejected.
+- Regression: `tests/test_creative_production.py`, `tests/test_production_rendering.py`
+- Actual result: 241 passed in 188.84s; 0 failed/skipped/deselected. Includes real replacement, remix, silence removal, visual-change/hash/alias rejection and source preservation.
+- Remaining: Supports approved local soundtrack replacement/remix/removal. Local SFX-only repair and autonomous authorized audio selection remain separate work. Audio artistic quality not evaluated.
+
 ### CR-026 — PARTIAL
 
-Current source: `creative/production.py:543`. Implementation commit: `9bb293e8730af5c718a2de1e3d63c2e164fc5218`.
+Current source: `creative/production.py:78`. Implementation commit: `67ec17a5af9a2c9356ee0ddcc9d51b3d3559a96c`.
 - Reproduction: Six deterministic regressions failed at 708d6c2 before the fix: requirement-cache collision, absent still evidence, sampled-range trim, lost parent metadata, mixed-target instruction leak and missing typed silence.; Real overlay repair: parent and child decoded with technical QC; 144 frames each; parent and child cut hashes differ; all approved photo/audio asset IDs and hashes unchanged.
 - Root cause: Target/global instruction ambiguity, incomplete cache requirement projection and direct Candidate construction bypassed published contracts.
-- Implementation: Scope instructions to exact stage; bind cache decisions to canonical plan hash plus W2 checkpoint; preserve keyframe and motion reports; use W1 derive_child with unchanged assets and cumulative provenance.
+- Implementation: Scope instructions to exact stage; bind cache decisions to canonical plan hash plus W2 checkpoint; preserve keyframe and motion reports; use W1 derive_child with unchanged assets and cumulative provenance. Full-cut now requires typed explicit flag and nonempty reason. Protected brief facts/reference identity stay locked; unrequested global visual-intent changes are rejected.
 - Regression: `tests/test_creative_planning.py`, `tests/test_creative_production.py`, `tests/test_production_rendering.py`
-- Actual result: 237 planning/production/I-O/rendering and W1/W2 contract tests passed in 35.15s. Real repair alone passed in 11.43s.
-- Remaining: Full-cut protection/approval and audio-only repair remain outstanding.
+- Actual result: 241 passed in 188.84s; explicit full-cut flag/reason and protected facts regressions included.
+- Remaining: PARTIAL: no implicit full-cut expansion; complete operation-level financial quote/admission and additional protection-region validation remain outstanding.
 
 ### CR-027 — PARTIAL
 

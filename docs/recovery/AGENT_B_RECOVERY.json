@@ -620,20 +620,26 @@
     {
       "id": "CR-025",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`creative/production.py`",
       "current_file": "creative/production.py",
-      "current_line": null,
+      "current_line": 349,
       "observation": "Audio repair unsupported.",
       "required_change": "Typed audio-only replace/remix preserving visual hashes.",
       "acceptance": "Fix soundtrack without regenerating frames.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "At parent 37dc004 production rejects every audio repair; renderer has no preserve_video_from argument. Deterministic regressions reproduced both before implementation.",
+        "Real local replacement and remix: 144 frames / 6 seconds, parent and child encoded-video stream hashes identical, parent snapshots and unrelated source hashes unchanged."
+      ],
+      "root_cause": "Audio repair had no executable operation; the visual production path rejected audio targets.",
+      "implementation": "Typed all-shot audio scope routes to existing renderer audio mixer/loudness/QC with hash-bound parent timeline and video-packet copy. Immutable child records replacement/remix and preserves visual sources. Visual changes and parent-output aliases are rejected.",
+      "regression_test_paths": [
+        "tests/test_creative_production.py",
+        "tests/test_production_rendering.py"
+      ],
+      "actual_test_result": "241 passed in 188.84s; 0 failed/skipped/deselected. Includes real replacement, remix, silence removal, visual-change/hash/alias rejection and source preservation.",
+      "commit_sha": "67ec17a5af9a2c9356ee0ddcc9d51b3d3559a96c",
+      "remaining_limitation": "Supports approved local soundtrack replacement/remix/removal. Local SFX-only repair and autonomous authorized audio selection remain separate work. Audio artistic quality not evaluated."
     },
     {
       "id": "CR-026",
@@ -641,7 +647,7 @@
       "status": "PARTIAL",
       "baseline_source": "`creative/production.py: revision_scope`",
       "current_file": "creative/production.py",
-      "current_line": 543,
+      "current_line": 78,
       "observation": "full_cut can rerender all shots.",
       "required_change": "Require explicit full-cut scope, reason, protection and budget.",
       "acceptance": "Local repair cannot expand to full_cut implicitly.",
@@ -650,15 +656,15 @@
         "Real overlay repair: parent and child decoded with technical QC; 144 frames each; parent and child cut hashes differ; all approved photo/audio asset IDs and hashes unchanged."
       ],
       "root_cause": "Target/global instruction ambiguity, incomplete cache requirement projection and direct Candidate construction bypassed published contracts.",
-      "implementation": "Scope instructions to exact stage; bind cache decisions to canonical plan hash plus W2 checkpoint; preserve keyframe and motion reports; use W1 derive_child with unchanged assets and cumulative provenance.",
+      "implementation": "Scope instructions to exact stage; bind cache decisions to canonical plan hash plus W2 checkpoint; preserve keyframe and motion reports; use W1 derive_child with unchanged assets and cumulative provenance. Full-cut now requires typed explicit flag and nonempty reason. Protected brief facts/reference identity stay locked; unrequested global visual-intent changes are rejected.",
       "regression_test_paths": [
         "tests/test_creative_planning.py",
         "tests/test_creative_production.py",
         "tests/test_production_rendering.py"
       ],
-      "actual_test_result": "237 planning/production/I-O/rendering and W1/W2 contract tests passed in 35.15s. Real repair alone passed in 11.43s.",
-      "commit_sha": "9bb293e8730af5c718a2de1e3d63c2e164fc5218",
-      "remaining_limitation": "Full-cut protection/approval and audio-only repair remain outstanding."
+      "actual_test_result": "241 passed in 188.84s; explicit full-cut flag/reason and protected facts regressions included.",
+      "commit_sha": "67ec17a5af9a2c9356ee0ddcc9d51b3d3559a96c",
+      "remaining_limitation": "PARTIAL: no implicit full-cut expansion; complete operation-level financial quote/admission and additional protection-region validation remain outstanding."
     },
     {
       "id": "CR-027",
@@ -2381,6 +2387,20 @@
         "Browser command: npm --prefix frontend run test:browser, CI=1, TEST_PORT=4187, Edge, Python 3.11.15, isolated K worktree exact 53d99b1; 11 passed, 0 failed/skipped in 33.1s.",
         "Native export decision and exact cross-owner interfaces are recorded in docs/recovery/AGENT_B_HANDOFF.md. Backend W6 is consumed; media authorization/idempotent project creation/schema fingerprint interfaces remain dependencies.",
         "No paid inference, external reference transfer or live GX10 calls. Next implementation package: scoped audio-only correction and independent W3/renderer blockers; frontend is not used as a reason to delay CLI recovery."
+      ]
+    },
+    {
+      "package": "W4 scoped audio repair and explicit full-cut protection",
+      "tested_sha": "67ec17a5af9a2c9356ee0ddcc9d51b3d3559a96c",
+      "result": "PARTIAL",
+      "evidence": [
+        "Baseline 37dc004686d8b9062ad942365b9f3de31a7f3a82; consumed A 91f54db159ddaf5d0d0c6a414040fe190800c819. Implementation 67ec17a5af9a2c9356ee0ddcc9d51b3d3559a96c.",
+        "Changed creative/media.py, creative/production.py, rendering/{api,render,timeline}.py and README, existing production tests; evidence agent_b_evidence/W4_AUDIO_REPAIR.json.",
+        "Python 3.11.15 isolated venv, FFmpeg/ffprobe 9.1, Windows PowerShell. Command: python -m pytest tests/test_creative_planning.py tests/test_creative_production.py tests/test_creative_io.py tests/test_production_rendering.py rendering/tests tests/test_w4_repair.py -q --basetemp=<K verification root>/pytest-audio-verify.",
+        "Actual: 241 passed in 188.84s; failed=0, skipped=0, deselected=0. Test tree now recorded as implementation commit; prior interrupted result was not used.",
+        "Real local 144-frame / 6s replacement and remix retained encoded video hashes; delivered loudness -15.8 and -15.9 LUFS. Parent immutable; all unrelated asset hashes preserved. Zero provider requests, uploads, spend/reserved/unresolved exposure.",
+        "CR-025 VERIFIED; CR-026 PARTIAL. Global soundtrack scope only; mixed visual/audio repair refused. No inference, listening or artistic-quality claim.",
+        "Next gate: approved autonomous audio source selection and remaining W3 route/price/research blockers. Native Backend export and scoped browser media authorization still require published A integration contracts."
       ]
     }
   ],

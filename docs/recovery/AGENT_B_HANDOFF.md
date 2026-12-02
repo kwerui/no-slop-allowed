@@ -19,3 +19,7 @@ B's integration target is `rendering.editor_adapter:compose(*, context, manifest
 - **G3 asset inventory/cache:** please expose the authoritative asset-stage mandatory inventory and evaluation policy/config fingerprint (including analyzer model/config and thresholds). B currently rebinds bytes, plan, references, evaluator version and consumed checkpoint; it will consume the published fingerprint rather than duplicate Core quality policy.
 
 Coordination is published on B's branch because no direct Agent A chat transport is exposed in this session. This file does not claim that Agent A has received or accepted these requests. Work on independent production fixes continues.
+
+## W4 audio checkpoint
+
+Implementation 67ec17a5af9a2c9356ee0ddcc9d51b3d3559a96c: existing renderer accepts preserve_video_from with exact parent URI/hash/timeline/timeline_id; visual intent must match and H.264 packets are copied. Typed all-shot audio repair creates an immutable child, retains clip evidence and unchanged visual assets, and reruns audio normalization and technical QC. 241 offline tests passed (188.84s), including actual replacement/remix stream-hash preservation. CR-025 verified; CR-026 remains partial pending whole-operation exposure/protection requirements. No paid requests or uploads. See agent_b_evidence/W4_AUDIO_REPAIR.json. This branch handoff does not claim Agent A receipt.
