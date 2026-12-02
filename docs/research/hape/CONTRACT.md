@@ -105,3 +105,28 @@ These are limits, not authorization. `hape_exposure` returns zero when HAPE is d
 - **Atom origin `plan`:** added for the selected concept's per-shot `action`, `end_state` and `camera`. These atoms are shot-scoped, mandatory and kept distinct from user atoms.
 - **`verify_semantic` signature:** it also takes `plan`, `shot` and `run_scope`, which it needs for its deterministic base and the stable `logical_id`.
 - **CR-014 is not duplicated:** required `BriefFact`s are only bound to exact source spans, or recorded as an `ungrounded_fact` conflict.
+
+## H3 offline modules (on this branch; production integration pending)
+
+```python
+structure_prompt(*, intent, plan, shot, stage, config, run_id, segments=()) -> PromptVersion   # no LLM
+async expand_prompt(*, intent, plan, shot, stage, config, gateway, deadline, route: ExpandRoute, run_id,
+                    run_scope, anchor_sha256=None) -> PromptVersion          # exactly one priced Gateway call
+compile_prompt(*, version, verification, plan, shot, stage, profile: ModelProfile, anchor_sha256=None) -> CompiledPrompt
+profiles.PROFILES / profile_for(endpoint, stage)                              # flux2-edit/1, kling25-i2v/1, h3max-i2v/1
+creative.experiments.prompt_benchmark.plan_workload(...)                      # P0 dry run, no transport
+```
+
+**Expansion**
+- It refuses to run when `hape_enabled` is false, for non-generative modalities, and for non-generation stages.
+- The subject, camera and motion come from the canonical Shot and are locked. The LLM may fill only environment, composition, lighting, materials, style, palette and continuity.
+- Output is strict JSON with a size bound. Malformed output, a reported conflict or a verification FAIL raises `ExpansionFailed`; there is no fallback.
+
+**Compilation**
+- It requires a PASS verification bound to the exact version.
+- Motion order is action-first (I2V: motion, camera, continuity, subject, …); keyframes follow T2V order.
+- An over-length prompt is blocked, never truncated. An unsupported duration is blocked and needs planning authorization.
+- Seed, CFG and negative prompt are never emitted.
+- Native expansion is switched off where the profile documents a switch.
+- The final argument shape is validated against the pinned schema with a placeholder anchor; the real URL is added by production after transfer authorization.
+- Temporal and spatial modes are `soft` (prose) at most.

@@ -26,3 +26,22 @@
 | HAPE-027 | A+B | PARTIAL | A part: `test_injected_instruction_in_judge_output_cannot_change_state_or_policy`, `test_injected_text_in_brief_is_just_an_atom` | The B part is missing: research and caption inputs to expansion. |
 
 The other IDs (HAPE-006, 009, 010, 014, 016–018, 020–026, 028–030) are owned by B or depend on integration. Their status is **OPEN** on this branch unless H3–H6 work records them below.
+
+## H3–H6 offline components (implemented by A on this isolated branch under the scope extension)
+
+The B-owned modules are `profiles.py`, `compiler.py`, `templates.py`, `expand.py` and `creative/experiments/prompt_benchmark.py`. Their tests are in `tests/test_hape_compiler.py`.
+
+None of this is integrated into `creative/production.py`, which is still under B's recovery work. Every joint ID therefore stays PARTIAL.
+
+| ID | Owner | Status | Evidence | Remaining dependency |
+|---|---|---|---|---|
+| HAPE-006 | B | VERIFIED (offline) | Tests: `test_expansion_is_one_priced_gateway_call_and_keeps_fixed_components` (separate T2V/I2V instructions), `test_bad_or_conflicting_expansion_has_no_hidden_fallback`, `test_unpriced_route_or_missing_anchor_blocks_without_calls` | A real expansion model has not been exercised. |
+| HAPE-009 | B | VERIFIED (offline) | Tests: `test_unsupported_duration_and_stage_mismatch_blocked`, `test_profiles_never_send_unverified_controls_and_bind_schema`; final argument shape is checked by `creative.provider_schema.validate_arguments` | `fal-ai/flux-2` (text-to-image) has no pinned schema, so it has no profile. The H3 `prompt_expansion_mode` enum is unverified. |
+| HAPE-010 | B | PARTIAL | Tests: `test_compile_is_deterministic_and_fingerprinted`, `test_too_long_prompt_is_blocked_not_truncated`, `test_compile_refuses_unverified_or_unbound_versions` | The `instructions_for` consistency check needs B's planning integration. |
+| HAPE-016 | B | PARTIAL | All calls go through `gateway.call` with an explicit price and `logical_id`; the fake gateways set `paid=False` | Bypass and upload enforcement need production integration. |
+| HAPE-020 | B | VERIFIED (P0 dry run) | Test: `test_dry_run_enumerates_arms_blocks_unknown_prices_and_instantiates_nothing` | No benchmark has been executed; quality evidence is NONE. |
+| HAPE-026 | B | PARTIAL | Test: `test_disabled_hape_and_non_generative_shots_do_nothing` (raises `HapeDisabled`) | The "existing path unchanged" check needs the production switch. |
+| HAPE-028 | B | PARTIAL | `structure_prompt` refuses non-generative modalities | Production render checks have not been run. |
+| HAPE-029 | A+B | PARTIAL | Test: `test_offline_chain_from_plan_to_patched_compiled_child` (plan → verify → compile → history → scoped patch → recompile) | Still needs render, Core evaluation and child lineage in production. |
+| HAPE-030 | B | VERIFIED | Test: `test_upstream_lock_records_pins_and_no_copied_code`; `UPSTREAM_LOCK.json`; `THIRD_PARTY_NOTICES.md` | No upstream file was vendored. Wan/LTX extracts were not fetched, so the templates are original wording. |
+| HAPE-014, 017, 018, 021–025 | A+B | OPEN | | Need B's production integration (`_generate`, stage cache, provenance) and recovery CORE-003/007 (HAPE-024) and TXT-005 (HAPE-025). |
