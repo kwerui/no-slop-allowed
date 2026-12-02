@@ -1,6 +1,6 @@
 """Shared offline fixtures for HAPE tests (no provider, no network)."""
 from core.lineage import canonical_hash
-from core.schemas import Brief, BriefFact, EvaluationReport, OverlaySpec, Plan, ReferenceAsset, Shot
+from core.schemas import Brief, BriefFact, CheckResult, EvaluationReport, OverlaySpec, Plan, ReferenceAsset, Shot
 from creative.prompt_engine.intent import extract_atoms
 from creative.prompt_engine.schemas import PromptComponent, PromptVersion, TemporalSegment
 
@@ -44,6 +44,11 @@ def version(m, p, *, stage="motion", camera="locked-off static camera", motion=N
                          references=list(m.references), template_version="hape-test/1")
 
 
-def report(media_sha, plan_hash, *, candidate="c1", version="unflat-eval/2.1.0", checks=("fact:x",)):
+def report(media_sha, plan_hash, *, candidate="c1", version="unflat-eval/2.1.0", checks=("fact:x",), states=None):
+    states = states or {}
+    results = [CheckResult(check_id=c, family="action", mandatory=True, state=states[c],
+                          reason="" if states[c] in ("PASS", "FAIL") else "fixture: not measured")
+               for c in checks if c in states]
     return EvaluationReport(kind="clip", subject_uri="x.mp4", subject_sha256=media_sha, plan_hash=plan_hash,
-                            candidate_id=candidate, evaluator_version=version, expected_checks=list(checks))
+                            candidate_id=candidate, evaluator_version=version, expected_checks=list(checks),
+                            checks=results)

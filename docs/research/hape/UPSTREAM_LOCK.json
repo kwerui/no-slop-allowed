@@ -2,125 +2,128 @@
  "schema": "unflat.upstream-lock/1",
  "recorded": "2026-12-02",
  "reviewer": "Agent A (Claude)",
- "summary": "No upstream file was fetched or copied into UNFLAT. All HAPE code and instruction text is independently written; per-file license review was not performed because nothing is vendored.",
  "sources": [
   {
    "id": "U01",
    "repository": "https://github.com/Wan-Video/Wan2.2",
    "sha": "1ea34ff48f87168174e12956e200b1d908b1c5ff",
-   "license_evidence": "Apache-2.0 (repository metadata)",
-   "paths_reviewed_for_method": [
-    "wan/utils/system_prompt.py",
-    "wan/utils/prompt_extend.py"
-   ],
-   "fetched": false,
-   "original_sha256": null,
-   "copied": false,
-   "destination": null,
-   "use": "T2V/I2V mode split -> templates.py (original wording)",
-   "notices_required": []
+   "license": "Apache-2.0",
+   "license_evidence": "LICENSE.txt @ pinned SHA (sha256 c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4); no NOTICE file at pinned SHA (HTTP 404)",
+   "fetched": true,
+   "files": [
+    {
+     "path": "wan/utils/system_prompt.py",
+     "original_sha256": "6a42ee64ca850692e91a517b9d86ba649adc973370444746e5af5f3bde087612",
+     "lines": "32-60 (T2V_A14B_EN_SYS_PROMPT), 85-106 (I2V_A14B_EN_SYS_PROMPT)",
+     "copied": "verbatim_extract",
+     "destination": "wan_system_prompt.py",
+     "license_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+     "changes": "none in vendor file; adapted in templates.py (see vendor/NOTICE.md)"
+    },
+    {
+     "path": "wan/utils/prompt_extend.py",
+     "original_sha256": "d90503d4e526e1c899184b809221bd9ea487047de684e31589f2bb2720ca69b4",
+     "lines": "84-93 decide_system_prompt",
+     "copied": false,
+     "destination": null,
+     "license_sha256": null,
+     "changes": "mode-selection idea only (templates.instruction); DashScope/Qwen/torch runtime, retries and credentials not used"
+    }
+   ]
   },
   {
    "id": "U02",
    "repository": "https://github.com/Lightricks/LTX-Video",
    "sha": "50f0aef1297574a4b29acbdb874e3a363a6d5f2e",
-   "license_evidence": "Apache-2.0 code (repository metadata)",
-   "paths_reviewed_for_method": [
-    "ltx_video/utils/prompt_enhance_utils.py"
-   ],
-   "fetched": false,
-   "original_sha256": null,
-   "copied": false,
-   "destination": null,
-   "use": "action-first chronological ordering -> compiler.py; image-wins-conflict rule deliberately NOT adopted",
-   "notices_required": []
+   "license": "Apache-2.0",
+   "license_evidence": "LICENSE @ pinned SHA (sha256 c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4); no NOTICE file at pinned SHA (HTTP 404)",
+   "fetched": true,
+   "files": [
+    {
+     "path": "ltx_video/utils/prompt_enhance_utils.py",
+     "original_sha256": "4e7bee1faee43cd2a9bca9f6992d48cf23e93b35cdd6308ef6ffb82bc9cb9603",
+     "lines": "9-44 (T2V_CINEMATIC_PROMPT, I2V_CINEMATIC_PROMPT)",
+     "copied": "verbatim_extract",
+     "destination": "ltx_prompt_enhance.py",
+     "license_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+     "changes": "none in vendor file; adapted in templates.py; image-priority lines excluded; torch/PIL/model code not copied"
+    }
+   ]
   },
   {
    "id": "U03",
    "repository": "https://github.com/thu-coai/VPO",
    "sha": "a2ffbe0557d1e0c3d4ef685be1435ea789788f50",
-   "license_evidence": "Apache-2.0 (repository metadata)",
-   "paths_reviewed_for_method": [
-    "src/process_data.py"
-   ],
-   "fetched": false,
-   "original_sha256": null,
-   "copied": false,
-   "destination": null,
-   "use": "chosen/rejected pair concept -> preferences.py; no score weights/margins/datasets",
-   "notices_required": []
+   "license": "Apache-2.0",
+   "license_evidence": "LICENSE @ pinned SHA (sha256 c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4)",
+   "fetched": true,
+   "files": [
+    {
+     "path": "src/process_data.py",
+     "original_sha256": "a2b11072619fcd4b6f3d349121141f50facebf7ef093b84c4f88b26dc4db192c",
+     "lines": "79-91 compare_fn_strict / compare_str",
+     "copied": false,
+     "destination": null,
+     "license_sha256": null,
+     "changes": "logic adapted (re-expressed over Core CheckResult states) in preferences.dominance; score weights (line 61), 0.5 margin and datasets not used"
+    }
+   ]
   },
   {
    "id": "U04",
    "repository": "https://github.com/HiThink-Research/SCMAPR",
    "sha": "613770068e8e7c2e4de75b7bfbe78d94b6200e22",
-   "license_evidence": "LICENSE_UNCONFIRMED",
-   "paths_reviewed_for_method": [
-    "verification/atomize.py",
-    "verification/verify.py",
-    "verification/llm_validator.py",
-    "revision/reviser.py"
-   ],
+   "license": "LICENSE_UNCONFIRMED",
    "fetched": false,
-   "original_sha256": null,
-   "copied": false,
-   "destination": null,
-   "use": "method only -> intent.py, verify.py, patch.py",
-   "notices_required": []
+   "files": [
+    {
+     "path": "verification/*, revision/reviser.py",
+     "copied": false,
+     "destination": null,
+     "changes": "method only; independent implementation in intent.py/verify.py/patch.py"
+    }
+   ]
   },
   {
    "id": "U05",
    "repository": "https://github.com/GordonChen19/Prompt-Relay",
    "sha": "a435f9049ab1377c1f9071521e520c17eb2bbd6b",
-   "license_evidence": "LICENSE_UNCONFIRMED",
-   "paths_reviewed_for_method": [
-    "src/Wan2.2/wan/prompt_relay.py"
-   ],
+   "license": "LICENSE_UNCONFIRMED",
    "fetched": false,
-   "original_sha256": null,
-   "copied": false,
-   "destination": null,
-   "use": "global/local + interval concept -> schemas.TemporalSegment; no attention code",
-   "notices_required": []
+   "files": [
+    {
+     "path": "src/Wan2.2/wan/prompt_relay.py",
+     "copied": false,
+     "destination": null,
+     "changes": "concept only (schemas.TemporalSegment); no attention code"
+    }
+   ]
   },
   {
    "id": "U06",
    "repository": "https://github.com/jiyt17/Prompt-A-Video",
    "sha": "729725f7a5c318ac58b018f7fd0114c94b4bd6d1",
-   "license_evidence": "LICENSE_UNCONFIRMED",
-   "paths_reviewed_for_method": [],
+   "license": "LICENSE_UNCONFIRMED",
    "fetched": false,
-   "original_sha256": null,
-   "copied": false,
-   "destination": null,
-   "use": "deferred",
-   "notices_required": []
+   "files": []
   },
   {
    "id": "U07",
    "repository": "https://github.com/gepa-ai/gepa",
    "sha": "ce5b0d6e3d6af6c6dbec6de2c54536bbb961d309",
-   "license_evidence": "MIT (repository metadata)",
-   "paths_reviewed_for_method": [],
+   "license": "MIT (repository metadata; not fetched)",
    "fetched": false,
-   "original_sha256": null,
-   "copied": false,
-   "destination": null,
-   "use": "deferred; not installed",
-   "notices_required": []
+   "files": [],
+   "note": "deferred; not installed"
   },
   {
    "id": "U08",
    "repository": "https://g-vista.github.io/",
    "sha": "n/a",
-   "license_evidence": "research method; no reusable source established",
-   "paths_reviewed_for_method": [],
+   "license": "no reusable source established",
    "fetched": false,
-   "original_sha256": null,
-   "copied": false,
-   "destination": null,
-   "use": "bounded loop stays in existing core/pipeline.py; no port",
-   "notices_required": []
+   "files": [],
+   "note": "bounded loop stays in core/pipeline.py"
   }
  ]
 }

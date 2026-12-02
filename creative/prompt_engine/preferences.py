@@ -1,5 +1,5 @@
-"""Evidence-backed preference records (HAPE-019). Idea after VPO's chosen/rejected pairs; no upstream code,
-weights, datasets or score margins are used. Correctness comes from Core's EvaluationReport/ComparisonResult.
+"""Evidence-backed preference records (HAPE-019). Pair shape after VPO's chosen/rejected pairs; `dominance`
+adapts VPO's strict comparison (see vendor/NOTICE.md). VPO weights, datasets and score margins are not used. Correctness comes from Core's EvaluationReport/ComparisonResult.
 
 A pair is decided only when both reports are bound to the exact media bytes, the same plan hash, the same expected
 check inventory and the same evaluator version. Otherwise it is `incomparable`. Equal mandatory verdicts with no
@@ -11,6 +11,19 @@ from core.lineage import canonical_hash
 from core.schemas import ComparisonResult, EvaluationReport
 
 from .schemas import PreferenceRecord, PromptVersion
+
+
+def dominance(a: EvaluationReport, b: EvaluationReport) -> tuple[bool, list[str]]:
+    """Adapted from VPO src/process_data.py `compare_fn_strict` (Apache-2.0, thu-coai/VPO@a2ffbe0): `a` is
+    preferred only if it is no worse on every shared check and strictly better on at least one. VPO's yes/no
+    answers map to Core check states (PASS = yes, anything else = no, so NOT_VERIFIED never counts as better).
+    VPO's tuned score weights and 0.5 margin are not used. Returns (dominates, check ids where `a` regressed)."""
+    sa = {c.check_id: c.state == "PASS" for c in a.checks if c.mandatory}
+    sb = {c.check_id: c.state == "PASS" for c in b.checks if c.mandatory}
+    shared = sorted(set(sa) & set(sb))
+    worse = [k for k in shared if sb[k] and not sa[k]]
+    better = [k for k in shared if sa[k] and not sb[k]]
+    return (not worse and bool(better)), worse
 
 
 def _comparable(p: EvaluationReport, c: EvaluationReport, parent_media: str, child_media: str) -> str:
@@ -45,10 +58,17 @@ def record_preference(parent: PromptVersion, child: PromptVersion, *, comparison
     pid, cid = p_rep.candidate_id, c_rep.candidate_id
     if why:
         decision, reason = "incomparable", why
-    elif comparison.winner_id == cid and cid:
-        decision, reason = "chosen_child", comparison.basis or "Core comparison selected the child"
-    elif comparison.winner_id == pid and pid:
-        decision, reason = "chosen_parent", comparison.basis or "Core comparison retained the parent"
+    elif comparison.winner_id in (cid, pid) and comparison.winner_id:
+        win, lose = (c_rep, p_rep) if comparison.winner_id == cid else (p_rep, c_rep)
+        ok, regressed = dominance(win, lose)
+        side = "child" if comparison.winner_id == cid else "parent"
+        if ok:
+            decision = f"chosen_{side}"
+            reason = comparison.basis or f"Core selected the {side}; it dominates on mandatory checks"
+        else:
+            decision = "tie"
+            reason = (f"Core selected the {side} but it does not strictly dominate on mandatory checks"
+                      + (f" (regressed: {', '.join(regressed)})" if regressed else " (no measured improvement)"))
     else:
         decision, reason = "tie", comparison.basis or "no eligible winner between parent and child"
     review = ctx.get("human_review", "none")

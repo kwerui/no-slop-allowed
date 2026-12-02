@@ -17,7 +17,7 @@ from core.schemas import Plan, Shot
 
 from .intent import atoms_for
 from .schemas import IntentManifest, PromptComponent, PromptVersion, TemporalSegment
-from .templates import EXPANDABLE, TEMPLATE_VERSION, expansion_payload
+from .templates import EXPANDABLE, TEMPLATE_VERSION, WORD_LIMIT, expansion_payload
 from .verify import verify_deterministic
 
 GENERATIVE = ("generated_video", "generated_still", "unspecified")
@@ -79,7 +79,7 @@ def structure_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage: s
                          template_version=TEMPLATE_VERSION, change_reason="structured from canonical plan")
 
 
-def parse_expansion(raw) -> dict[str, str]:
+def parse_expansion(raw, mode: str = "t2v") -> dict[str, str]:
     if isinstance(raw, dict) and "components" not in raw and isinstance(raw.get("output"), str):
         raw = raw["output"]
     if isinstance(raw, (str, bytes)):
@@ -100,6 +100,9 @@ def parse_expansion(raw) -> dict[str, str]:
         raise ExpansionFailed("conflicts must be a list of strings")
     if conflicts:
         raise ExpansionFailed("expansion reported unresolved conflicts: " + "; ".join(conflicts)[:400])
+    words = sum(len(v.split()) for v in comps.values())
+    if words > WORD_LIMIT[mode]:                     # Wan I2V 100 / LTX 150 word bounds, enforced not requested
+        raise ExpansionFailed(f"expansion added {words} words; {mode} limit is {WORD_LIMIT[mode]}")
     return {k: v.strip() for k, v in comps.items()}
 
 
@@ -124,7 +127,7 @@ async def expand_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage
                                 cost_estimate_usd=cost, logical_id=logical)
     if not getattr(result, "ok", False):
         raise ExpansionFailed(f"expansion call did not succeed: {getattr(result, 'status', '?')}")
-    added = parse_expansion(result.output)
+    added = parse_expansion(result.output, mode)
     comps = list(base.components) + [PromptComponent(name=k, text=v, origin="inferred_style")
                                      for k, v in sorted(added.items()) if base.component(k) is None]
     version = PromptVersion(**{**base.content(), "components": comps, "parent_hash": None,

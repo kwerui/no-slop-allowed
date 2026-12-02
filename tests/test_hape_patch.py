@@ -154,7 +154,8 @@ CTX = {"parent_media_sha256": MEDIA_A, "child_media_sha256": MEDIA_B, "brief_sha
 
 def test_decided_comparable_pair_exports_and_ties_do_not():
     p, v, c = _pair()
-    reps = (report(MEDIA_A, canonical_hash(p), candidate="c1"), report(MEDIA_B, canonical_hash(p), candidate="c2"))
+    reps = (report(MEDIA_A, canonical_hash(p), candidate="c1", states={"fact:x": "FAIL"}),
+            report(MEDIA_B, canonical_hash(p), candidate="c2", states={"fact:x": "PASS"}))
     win = record_preference(v, c, comparison=ComparisonResult(winner_id="c2", basis="child passes action:s1"),
                             evidence=reps, experiment_context=CTX)
     tie = record_preference(v, c, comparison=ComparisonResult(winner_id=None), evidence=reps, experiment_context=CTX)
@@ -206,3 +207,21 @@ def test_hape_exposure_counts_revisions_repairs_and_blocks_unknown_price():
     assert ex["requests_bound"] == 2 * per and ex["usd_bound"] == pytest.approx(per * 0.012)
     unknown = hape_exposure(pairs, config=cfg, expand_usd=None, judge_usd=0.002)
     assert unknown["usd_bound"] is None and not unknown["live_admissible"]
+
+
+def test_core_winner_without_strict_dominance_is_not_a_training_pair():
+    """VPO compare_fn_strict adaptation: a regression on any mandatory check, or no improvement, is not a win."""
+    from creative.prompt_engine.preferences import dominance
+    p, v, c = _pair()
+    checks = ("action:s1", "identity:s1")
+    parent = report(MEDIA_A, canonical_hash(p), candidate="c1", checks=checks,
+                    states={"action:s1": "FAIL", "identity:s1": "PASS"})
+    child = report(MEDIA_B, canonical_hash(p), candidate="c2", checks=checks,
+                   states={"action:s1": "PASS", "identity:s1": "NOT_VERIFIED"})
+    assert dominance(child, parent) == (False, ["identity:s1"])
+    rec = record_preference(v, c, comparison=ComparisonResult(winner_id="c2"), evidence=(parent, child),
+                            experiment_context=CTX)
+    assert rec.decision == "tie" and "identity:s1" in rec.reason and export_pairs([rec]) == []
+    same = report(MEDIA_B, canonical_hash(p), candidate="c2", checks=checks,
+                  states={"action:s1": "FAIL", "identity:s1": "PASS"})
+    assert dominance(same, parent) == (False, [])

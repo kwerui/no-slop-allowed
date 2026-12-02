@@ -87,6 +87,7 @@ hape_exposure([(shot_id, stage)], *, config, expand_usd, judge_usd, max_attempts
 **Preferences**
 - A pair is decided only when both reports are bound to the recorded media bytes, use the same `plan_hash`, the same evaluator version and the same expected-check inventory, and Core marks them comparable. Otherwise the record is `incomparable`.
 - No Core winner means `tie`.
+- A Core winner that does not strictly dominate the loser on shared mandatory checks also gives `tie`, with the regressions named in the reason. A check counts as passed only when its state is PASS. This is adapted from VPO `compare_fn_strict`.
 - `human_review="reviewed"` requires reviewer ids. A seed is recorded only when the endpoint supports seeds.
 
 **Config** (`ExecutionConfig`, set by A only)
@@ -130,3 +131,15 @@ creative.experiments.prompt_benchmark.plan_workload(...)                      # 
 - Native expansion is switched off where the profile documents a switch.
 - The final argument shape is validated against the pinned schema with a placeholder anchor; the real URL is added by production after transfer authorization.
 - Temporal and spatial modes are `soft` (prose) at most.
+
+## Upstream reuse (pinned; details in `UPSTREAM_LOCK.json` and `creative/prompt_engine/vendor/NOTICE.md`)
+
+| Source | License (verified at pin) | Decision |
+|---|---|---|
+| Wan2.2 `wan/utils/system_prompt.py` | Apache-2.0 | **Reused.** The English T2V and I2V system prompts are vendored verbatim. `templates.py` parses the cinematic vocabulary from them and selects sentences by exact match, so the code fails loudly if the vendored text changes.<br>**Adapted:** rules 1–3 and 5, and the 100-word I2V bound (now enforced).<br>**Excluded:** the "Day time" default, rule 6 and rules 8–10, and "supplement from the image". |
+| Wan2.2 `wan/utils/prompt_extend.py` | Apache-2.0 | **Not copied.** Only the T2V/I2V mode-selection idea is used (`instruction(mode)`). The DashScope, Qwen and torch runtime would be a new heavyweight, paid dependency. |
+| LTX-Video `ltx_video/utils/prompt_enhance_utils.py` | Apache-2.0 | **Reused.** `T2V_CINEMATIC_PROMPT` and `I2V_CINEMATIC_PROMPT` are vendored verbatim; the structure lines are selected from them; the 150-word bound is enforced.<br>**Excluded:** "Image description should be in first priority!" and "Align to the image caption if it contradicts the user text input." In UNFLAT the image never overrides user intent.<br>**Not copied:** the model-loading code. |
+| VPO `src/process_data.py` | Apache-2.0 | **Adapted.** `compare_fn_strict` becomes `preferences.dominance`.<br>**Not used:** the weights, the 0.5 margin and the data. |
+| SCMAPR, Prompt-Relay, Prompt-A-Video | unconfirmed | **Retained** as independent implementations; no upstream text or code. |
+
+**Retained without rework:** intent extraction, deterministic and semantic verification, patching, history, compiler and profiles. The upstream files contain nothing comparable, because they are prompt text and model I/O only.

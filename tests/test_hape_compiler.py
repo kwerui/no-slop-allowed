@@ -195,14 +195,41 @@ def test_offline_chain_from_plan_to_patched_compiled_child(tmp_path):
     assert json.loads((tmp_path / "prompt_manifest.json").read_text())["entries"][-1]["kind"] == "compiled"
 
 
-# HAPE-030 ─ source lock: nothing vendored, every pinned source recorded
-def test_upstream_lock_records_pins_and_no_copied_code():
+# HAPE-030 ─ source lock and licensed extracts
+def test_vendored_extracts_are_verbatim_licensed_and_locked():
+    import hashlib
     from pathlib import Path
     lock = json.loads(Path("docs/research/hape/UPSTREAM_LOCK.json").read_text(encoding="utf-8"))
-    ids = {s["id"] for s in lock["sources"]}
-    assert ids == {f"U0{i}" for i in range(1, 9)}
-    assert all(not s["copied"] and s["destination"] is None for s in lock["sources"])
-    assert all(len(s["sha"]) == 40 for s in lock["sources"] if s["id"] != "U08")
-    assert not Path("creative/prompt_engine/vendor").exists()
-    text = Path("creative/prompt_engine/templates.py").read_text(encoding="utf-8")
-    assert "Apache" not in text and "system_prompt.py" not in text
+    by = {s["id"]: s for s in lock["sources"]}
+    assert set(by) == {f"U0{i}" for i in range(1, 9)}
+    vendor = Path("creative/prompt_engine/vendor")
+    assert (vendor / "LICENSE-APACHE-2.0.txt").read_text(encoding="utf-8").lstrip().startswith("Apache License")
+    for sid in ("U01", "U02"):
+        copied = [f for f in by[sid]["files"] if f["copied"]]
+        assert copied and all(f["destination"] is None for f in by[sid]["files"] if not f["copied"])
+        for f in copied:
+            assert f["copied"] == "verbatim_extract" and f["license_sha256"] == hashlib.sha256(
+                (vendor / "LICENSE-APACHE-2.0.txt").read_bytes()).hexdigest()
+            assert (vendor / f["destination"]).exists()
+    for sid in ("U04", "U05", "U06"):
+        assert by[sid]["license"] == "LICENSE_UNCONFIRMED" and not any(f.get("copied") for f in by[sid]["files"])
+    assert sorted(p.name for p in vendor.iterdir() if p.suffix == ".py") == [
+        "__init__.py", "ltx_prompt_enhance.py", "wan_system_prompt.py"]
+
+
+def test_adapted_templates_exclude_intent_overriding_upstream_rules():
+    from creative.prompt_engine import templates as t
+    for excluded in (*t.LTX_I2V_EXCLUDED, *t.WAN_I2V_EXCLUDED):
+        assert excluded not in t.I2V and excluded not in t.T2V
+    assert "Align to the image caption" not in t.I2V and "never resolve it in favour of the image" in t.I2V
+    assert "比基尼" not in t.T2V and "Day time" not in t.T2V          # no content-replacement rules, no time default
+    assert all(line in t.T2V for line in t.LTX_T2V_LINES) and all(line in t.I2V for line in t.WAN_I2V_LINES)
+    assert set(t.TEMPLATE_PROVENANCE["originals"]) == {"wan.T2V_A14B_EN_SYS_PROMPT", "wan.I2V_A14B_EN_SYS_PROMPT",
+                                                     "ltx.T2V_CINEMATIC_PROMPT", "ltx.I2V_CINEMATIC_PROMPT"}
+
+
+def test_expansion_word_limits_from_upstream_are_enforced():
+    long = {"components": {"lighting": " ".join(["soft"] * 101)}, "conflicts": []}
+    with pytest.raises(ExpansionFailed, match="i2v limit is 100"):
+        parse_expansion(long, "i2v")
+    assert parse_expansion(long, "t2v")["lighting"].startswith("soft")
