@@ -332,20 +332,26 @@
     {
       "id": "CR-010",
       "priority": "P0",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`creative/planning.py`; `creative/production.py`",
       "current_file": "creative/planning.py",
-      "current_line": null,
+      "current_line": 304,
       "observation": "Art direction not fully projected into production.",
       "required_change": "Compile explicit palette, framing, typography, audio and narrative timing into prompts/timeline.",
       "acceptance": "Two distinct art directions produce observably different intentional edit instructions.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "At fae5e9a, selected composition/camera/continuity/type controls were omitted from prompt compilation and explicit art rendering did not compile into a plan.",
+        "See agent_b_evidence/B1_CREATIVE_REALIZATION.json for actual local media hashes and tests."
+      ],
+      "root_cause": "Art specification and deterministic production controls were disconnected.",
+      "implementation": "Compile composition/camera/lighting/palette/materials/atmosphere/continuity into prompts; preserve timing/audio intent; validate exact renderer controls and approved font hashes before generation; no universal look.",
+      "regression_test_paths": [
+        "tests/test_creative_realization.py",
+        "tests/test_creative_production.py"
+      ],
+      "actual_test_result": "B1 combined: 229 passed, 0 failed/skipped/deselected in 77.17s; focused 8 passed, 80 deselected in 6.47s.",
+      "commit_sha": "11ed141c2633100acfcf55985656a028ea2324dd",
+      "remaining_limitation": "Generated visual adherence and artistic quality require later authorized media evaluation. Free prose typography cannot confer font approval. Explicit scene camera/lighting govern motion."
     },
     {
       "id": "CR-011",
@@ -642,20 +648,26 @@
     {
       "id": "CR-023",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "PARTIAL",
       "baseline_source": "`creative/production.py`",
-      "current_file": "creative/production.py",
-      "current_line": null,
+      "current_file": "creative/continuity.py",
+      "current_line": 44,
       "observation": "No continuity assessment between adjoining shots.",
       "required_change": "Compare boundary frames and intended continuity; allow purposeful jumps.",
       "acceptance": "Same-action mismatch flagged; unrelated montage not penalized.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "At fae5e9a, production gathered shots directly into the renderer without a boundary comparison.",
+        "See agent_b_evidence/B1_CREATIVE_REALIZATION.json for actual local media hashes and tests."
+      ],
+      "root_cause": "No adjoining-source sampling or intent-bound evaluation stage existed.",
+      "implementation": "Bounded hash-bound boundary contact sheets and existing Core Analyzers/CheckResult contract; required unknown/fail blocks candidate; intentional discontinuity exempt; actual chosen trims sampled.",
+      "regression_test_paths": [
+        "tests/test_creative_realization.py",
+        "tests/test_creative_production.py"
+      ],
+      "actual_test_result": "B1 combined: 229 passed, 0 failed/skipped/deselected in 77.17s; focused 8 passed, 80 deselected in 6.47s.",
+      "commit_sha": "11ed141c2633100acfcf55985656a028ea2324dd",
+      "remaining_limitation": "General identity/action accuracy and paid evaluator exposure remain unverified. No declared intent is nonmandatory NOT_VERIFIED. Synthetic inspectors demonstrate control flow only."
     },
     {
       "id": "CR-024",
@@ -2675,6 +2687,17 @@
         "CR-002/011/012 and REN-NEW-001 VERIFIED against original targeted acceptance with explicit limits: diagnostic animatic is not production media; originality is advisory; successful source reuse is one validation invocation; delivered QC unchanged.",
         "Master SHA256 unchanged 3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfbb5b16d8. No paid calls, external uploads or GX10 transfers. Full combined release suite not claimed.",
         "Next B1: actual art-direction realization and intent-aware adjoining-shot continuity. Published SHARED_CONTRACTS through stable 5ac2da8 contains no new verified pricing/exposure/evaluator-fingerprint interface; B2 dependent financial work must wait for exact A publication rather than invent it."
+      ]
+    },
+    {
+      "package": "B1 — art direction and intent-aware boundary evidence",
+      "tested_sha": "11ed141c2633100acfcf55985656a028ea2324dd",
+      "result": "229 passed, 0 failed/skipped/deselected (77.17s)",
+      "evidence": [
+        "Exact consumed dependency 5ac2da81992d779d6aedd462c46f76a379640f3c; no reserved CR-014/003/008 changes.",
+        "CR-010 VERIFIED; CR-023 PARTIAL with explicit paid/empirical limitations.",
+        "Two real 72-frame local style edits; source and output hashes in agent_b_evidence/B1_CREATIVE_REALIZATION.json.",
+        "New A1 checkpoint 5595466 discovered after B1 tests; next dependency for B2."
       ]
     }
   ],

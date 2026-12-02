@@ -1,0 +1,52 @@
+{
+  "package": "B1",
+  "baseline": "fae5e9ab1e115017856cdf541321899956cad1d4",
+  "implementation_sha": "11ed141c2633100acfcf55985656a028ea2324dd",
+  "dependency_sha": "5ac2da81992d779d6aedd462c46f76a379640f3c",
+  "environment": "Windows, Python 3.11.15 / pytest 9.2 / FFmpeg 9.1",
+  "command": "python -m pytest tests/test_creative_realization.py tests/test_concept_selection.py tests/test_creative_planning.py tests/test_creative_production.py tests/test_plan_animatic.py tests/test_production_rendering.py rendering/tests/test_probe_cache_unit.py rendering/tests/test_probe_cache_integration.py rendering/tests/test_recovery.py -q",
+  "result": {
+    "passed": 229,
+    "failed": 0,
+    "skipped": 0,
+    "deselected": 0,
+    "seconds": 77.17
+  },
+  "local_style_media": {
+    "kind": "REAL_LOCAL_DIAGNOSTIC_STYLE_NOT_AI_QUALITY",
+    "renders": [
+      {
+        "sha256": "9a5985694f51dbf9c04d96ebe453d2bad2e4d0aa5e74586295eb50cebc7f9608",
+        "frames": 72,
+        "design": {
+          "background": "#10251E",
+          "text_color": "#F5F1E7",
+          "overlay_y_fraction": 0.3,
+          "overlay_size_scale": 1.3,
+          "font_id": "fixture-font"
+        }
+      },
+      {
+        "sha256": "7d97d89be42f3405bbbe1593127ab796bf366a51ba9e8fd54ea5acdc826fe5e1",
+        "frames": 72,
+        "design": {
+          "background": "#F0CE26",
+          "text_color": "#182447",
+          "overlay_y_fraction": 0.7,
+          "overlay_size_scale": 0.7
+        }
+      }
+    ]
+  },
+  "source_sha256": "66c45f3a7a924099d0002bbb010d1d0e72fa501392a72582ad661d899d4b7969",
+  "verification": "Both local six-second 320x180 12fps cuts decoded and passed renderer technical QC at 72 frames. Extracted second-2 frames visually inspected: distinct background, type scale and vertical position. Diagnostic source photography/cards, intentional silence; not generated advertising quality.",
+  "continuity_evidence": "Actual local eight-frame moving-marker clip: source-continuous boundary PASS, reset FAIL using explicit synthetic centroid inspector. Red/blue photographic boundary FAIL, identical source PASS, montage NOT_APPLICABLE, missing/tampered evidence NOT_VERIFIED. Production fake inspector FAIL prevents final render.",
+  "limitations": [
+    "Synthetic inspectors are mocks; no general identity/action accuracy claim.",
+    "Paid boundary evaluation remains blocked pending admitted exact exposure and analyzer binding.",
+    "Unspecified continuity intent is nonmandatory NOT_VERIFIED, never inferred PASS.",
+    "Free prose palette/type remains prompt intent; exact colors/font IDs/control values are deterministic.",
+    "Historical stored prompt instructions require re-preflight rather than silent reinterpretation.",
+    "No paid inference, uploads or generation."
+  ]
+}

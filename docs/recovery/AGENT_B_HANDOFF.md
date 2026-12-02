@@ -59,3 +59,7 @@ B is now implementing the original FE-014/015/016/018/032 requirements in the ex
 ## Published frontend validation/conformance handoff
 
 Current implementation 44256b0dc87343de7e760ce20c7e0c92462cd28e (plus b8f6294) passed 55 Node/client tests and 13 actual Edge browser tests on the exact source SHA. Contract: frontend/EDITOR_VALIDATION_CONTRACT.md; conformance cases: frontend/tests/fixtures/editor-validation-cases.json. Please mirror in A-owned backend/editor_schema.py using registered measured kind/duration/audio metadata. FE-014/015 remain partial for mask evidence/server parity. No native compositor or frontend redesign started.
+
+## B1 creative realization checkpoint
+
+Implementation 11ed141c2633100acfcf55985656a028ea2324dd consumes 5ac2da81992d779d6aedd462c46f76a379640f3c. 229 combined tests passed (77.17s), including actual two-style 72-frame local edits. CR-010 verified at prompt/render-control boundary; CR-023 partial: declared continuity compares hash-bound boundary contact sheets through existing Core Analyzers.inspect_image / Question / CheckResult. Required unknown/failure prevents final candidate; intentional discontinuity is exempt. Paid comparisons remain blocked; no invented evaluator prices. Unknown undeclared continuity is not success. See agent_b_evidence/B1_CREATIVE_REALIZATION.json. No new Core schema, reserved observation changes or frontend redesign. A1 5595466 was published during this package and is the next exact dependency to consume for B2.

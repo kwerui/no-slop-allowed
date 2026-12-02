@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: LIMITATION=1, OPEN=48, PARTIAL=17, VERIFIED=44.
+Status totals: LIMITATION=1, OPEN=46, PARTIAL=18, VERIFIED=45.
 
 ## Checkpoints
 
@@ -245,6 +245,14 @@ Tested source SHA: `399d07d1251e8657b2b356426ecf91e0fbbb301d`. Result: **PASS**.
 - Master SHA256 unchanged 3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfbb5b16d8. No paid calls, external uploads or GX10 transfers. Full combined release suite not claimed.
 - Next B1: actual art-direction realization and intent-aware adjoining-shot continuity. Published SHARED_CONTRACTS through stable 5ac2da8 contains no new verified pricing/exposure/evaluator-fingerprint interface; B2 dependent financial work must wait for exact A publication rather than invent it.
 
+### B1 — art direction and intent-aware boundary evidence
+
+Tested source SHA: `11ed141c2633100acfcf55985656a028ea2324dd`. Result: **229 passed, 0 failed/skipped/deselected (77.17s)**.
+- Exact consumed dependency 5ac2da81992d779d6aedd462c46f76a379640f3c; no reserved CR-014/003/008 changes.
+- CR-010 VERIFIED; CR-023 PARTIAL with explicit paid/empirical limitations.
+- Two real 72-frame local style edits; source and output hashes in agent_b_evidence/B1_CREATIVE_REALIZATION.json.
+- New A1 checkpoint 5595466 discovered after B1 tests; next dependency for B2.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -262,7 +270,7 @@ Tested source SHA: `399d07d1251e8657b2b356426ecf91e0fbbb301d`. Result: **PASS**.
 | CR-007 | VERIFIED | `creative/media.py:140` | HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed. |
 | CR-008 | PARTIAL | `creative/media.py:105` | Renderer process-tree helper adaptation remains outstanding; small synchronous cache reads remain. |
 | CR-009 | VERIFIED | `creative/media.py:140` | HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed. |
-| CR-010 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-010 | VERIFIED | `creative/planning.py:304` | Generated visual adherence and artistic quality require later authorized media evaluation. Free prose typography cannot confer font approval. Explicit scene camera/lighting govern motion. |
 | CR-011 | VERIFIED | `creative/concept_selection.py:1` | Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked. |
 | CR-012 | VERIFIED | `creative/concept_selection.py:1` | Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked. |
 | CR-013 | PARTIAL | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
@@ -275,7 +283,7 @@ Tested source SHA: `399d07d1251e8657b2b356426ecf91e0fbbb301d`. Result: **PASS**.
 | CR-020 | VERIFIED | `creative/production.py:618` | Supports independent shots and per-shot keyframe/evaluation/motion dependencies; cross-shot generated-input binding is explicitly unavailable. Offline concurrency tests do not prove live provider performance or quality. |
 | CR-021 | VERIFIED | `creative/media.py:130` | HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed. |
 | CR-022 | PARTIAL | `creative/production.py:251` | PARTIAL: logical IDs remain Gateway-bound and generated filenames no longer depend on directory count (b0789db). Complete production restart/uncertain-outcome reconciliation still requires end-to-end verification with the persistent journal. |
-| CR-023 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-023 | PARTIAL | `creative/continuity.py:44` | General identity/action accuracy and paid evaluator exposure remain unverified. No declared intent is nonmandatory NOT_VERIFIED. Synthetic inspectors demonstrate control flow only. |
 | CR-024 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-025 | VERIFIED | `creative/production.py:349` | Supports approved local soundtrack replacement/remix/removal. Local SFX-only repair and autonomous authorized audio selection remain separate work. Audio artistic quality not evaluated. |
 | CR-026 | PARTIAL | `creative/production.py:78` | PARTIAL: no implicit full-cut expansion; complete operation-level financial quote/admission and additional protection-region validation remain outstanding. |
@@ -492,6 +500,16 @@ Current source: `creative/media.py:140`. Implementation commit: `c09da776f7e5a9a
 - Actual result: 211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension.
 - Remaining: HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed.
 
+### CR-010 — VERIFIED
+
+Current source: `creative/planning.py:304`. Implementation commit: `11ed141c2633100acfcf55985656a028ea2324dd`.
+- Reproduction: At fae5e9a, selected composition/camera/continuity/type controls were omitted from prompt compilation and explicit art rendering did not compile into a plan.; See agent_b_evidence/B1_CREATIVE_REALIZATION.json for actual local media hashes and tests.
+- Root cause: Art specification and deterministic production controls were disconnected.
+- Implementation: Compile composition/camera/lighting/palette/materials/atmosphere/continuity into prompts; preserve timing/audio intent; validate exact renderer controls and approved font hashes before generation; no universal look.
+- Regression: `tests/test_creative_realization.py`, `tests/test_creative_production.py`
+- Actual result: B1 combined: 229 passed, 0 failed/skipped/deselected in 77.17s; focused 8 passed, 80 deselected in 6.47s.
+- Remaining: Generated visual adherence and artistic quality require later authorized media evaluation. Free prose typography cannot confer font approval. Explicit scene camera/lighting govern motion.
+
 ### CR-011 — VERIFIED
 
 Current source: `creative/concept_selection.py:1`. Implementation commit: `399d07d1251e8657b2b356426ecf91e0fbbb301d`.
@@ -611,6 +629,16 @@ Current source: `creative/production.py:251`. Implementation commit: `ac69a8f7ce
 - Regression: `tests/test_creative_production.py`
 - Actual result: 50 production tests passed within the 175-test W0 suite
 - Remaining: PARTIAL: logical IDs remain Gateway-bound and generated filenames no longer depend on directory count (b0789db). Complete production restart/uncertain-outcome reconciliation still requires end-to-end verification with the persistent journal.
+
+### CR-023 — PARTIAL
+
+Current source: `creative/continuity.py:44`. Implementation commit: `11ed141c2633100acfcf55985656a028ea2324dd`.
+- Reproduction: At fae5e9a, production gathered shots directly into the renderer without a boundary comparison.; See agent_b_evidence/B1_CREATIVE_REALIZATION.json for actual local media hashes and tests.
+- Root cause: No adjoining-source sampling or intent-bound evaluation stage existed.
+- Implementation: Bounded hash-bound boundary contact sheets and existing Core Analyzers/CheckResult contract; required unknown/fail blocks candidate; intentional discontinuity exempt; actual chosen trims sampled.
+- Regression: `tests/test_creative_realization.py`, `tests/test_creative_production.py`
+- Actual result: B1 combined: 229 passed, 0 failed/skipped/deselected in 77.17s; focused 8 passed, 80 deselected in 6.47s.
+- Remaining: General identity/action accuracy and paid evaluator exposure remain unverified. No declared intent is nonmandatory NOT_VERIFIED. Synthetic inspectors demonstrate control flow only.
 
 ### CR-025 — VERIFIED
 
