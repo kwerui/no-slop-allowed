@@ -136,3 +136,92 @@ def test_ren_new_010_real_fractional_cut_has_exact_frame_count(tmp_path):
             {'asset_id':'still','kind':'image','uri':str(image)}]},assets_base_dir=tmp_path,
         out_dir=tmp_path/'fractional-render',timeout_s=25)
     assert result.frames==36 and result.duration_s==1.5 and result.qc['technical_pass']
+
+
+def test_ren_new_005_tagged_hdr_input_is_blocked_before_sdr_relabel(tmp_path):
+    from rendering import render_storyboard,CompileError
+    from rendering.tools import require_tool,run
+    from rendering.assets import sha256_file
+    source=tmp_path/'tagged-hdr-policy-fixture.mp4'
+    result=run([require_tool('ffmpeg'),'-nostdin','-v','error','-y','-f','lavfi','-i',
+        'testsrc2=size=96x64:rate=12:duration=1','-c:v','libx264','-threads','1',
+        '-color_primaries','bt2020','-color_trc','smpte2084','-colorspace','bt2020nc',str(source)],timeout=20)
+    assert result.returncode==0
+    before=sha256_file(source)
+    with pytest.raises(CompileError,match='assets failed validation'):
+        render_storyboard(storyboard={'output':{'width':96,'height':64,'fps':'12/1'},
+            'shots':[{'shot_id':'s','duration_s':1,'asset_id':'v','strict_source_duration':True}],
+            'audio':{'on_missing':'none'}},assets={'schema':'0.1','assets':[
+                {'asset_id':'v','kind':'video','uri':str(source),'sha256':before}]},
+            assets_base_dir=tmp_path,out_dir=tmp_path/'blocked',timeout_s=20)
+    import json
+    report=json.loads((tmp_path/'blocked/asset_report.json').read_text(encoding='utf-8'))
+    assert any(item['code']=='unsupported_color_profile' for item in report['issues'])
+    assert sha256_file(source)==before and not (tmp_path/'blocked/final.mp4').exists()
+
+
+@pytest.mark.parametrize('metadata',[{'color_transfer':'arib-std-b67'},{'color_primaries':'smpte432'},
+    {'color_space':'bt2020nc'},{'color_transfer':'iec61966-2-1'}])
+def test_ren_new_005_unsupported_profile_is_never_silently_tagged_bt709(metadata):
+    from rendering.color import input_policy
+    from rendering.probe import MediaInfo
+    with pytest.raises(ValueError,match='Unsupported input color profile'):
+        input_policy(MediaInfo(**metadata),'video')
+
+
+def test_ren_new_005_input_range_and_matrix_are_explicit_and_unknown_is_disclosed():
+    from rendering.color import input_policy
+    from rendering.probe import MediaInfo
+    from rendering.render import _fit_filters
+    policy=input_policy(MediaInfo(color_space='bt709',color_primaries='bt709',
+        color_transfer='bt709',color_range='pc'),'video')
+    assert policy['state']=='VERIFIED_TAGGED_SDR'
+    assert 'in_color_matrix=bt709:in_range=pc' in _fit_filters('contain',160,90,'black',policy)[0]
+    assert input_policy(MediaInfo(),'image')['state']=='ASSUMED_SDR_UNTAGGED'
+
+
+def test_ren_new_005_real_sdr_601_source_is_converted_with_primaries_and_transfer(tmp_path):
+    import json
+    from rendering import render_storyboard
+    from rendering.probe import probe
+    source=Path(__file__).resolve().parents[2]/'frontend/tests/fixtures/flower.mp4'
+    result=render_storyboard(storyboard={'output':{'width':160,'height':90,'fps':'12/1'},
+        'shots':[{'shot_id':'s','duration_s':1,'asset_id':'v','strict_source_duration':True}],
+        'audio':{'on_missing':'none'}},assets={'schema':'0.1','assets':[{'asset_id':'v','kind':'video','uri':str(source)}]},
+        assets_base_dir=tmp_path,out_dir=tmp_path/'converted',timeout_s=25)
+    assert result.qc['technical_pass'] and result.frames==12
+    info=probe(Path(result.video_path))
+    assert (info.color_space,info.color_primaries,info.color_transfer,info.color_range)==('bt709','bt709','bt709','tv')
+    from rendering.render import build_command
+    timeline=json.loads(Path(result.reports['timeline']).read_text(encoding='utf-8'))
+    args=build_command(timeline,tmp_path/'unused.mp4');graph=args[args.index('-filter_complex')+1]
+    assert 'colorspace=all=bt709:range=tv:format=yuv420p:fast=0:ispace=smpte170m:iprimaries=smpte170m:itrc=smpte170m:irange=tv' in graph
+
+
+def test_ren_new_013_unconfigured_path_variable_is_explicit(monkeypatch,tmp_path):
+    from rendering.batch import _resolve,ProfileError
+    monkeypatch.delenv('UNFLAT_TEST_UNCONFIGURED',raising=False)
+    with pytest.raises(ProfileError,match='Unconfigured environment'):
+        _resolve(tmp_path,'${UNFLAT_TEST_UNCONFIGURED}/storyboard.json')
+
+
+@pytest.mark.parametrize('font_ref',['fonts/explicit.ttf','${UNFLAT_TEST_FONT}'])
+def test_ren_new_013_portable_batch_resolves_font_from_jobs_base(tmp_path,monkeypatch,font_ref):
+    import json,shutil
+    from creative import _font
+    from rendering.batch import run_job
+    font=_font()
+    if not font:pytest.skip('No local font available for actual rendering')
+    folder=tmp_path/'inputs';folder.mkdir();(folder/'fonts').mkdir()
+    shutil.copyfile(font,folder/'fonts/explicit.ttf')
+    monkeypatch.setenv('UNFLAT_TEST_FONT',str(folder/'fonts/explicit.ttf'))
+    (folder/'storyboard.json').write_text(json.dumps({'output':{'width':160,'height':90,'fps':'12/1'},
+        'shots':[{'shot_id':'s','duration_s':1,'end_card':True,'on_screen_text':'Portable batch'}],
+        'audio':{'on_missing':'none'}}),encoding='utf-8')
+    (folder/'assets.json').write_text('{"schema":"0.1","assets":[]}',encoding='utf-8')
+    result=run_job({'job_id':'portable','storyboard_path':'storyboard.json','assets_path':'assets.json',
+        'out_dir':'../result','profile':'offline-preview','output':{'width':160,'height':90,'fps':'12/1'},
+        'typography':{'font_file':font_ref},'timeout_s':20},base_dir=folder)
+    assert result['status']=='rendered',result
+    assert result['artifact']['frames']==12
+    assert Path(result['settings']['typography']['font_file'])==(folder/'fonts/explicit.ttf').resolve()

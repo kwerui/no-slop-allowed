@@ -58,6 +58,7 @@ class ResolvedAsset:
             "has_video": self.has_video,
             "has_audio": self.has_audio,
             "probed": self.probed,
+            "color_policy": self.extra.get('color_policy'),
         }
 
 
@@ -219,6 +220,14 @@ def validate_assets(
             _issue(issues, "error", "probe_failed", str(exc), aid)
             continue
         asset.probed = True
+        if info.has_video:
+            from .color import input_policy
+            try:
+                asset.extra['color_policy']=input_policy(info,asset.kind)
+                if asset.extra['color_policy']['state']=='ASSUMED_SDR_UNTAGGED':
+                    _issue(issues,'warning','color_profile_assumed',asset.extra['color_policy']['limitation'],aid)
+            except ValueError as exc:
+                _issue(issues,'error','unsupported_color_profile',str(exc),aid)
         _check_kind(info, asset, issues)
         _merge_actual(info, asset, declared, issues)
         if decode:

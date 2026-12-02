@@ -63,7 +63,12 @@ async def inspect_media(path, kind, *, deadline, max_s=30):
     if kind == 'video' and is_image:
         raise ValueError('Expected video, received still image')
     from rendering.probe import summarize
-    duration = float(summarize(info).duration or 0)
+    summary=summarize(info)
+    color=None
+    if kind in ('image','video'):
+        from rendering.color import input_policy
+        color=input_policy(summary,kind)
+    duration = float(summary.duration or 0)
     if kind in ('audio', 'video') and not 0 < duration <= 120:
         raise ValueError('Invalid/unbounded media duration')
     if kind == 'audio' and not any(s.get('codec_type') == 'audio' for s in streams):
@@ -74,7 +79,7 @@ async def inspect_media(path, kind, *, deadline, max_s=30):
     return {'sha256': await offload(digest, deadline=deadline, operation='media.hash', path=path), 'duration_s': duration or None,
             'width': visual.get('width') if visual else None,
             'height': visual.get('height') if visual else None,
-            'fps': visual.get('avg_frame_rate') if visual else None}
+            'fps': visual.get('avg_frame_rate') if visual else None,'color_policy':color}
 
 
 async def fetch_bytes(url, *, deadline, allowed_hosts, max_bytes, max_s=30):

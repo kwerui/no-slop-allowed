@@ -286,3 +286,31 @@ under VO (accepted 9–15 dB) and back within 2 dB between phrases, exact durati
 
 Beat-aware cuts, transitions other than cuts, Ken Burns, SFX/ambience tracks (need an agreed
 extension), remote URIs, alpha compositing.
+
+## Input colour policy
+
+Actual ffprobe matrix, primaries, transfer and range are retained in asset reports
+and timelines. The current profile supports SDR BT.709 and fully tagged SMPTE 170M /
+BT.470BG SDR sources. Known non-BT.709 SDR primaries/transfer use the existing FFmpeg
+`colorspace` filter with explicit input properties, `fast=0`, and BT.709 output.
+Source YCbCr matrix and full/limited-range conversion are explicit in the scaler.
+Tagged HDR (PQ/HLG), BT.2020, P3, sRGB transfer and other unsupported profiles are
+blocked before encoding, rather than relabelled BT.709. No HDR tone mapper is added.
+Creative media inspection uses the same policy before animating a keyframe.
+
+Untagged sources remain an explicit `ASSUMED_SDR_UNTAGGED` warning, not verified
+mastering evidence: primaries/transfer are assumed BT.709, still range full and
+video range limited unless tagged. Embedded ICC content is not verified. Supply
+properly converted/tagged SDR assets for colour-critical delivery. This is basic
+input handling, not a colour-grading engine.
+
+## Portable starter batch configuration
+
+`rendering/batches/starter_briefs.jobs.json` uses `${UNFLAT_STARTER_ROOT}` for the
+directory containing `starter-ep133`, `starter-nike`, `starter-minor-figures` and
+`starter-granola`; `${UNFLAT_RENDER_FONT}` must identify an available authorized
+font. Set these environment variables before running the existing batch command.
+Historical starter media is not supplied by these variables or regenerated.
+Missing inputs remain blocked, and unset variables produce an explicit configuration
+error. Every relative path, including `typography.font_file`, resolves against the
+jobs file directory. No operating-system font location is assumed by the batch.

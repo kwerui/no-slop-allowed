@@ -27,6 +27,10 @@ class MediaInfo:
     nb_frames: int | None = None
     video_codec: str | None = None
     pix_fmt: str | None = None
+    color_space: str | None = None
+    color_primaries: str | None = None
+    color_transfer: str | None = None
+    color_range: str | None = None
     audio_codec: str | None = None
     sample_rate: int | None = None
     channels: int | None = None
@@ -93,6 +97,8 @@ def summarize(data: dict) -> MediaInfo:
         info.has_video = True
         info.width, info.height = v.get("width"), v.get("height")
         info.video_codec, info.pix_fmt = v.get("codec_name"), v.get("pix_fmt")
+        for key in ('color_space','color_primaries','color_transfer','color_range'):
+            setattr(info,key,v.get(key))
         info.fps = _rate(v.get("avg_frame_rate")) or _rate(v.get("r_frame_rate"))
         nb = v.get("nb_read_frames") or v.get("nb_frames")
         info.nb_frames = int(nb) if nb not in (None, "N/A") and str(nb).isdigit() else None

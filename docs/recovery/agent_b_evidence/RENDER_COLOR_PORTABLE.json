@@ -1,0 +1,106 @@
+{
+  "kind": "REAL_LOCAL_MEDIA_NO_PROVIDER_REQUESTS",
+  "baseline": "535abbaa877a726a3f7a79e2685224ae6ffee421",
+  "hdr_fixture": "Synthetic SDR pixels carrying explicit BT.2020/PQ tags to exercise unsupported profile handling; not an HDR artistic benchmark.",
+  "blocked_hdr_source_sha256": "ed59336f3dd7f079b4bd1c14cade52b9c629ec779c04bf5201b506e590f8cdbd",
+  "blocked_issues": [
+    {
+      "level": "error",
+      "code": "unsupported_color_profile",
+      "asset_id": "v",
+      "message": "Unsupported input color profile: HDR/wide-gamut or non-BT.709 transfer/primaries require explicit conversion"
+    }
+  ],
+  "converted_and_portable_renders": [
+    {
+      "kind": "SDR_601_TO_709",
+      "sha256": "4dc79ebc3db13511b1ec44bb70b27340c998d28ece71342674f9e6b0e22ae3cc",
+      "frames": 12,
+      "technical_pass": true,
+      "probe": {
+        "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+        "has_video": true,
+        "has_audio": false,
+        "is_still": false,
+        "width": 160,
+        "height": 90,
+        "fps": "12/1",
+        "nb_frames": 12,
+        "video_codec": "h264",
+        "pix_fmt": "yuv420p",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_transfer": "bt709",
+        "color_range": "tv",
+        "audio_codec": null,
+        "sample_rate": null,
+        "channels": null,
+        "video_streams": 1,
+        "audio_streams": 0,
+        "duration_s": "1.000000"
+      }
+    },
+    {
+      "kind": "PORTABLE_BATCH",
+      "sha256": "e4efeb5c19dbf589312c99c202ccbef573b4be43629d19bbff0a95d35635de56",
+      "frames": 12,
+      "technical_pass": true,
+      "probe": {
+        "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+        "has_video": true,
+        "has_audio": false,
+        "is_still": false,
+        "width": 160,
+        "height": 90,
+        "fps": "12/1",
+        "nb_frames": 12,
+        "video_codec": "h264",
+        "pix_fmt": "yuv420p",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_transfer": "bt709",
+        "color_range": "tv",
+        "audio_codec": null,
+        "sample_rate": null,
+        "channels": null,
+        "video_streams": 1,
+        "audio_streams": 0,
+        "duration_s": "1.000000"
+      }
+    },
+    {
+      "kind": "PORTABLE_BATCH",
+      "sha256": "e4efeb5c19dbf589312c99c202ccbef573b4be43629d19bbff0a95d35635de56",
+      "frames": 12,
+      "technical_pass": true,
+      "probe": {
+        "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+        "has_video": true,
+        "has_audio": false,
+        "is_still": false,
+        "width": 160,
+        "height": 90,
+        "fps": "12/1",
+        "nb_frames": 12,
+        "video_codec": "h264",
+        "pix_fmt": "yuv420p",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_transfer": "bt709",
+        "color_range": "tv",
+        "audio_codec": null,
+        "sample_rate": null,
+        "channels": null,
+        "video_streams": 1,
+        "audio_streams": 0,
+        "duration_s": "1.000000"
+      }
+    }
+  ],
+  "limitations": [
+    "No HDR tone mapping or ICC verification",
+    "Untagged input assumptions are explicit",
+    "Portable path logic and real renders tested on Windows; no Linux/macOS run claimed",
+    "Historical starter inputs not regenerated"
+  ]
+}

@@ -30,14 +30,17 @@ def _color(bg: str) -> str:
     return "0x" + bg[1:] if bg.startswith("#") else bg
 
 
-SCALE_OPTS = "flags=lanczos:out_color_matrix=bt709:out_range=tv"  # JPEG/PNG full range -> limited BT.709
+SCALE_OPTS = "flags=lanczos:out_color_matrix=bt709:out_range=tv"
 
 
-def _fit_filters(fit: str, w: int, h: int, bg: str) -> list[str]:
+def _fit_filters(fit: str, w: int, h: int, bg: str, color: dict | None = None) -> list[str]:
+    options=SCALE_OPTS
+    if color:
+        options+=f":in_color_matrix={color['input_matrix']}:in_range={color['input_range']}"
     if fit == "contain":
-        return [f"scale={w}:{h}:force_original_aspect_ratio=decrease:{SCALE_OPTS}",
+        return [f"scale={w}:{h}:force_original_aspect_ratio=decrease:{options}",
                 f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color={_color(bg)}"]
-    return [f"scale={w}:{h}:force_original_aspect_ratio=increase:{SCALE_OPTS}", f"crop={w}:{h}"]
+    return [f"scale={w}:{h}:force_original_aspect_ratio=increase:{options}", f"crop={w}:{h}"]
 
 
 def _duck_expr(ducking: dict, fps: Fraction) -> str:
@@ -96,7 +99,10 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
             if clip['freeze_tail_ticks']:
                 chain.append(f"tpad=stop_mode=clone:stop={clip['freeze_tail_ticks']}")
             chain += [f"trim=end_frame={n}", "setpts=PTS-STARTPTS"]
-        chain += (_fit_filters(clip["fit"], w, h, bg) if clip["kind"] != "card" else []) + [
+        from .color import conversion_filters
+        color=(clip.get('asset') or {}).get('color_policy')
+        chain += conversion_filters(color)
+        chain += (_fit_filters(clip["fit"], w, h, bg,color) if clip["kind"] != "card" else []) + [
             "format=yuv420p", "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709",
             "setsar=1"]
         label = f"v{clip['index']}"

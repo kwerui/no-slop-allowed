@@ -3,12 +3,12 @@
     {
       "job_id": "01-ep-133",
       "note": "agent 1 offline output for briefs/01-ep-133.md; folder starter-ep133 follows agent 1's starter-ep133 naming",
-      "storyboard_path": "K:\\Nostr-a2a\\.venv\\no-slop-creative\\.venv\\starter-ep133\\storyboard.json",
-      "assets_path": "K:\\Nostr-a2a\\.venv\\no-slop-creative\\.venv\\starter-ep133\\assets.json",
+      "storyboard_path": "${UNFLAT_STARTER_ROOT}/starter-ep133/storyboard.json",
+      "assets_path": "${UNFLAT_STARTER_ROOT}/starter-ep133/assets.json",
       "out_dir": "01-ep-133",
       "profile": "offline-preview",
       "typography": {
-        "font_file": "C:\\Windows\\Fonts\\arial.ttf"
+        "font_file": "${UNFLAT_RENDER_FONT}"
       },
       "loudness": null,
       "timeout_s": 180
@@ -16,12 +16,12 @@
     {
       "job_id": "02-nike",
       "note": "agent 1 offline output for briefs/02-nike.md; folder starter-nike follows agent 1's starter-ep133 naming",
-      "storyboard_path": "K:\\Nostr-a2a\\.venv\\no-slop-creative\\.venv\\starter-nike\\storyboard.json",
-      "assets_path": "K:\\Nostr-a2a\\.venv\\no-slop-creative\\.venv\\starter-nike\\assets.json",
+      "storyboard_path": "${UNFLAT_STARTER_ROOT}/starter-nike/storyboard.json",
+      "assets_path": "${UNFLAT_STARTER_ROOT}/starter-nike/assets.json",
       "out_dir": "02-nike",
       "profile": "offline-preview",
       "typography": {
-        "font_file": "C:\\Windows\\Fonts\\arial.ttf"
+        "font_file": "${UNFLAT_RENDER_FONT}"
       },
       "loudness": null,
       "timeout_s": 180
@@ -29,12 +29,12 @@
     {
       "job_id": "03-minor-figures",
       "note": "agent 1 offline output for briefs/03-minor-figures.md; folder starter-minor-figures follows agent 1's starter-ep133 naming",
-      "storyboard_path": "K:\\Nostr-a2a\\.venv\\no-slop-creative\\.venv\\starter-minor-figures\\storyboard.json",
-      "assets_path": "K:\\Nostr-a2a\\.venv\\no-slop-creative\\.venv\\starter-minor-figures\\assets.json",
+      "storyboard_path": "${UNFLAT_STARTER_ROOT}/starter-minor-figures/storyboard.json",
+      "assets_path": "${UNFLAT_STARTER_ROOT}/starter-minor-figures/assets.json",
       "out_dir": "03-minor-figures",
       "profile": "offline-preview",
       "typography": {
-        "font_file": "C:\\Windows\\Fonts\\arial.ttf"
+        "font_file": "${UNFLAT_RENDER_FONT}"
       },
       "loudness": null,
       "timeout_s": 180
@@ -42,12 +42,12 @@
     {
       "job_id": "04-granola",
       "note": "agent 1 offline output for briefs/04-granola.md; folder starter-granola follows agent 1's starter-ep133 naming",
-      "storyboard_path": "K:\\Nostr-a2a\\.venv\\no-slop-creative\\.venv\\starter-granola\\storyboard.json",
-      "assets_path": "K:\\Nostr-a2a\\.venv\\no-slop-creative\\.venv\\starter-granola\\assets.json",
+      "storyboard_path": "${UNFLAT_STARTER_ROOT}/starter-granola/storyboard.json",
+      "assets_path": "${UNFLAT_STARTER_ROOT}/starter-granola/assets.json",
       "out_dir": "04-granola",
       "profile": "offline-preview",
       "typography": {
-        "font_file": "C:\\Windows\\Fonts\\arial.ttf"
+        "font_file": "${UNFLAT_RENDER_FONT}"
       },
       "loudness": null,
       "timeout_s": 180

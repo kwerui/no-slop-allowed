@@ -107,7 +107,10 @@ def _canvas(storyboard: dict, overrides: dict, problems: list[str]):
 
 
 def _asset_ref(asset: ResolvedAsset) -> dict:
-    return {"asset_id": asset.asset_id, "sha256": asset.sha256, "uri": asset.uri, "path": str(asset.path)}
+    result={"asset_id": asset.asset_id, "sha256": asset.sha256, "uri": asset.uri, "path": str(asset.path)}
+    if asset.extra.get('color_policy'):
+        result['color_policy']=asset.extra['color_policy']
+    return result
 
 
 def _pick_visual(shot: dict, assets: AssetReport, problems: list[str]) -> ResolvedAsset | None:
