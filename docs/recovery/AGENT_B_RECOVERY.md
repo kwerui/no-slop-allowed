@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: LIMITATION=1, OPEN=63, PARTIAL=12, VERIFIED=34.
+Status totals: LIMITATION=1, OPEN=61, PARTIAL=13, VERIFIED=35.
 
 ## Checkpoints
 
@@ -172,6 +172,17 @@ Tested source SHA: `7a142051a19cb296b5f2513687eba009eb586748`. Result: **PARTIAL
 - B export binding decision remains rendering.editor_adapter:compose using existing server renderer (AGENT_B_HANDOFF.md); not PNG-per-frame as primary path. Implementation outstanding; branch publication does not claim A receipt.
 - Next independent work: grounded stable fact IDs and approved bounded research; native editor adapter remains B implementation dependency for BE-030.
 
+### W3 stable facts and complete source-ledger binding
+
+Tested source SHA: `b87119c6e17152ead22ebe49364519621182abeb`. Result: **PARTIAL**.
+- Baseline 50b0e34662f3233b6ca24bf4fb1e3f7c5c5433a3; consumed A 600d5561107ace439e43338ea26bc13865b4dc7c. Implementation b87119c6e17152ead22ebe49364519621182abeb.
+- Changed agent/planner.py, creative/planning.py, creative/planning_examples.py, tests/test_creative_planning.py. Existing Core BriefFact schema reused; source_sha256 is optional extra provenance, not a competing schema.
+- Python 3.11.15 Windows isolated venv. python -m pytest tests/test_creative_planning.py tests/test_creative_production.py -q: 130 passed in 7.16s; failed=0 skipped=0 deselected=0.
+- Four deterministic failing-before cases now pass. CR-016 VERIFIED; CR-014 PARTIAL pending contextual entity/relation/unit checks. Exact $4,000 and critic preservation retained. No model or artistic-quality claim.
+- Offline deterministic fixtures only; no new media produced in this package; zero provider requests/uploads/spend/reserved/unresolved exposure.
+- Historical planning_event_plan.json remains unchanged; direct preflight reports old typed overlay divergence. This was not counted as a newly reproduced baseline defect or success.
+- Next package: bounded approved source discovery via existing configuration channel; unavailable research stays explicitly unverified.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -193,9 +204,9 @@ Tested source SHA: `7a142051a19cb296b5f2513687eba009eb586748`. Result: **PARTIAL
 | CR-011 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-012 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-013 | PARTIAL | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
-| CR-014 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-014 | PARTIAL | `creative/planning.py:136` | PARTIAL: entity/relation/unit entailment still requires implementation; a literal number from an unrelated product must not be treated as authorized commercial evidence. |
 | CR-015 | VERIFIED | `creative/planning.py:333` | Real generated visual quality remains unmeasured. |
-| CR-016 | OPEN | `creative/planning_examples.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-016 | VERIFIED | `creative/planning.py:47` | Stable IDs and source spans do not prove semantic entailment or source approval for an unrelated product. Historical fixture outputs are preserved, not rewritten into current results. |
 | CR-017 | VERIFIED | `creative/production.py:351` | Approved source-selection option implemented; no audio-generation provider. Metadata matching does not certify artistic suitability. Automatic voice/timed SFX and mixed silence/music remain unsupported and explicitly blocked. |
 | CR-018 | VERIFIED | `creative/production.py:350` | Artistic composition and intentional framing are separate checks. |
 | CR-019 | PARTIAL | `creative/production.py:182` | Plan/reference/evaluator-version binding and consumed checkpoint are verified. An authoritative analyzer configuration/mandatory inventory fingerprint is requested from Agent A; current EVALUATOR_VERSION does not identify every runtime model/policy change. |
@@ -409,6 +420,16 @@ Current source: `creative/experiments/run_flower_pilot.py:111`. Implementation c
 - Actual result: 251 production/planning/I-O/pilot/rendering and W1/W2 integration tests passed in 54.53s; pilot-specific 12 passed in 23.21s.
 - Remaining: No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0.
 
+### CR-014 — PARTIAL
+
+Current source: `creative/planning.py:136`. Implementation commit: `b87119c6e17152ead22ebe49364519621182abeb`.
+- Reproduction: An unused approved-source fact could be changed to text never present in that source while concept validation returned PASS; deterministic regression failed before the source-ledger guard.
+- Root cause: Validation checked claims against the fact dictionary but did not independently recheck every fact against original source bytes/spans.
+- Implementation: Check source SHA, exact character span, duplicate source/fact identities and bound source version for every fact, including unused entries. Existing literal claims and currency guards retained.
+- Regression: `tests/test_creative_planning.py`
+- Actual result: 130 combined planner/production tests passed in 7.16s, including mutated-source fact rejection.
+- Remaining: PARTIAL: entity/relation/unit entailment still requires implementation; a literal number from an unrelated product must not be treated as authorized commercial evidence.
+
 ### CR-015 — VERIFIED
 
 Current source: `creative/planning.py:333`. Implementation commit: `03a551107ceba002cae72e624a1698eb4c0146ab`.
@@ -418,6 +439,16 @@ Current source: `creative/planning.py:333`. Implementation commit: `03a551107ceb
 - Regression: `tests/test_creative_planning.py`
 - Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
 - Remaining: Real generated visual quality remains unmeasured.
+
+### CR-016 — VERIFIED
+
+Current source: `creative/planning.py:47`. Implementation commit: `b87119c6e17152ead22ebe49364519621182abeb`.
+- Reproduction: Four corrected regressions failed at 50b0e34: approved source order changed IDs; appending unrelated source text shifted monetary IDs; event example used array position; unused fact text could override its original span. Initial fixture controls were tightened before counting these failures.
+- Root cause: Fact identity was a global list index and an authored example addressed facts[1]; no full ledger source-span/version validation.
+- Implementation: Logical fact ID hashes brief ID, source ID and exact fact text independently of position. Source hash/range remain separate version evidence. Deduplicate identical source facts, validate all source spans/hashes, retain source_sha256 as an optional BriefFact extra. Example and fallback resolve facts by meaning/identity rather than array index.
+- Regression: `tests/test_creative_planning.py`, `tests/test_creative_production.py`
+- Actual result: 130 passed in 7.16s; failed=0 skipped=0 deselected=0. Includes all supplied-brief legacy adapter tests, exact currency/critic invariants and source-order/tamper cases.
+- Remaining: Stable IDs and source spans do not prove semantic entailment or source approval for an unrelated product. Historical fixture outputs are preserved, not rewritten into current results.
 
 ### CR-017 — VERIFIED
 

@@ -396,20 +396,24 @@
     {
       "id": "CR-014",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "PARTIAL",
       "baseline_source": "`creative/planning.py`",
       "current_file": "creative/planning.py",
-      "current_line": null,
+      "current_line": 136,
       "observation": "Literal substring fact validation ignores context.",
       "required_change": "Structured source claims, entity/relation/units; unverified claims excluded.",
       "acceptance": "Unrelated numerical fact cannot attach to advertised product.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "An unused approved-source fact could be changed to text never present in that source while concept validation returned PASS; deterministic regression failed before the source-ledger guard."
+      ],
+      "root_cause": "Validation checked claims against the fact dictionary but did not independently recheck every fact against original source bytes/spans.",
+      "implementation": "Check source SHA, exact character span, duplicate source/fact identities and bound source version for every fact, including unused entries. Existing literal claims and currency guards retained.",
+      "regression_test_paths": [
+        "tests/test_creative_planning.py"
+      ],
+      "actual_test_result": "130 combined planner/production tests passed in 7.16s, including mutated-source fact rejection.",
+      "commit_sha": "b87119c6e17152ead22ebe49364519621182abeb",
+      "remaining_limitation": "PARTIAL: entity/relation/unit entailment still requires implementation; a literal number from an unrelated product must not be treated as authorized commercial evidence."
     },
     {
       "id": "CR-015",
@@ -436,20 +440,25 @@
     {
       "id": "CR-016",
       "priority": "P2",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`creative/planning_examples.py`",
-      "current_file": "creative/planning_examples.py",
-      "current_line": null,
+      "current_file": "creative/planning.py",
+      "current_line": 47,
       "observation": "Fixtures use positional facts indices.",
       "required_change": "Use stable fact IDs; keep fixture-only paths explicit.",
       "acceptance": "Reordered facts still map correctly.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Four corrected regressions failed at 50b0e34: approved source order changed IDs; appending unrelated source text shifted monetary IDs; event example used array position; unused fact text could override its original span. Initial fixture controls were tightened before counting these failures."
+      ],
+      "root_cause": "Fact identity was a global list index and an authored example addressed facts[1]; no full ledger source-span/version validation.",
+      "implementation": "Logical fact ID hashes brief ID, source ID and exact fact text independently of position. Source hash/range remain separate version evidence. Deduplicate identical source facts, validate all source spans/hashes, retain source_sha256 as an optional BriefFact extra. Example and fallback resolve facts by meaning/identity rather than array index.",
+      "regression_test_paths": [
+        "tests/test_creative_planning.py",
+        "tests/test_creative_production.py"
+      ],
+      "actual_test_result": "130 passed in 7.16s; failed=0 skipped=0 deselected=0. Includes all supplied-brief legacy adapter tests, exact currency/critic invariants and source-order/tamper cases.",
+      "commit_sha": "b87119c6e17152ead22ebe49364519621182abeb",
+      "remaining_limitation": "Stable IDs and source spans do not prove semantic entailment or source approval for an unrelated product. Historical fixture outputs are preserved, not rewritten into current results."
     },
     {
       "id": "CR-017",
@@ -2475,6 +2484,20 @@
         "Synthetic media/mocks establish contract compatibility, not calibrated physical/identity confidence or live creative quality. Zero paid inference, uploads or GX10 transfers.",
         "B export binding decision remains rendering.editor_adapter:compose using existing server renderer (AGENT_B_HANDOFF.md); not PNG-per-frame as primary path. Implementation outstanding; branch publication does not claim A receipt.",
         "Next independent work: grounded stable fact IDs and approved bounded research; native editor adapter remains B implementation dependency for BE-030."
+      ]
+    },
+    {
+      "package": "W3 stable facts and complete source-ledger binding",
+      "tested_sha": "b87119c6e17152ead22ebe49364519621182abeb",
+      "result": "PARTIAL",
+      "evidence": [
+        "Baseline 50b0e34662f3233b6ca24bf4fb1e3f7c5c5433a3; consumed A 600d5561107ace439e43338ea26bc13865b4dc7c. Implementation b87119c6e17152ead22ebe49364519621182abeb.",
+        "Changed agent/planner.py, creative/planning.py, creative/planning_examples.py, tests/test_creative_planning.py. Existing Core BriefFact schema reused; source_sha256 is optional extra provenance, not a competing schema.",
+        "Python 3.11.15 Windows isolated venv. python -m pytest tests/test_creative_planning.py tests/test_creative_production.py -q: 130 passed in 7.16s; failed=0 skipped=0 deselected=0.",
+        "Four deterministic failing-before cases now pass. CR-016 VERIFIED; CR-014 PARTIAL pending contextual entity/relation/unit checks. Exact $4,000 and critic preservation retained. No model or artistic-quality claim.",
+        "Offline deterministic fixtures only; no new media produced in this package; zero provider requests/uploads/spend/reserved/unresolved exposure.",
+        "Historical planning_event_plan.json remains unchanged; direct preflight reports old typed overlay divergence. This was not counted as a newly reproduced baseline defect or success.",
+        "Next package: bounded approved source discovery via existing configuration channel; unavailable research stays explicitly unverified."
       ]
     }
   ],
