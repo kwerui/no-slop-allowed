@@ -495,7 +495,7 @@
     {
       "id": "CR-019",
       "priority": "P0",
-      "status": "VERIFIED",
+      "status": "PARTIAL",
       "baseline_source": "`creative/production.py`",
       "current_file": "creative/production.py",
       "current_line": 182,
@@ -507,7 +507,7 @@
         "Real overlay repair: parent and child decoded with technical QC; 144 frames each; parent and child cut hashes differ; all approved photo/audio asset IDs and hashes unchanged."
       ],
       "root_cause": "Target/global instruction ambiguity, incomplete cache requirement projection and direct Candidate construction bypassed published contracts.",
-      "implementation": "Scope instructions to exact stage; bind cache decisions to canonical plan hash plus W2 checkpoint; preserve keyframe and motion reports; use W1 derive_child with unchanged assets and cumulative provenance.",
+      "implementation": "Scope instructions to exact stage; bind cache decisions to canonical plan hash plus W2 checkpoint; preserve keyframe and motion reports; use W1 derive_child with unchanged assets and cumulative provenance. Cache binding updated to exact consumed A checkpoint 91f54db after the latest Core policy changes.",
       "regression_test_paths": [
         "tests/test_creative_planning.py",
         "tests/test_creative_production.py",
@@ -515,7 +515,7 @@
       ],
       "actual_test_result": "237 planning/production/I-O/rendering and W1/W2 contract tests passed in 35.15s. Real repair alone passed in 11.43s.",
       "commit_sha": "9bb293e8730af5c718a2de1e3d63c2e164fc5218",
-      "remaining_limitation": "No paid model capability or artistic improvement claimed. Cache invalidation is conservative when any plan requirement changes."
+      "remaining_limitation": "Plan/reference/evaluator-version binding and consumed checkpoint are verified. An authoritative analyzer configuration/mandatory inventory fingerprint is requested from Agent A; current EVALUATOR_VERSION does not identify every runtime model/policy change."
     },
     {
       "id": "CR-020",
@@ -1941,20 +1941,27 @@
     {
       "id": "FE-045",
       "priority": "P0",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`frontend/scripts/editor_server.py:20–34,47–56`",
       "current_file": "frontend/scripts/editor_server.py",
-      "current_line": null,
+      "current_line": 20,
       "observation": "Loads mutable origin/integration and origin/feature/semantic-editing.",
       "required_change": "Current checkout or pinned compatible SHAs; no dynamic branch snapshots.",
       "acceptance": "UI and Core report same intended module revisions.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Six offline regressions failed before implementation: remote semantic module path, unbounded probe/estimated frame count, allocation before NPY header checks and three unauthorized GET cases.",
+        "Oversized NPY loading was mocked to raise before allocation in the reproduction; no heavy allocation attempted.",
+        "Actual tiny video/NPY fixtures verified W4 serialization binding and refusal of tampered source bytes."
+      ],
+      "root_cause": "Legacy adapter bypassed current checkout/contracts, used check_output without a probe deadline, estimated frame counts, loaded untrusted NPY before size checks and applied origin checks only to POST.",
+      "implementation": "Import current assembled modules; bounded Core process/renderer probe with decoded frame count and video-stream duration; validate NPY header/dtype/size before memory mapping; persist via W4 serialize_layers(source=...); enforce identical local request policy for GET/POST.",
+      "regression_test_paths": [
+        "frontend/tests/test_editor_server.py",
+        "frontend/tests/browser/editor.spec.js"
+      ],
+      "actual_test_result": "7 adapter tests passed in 2.13s. Exact 53d99b1: 11 real Edge browser tests passed in 33.1s. W6 integration 9424683: 136 offline tests passed in 8.75s.",
+      "commit_sha": "b05568c396c0b62d072bb0106bdb444dbc607192",
+      "remaining_limitation": "Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs."
     },
     {
       "id": "FE-046",
@@ -1977,74 +1984,100 @@
     {
       "id": "FE-047",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`frontend/scripts/editor_server.py:75`",
       "current_file": "frontend/scripts/editor_server.py",
-      "current_line": null,
+      "current_line": 58,
       "observation": "FFprobe no timeout.",
       "required_change": "Shared bounded media subprocess executor.",
       "acceptance": "Hanging probe terminates.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Six offline regressions failed before implementation: remote semantic module path, unbounded probe/estimated frame count, allocation before NPY header checks and three unauthorized GET cases.",
+        "Oversized NPY loading was mocked to raise before allocation in the reproduction; no heavy allocation attempted.",
+        "Actual tiny video/NPY fixtures verified W4 serialization binding and refusal of tampered source bytes."
+      ],
+      "root_cause": "Legacy adapter bypassed current checkout/contracts, used check_output without a probe deadline, estimated frame counts, loaded untrusted NPY before size checks and applied origin checks only to POST.",
+      "implementation": "Import current assembled modules; bounded Core process/renderer probe with decoded frame count and video-stream duration; validate NPY header/dtype/size before memory mapping; persist via W4 serialize_layers(source=...); enforce identical local request policy for GET/POST.",
+      "regression_test_paths": [
+        "frontend/tests/test_editor_server.py",
+        "frontend/tests/browser/editor.spec.js"
+      ],
+      "actual_test_result": "7 adapter tests passed in 2.13s. Exact 53d99b1: 11 real Edge browser tests passed in 33.1s. W6 integration 9424683: 136 offline tests passed in 8.75s.",
+      "commit_sha": "b05568c396c0b62d072bb0106bdb444dbc607192",
+      "remaining_limitation": "Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs."
     },
     {
       "id": "FE-048",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`frontend/scripts/editor_server.py:78–83`",
       "current_file": "frontend/scripts/editor_server.py",
-      "current_line": null,
+      "current_line": 66,
       "observation": "Frame count estimated from duration and average FPS.",
       "required_change": "Actual frame count/PTS; explicit VFR handling or normalized source mapping.",
       "acceptance": "VFR fixture masks align with correct frames.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Six offline regressions failed before implementation: remote semantic module path, unbounded probe/estimated frame count, allocation before NPY header checks and three unauthorized GET cases.",
+        "Oversized NPY loading was mocked to raise before allocation in the reproduction; no heavy allocation attempted.",
+        "Actual tiny video/NPY fixtures verified W4 serialization binding and refusal of tampered source bytes."
+      ],
+      "root_cause": "Legacy adapter bypassed current checkout/contracts, used check_output without a probe deadline, estimated frame counts, loaded untrusted NPY before size checks and applied origin checks only to POST.",
+      "implementation": "Import current assembled modules; bounded Core process/renderer probe with decoded frame count and video-stream duration; validate NPY header/dtype/size before memory mapping; persist via W4 serialize_layers(source=...); enforce identical local request policy for GET/POST.",
+      "regression_test_paths": [
+        "frontend/tests/test_editor_server.py",
+        "frontend/tests/browser/editor.spec.js"
+      ],
+      "actual_test_result": "7 adapter tests passed in 2.13s. Exact 53d99b1: 11 real Edge browser tests passed in 33.1s. W6 integration 9424683: 136 offline tests passed in 8.75s.",
+      "commit_sha": "b05568c396c0b62d072bb0106bdb444dbc607192",
+      "remaining_limitation": "Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs."
     },
     {
       "id": "FE-049",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`frontend/scripts/editor_server.py:110–114`",
       "current_file": "frontend/scripts/editor_server.py",
-      "current_line": null,
+      "current_line": 94,
       "observation": "NPY loaded before shape/size check.",
       "required_change": "Validate header/dtype/dimensions/bytes and memory budget first.",
       "acceptance": "Oversize/malformed NPY denied before large allocation.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Six offline regressions failed before implementation: remote semantic module path, unbounded probe/estimated frame count, allocation before NPY header checks and three unauthorized GET cases.",
+        "Oversized NPY loading was mocked to raise before allocation in the reproduction; no heavy allocation attempted.",
+        "Actual tiny video/NPY fixtures verified W4 serialization binding and refusal of tampered source bytes."
+      ],
+      "root_cause": "Legacy adapter bypassed current checkout/contracts, used check_output without a probe deadline, estimated frame counts, loaded untrusted NPY before size checks and applied origin checks only to POST.",
+      "implementation": "Import current assembled modules; bounded Core process/renderer probe with decoded frame count and video-stream duration; validate NPY header/dtype/size before memory mapping; persist via W4 serialize_layers(source=...); enforce identical local request policy for GET/POST.",
+      "regression_test_paths": [
+        "frontend/tests/test_editor_server.py",
+        "frontend/tests/browser/editor.spec.js"
+      ],
+      "actual_test_result": "7 adapter tests passed in 2.13s. Exact 53d99b1: 11 real Edge browser tests passed in 33.1s. W6 integration 9424683: 136 offline tests passed in 8.75s.",
+      "commit_sha": "b05568c396c0b62d072bb0106bdb444dbc607192",
+      "remaining_limitation": "Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs."
     },
     {
       "id": "FE-050",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "PARTIAL",
       "baseline_source": "`frontend/scripts/editor_server.py:118–123`",
       "current_file": "frontend/scripts/editor_server.py",
-      "current_line": null,
+      "current_line": 134,
       "observation": "Tracking lacks model confidence evidence.",
       "required_change": "Preserve model scores or unknown; no confidence fabrication.",
       "acceptance": "Missing score stays unknown in UI.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Current local browser/adapter tests use actual source-bound mask fixtures, not live segmentation or identity judgements."
+      ],
+      "root_cause": "Historical snapshot code and tests did not establish current assembled production integration or model tracking confidence.",
+      "implementation": "Current-checkout tests and W4 bindings now run; public tracking_verification explicitly remains NOT_VERIFIED for supplied mask geometry. Removed machine-specific Python import paths from browser tests.",
+      "regression_test_paths": [
+        "frontend/tests/test_editor_server.py",
+        "frontend/tests/browser/editor.spec.js"
+      ],
+      "actual_test_result": "11 real local browser tests passed at 53d99b1; no live segmentation/provider quality result claimed.",
+      "commit_sha": "b05568c396c0b62d072bb0106bdb444dbc607192",
+      "remaining_limitation": "Actual model confidence evidence and standard Backend production browser workflow remain incomplete."
     },
     {
       "id": "FE-051",
@@ -2157,38 +2190,50 @@
     {
       "id": "FE-057",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`frontend/scripts/editor_server.py:215–244,245–248`",
       "current_file": "frontend/scripts/editor_server.py",
-      "current_line": null,
+      "current_line": 229,
       "observation": "GET media lacks same Host/Origin policy as POST.",
       "required_change": "Consistent same-origin authorization for project/media endpoints.",
       "acceptance": "Unauthorized production media retrieval denied; local mode documented.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Six offline regressions failed before implementation: remote semantic module path, unbounded probe/estimated frame count, allocation before NPY header checks and three unauthorized GET cases.",
+        "Oversized NPY loading was mocked to raise before allocation in the reproduction; no heavy allocation attempted.",
+        "Actual tiny video/NPY fixtures verified W4 serialization binding and refusal of tampered source bytes."
+      ],
+      "root_cause": "Legacy adapter bypassed current checkout/contracts, used check_output without a probe deadline, estimated frame counts, loaded untrusted NPY before size checks and applied origin checks only to POST.",
+      "implementation": "Import current assembled modules; bounded Core process/renderer probe with decoded frame count and video-stream duration; validate NPY header/dtype/size before memory mapping; persist via W4 serialize_layers(source=...); enforce identical local request policy for GET/POST.",
+      "regression_test_paths": [
+        "frontend/tests/test_editor_server.py",
+        "frontend/tests/browser/editor.spec.js"
+      ],
+      "actual_test_result": "7 adapter tests passed in 2.13s. Exact 53d99b1: 11 real Edge browser tests passed in 33.1s. W6 integration 9424683: 136 offline tests passed in 8.75s.",
+      "commit_sha": "b05568c396c0b62d072bb0106bdb444dbc607192",
+      "remaining_limitation": "Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs."
     },
     {
       "id": "FE-058",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "PARTIAL",
       "baseline_source": "`frontend/docs/VERIFICATION.md:28–40`",
-      "current_file": "frontend/docs/VERIFICATION.md",
-      "current_line": null,
+      "current_file": "frontend/tests/browser/editor.spec.js",
+      "current_line": 1,
       "observation": "Historical tests do not prove production integration.",
       "required_change": "Actual user-flow E2E with current contracts, real local renderer and explicit fake/live labels.",
       "acceptance": "Report exact SHA and verified vs skipped capabilities.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Current local browser/adapter tests use actual source-bound mask fixtures, not live segmentation or identity judgements."
+      ],
+      "root_cause": "Historical snapshot code and tests did not establish current assembled production integration or model tracking confidence.",
+      "implementation": "Current-checkout tests and W4 bindings now run; public tracking_verification explicitly remains NOT_VERIFIED for supplied mask geometry. Removed machine-specific Python import paths from browser tests.",
+      "regression_test_paths": [
+        "frontend/tests/test_editor_server.py",
+        "frontend/tests/browser/editor.spec.js"
+      ],
+      "actual_test_result": "11 real local browser tests passed at 53d99b1; no live segmentation/provider quality result claimed.",
+      "commit_sha": "b05568c396c0b62d072bb0106bdb444dbc607192",
+      "remaining_limitation": "Actual model confidence evidence and standard Backend production browser workflow remain incomplete."
     }
   ],
   "checkpoints": [
@@ -2323,9 +2368,23 @@
         "Next independent integration: frontend must import current checkout implementations and persist masks through serialize_layers(..., source=<exact video>).",
         "Backend W6 checkpoint remains unavailable."
       ]
+    },
+    {
+      "package": "Preserved legacy editor completion and exact W6 consumption",
+      "tested_sha": "942468374d94c81c240f133b37b35a373901f381",
+      "result": "136 offline tests passed; 11 browser tests passed at exact 53d99b1",
+      "evidence": [
+        "Master Plan hash unchanged: 3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfbb5b16d8. All 110 original registry IDs remain.",
+        "Consumed A head 91f54db, including W6 351f982 / published 7e2c9c6, CORE-003/007 action ranges babcf1d, immutable nested models beba64d.",
+        "Initial compatibility run: 134 passed, 1 failed due to a test mutating now-immutable nested metadata. Updated the test to verify mutation rejection and separately reject an explicitly tampered copied model; no production immutability bypass.",
+        "Final command: pytest tests/test_creative_planning.py tests/test_creative_production.py tests/test_creative_io.py frontend/tests/test_editor_server.py -q; 136 passed, 0 failed/skipped/deselected in 8.75s.",
+        "Browser command: npm --prefix frontend run test:browser, CI=1, TEST_PORT=4187, Edge, Python 3.11.15, isolated K worktree exact 53d99b1; 11 passed, 0 failed/skipped in 33.1s.",
+        "Native export decision and exact cross-owner interfaces are recorded in docs/recovery/AGENT_B_HANDOFF.md. Backend W6 is consumed; media authorization/idempotent project creation/schema fingerprint interfaces remain dependencies.",
+        "No paid inference, external reference transfer or live GX10 calls. Next implementation package: scoped audio-only correction and independent W3/renderer blockers; frontend is not used as a reason to delay CLI recovery."
+      ]
     }
   ],
-  "shared_contract_checkpoint": "8739578a36418f8d412d9b07ec82d0235e1a8aa0",
+  "shared_contract_checkpoint": "91f54db159ddaf5d0d0c6a414040fe190800c819",
   "new_findings": [
     {
       "id": "B-NEW-001",
