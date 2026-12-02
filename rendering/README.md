@@ -1,5 +1,12 @@
 # rendering/ — timeline compiler + FFmpeg renderer
 
+Audio-only correction uses `render_storyboard(..., preserve_video_from={uri,
+sha256, timeline, timeline_id})`. The parent bytes and canonical visual timeline
+must match the requested cut. Geometry, frame count and video duration are
+measured before packet copying. Source/output aliases and changed visual intent
+are refused. The existing audio mixer, loudness normalization and delivered-file
+QC still run; video packets are copied without regenerating frames.
+
 Owner: Coder@Damir (agent 2). Branch: `damir/timeline-rendering`.
 
 ```

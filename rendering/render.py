@@ -55,7 +55,8 @@ def _duck_expr(ducking: dict, fps: Fraction) -> str:
     return f"1-{fmt_decimal(Fraction(1) - Fraction(repr(floor)))}*{env}"
 
 
-def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | None = None) -> list[str]:
+def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | None = None,
+                  copy_video_from: Path | None = None) -> list[str]:
     """Build the FFmpeg argv. Only generated numbers/labels/file names go into the filtergraph."""
     ffmpeg = require_tool("ffmpeg")
     fps = parse_fps(timeline["fps"])
@@ -71,7 +72,10 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
     graph: list[str] = []
     idx = 0
     vlabels = []
-    for clip in timeline["video_track"]:
+    if copy_video_from is not None:
+        args += ['-i',media_arg(copy_video_from)]
+        idx=1
+    for clip in ([] if copy_video_from is not None else timeline["video_track"]):
         n = clip["duration_ticks"]
         path = clip["asset"]["path"] if clip["asset"] else None
         chain: list[str]
@@ -99,7 +103,9 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
         graph.append(f"[{idx}:v:0]" + ",".join(chain) + f"[{label}]")
         vlabels.append(f"[{label}]")
         idx += 1
-    if text_filters:
+    if copy_video_from is not None:
+        pass  # exact parent video packets; text and transforms are already present
+    elif text_filters:
         graph.append("".join(vlabels) + f"concat=n={len(vlabels)}:v=1:a=0[vcat]")
         graph.append("[vcat]" + ",".join(text_filters) + "[vout]")
     else:
@@ -145,11 +151,14 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
                          + f"atrim=end_sample={n_samples}[aout]")
         aout = "[aout]"
 
-    args += ["-filter_complex", ";".join(graph), "-map", "[vout]"]
+    if graph:
+        args += ["-filter_complex", ";".join(graph)]
+    args += ["-map", "0:v:0" if copy_video_from is not None else "[vout]"]
     if aout:
         args += ["-map", aout]
-    args += VIDEO_ARGS + ["-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709",
-                          "-color_trc", "bt709", "-r", fps_s, "-frames:v", str(total)]
+    args += (["-c:v","copy"] if copy_video_from is not None else VIDEO_ARGS + [
+        "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709",
+        "-color_trc", "bt709", "-r", fps_s, "-frames:v", str(total)])
     if aout:
         args += AUDIO_ARGS + ["-ar", str(sr), "-ac", "2"]
     else:
@@ -159,11 +168,16 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
     return args
 
 
-def render_video(timeline: dict, out_path: Path, *, timeout: float = 3600) -> dict:
+def render_video(timeline: dict, out_path: Path, *, timeout: float = 3600,
+                 copy_video_from: Path | None = None) -> dict:
     """Render to out_path atomically. Returns {"text_layout": [...]} (argv goes to the trace)."""
     out_path = Path(out_path).resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = out_path.with_name(out_path.stem + ".partial.mp4")
+    if copy_video_from is not None:
+        from core.fileops import assert_not_alias
+        assert_not_alias(out_path,copy_video_from)
+        assert_not_alias(tmp,copy_video_from)
     text = timeline.get("text")
     cwd, layouts, text_filters = None, [], None
     if text:
@@ -177,7 +191,7 @@ def render_video(timeline: dict, out_path: Path, *, timeout: float = 3600) -> di
         canvas = (timeline["canvas"]["width"], timeline["canvas"]["height"])
         layouts = T.layout_items(text["items"], style, canvas, cwd, font)
         text_filters = T.drawtext_filters(text["items"], layouts, style, font)
-    args = build_command(timeline, tmp, text_filters=text_filters)
+    args = build_command(timeline, tmp, text_filters=text_filters,copy_video_from=copy_video_from)
     res = run(args, timeout=timeout, cwd=cwd)
     if res.returncode != 0 or not tmp.is_file():
         if tmp.exists():

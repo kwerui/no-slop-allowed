@@ -137,6 +137,16 @@ def write_json(destination, value):
         tmp.unlink(missing_ok=True)
 
 
+def read_json(path,*,max_bytes=2*1024*1024):
+    path=Path(path)
+    if not 0<path.stat().st_size<=max_bytes:
+        raise ValueError('Production JSON is empty or exceeds its byte allowance')
+    with path.open('rb') as stream:
+        data=stream.read(max_bytes+1)
+    if len(data)>max_bytes:raise ValueError('Production JSON exceeds its byte allowance')
+    return json.loads(data.decode('utf-8'))
+
+
 async def materialize(uri, destination, *, deadline, allowed_hosts=(), allowed_local_roots=()):
     destination = Path(destination)
     if str(uri).startswith('https://'):

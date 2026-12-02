@@ -567,6 +567,32 @@ def test_visual_repair_cannot_add_unrequested_audio(setup):
     assert len(s.transport.calls)==before
 
 
+def test_cr_025_global_audio_change_requires_exact_audio_scope(setup):
+    from creative.production import verify_preservation
+    s=setup;p=s.make();parent=run(s.execute(p))
+    changed=p.model_copy(update={'production_audio':{'path':str(s.audio),'sha256':digest(s.audio),'approval':'approved'}})
+    with pytest.raises(ValueError,match='unaffected audio'):
+        verify_preservation(changed,parent,{'s1':{'audio'}})
+    verify_preservation(changed,parent,{shot.shot_id:{'audio'} for shot in p.shots})
+
+
+def test_cr_026_full_cut_requires_scope_reason_and_protected_facts(setup):
+    from creative.production import verify_preservation
+    s=setup;p=s.make();parent=run(s.execute(p))
+    with pytest.raises(ValueError,match='explicit full_cut'):
+        revision_scope(p,NextAction(route_to='creative',instructions='reason',
+            repair_targets=[RepairTarget(stage='full_cut',shot_ids=['s1'])]),parent)
+    with pytest.raises(ValueError,match='reason'):
+        revision_scope(p,NextAction(route_to='creative',instructions='',
+            repair_targets=[RepairTarget(stage='full_cut',full_cut=True)]),parent)
+    scope=revision_scope(p,NextAction(route_to='creative',instructions='Explicit complete visual recut',
+        repair_targets=[RepairTarget(stage='full_cut',full_cut=True)]),parent)
+    assert set(scope)=={shot.shot_id for shot in p.shots}
+    bad=p.model_copy(update={'must_keep':['Different offer']})
+    with pytest.raises(ValueError,match='protected brief'):
+        verify_preservation(bad,parent,scope,allow_full_cut=True)
+
+
 def test_delivery_aspect_cannot_diverge_from_grounded_plan(setup):
     s=setup;p=s.make().model_copy(update={'aspect_ratio':'9:16'})
     with pytest.raises(ValueError,match='aspect_ratio'):run(s.execute(p))

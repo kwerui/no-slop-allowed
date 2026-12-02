@@ -1,0 +1,225 @@
+{
+  "schema": "unflat.recovery.local-audio/1",
+  "evidence_kind": "REAL_LOCAL_RENDER_NOT_AI_GENERATION",
+  "baseline": "37dc004686d8b9062ad942365b9f3de31a7f3a82",
+  "dependency": "91f54db159ddaf5d0d0c6a414040fe190800c819",
+  "fixtures": "MDN CC0 flower still; locally authored instrumental and synthetic tone. Not listened to or artistically rated.",
+  "rows": [
+    {
+      "operation": "correct_overlay",
+      "parent_sha256": "5f08149e250289b68c243e7e72a54e81f867f25e56951c547da9a4c37aefa628",
+      "child_sha256": "c825f1081aa6f3e50458f1140d4cc9fb1d763286abb23c932cd90f35dc106ce7",
+      "parent_video_stream_sha256": null,
+      "child_video_stream_sha256": null,
+      "frames": 144,
+      "duration_s": 6.0,
+      "technical_pass": true,
+      "source_assets_parent": [
+        {
+          "asset_id": "asset_c2a8264e834f",
+          "sha256": "66c45f3a7a924099d0002bbb010d1d0e72fa501392a72582ad661d899d4b7969",
+          "stage": "keyframe"
+        },
+        {
+          "asset_id": "asset_d9a6abaa413a",
+          "sha256": "44ac8d43e7b4adf1fb5ffc981a1732ee3e7e664235a6c7076e9f4ae34aebb80c",
+          "stage": "audio"
+        }
+      ],
+      "source_assets_child": [
+        {
+          "asset_id": "asset_c2a8264e834f",
+          "sha256": "66c45f3a7a924099d0002bbb010d1d0e72fa501392a72582ad661d899d4b7969",
+          "stage": "keyframe"
+        },
+        {
+          "asset_id": "asset_d9a6abaa413a",
+          "sha256": "44ac8d43e7b4adf1fb5ffc981a1732ee3e7e664235a6c7076e9f4ae34aebb80c",
+          "stage": "audio"
+        }
+      ],
+      "loudness": {
+        "integrated_lufs": -15.7,
+        "true_peak_dbtp": -5.9,
+        "loudness_range_lu": 2.0,
+        "target": {
+          "target_lufs": -16.0,
+          "true_peak_dbtp": -1.5,
+          "lra": null,
+          "tolerance_lu": 1.0,
+          "true_peak_tolerance_db": 0.5
+        },
+        "normalization": {
+          "applied": true,
+          "normalization_type": "linear",
+          "target": {
+            "target_lufs": -16.0,
+            "true_peak_dbtp": -1.5,
+            "lra": null,
+            "tolerance_lu": 1.0,
+            "true_peak_tolerance_db": 0.5
+          },
+          "lra_target": 2.1,
+          "pass1": {
+            "input_i": "-32.00",
+            "input_tp": "-21.87",
+            "input_lra": "2.10",
+            "input_thresh": "-42.40",
+            "target_offset": "0.64"
+          },
+          "pass2": {
+            "output_i": "-15.64",
+            "output_tp": "-5.87",
+            "output_lra": "2.10",
+            "normalization_type": "linear"
+          }
+        }
+      },
+      "provider_requests": 0
+    },
+    {
+      "operation": "replace_audio",
+      "parent_sha256": "5f08149e250289b68c243e7e72a54e81f867f25e56951c547da9a4c37aefa628",
+      "child_sha256": "d530c9d2eca002c05fa48a885b679da951ea2bb6e125e06c89cc24fe6127845e",
+      "parent_video_stream_sha256": "#format: stream checksums\n#version: 2\n#hash: SHA256\n#extradata 0,                              51, 8763bc042ad4bb35e343b182434e00349780e40ca7e24e20f6a03f3e7c3ccaa6\n#software: Lavf63.16.100\n#tb 0: 1/12288\n#media_type 0: video\n#codec_id 0: h264\n#dimensions 0: 320x180\n#sar 0: 1/1\n#stream#, size, hash\n0,       23347, 333f0548586e8f5c5f7b35e6fc200f1026511259be75b2461a1d258e07235217",
+      "child_video_stream_sha256": "#format: stream checksums\n#version: 2\n#hash: SHA256\n#extradata 0,                              51, 8763bc042ad4bb35e343b182434e00349780e40ca7e24e20f6a03f3e7c3ccaa6\n#software: Lavf63.16.100\n#tb 0: 1/12288\n#media_type 0: video\n#codec_id 0: h264\n#dimensions 0: 320x180\n#sar 0: 1/1\n#stream#, size, hash\n0,       23347, 333f0548586e8f5c5f7b35e6fc200f1026511259be75b2461a1d258e07235217",
+      "frames": 144,
+      "duration_s": 6.0,
+      "technical_pass": true,
+      "source_assets_parent": [
+        {
+          "asset_id": "asset_4fcf31f92bb5",
+          "sha256": "66c45f3a7a924099d0002bbb010d1d0e72fa501392a72582ad661d899d4b7969",
+          "stage": "keyframe"
+        },
+        {
+          "asset_id": "asset_354de707fde4",
+          "sha256": "44ac8d43e7b4adf1fb5ffc981a1732ee3e7e664235a6c7076e9f4ae34aebb80c",
+          "stage": "audio"
+        }
+      ],
+      "source_assets_child": [
+        {
+          "asset_id": "asset_4fcf31f92bb5",
+          "sha256": "66c45f3a7a924099d0002bbb010d1d0e72fa501392a72582ad661d899d4b7969",
+          "stage": "keyframe"
+        },
+        {
+          "asset_id": "asset_aa3c6442f411",
+          "sha256": "16ce9d2690a687406aae4661ef6d784b0cef1cfb15d6203b57347e6a96b02572",
+          "stage": "audio"
+        }
+      ],
+      "loudness": {
+        "integrated_lufs": -15.8,
+        "true_peak_dbtp": -15.3,
+        "loudness_range_lu": 0.5,
+        "target": {
+          "target_lufs": -16.0,
+          "true_peak_dbtp": -1.5,
+          "lra": null,
+          "tolerance_lu": 1.0,
+          "true_peak_tolerance_db": 0.5
+        },
+        "normalization": {
+          "applied": true,
+          "normalization_type": "linear",
+          "target": {
+            "target_lufs": -16.0,
+            "true_peak_dbtp": -1.5,
+            "lra": null,
+            "tolerance_lu": 1.0,
+            "true_peak_tolerance_db": 0.5
+          },
+          "lra_target": 1.0,
+          "pass1": {
+            "input_i": "-30.48",
+            "input_tp": "-29.77",
+            "input_lra": "0.80",
+            "input_thresh": "-40.57",
+            "target_offset": "0.15"
+          },
+          "pass2": {
+            "output_i": "-15.83",
+            "output_tp": "-15.29",
+            "output_lra": "0.80",
+            "normalization_type": "linear"
+          }
+        }
+      },
+      "provider_requests": 0
+    },
+    {
+      "operation": "remix_audio",
+      "parent_sha256": "5f08149e250289b68c243e7e72a54e81f867f25e56951c547da9a4c37aefa628",
+      "child_sha256": "d1e8b758ff908c18bfa24d5987b1d5573c3a0941a93fd941011e849d3eeaa944",
+      "parent_video_stream_sha256": "#format: stream checksums\n#version: 2\n#hash: SHA256\n#extradata 0,                              51, 8763bc042ad4bb35e343b182434e00349780e40ca7e24e20f6a03f3e7c3ccaa6\n#software: Lavf63.16.100\n#tb 0: 1/12288\n#media_type 0: video\n#codec_id 0: h264\n#dimensions 0: 320x180\n#sar 0: 1/1\n#stream#, size, hash\n0,       23347, 333f0548586e8f5c5f7b35e6fc200f1026511259be75b2461a1d258e07235217",
+      "child_video_stream_sha256": "#format: stream checksums\n#version: 2\n#hash: SHA256\n#extradata 0,                              51, 8763bc042ad4bb35e343b182434e00349780e40ca7e24e20f6a03f3e7c3ccaa6\n#software: Lavf63.16.100\n#tb 0: 1/12288\n#media_type 0: video\n#codec_id 0: h264\n#dimensions 0: 320x180\n#sar 0: 1/1\n#stream#, size, hash\n0,       23347, 333f0548586e8f5c5f7b35e6fc200f1026511259be75b2461a1d258e07235217",
+      "frames": 144,
+      "duration_s": 6.0,
+      "technical_pass": true,
+      "source_assets_parent": [
+        {
+          "asset_id": "asset_9c740e181598",
+          "sha256": "66c45f3a7a924099d0002bbb010d1d0e72fa501392a72582ad661d899d4b7969",
+          "stage": "keyframe"
+        },
+        {
+          "asset_id": "asset_8084747a700d",
+          "sha256": "44ac8d43e7b4adf1fb5ffc981a1732ee3e7e664235a6c7076e9f4ae34aebb80c",
+          "stage": "audio"
+        }
+      ],
+      "source_assets_child": [
+        {
+          "asset_id": "asset_9c740e181598",
+          "sha256": "66c45f3a7a924099d0002bbb010d1d0e72fa501392a72582ad661d899d4b7969",
+          "stage": "keyframe"
+        },
+        {
+          "asset_id": "asset_8084747a700d",
+          "sha256": "44ac8d43e7b4adf1fb5ffc981a1732ee3e7e664235a6c7076e9f4ae34aebb80c",
+          "stage": "audio"
+        }
+      ],
+      "loudness": {
+        "integrated_lufs": -15.9,
+        "true_peak_dbtp": -5.1,
+        "loudness_range_lu": 1.6,
+        "target": {
+          "target_lufs": -16.0,
+          "true_peak_dbtp": -1.5,
+          "lra": null,
+          "tolerance_lu": 1.0,
+          "true_peak_tolerance_db": 0.5
+        },
+        "normalization": {
+          "applied": true,
+          "normalization_type": "linear",
+          "target": {
+            "target_lufs": -16.0,
+            "true_peak_dbtp": -1.5,
+            "lra": null,
+            "tolerance_lu": 1.0,
+            "true_peak_tolerance_db": 0.5
+          },
+          "lra_target": 1.8,
+          "pass1": {
+            "input_i": "-32.81",
+            "input_tp": "-21.87",
+            "input_lra": "1.80",
+            "input_thresh": "-43.00",
+            "target_offset": "0.31"
+          },
+          "pass2": {
+            "output_i": "-15.88",
+            "output_tp": "-5.06",
+            "output_lra": "1.70",
+            "normalization_type": "linear"
+          }
+        }
+      },
+      "provider_requests": 0
+    }
+  ]
+}
