@@ -1,5 +1,5 @@
 {
-  "status": "PREPARED_NOT_EXECUTED_NOT_AUTHORIZED",
+  "status": "PREPARED_OFFLINE_ONLY_LIVE_BLOCKED_NOT_AUTHORIZED",
   "prepared_on": "2026-12-01",
   "brief": "# MDN Flower\n\nPromote the available MDN CC0 flower film as a useful source asset for independent video makers.\nThe film shows a red flower opening among green leaves.\nObjective: Encourage creators to explore the source film and make their own stories.\nAudience: Independent video makers and creative developers.\nMessage: Open footage can be the beginning of an original story.\nEmotion: Curiosity, then delight.\nDelivery: 14 seconds, 16:9.\nMandatory text: MDN Flower\nRequired text: Open footage. New stories.\nDo not imply MDN commissioned or endorsed this demonstration. No prices, awards or product claims.\nSource: repository frontend/tests/fixtures/README.md documents the filmed flower fixture as MDN CC0 footage.\nURL: https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4\n",
   "brief_sha256": "ffbcd14e0d405ed55057cb73e5d73b58a8b6a950d37110e23a38840d9717651a",
@@ -119,7 +119,7 @@
         "resolution": "768P",
         "prompt_expansion_mode": "disabled"
       },
-      "cost_estimate_usd": 0.15,
+      "cost_estimate_usd": null,
       "requires_references": false
     }
   },
@@ -132,26 +132,31 @@
     "evaluation_provider_requests": 24,
     "total_provider_requests": 30,
     "automatic_retries": 0,
-    "full_ad_additional_generation": 0
+    "full_ad_additional_generation": 0,
+    "inline_reference_transfers": 6
   },
   "financial_exposure": {
     "currently_authorized_usd": 0,
-    "proposed_hard_cap_usd": 3,
-    "video_estimate_usd": 1.0,
-    "keyframe_estimate_usd": "approximately 0.04 for two edits at 0.012 USD/processed MP; input and output counted; confirm rounding",
+    "proposed_hard_cap_usd": null,
+    "video_estimate_usd": null,
+    "keyframe_estimate_usd": null,
     "evaluation_estimate_usd": null,
     "estimated_total_usd": null,
-    "enforcement": "Consume Agent A SpendingPolicy in the single Gateway; configure a maximum total USD 3 and conservative per-call estimates before authorization. Unknown evaluation/account prices must be resolved or the request is refused. Submission accounting cannot guarantee a provider invoice against an underestimated price.",
-    "limitations": "Public prices are approximate and may vary by resolution. Recheck account-specific prices before authorization."
+    "enforcement": "No paid execution. Resolve current endpoint/account billing bounds and evaluator prices before requesting approval. Historical $3 proposal is not authorization or a verified total maximum.",
+    "limitations": "Current official guidance lists H3 Max 768P at $0.08/output second, while the prior stored bound assumed $0.03/second. Billing of possible output overrun and evaluator subrequests is not yet bounded.",
+    "verified_maximum_total_usd": null,
+    "historical_proposal_usd": 3
   },
   "pricing_sources": [
     {
-      "url": "https://fal.ai/pricing",
-      "observation": "Kling v2.5 turbo pro I2V 0.07 USD/output second; H3 Max I2V 0.03 USD/output second, normalized public figures"
+      "url": "https://fal.ai/learn/tools/how-to-generate-ai-videos-with-an-api",
+      "checked_on": "2026-12-01",
+      "observation": "Official guidance updated 2026-10-18 lists H3 Max 768P at $0.08 per output second. This is pricing evidence, not an account-specific maximum charge."
     },
     {
-      "url": "https://fal.ai/learn/tools/flux-image-generation-api",
-      "observation": "FLUX.2 dev/edit 0.012 USD/processed MP; edits count input and output pixels"
+      "url": "https://fal.ai/explore/image-to-video-apis",
+      "checked_on": "2026-12-01",
+      "observation": "Kling 2.5 Turbo Pro listed at $0.35 for 5 seconds. Confirm current account billing before approval."
     }
   ],
   "mandatory_evaluation": [
@@ -184,8 +189,17 @@
   ],
   "capability_status": "API input support verified; actual identity/action quality NOT_VERIFIED",
   "offline_reference_edit": "python -m creative.reference_edit --out <local-directory>; filmed-footage edit, not AI quality evidence",
-  "evaluation_checkpoint_consumed": "c2f8adabb6a6499b58f89d352c801291c32384a3",
-  "required_action_localization": "A2 action/camera CheckResult.time_s or observed.action_range_s must bound the complete required action before trimming. A global action PASS alone is insufficient.",
-  "execution_checkpoint_consumed": "af978ff7321383c7c8dbdc56dfaa970cb1cb485a",
-  "evaluation_request_accounting": "An evaluation invocation is not one paid request: A default keyframe evaluation uses OCR, identity and image inspection; clip evaluation can use frame inspection and multiple identity requests. Up to 24 evaluation provider requests are proposed; stop if the fixed experiment would exceed that bound."
+  "evaluation_checkpoint_consumed": "39bfb7517daa902a77f9364ab2ac1aaeaa08dc0b",
+  "required_action_localization": "Only explicit observed.action_range_s may authorize a crop and must bound the complete subject/camera action. Sampled CheckResult.time_s is insufficient. No crop preserves the entire source interval.",
+  "execution_checkpoint_consumed": "7d9ea67d050d36d582da4811130a0164e75f8b0f",
+  "evaluation_request_accounting": "An evaluation invocation is not one paid request: A default keyframe evaluation uses OCR, identity and image inspection; clip evaluation can use frame inspection and multiple identity requests. Up to 24 evaluation provider requests are proposed; stop if the fixed experiment would exceed that bound.",
+  "reference_path_base": "repository_root",
+  "source_path_base": "repository_root",
+  "provider_schema_snapshot": "creative/fixtures/provider-schema-snapshot.json",
+  "live_blockers": [
+    "Paid inference and external reference transfers are not authorized.",
+    "Verified maximum total cost including evaluation and output overrun is unavailable.",
+    "Actual generative identity/action capability and complete action localization remain NOT_VERIFIED.",
+    "No matched generated clips exist; offline placeholders cannot establish model preference."
+  ]
 }

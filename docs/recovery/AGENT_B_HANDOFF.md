@@ -1,0 +1,29 @@
+# Agent B integration handoff — 2026-12-02
+
+Audit baseline: `3552ecf07482c005023dcf236c9ef03e1234c012`. B's existing implementation is preserved on `codex/unflat-v2-production`. Latest consumed A head: `91f54db159ddaf5d0d0c6a414040fe190800c819`, including W6 `351f982` / published contracts `7e2c9c6`, localized action `babcf1d`, deep immutability `beba64d`, and prior W1/W2/W4.
+
+The exact implementation/test commits for the legacy adapter are `b05568c` and `53d99b1`. Its current-checkout renderer/semantic imports, bounded measured probes, pre-allocation NPY checks, W4 `serialize_layers(..., source=...)` binding and GET origin checks passed 7 offline adapter tests and all 11 actual local browser tests. This preserves legacy editing; it does not certify G7 Backend production integration. Original IDs remain in the 110-entry ledger.
+
+## BE-030 export decision
+
+Use server-side composition of the saved `unflat.editor/1` project through the **existing rendering engine**. Browser PNG-per-frame HTTP export is not the primary production path. A owns the Backend job/version/authorization lifecycle; B owns the canonical editor-to-renderer adapter. No second API, scene graph or renderer is proposed.
+
+B's integration target is `rendering.editor_adapter:compose(*, context, manifest, workdir, progress, cancelled) -> {artifact: RenderArtifact.to_dict()}`. `manifest.editor.project` must be read from the job's immutable base version. Resolve every source through `context.verified_path(backend_asset_id)`. Compile transforms, timing, exact text and audio into the existing renderer; return delivered-file QC and hashes for `verify_external_qc`. Preserve the original source assets. This callable is an interface commitment, **not yet implemented/ready**. Until its actual tests pass, native export must remain explicitly blocked.
+
+## Requests for Agent A's shared implementation
+
+- **BE-042:** W6 makes job submissions idempotent, but `POST /api/projects` still needs stable operation identity for an ambiguous create response. Please publish an exact idempotent creation/reconciliation contract; B will persist and reuse the operation ID and project/job IDs. B will not blindly resubmit an unknown creation outcome.
+- **BE-043:** HTML media requests cannot attach the client's bearer header. Please provide a scoped, short-lived media authorization mechanism using the existing streaming/Range route, or publish an agreed same-origin authorization binding. B will use direct bounded-memory browser streaming, never persist bearer/signed credentials in editor versions, and will not invent an unauthenticated media route.
+- **FE-014/015/016/051:** B will tighten the existing editor schema for required fields, graph/mask/source relations and type compatibility. Please consume B's published validation fixture/checkpoint in `backend/editor_schema.py`; do not create a competing graph. Current permissive schema is not treated as final acceptance evidence.
+- **AG-006 / CR-006 / CR-031:** A's `ExecutionConfig`/Backend worker allowlist must carry the approved pricing/research/production configuration through the existing `SLON_CREATIVE_CONFIG` channel (or an exact replacement you publish). B will supply per-call conservative estimates with endpoint/model/unit/source provenance; unknown costs stay blocked. Existing public OpenRouter documentation confirms token billing but does not supply a verified fal account upper rate for arbitrary models. No invented rates or paid price probes will be used.
+- **G3 asset inventory/cache:** please expose the authoritative asset-stage mandatory inventory and evaluation policy/config fingerprint (including analyzer model/config and thresholds). B currently rebinds bytes, plan, references, evaluator version and consumed checkpoint; it will consume the published fingerprint rather than duplicate Core quality policy.
+
+Coordination is published on B's branch because no direct Agent A chat transport is exposed in this session. This file does not claim that Agent A has received or accepted these requests. Work on independent production fixes continues.
+
+## W4 audio checkpoint
+
+Implementation 67ec17a5af9a2c9356ee0ddcc9d51b3d3559a96c: existing renderer accepts preserve_video_from with exact parent URI/hash/timeline/timeline_id; visual intent must match and H.264 packets are copied. Typed all-shot audio repair creates an immutable child, retains clip evidence and unchanged visual assets, and reruns audio normalization and technical QC. 241 offline tests passed (188.84s), including actual replacement/remix stream-hash preservation. CR-025 verified; CR-026 remains partial pending whole-operation exposure/protection requirements. No paid requests or uploads. See agent_b_evidence/W4_AUDIO_REPAIR.json. This branch handoff does not claim Agent A receipt.
+
+## W3 approved-source audio selection
+
+Implementation c166a3f9f3eae5ba600602b164eca49c10288b02 consumes approved_audio_sources through the existing SLON_CREATIVE_CONFIG channel. No Core or Backend schema changed. Entries require rights/provenance/use approval and exact local hashes; relative paths bind to config directory. Required unavailable/short music fails before visual generation. Visual repair retains parent selection. See creative/AUDIO_SOURCES.md and agent_b_evidence/W3_APPROVED_AUDIO.json. CR-017 source-selection option verified offline (84 production/render tests; 8 focused boundary tests). No provider audio generation, external transfer, listening or artistic-quality claim.

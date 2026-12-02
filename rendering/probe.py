@@ -99,7 +99,7 @@ def summarize(data: dict) -> MediaInfo:
         fmt_name = info.format_name or ""
         info.is_still = (
             info.video_codec in STILL_CODECS
-            and (fmt_name.endswith("_pipe") or "image2" in fmt_name or (info.nb_frames or 0) <= 1)
+            and (fmt_name.endswith("_pipe") or "image2" in fmt_name or info.nb_frames is not None and info.nb_frames <= 1)
         )
     if audio:
         a = audio[0]
@@ -108,13 +108,20 @@ def summarize(data: dict) -> MediaInfo:
         sr = a.get("sample_rate")
         info.sample_rate = int(sr) if sr and str(sr).isdigit() else None
         info.channels = a.get("channels")
-    durations = [_dur(fmt.get("duration"))]
     if video:
-        durations.append(_dur(video[0].get("duration")))
-    if audio:
-        durations.append(_dur(audio[0].get("duration")))
-    known = [d for d in durations if d is not None]
-    info.duration = known[0] if known else None
+        v = video[0]
+        info.duration = _dur(v.get('duration'))
+        if info.duration is None:
+            ticks,base = _dur(v.get('duration_ts')),_dur(v.get('time_base'))
+            if ticks is not None and base is not None:
+                info.duration = ticks * base
+        if info.duration is None and info.nb_frames is not None and _rate(v.get('avg_frame_rate')):
+            info.duration = Fraction(info.nb_frames) / _rate(v['avg_frame_rate'])
+        if info.duration is None and not audio:
+            info.duration = _dur(fmt.get('duration'))
+        # A long audio track/container cannot establish video availability.
+    elif audio:
+        info.duration = _dur(audio[0].get('duration')) or _dur(fmt.get('duration'))
     if info.is_still:
         info.duration = None  # a still has no intrinsic duration
     return info

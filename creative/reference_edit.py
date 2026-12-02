@@ -78,7 +78,7 @@ def concepts(direction):
             capability_id='observed-flower-source',
             permitted_fallback='fail' if i in (1,2) else 'hold_as_designed',
             end_state=['Red bud remains visible', 'Petals have begun opening', 'Red blossom is visibly open', 'Exact source name and invitation remain legible'][i],
-            audio_intent='Sparse locally composed warm pad; bell at the reveal; gentle resolution',
+            audio_intent='Sparse locally composed warm pad; bell at the reveal; gentle resolution',audio_mode='music',
             overlays=([{'text': 'MDN Flower', 'role': 'brand', 'y_fraction': .4, 'size_scale': 1.5},
                        {'text': 'Open footage. New stories.', 'role': 'creative_label', 'y_fraction': .59, 'size_scale': .7},
                        {'text': 'Independent creative study', 'role': 'creative_label', 'y_fraction': .84, 'size_scale': .5}]
@@ -134,7 +134,7 @@ async def build(out):
     plan = plan.model_copy(update={'production_audio': {'path': str(media/'score.wav'), 'sha256': digest(media/'score.wav'), 'approval': 'approved'},
         'production_design': {'background':'#10251E','text_color':'#F5F1E7'},
         'production_output': {'width': 960, 'height': 540, 'fps': '24/1'}})
-    # This is explicitly a local fixture adapter, not Agent A's unshipped visual evaluator.
+    # Explicit source-fixture adapter; these judgements are not independent perception evidence.
     async def local_fixture_evaluator(*, asset, shot, **_):
         checks = [CheckResult(check_id=cid,family=family,mandatory=True,state='PASS',
             shot_ids=[shot.shot_id],confidence=1,evidence=[str(source)],

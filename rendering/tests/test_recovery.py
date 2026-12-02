@@ -1,0 +1,123 @@
+"""Master registry renderer reproductions; synthetic metadata is not model evidence."""
+from fractions import Fraction
+from pathlib import Path
+from types import SimpleNamespace
+import pytest
+from rendering.errors import ProbeError, RenderTimeout
+from rendering.probe import summarize
+from rendering.render import build_command
+from rendering.timeline import compile_timeline
+from rendering.trace import Trace
+from rendering.tests.test_timeline import BASE_ASSETS, report
+
+
+def test_ren_new_012_zero_deadline_never_means_unlimited():
+    with pytest.raises(RenderTimeout):
+        Trace(0).effective_timeout(10)
+
+
+@pytest.mark.parametrize('value', [-1, float('nan'), float('inf')])
+def test_ren_new_012_invalid_deadline_rejected(value):
+    with pytest.raises(ValueError):
+        Trace(value)
+
+
+def test_renderer_uses_w1_bounded_process_tree_and_shared_deadline(monkeypatch):
+    import sys
+    from core import procs,execution
+    from core.deadline import Deadline
+    from rendering.tools import run
+    calls=[]
+    def fake(args,**kw):
+        calls.append(kw)
+        return procs.ProcResult(args=args,returncode=0,stdout=b'SHARED_W1_PROCESS')
+    monkeypatch.setattr(procs,'run_bounded',fake)
+    deadline=Deadline.after(5)
+    with execution.stage(deadline):
+        result=run([sys.executable,'-c','print("OLD_RENDER_PROCESS")'],timeout=20)
+    assert result.stdout=='SHARED_W1_PROCESS' and calls[0]['deadline'] is deadline
+
+
+def test_renderer_maps_w1_timeout_without_hiding_unreaped_work(monkeypatch):
+    import sys
+    from core import procs
+    from rendering.tools import run
+    monkeypatch.setattr(procs,'run_bounded',lambda args,**kw:
+        procs.ProcResult(args=args,returncode=None,timed_out=True,reaped=False))
+    with pytest.raises(RenderTimeout,match='unreaped'):
+        run([sys.executable,'-c','pass'],timeout=5)
+
+
+def test_ren_new_002_audio_duration_cannot_extend_video_availability():
+    info=summarize({'format':{'format_name':'mov,mp4','duration':'8'},'streams':[
+        {'codec_type':'video','codec_name':'h264','width':96,'height':64,'avg_frame_rate':'12/1','duration':'1','nb_frames':'12'},
+        {'codec_type':'audio','codec_name':'aac','duration':'8'}]})
+    assert info.duration == Fraction(1)
+
+
+def test_ren_new_003_unknown_frame_count_is_not_a_single_still():
+    info=summarize({'format':{'format_name':'avi','duration':'2'},'streams':[
+        {'codec_type':'video','codec_name':'mjpeg','width':96,'height':64,'avg_frame_rate':'12/1','duration':'2'}]})
+    assert info.nb_frames is None and not info.is_still
+
+
+def test_ren_new_004_strict_video_does_not_add_unrequested_clone_frames():
+    board={'output':{'width':160,'height':90,'fps':'30/1'},
+        'shots':[{'shot_id':'s2','duration_s':1,'asset_id':'vid1','strict_source_duration':True}],
+        'audio':{'on_missing':'none'}}
+    timeline=compile_timeline(board,report(*BASE_ASSETS))
+    assert timeline['video_track'][0]['freeze_tail_ticks']==0
+    args=build_command(timeline,Path('unused.mp4'))
+    assert 'tpad=' not in args[args.index('-filter_complex')+1]
+
+
+def test_ren_new_010_cumulative_boundaries_preserve_total_duration():
+    board={'output':{'width':160,'height':90,'fps':'24/1'},
+        'shots':[{'shot_id':f's{i}','duration_s':'0.15','asset_id':'img1'} for i in range(10)],
+        'audio':{'on_missing':'none'}}
+    timeline=compile_timeline(board,report(*BASE_ASSETS))
+    assert timeline['duration_ticks']==36
+    assert sum(c['duration_ticks'] for c in timeline['video_track'])==36
+
+
+def test_ren_new_011_failed_signal_process_is_never_a_valid_measurement(monkeypatch):
+    import rendering.qc as qc
+    monkeypatch.setattr(qc,'run',lambda *a,**k:SimpleNamespace(returncode=1,
+        stderr='Summary:\n I: -14.0 LUFS\n LRA: 1.0 LU\n True peak:\n Peak: -1.0 dBFS\n'))
+    with pytest.raises(ProbeError):
+        qc.measure_signal(Path('mock-source.mp4'),has_audio=True)
+
+
+def test_ren_new_002_real_short_video_long_audio_cannot_authorize_padding(tmp_path):
+    from rendering import render_storyboard,CompileError
+    from rendering.probe import probe
+    from rendering.tools import require_tool,run
+    from rendering.assets import sha256_file
+    source=tmp_path/'short-video-long-audio.mp4'
+    result=run([require_tool('ffmpeg'),'-nostdin','-v','error','-y','-f','lavfi','-i',
+        'testsrc2=size=96x64:rate=12:duration=1','-f','lavfi','-i',
+        'sine=frequency=440:sample_rate=48000:duration=3','-c:v','libx264','-threads','1',
+        '-c:a','aac',str(source)],timeout=20)
+    assert result.returncode==0
+    before=sha256_file(source)
+    assert probe(source,count_frames=True).duration==1
+    with pytest.raises(CompileError):
+        render_storyboard(storyboard={'output':{'width':96,'height':64,'fps':'12/1'},
+            'shots':[{'shot_id':'s','duration_s':1.5,'asset_id':'v','strict_source_duration':True}],
+            'audio':{'on_missing':'none'}},assets={'schema':'0.1','assets':[
+                {'asset_id':'v','shot_id':'s','kind':'video','uri':str(source),'sha256':before}]},
+            assets_base_dir=tmp_path,out_dir=tmp_path/'blocked',timeout_s=20)
+    assert sha256_file(source)==before
+
+
+def test_ren_new_010_real_fractional_cut_has_exact_frame_count(tmp_path):
+    from rendering import render_storyboard
+    from PIL import Image
+    image=tmp_path/'explicit-still-fixture.png'
+    Image.new('RGB',(96,64),'#52774A').save(image)
+    result=render_storyboard(storyboard={'output':{'width':96,'height':64,'fps':'24/1'},
+        'shots':[{'shot_id':f's{i}','duration_s':'0.15','asset_id':'still'} for i in range(10)],
+        'audio':{'on_missing':'none'}},assets={'schema':'0.1','assets':[
+            {'asset_id':'still','kind':'image','uri':str(image)}]},assets_base_dir=tmp_path,
+        out_dir=tmp_path/'fractional-render',timeout_s=25)
+    assert result.frames==36 and result.duration_s==1.5 and result.qc['technical_pass']

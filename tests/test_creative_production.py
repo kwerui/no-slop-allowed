@@ -41,7 +41,8 @@ class FakeTransport:
 async def fake_evaluator(*, asset, shot, plan, **kw):
     checks=[CheckResult(check_id=cid,family=family,mandatory=True,state='PASS',shot_ids=[shot.shot_id],
         confidence=1,evidence=['mock:not-real-quality'],method='MOCK',
-        time_s=(1,2) if family=='action' else None)
+        time_s=(1,2) if family=='action' else None,
+        observed={'action_range_s':[1,2]} if family in {'action','camera'} else {})
         for cid,family in [('technical:decode','technical'),('identity@'+shot.shot_id,'identity'),
                            ('action:'+shot.shot_id,'action'),('camera:'+shot.shot_id,'camera')]]
     return EvaluationReport(kind='clip' if asset.stage=='motion' else 'keyframe',subject_uri=asset.uri,
@@ -52,6 +53,92 @@ async def fake_evaluator(*, asset, shot, plan, **kw):
 
 
 fake_evaluator.version='MOCK_A2'
+
+
+def test_w2_cache_binding_includes_complete_requirements(setup):
+    from creative.production import evaluation_intent
+    s=setup; p=s.make(); shot=p.shots[0]
+    changed=p.model_copy(update={'must_keep':[ *p.must_keep, 'New mandatory identity constraint']})
+    assert evaluation_intent(shot,p) != evaluation_intent(shot,changed)
+
+
+def test_w2_generated_still_evidence_is_preserved_for_final_evaluation(setup):
+    s=setup; c=run(s.execute(s.make('generated_still')))
+    report=c.params['clip_reports'][0]
+    assert report['kind']=='keyframe' and report['plan_id']==c.plan_id
+    assert report['subject_sha256']==c.assets[0].sha256
+
+
+def test_cr_complete_action_cannot_be_inferred_from_sampled_time_range(setup):
+    s=setup; shot=s.make().shots[0]
+    report=EvaluationReport(kind='clip',subject_uri='MOCK',checks=[
+        CheckResult(check_id='action:s1',family='action',state='PASS',mandatory=True,time_s=(1,2))],
+        usable_intervals=[UsableInterval(start_s=0,end_s=5,action_state='PASS',
+            action_evidence='MOCK action observed in sampled frames')])
+    with pytest.raises(ValueError,match='No continuous usable'):
+        select_interval(shot,5,report)
+
+
+def test_complete_action_range_consumes_published_core_003_007_contract(setup):
+    from core.clip_checks import localize_action,PROXY_FPS
+    s=setup;shot=s.make().shots[0]
+    localized=localize_action(CheckResult(check_id='action:s1',family='action',state='PASS',mandatory=True),
+        {'moving_idx':[int(4*PROXY_FPS),int(4.5*PROXY_FPS)]})
+    report=EvaluationReport(kind='clip',subject_uri='MOCK_LOCALIZATION_ONLY',checks=[localized],
+        usable_intervals=[UsableInterval(start_s=0,end_s=5,action_state='PASS',
+            action_evidence='Synthetic Core localization; no real generation evidence')])
+    start=select_interval(shot,5,report)
+    assert start<=localized.observed['action_range_s'][0]
+    assert start+shot.duration_s>=localized.observed['action_range_s'][1]
+    assert start>0  # a naive first-three-seconds trim would omit the measured synthetic action
+
+
+def test_w1_repair_child_preserves_lineage_and_invalidates_old_measurements(setup):
+    s=setup; p=s.make(); parent=run(s.execute(p))
+    parent=parent.model_copy(update={'cost_usd':1.25,'degraded':['prior:diagnostic'],
+        'attempt_ids':['historic-attempt',*parent.attempt_ids],
+        'fal_request_ids':['historic-request',*parent.fal_request_ids],
+        'params':{**parent.params,'evaluation':{'stale':True}}})
+    snapshot=parent.model_dump(mode='json')
+    feedback=NextAction(route_to='creative',instructions='Exact overlay only',
+        repair_targets=[RepairTarget(shot_ids=['s1'],stage='overlay')])
+    child=run(s.execute(p,parent=parent,feedback=feedback))
+    assert child.cost_usd==1.25 and 'historic-attempt' in child.attempt_ids
+    assert 'historic-request' in child.fal_request_ids and 'prior:diagnostic' in child.degraded
+    assert 'evaluation' not in child.params and child.params['derivation']['changed_asset_ids']==[]
+    assert child.params['derivation']['spatial_evidence_stale'] is False
+    assert parent.model_dump(mode='json')==snapshot
+
+
+def test_cr_001_stage_feedback_does_not_leak_other_target_instructions():
+    from creative.production import stage_feedback
+    feedback=NextAction(route_to='creative',instructions='Global mixed-stage summary',repair_targets=[
+        RepairTarget(shot_ids=['s1'],stage='motion',instructions=''),
+        RepairTarget(shot_ids=['s2'],stage='keyframe',instructions='Replace the entire background')])
+    assert stage_feedback(feedback,'s1','motion').instructions==''
+
+
+def test_ag_007_diagnostic_planning_fallback_cannot_masquerade_as_finished_ad(setup):
+    from agent.planner import template_plan
+    from core.requirements import provenance
+    s=setup;p=template_plan(s.brief,seed=1);candidate=run(s.execute(p))
+    assert candidate.degraded==['plan:diagnostic_grounded_fallback']
+    checks=provenance(candidate,p,candidate.sha256)
+    assert any(c.mandatory and c.state=='FAIL' for c in checks)
+    assert not s.transport.calls
+
+
+def test_ag_006_unpriced_production_planner_is_blocked_and_failure_is_retained(setup):
+    s=setup;s.transport.paid=True  # explicit fake transport, no network implementation
+    gateway=ProviderGateway(s.transport,spending=SpendingPolicy(paid_authorized=True,
+        max_total_usd=1,max_requests=2))
+    p=run(async_plan(brief=s.brief,gateway=gateway,deadline=Deadline.after(15),
+        planning_model='mock/unpriced-llm',critique=False))
+    assert not s.transport.calls and gateway.spent_usd()==0
+    assert p.creative_planning['production_status']=='DEGRADED_DIAGNOSTIC'
+    assert p.creative_planning['planner_failure']['state']=='NOT_VERIFIED'
+    assert 'skipped_budget' in p.creative_planning['planner_failure']['reason']
+    assert p.creative_planning['planner_failure']['attempt_ids']==[gateway.attempts[0].attempt_id]
 
 
 @pytest.fixture
@@ -70,7 +157,7 @@ def setup(tmp_path, monkeypatch):
         data = Path(path).read_bytes()
         if not data or data.startswith(b'CORRUPT'):
             raise ValueError('MOCK invalid media')
-        return {'sha256': digest(path), 'duration_s': 5 if kind != 'image' else None,
+        return {'sha256': digest(path), 'duration_s': 12 if kind=='audio' else 5 if kind != 'image' else None,
                 'width': 32, 'height': 32, 'fps': '24/1'}
     monkeypatch.setattr('creative.production.inspect_media', inspect)
     boards = []
@@ -80,8 +167,10 @@ def setup(tmp_path, monkeypatch):
         final = target/'final.mp4'; final.write_bytes(b'MOCK_RENDER_ONLY')
         return SimpleNamespace(to_dict=lambda: {'video_path': str(final), 'sha256': digest(final),
             'duration_s': 12, 'qc': {'technical_pass': True}})
-    def make(modality='generated_video', identity=True):
+    def make(modality='generated_video', identity=True, music=False):
         c = deepcopy(concept); s = c['shots'][0]
+        if music:
+            for shot in c['shots']:shot.update(audio_mode='music',audio_intent='quiet flower study')
         s.update(modality={'generated_video':'generative_motion', 'generated_still':'still_photography',
             'source_photo':'still_photography', 'source_video':'source_footage', 'motion_graphic':'deterministic_graphics',
             'title_card':'deterministic_graphics'}[modality],
@@ -97,7 +186,7 @@ def setup(tmp_path, monkeypatch):
               'motion': ModelRoute('mock/motion', 'motion', 'mock:API-schema', 'image_url', 1,arguments={'duration':5})}
     async def execute(p, **kwargs):
         return await render(plan=p, brief=brief, workdir=tmp_path/'work', deadline=Deadline.after(60),
-            gateway=ProviderGateway(transport,spending=SpendingPolicy(uploads_authorized=True)), routes=routes, render_fn=renderer,
+            gateway=ProviderGateway(transport,spending=SpendingPolicy(uploads_authorized=True)), routes=routes, render_fn=renderer, local_result_roots=(tmp_path,),
             evaluate_asset=kwargs.pop('evaluate_asset', fake_evaluator),
             provider_authorized=kwargs.pop('provider_authorized', True),
             allow_reference_upload=kwargs.pop('allow_reference_upload', True), **kwargs)
@@ -214,6 +303,59 @@ def test_exact_overlay_and_audio_normalization_settings(setup):
     assert sum(x['duration_s'] for x in board['shots'])==p.duration_s
 
 
+def test_cr_017_required_music_uses_approved_catalog_and_visual_repair_preserves_it(setup):
+    s=setup;p=s.make('source_photo',music=True)
+    catalog=[{'id':'quiet-score','path':str(s.audio),'sha256':digest(s.audio),'kind':'music',
+        'approval':'approved','allowed_uses':['production'],'provenance':'Authored MOCK fixture',
+        'license':'Test-only authored fixture','tags':['quiet','flower'] }]
+    parent=run(s.execute(p,approved_audio_sources=catalog))
+    assert any(a.stage=='audio' for a in parent.assets)
+    assert parent.params['audio_selection']['id']=='quiet-score'
+    assert parent.params['audio_selection']['artistic_suitability']=='NOT_VERIFIED'
+    assert s.boards[0]['storyboard']['audio']['music']
+    child=run(s.execute(p,parent=parent,feedback=NextAction(route_to='creative',instructions='Only copy',
+        repair_targets=[RepairTarget(stage='overlay',shot_ids=['s3'])])))
+    assert next(a for a in parent.assets if a.stage=='audio')==next(a for a in child.assets if a.stage=='audio')
+    assert child.params['audio_selection']==parent.params['audio_selection']
+
+
+@pytest.mark.parametrize('change',[None,{'approval':'unapproved'},{'allowed_uses':['preview']},{'sha256':'0'*64}])
+def test_cr_017_missing_or_unauthorized_music_blocks_before_generation(setup,change):
+    s=setup;p=s.make(music=True)
+    catalog=[] if change is None else [{'id':'score','kind':'music','path':str(s.audio),'sha256':digest(s.audio),
+        'approval':'approved','allowed_uses':['production'],'provenance':'MOCK','license':'Authored',**change}]
+    with pytest.raises(ValueError,match='music'):
+        run(s.execute(p,approved_audio_sources=catalog))
+    assert not s.transport.calls
+
+
+def test_cr_017_catalog_does_not_override_intentional_silence(setup):
+    s=setup;p=s.make('source_photo');assert all(x.audio_intent=='silence' for x in p.shots)
+    c=run(s.execute(p,approved_audio_sources=[{'invalid':'must not be consulted'}]))
+    assert not any(a.stage=='audio' for a in c.assets) and c.params['audio_selection'] is None
+
+
+def test_cr_017_catalog_matches_declared_tags_with_stable_tie_break(setup):
+    from creative.audio import select_music
+    s=setup;p=s.make(music=True)
+    base={'path':str(s.audio),'sha256':digest(s.audio),'approval':'approved','kind':'music',
+        'allowed_uses':['production'],'provenance':'MOCK','license':'Authored test fixture'}
+    tracks=[{**base,'id':'a-unrelated','tags':['aggressive','fast']},
+        {**base,'id':'z-quiet','tags':['quiet','flower']},{**base,'id':'b-quiet','tags':['quiet','flower']}]
+    assert select_music(p,tracks)[1]['id']==select_music(p,list(reversed(tracks)))[1]['id']=='b-quiet'
+
+
+def test_cr_017_short_catalog_music_cannot_be_silently_padded(setup,monkeypatch):
+    s=setup
+    async def short(*args,**kw):return {'duration_s':1}
+    monkeypatch.setattr('creative.production.inspect_media',short)
+    catalog=[{'id':'short','path':str(s.audio),'sha256':digest(s.audio),'kind':'music',
+        'approval':'approved','allowed_uses':['production'],'provenance':'MOCK','license':'Authored'}]
+    with pytest.raises(ValueError,match='too short'):
+        run(s.execute(s.make(music=True),approved_audio_sources=catalog))
+    assert not s.transport.calls
+
+
 def test_targeted_motion_repair_preserves_anchor_and_audio(setup):
     s=setup;p=s.make().model_copy(update={'production_audio':{'path':str(s.audio),'sha256':digest(s.audio),'approval':'approved'}})
     parent=run(s.execute(p));before=len(s.transport.calls)
@@ -222,7 +364,7 @@ def test_targeted_motion_repair_preserves_anchor_and_audio(setup):
     assert len(s.transport.calls)==before+1 and s.transport.calls[-1][0]=='mock/motion'
     for stage in ['keyframe','audio']:
         a=next(a for a in parent.assets if a.stage==stage);b=next(a for a in child.assets if a.stage==stage)
-        assert a.sha256==b.sha256 and b.parent_asset_id==a.asset_id
+        assert a.sha256==b.sha256 and b.asset_id==a.asset_id
 
 
 def test_overlay_repair_does_not_generate_media(setup):
@@ -253,7 +395,7 @@ def test_interval_must_contain_action_and_fit_duration(setup):
         interval=intervals[0]
         return EvaluationReport(kind='clip',subject_uri='mock',
             checks=[CheckResult(check_id='action:s1',family='action',mandatory=True,state='PASS',
-                time_s=interval.get('action_range_s'))],
+                observed={'action_range_s':interval.get('action_range_s')})],
             usable_intervals=[UsableInterval(start_s=interval['start_s'],end_s=interval['end_s'],
                 action_state='PASS',action_evidence='MOCK fixture')])
     assert select_interval(shot,8,report([{'start_s':2,'end_s':7,'action_range_s':[4,5],'quality':1}]))==2
@@ -315,7 +457,7 @@ def test_core_runs_async_planner_and_production_with_one_gateway(setup,monkeypat
     async def production(**kw):
         assert current_gateway() is gateway and kw['deadline'].end_monotonic<=current_deadline().end_monotonic
         return await render(**kw,routes=s.routes,provider_authorized=True,allow_reference_upload=True,
-                            evaluate_asset=fake_evaluator,render_fn=s.renderer)
+                            evaluate_asset=fake_evaluator,render_fn=s.renderer,local_result_roots=(s.tmp_path,))
     modules=Modules(render=production,measure_visual=None,apply_visual=None,measure_semantic=None,sources={})
     result=run(pipeline.run_brief(s.brief,planner,modules,s.tmp_path/'core',Policy(max_rounds=0),
                                  budget_s=120,gateway=gateway))
@@ -353,7 +495,7 @@ def test_unchanged_graphic_asset_is_preserved(setup):
     f=NextAction(route_to='creative',instructions='',repair_targets=[RepairTarget(shot_ids=['s2'],stage='overlay')])
     child=run(s.execute(p,parent=parent,feedback=f))
     assert child.assets[0].sha256==parent.assets[0].sha256
-    assert child.assets[0].parent_asset_id==parent.assets[0].asset_id
+    assert child.assets[0].asset_id==parent.assets[0].asset_id
 
 
 def test_published_a2_evaluator_adapter_uses_real_local_keyframe_checks(setup):
@@ -391,19 +533,21 @@ def test_inline_references_cannot_override_shared_upload_denial(setup):
     with pytest.raises(ValueError,match='transfer not authorized'):
         run(render(plan=s.make(),brief=s.brief,workdir=s.tmp_path/'denied',deadline=Deadline.after(30),
             gateway=ProviderGateway(s.transport),routes=s.routes,provider_authorized=True,
-            allow_reference_upload=True,evaluate_asset=fake_evaluator,render_fn=s.renderer))
+            allow_reference_upload=True,evaluate_asset=fake_evaluator,render_fn=s.renderer,local_result_roots=(s.tmp_path,)))
     assert not s.transport.calls
 
 
 @pytest.mark.parametrize('authorized,maximum,expected',[(False,1,'skipped_unauthorized'),(True,.1,'skipped_budget')])
 def test_production_cannot_override_shared_spending_policy(setup,authorized,maximum,expected):
+    from dataclasses import replace
     s=setup;s.transport.paid=True
+    s.routes['keyframe']=replace(s.routes['keyframe'],endpoint='fal-ai/flux-2/edit')
     gateway=ProviderGateway(s.transport,spending=SpendingPolicy(paid_authorized=authorized,
         uploads_authorized=True,max_total_usd=maximum,unknown_cost_usd=.5))
     with pytest.raises(ValueError,match=expected):
         run(render(plan=s.make(),brief=s.brief,workdir=s.tmp_path/'policy',deadline=Deadline.after(30),
             gateway=gateway,routes=s.routes,provider_authorized=True,
-            allow_reference_upload=True,evaluate_asset=fake_evaluator,render_fn=s.renderer))
+            allow_reference_upload=True,evaluate_asset=fake_evaluator,render_fn=s.renderer,local_result_roots=(s.tmp_path,)))
     assert not s.transport.calls and gateway.attempts[-1].state==expected
 
 
@@ -411,9 +555,24 @@ def test_default_flags_consume_shared_authorization_policy(setup):
     s=setup;gateway=ProviderGateway(s.transport,spending=SpendingPolicy(paid_authorized=True,
         uploads_authorized=True,max_total_usd=1))
     result=run(render(plan=s.make(),brief=s.brief,workdir=s.tmp_path/'inferred',deadline=Deadline.after(30),
-        gateway=gateway,routes=s.routes,evaluate_asset=fake_evaluator,render_fn=s.renderer))
+        gateway=gateway,routes=s.routes,evaluate_asset=fake_evaluator,render_fn=s.renderer,local_result_roots=(s.tmp_path,)))
     assert result.asset_uri and len(s.transport.calls)==2
-    assert result.params['clip_reports'][0]['kind']=='clip'
+    assert [r['kind'] for r in result.params['clip_reports']]==['keyframe','clip']
+
+
+def test_cr_009_paid_provider_cannot_enable_local_fixture_results(setup):
+    from dataclasses import replace
+    s=setup
+    s.transport.paid=True  # fake transport is deliberately classified paid for this policy regression
+    gateway=ProviderGateway(s.transport,spending=SpendingPolicy(paid_authorized=True,
+        uploads_authorized=True,max_total_usd=1,max_requests=2))
+    routes={key:replace(route,cost_estimate_usd=.1) for key,route in s.routes.items()}
+    routes['keyframe']=replace(routes['keyframe'],endpoint='fal-ai/flux-2/edit')
+    with pytest.raises(ValueError,match='Unapproved local'):
+        run(render(plan=s.make(),brief=s.brief,workdir=s.tmp_path/'paid-local',deadline=Deadline.after(30),
+            gateway=gateway,routes=routes,evaluate_asset=fake_evaluator,render_fn=s.renderer,
+            local_result_roots=(s.tmp_path,)))
+    assert [endpoint for endpoint,_ in s.transport.calls]==['fal-ai/flux-2/edit']
 
 
 def test_unknown_motion_submission_is_not_resubmitted_on_resume(setup):
@@ -429,7 +588,7 @@ def test_unknown_motion_submission_is_not_resubmitted_on_resume(setup):
     async def attempt():
         return await render(plan=p,brief=s.brief,workdir=s.tmp_path/'resume',deadline=Deadline.after(30),
             gateway=gateway,routes=s.routes,provider_authorized=True,allow_reference_upload=True,
-            evaluate_asset=fake_evaluator,render_fn=s.renderer)
+            evaluate_asset=fake_evaluator,render_fn=s.renderer,local_result_roots=(s.tmp_path,))
     for _ in range(2):
         with pytest.raises(ValueError,match='unknown'):run(attempt())
     assert [e for e,_ in s.transport.calls]==['mock/image','mock/motion']
@@ -463,7 +622,44 @@ def test_visual_repair_cannot_add_unrequested_audio(setup):
     assert len(s.transport.calls)==before
 
 
+def test_cr_025_global_audio_change_requires_exact_audio_scope(setup):
+    from creative.production import verify_preservation
+    s=setup;p=s.make();parent=run(s.execute(p))
+    changed=p.model_copy(update={'production_audio':{'path':str(s.audio),'sha256':digest(s.audio),'approval':'approved'}})
+    with pytest.raises(ValueError,match='unaffected audio'):
+        verify_preservation(changed,parent,{'s1':{'audio'}})
+    verify_preservation(changed,parent,{shot.shot_id:{'audio'} for shot in p.shots})
+
+
+def test_cr_026_full_cut_requires_scope_reason_and_protected_facts(setup):
+    from creative.production import verify_preservation
+    s=setup;p=s.make();parent=run(s.execute(p))
+    with pytest.raises(ValueError,match='explicit full_cut'):
+        revision_scope(p,NextAction(route_to='creative',instructions='reason',
+            repair_targets=[RepairTarget(stage='full_cut',shot_ids=['s1'])]),parent)
+    with pytest.raises(ValueError,match='reason'):
+        revision_scope(p,NextAction(route_to='creative',instructions='',
+            repair_targets=[RepairTarget(stage='full_cut',full_cut=True)]),parent)
+    scope=revision_scope(p,NextAction(route_to='creative',instructions='Explicit complete visual recut',
+        repair_targets=[RepairTarget(stage='full_cut',full_cut=True)]),parent)
+    assert set(scope)=={shot.shot_id for shot in p.shots}
+    bad=p.model_copy(update={'must_keep':['Different offer']})
+    with pytest.raises(ValueError,match='protected brief'):
+        verify_preservation(bad,parent,scope,allow_full_cut=True)
+
+
 def test_delivery_aspect_cannot_diverge_from_grounded_plan(setup):
     s=setup;p=s.make().model_copy(update={'aspect_ratio':'9:16'})
     with pytest.raises(ValueError,match='aspect_ratio'):run(s.execute(p))
     assert not s.transport.calls
+
+
+def test_cr_029_collector_excludes_tampered_and_hashless_inline_sources():
+    from creative.research import collect_sources,source_text_hash
+    original={'id':'approved','approval':'approved','text':'Approved source text',
+              'sha256':source_text_hash('Approved source text')}
+    sources,limits=run(collect_sources([original],deadline=Deadline.after(5)))
+    assert sources[0]['text']==original['text'] and not limits
+    for invalid in [{**original,'text':'Tampered source text'},{**original,'sha256':None}]:
+        sources,limits=run(collect_sources([invalid],deadline=Deadline.after(5)))
+        assert not sources and limits[0]['state']=='NOT_VERIFIED'

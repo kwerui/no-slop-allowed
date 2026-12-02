@@ -16,3 +16,39 @@ test('technical QC stays distinct from core acceptance',()=>{const run=ingest(ba
 test('unknown final candidate cannot silently become the latest candidate',()=>{const run=ingest(base,{brief:'x',steps:[],final:{candidate_id:'missing',why:'accepted'}});assert.equal(viewRun(run).candidate,null);assert.equal(viewRun(run).decision,null);});
 test('media lookup requires a unique exact path or basename',()=>{const a={},b={},files=new Map([['a/final.mp4',a],['b/final.mp4',b]]);assert.equal(resolveFile(files,'final.mp4'),null);assert.equal(resolveFile(files,'a\\final.mp4'),a);assert.equal(resolveFile(new Map([['final.mp4',a]]),'outputs/run/final.mp4'),a);assert.equal(resolveFile(files,'https://example.com/unknown.mp4'),null);});
 test('timeline uses actual renderer video_track, rational fps and integer ticks',()=>{assert.equal(fpsValue('30000/1001'),30000/1001);assert.ok(Number.isNaN(fpsValue('invalid')));assert.doesNotThrow(()=>validate({fps:'30000/1001',duration_ticks:300,video_track:[{timeline_in:0,duration_ticks:300}]}));assert.throws(()=>validate({fps:'30/1',duration_ticks:1,video_track:[{timeline_in:0,duration_ticks:.5}]}));});
+
+test('FE-011 invalid or unbounded frame rates cannot enter a timeline',()=>{
+ for(const fps of ['30/0','0/1','121/1',Infinity,NaN,-1,0,121]){
+  assert.ok(Number.isNaN(fpsValue(fps)),String(fps));
+  assert.throws(()=>validate({fps,duration_ticks:30,video_track:[]}));
+ }
+ assert.equal(fpsValue('30000/1001'),30000/1001);
+});
+
+test('FE-013 conflicting immutable candidate IDs reject atomically',()=>{
+ const first=ingest(emptyRun(),candidate);
+ assert.throws(()=>ingest(first,{...candidate,asset_uri:'other-content.mp4'}),/immutable|conflict/i);
+ assert.equal(first.candidates[0].asset_uri,candidate.asset_uri);
+ const reordered=Object.fromEntries(Object.entries(candidate).reverse());
+ assert.equal(ingest(first,reordered).candidates.length,1);
+});
+
+test('FE-013 import owns an independent artifact snapshot',()=>{
+ const incoming=structuredClone(candidate),run=ingest(emptyRun(),incoming);
+ incoming.cost_usd=999;
+ assert.notEqual(run.candidates[0].cost_usd,999);
+});
+
+test('FE-013 explicit new report identity preserves earlier immutable evidence',()=>{
+ const first=ingest(emptyRun(),visual);
+ assert.throws(()=>ingest(first,{...visual,checks:[]}),/immutable/i);
+ const next=ingest(first,{...visual,report_id:'explicit-next-report',checks:[]});
+ assert.equal(next.visuals.length,2);assert.equal(first.visuals.length,1);
+ assert.throws(()=>{first.visuals[0].checks.length=0;},TypeError);
+});
+
+test('FE-013 same identified timeline cannot silently change content',()=>{
+ const timeline={timeline_id:'fixed-timeline',fps:'24/1',duration_ticks:24,video_track:[]};
+ const first=ingest(emptyRun(),timeline);
+ assert.throws(()=>ingest(first,{...timeline,duration_ticks:48}),/immutable timeline/i);
+});

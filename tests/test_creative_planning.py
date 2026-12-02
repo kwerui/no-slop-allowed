@@ -28,6 +28,33 @@ def test_supplied_facts_have_exact_spans_and_assumptions(inputs):
     assert d['audience']['status']=='INFERRED'
     assert d['desired_emotion']['status']=='CREATIVE_ASSUMPTION'
 
+
+def test_w2_fallback_declares_intentional_silence_and_required_fact_coverage(inputs):
+    brief,_,_=inputs
+    p=template_plan(brief,seed=1)
+    assert all(s.audio_intent=='silence' for s in p.shots)
+    carried={fid for s in p.shots for o in s.overlays for fid in o.fact_ids}
+    assert {f.fact_id for f in p.facts if f.required and not f.inferred} <= carried
+
+
+def test_w2_permitted_brand_lettering_and_audio_intent_use_published_fields(inputs):
+    from creative.planning import to_plan
+    brief,direction,concept=inputs
+    concept['shots'][0].update(permitted_text=[brief.title],audio_mode='music',audio_intent='Sparse instrumental music')
+    chosen,selection=select_concept([concept],direction)
+    p=to_plan(brief,chosen,direction,selection,1)
+    assert p.shots[0].permitted_text==[brief.title] and p.shots[0].audio_intent=='music'
+    assert p.shots[0].audio=='Sparse instrumental music'
+    broken=p.model_copy(update={'shots':[p.shots[0].model_copy(update={'permitted_text':['Unapproved lettering']}),*p.shots[1:]]})
+    with pytest.raises(ValueError,match='permitted_text'):
+        ensure_generation_ready(broken,executor='modality-aware-v2')
+
+
+@pytest.mark.parametrize('change',[{'audio_mode':'anything'},{'permitted_text':'Brand'}, {'permitted_text':['']}])
+def test_w2_invalid_audio_or_lettering_is_rejected(inputs,change):
+    _,direction,concept=inputs;concept['shots'][0].update(change)
+    assert validate_concept(concept,direction)['state']=='FAIL'
+
 @pytest.mark.parametrize('wrong',['£4,000','$40,000','€4,000'])
 def test_wrong_currency_or_price_rejected(inputs,wrong):
     _,d,c=inputs
@@ -48,6 +75,73 @@ def test_critic_cannot_change_prize(inputs):
     assert calls==['concept','critic']
     assert result.creative_planning['critique']['state']=='rejected_rewrite'
     assert '$4,000' in result.shots[-1].on_screen_text
+
+
+def test_ag_005_worse_but_valid_critic_rewrite_is_retained_as_rejected(inputs):
+    brief,_,concept=inputs
+    concept['assessment']=dict.fromkeys(concept['assessment'],4)
+    rewrite=deepcopy(concept);rewrite['name']='Less coherent revision'
+    rewrite['assessment']['message_clarity']=1
+    result=plan(brief=brief,planning_request=lambda **kw:{'concepts':[concept]},
+        critic_request=lambda **kw:{'concept':rewrite,'reason':'I prefer this rewrite'})
+    assert result.concept==concept['name']
+    assert result.creative_planning['critique']['state']=='rejected_rewrite'
+
+
+def test_cr_015_tampered_stored_instructions_cannot_pass_preflight(inputs):
+    from core.schemas import thaw
+    brief,_,_=inputs
+    result=template_plan(brief,1)
+    with pytest.raises(TypeError,match='immutable'):
+        result.creative_planning['shots'][0]['instructions']['keyframe']='An unrelated unapproved product'
+    data=thaw(result.creative_planning)
+    data['shots'][0]['instructions']['keyframe']='An unrelated unapproved product'
+    result=result.model_copy(update={'creative_planning':data})
+    with pytest.raises(ValueError,match='instruction|metadata'):
+        ensure_generation_ready(result,executor='modality-aware-v2')
+
+
+def test_cr_029_inline_approved_source_must_match_approved_bytes(inputs):
+    import hashlib
+    brief,_,_=inputs
+    source={'id':'brand-source','approval':'approved','text':'Altered brand facts',
+            'sha256':hashlib.sha256(b'Original approved brand facts').hexdigest()}
+    with pytest.raises(ValueError,match='hash|approved'):
+        ground_brief(brief,approved_sources=[source])
+
+
+def test_ag_005_ratings_alone_do_not_support_a_critic_rewrite(inputs):
+    brief,_,concept=inputs;rewrite=deepcopy(concept)
+    rewrite['name']='Unsupported self-rated improvement';rewrite['assessment']=dict.fromkeys(rewrite['assessment'],5)
+    result=plan(brief=brief,planning_request=lambda **kw:{'concepts':[concept]},critic_request=lambda **kw:{'concept':rewrite})
+    assert result.concept==concept['name'] and result.creative_planning['critique']['state']=='rejected_rewrite'
+
+
+def test_ag_005_supported_nonregressing_advisory_rewrite_can_win(inputs):
+    brief,_,concept=inputs;rewrite=deepcopy(concept)
+    rewrite['name']='Clearer composition';rewrite['assessment']['message_clarity']=3
+    before=concept['shots'][0]['composition'];after='Single headline with a generous quiet margin'
+    rewrite['shots'][0]['composition']=after
+    review={'concept':rewrite,'comparison':{'evidence':[{'dimension':'message_clarity','before':before,'after':after,'reason':'One focused hierarchy replaces competing elements'}]}}
+    result=plan(brief=brief,planning_request=lambda **kw:{'concepts':[concept]},critic_request=lambda **kw:review)
+    assert result.concept==rewrite['name'] and result.creative_planning['critique']['state']=='validated_rewrite'
+    assert 'not_empirical' in result.creative_planning['critique']['quality_status']
+
+
+def test_cr_029_normalized_source_hash_keeps_unicode_and_line_provenance(inputs):
+    from creative.research import source_text_hash
+    brief,_,_=inputs;text='Caf\u00e9 source\nExact amount: $4,000'
+    source={'id':'source','approval':'approved','text':'Cafe\u0301 source\r\nExact amount: $4,000','sha256':source_text_hash(text)}
+    direction=ground_brief(brief,approved_sources=[source])
+    assert direction['sources'][-1]['text']==text
+    assert any(f['text']=='Exact amount: $4,000' and f['source_id']=='source' for f in direction['facts'])
+
+
+def test_ag_005_malformed_comparison_cannot_replace_a_valid_draft(inputs):
+    brief,_,concept=inputs;rewrite=deepcopy(concept);rewrite['name']='Unverified rewrite'
+    result=plan(brief=brief,planning_request=lambda **kw:{'concepts':[concept]},
+        critic_request=lambda **kw:{'concept':rewrite,'comparison':['wrong response shape']})
+    assert result.concept==concept['name']
 
 def test_bounded_requests_not_key_triggered(inputs,monkeypatch):
     brief,_,_=inputs
@@ -176,7 +270,7 @@ def test_published_contracts_are_populated(inputs):
     assert any(f.value=='$4,000' and not f.inferred and f.required for f in result.facts)
     assert all(isinstance(o,OverlaySpec) for s in result.shots for o in s.overlays)
     assert result.objective_inferred and result.audience_inferred
-    assert result.creative_planning['shared_contract_checkpoint']=='72f719387a1c11500ad3f309f20ae7c2a76c2232'
+    assert result.creative_planning['shared_contract_checkpoint']=='39bfb7517daa902a77f9364ab2ac1aaeaa08dc0b'
 
 def test_shared_deadline_skips_critic_after_slow_concept(inputs):
     from core.deadline import Deadline

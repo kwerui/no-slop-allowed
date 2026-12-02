@@ -22,7 +22,9 @@ assessment {brand_specificity,originality,message_clarity,emotional_potential,vi
 shots (2..8). Each shot: shot_id,narrative_purpose,subject,subject_identity,brand_link,fact_ids,
 modality (generative_motion|still_photography|deterministic_graphics|source_footage),subject_actions (0..1),
 camera_movement,composition,lighting,reference_ids,requires_exact_identity,duration_s,end_state,keyframe,
-audio_intent,complexity (1..2),permitted_fallback (fail|retry_same_stage|hold_as_designed),
+audio_intent (description),audio_mode (music|voice|sound|silence|unspecified),
+permitted_text (exact approved lettering allowed inside generated imagery; otherwise []),
+complexity (1..2),permitted_fallback (fail|retry_same_stage|hold_as_designed),
 overlays [{text,role: factual|brand|creative_label,fact_id?}]. Sum shot durations to delivery exactly.
 Facts and factual overlays must be literal source spans. Keep every mandatory copy item exact.
 Keyframes describe START images; motion describes change to a visible end state.
@@ -35,6 +37,11 @@ feasibility, references and complexity. Return JSON {concept: revised_concept,re
 or {reason: str} to retain the draft. Use the draft's structure and source facts. Do not change
 mandatory currency/claims or introduce readable generated interfaces or complex transformations.
 Keep intentional photography/graphics when appropriate. One bounded review, no recursive agents.
+For a rewrite also return comparison:{evidence:[{dimension,before,after,reason}]}.
+Use the existing six assessment dimensions. Before/after must quote different literal parts of the
+original/rewrite that support an improvement. Ratings alone are not evidence. Preserve a draft when
+there is no supported improvement or a rubric dimension regresses. These are advisory craft judgments,
+never measured audience response or real generation-quality evidence.
 """
 
 def read_brief(path: str | Path) -> Brief:
@@ -72,7 +79,8 @@ def fallback_concept(direction):
             'composition':'Large type, generous negative space','lighting':'Flat graphic treatment',
             'reference_ids':[],'requires_exact_identity':False,'duration_s':direction['delivery']['duration_s']/4,
             'end_state':'Factual card remains readable throughout','keyframe':'Graphic field reserved for deterministic type',
-            'audio_intent':'Intentional silence; no sound design supplied','complexity':1,'permitted_fallback':'hold_as_designed',
+            'audio_intent':'Intentional silence; no sound design supplied','audio_mode':'silence',
+            'permitted_text':[],'complexity':1,'permitted_fallback':'hold_as_designed',
             'overlays':[{'text':copy[i],'role':roles[i],**({'fact_id':first['id']} if i==1 else {})}]})
     return {'name':f'{identity} — factual typographic study','advertised_identity':identity,
         'central_idea':f'One supplied fact about {identity} occupies the frame without invented imagery',
@@ -95,7 +103,32 @@ def template_plan(brief: Brief, seed: int, **kw):
     chosen,selection=select_concept([concept],direction,purpose=kw.get('purpose','production'))
     result=to_plan(brief,chosen,direction,selection,seed,purpose=kw.get('purpose','production'))
     return result.model_copy(update={'planner':'agent-b:grounded_fallback','creative_planning':{**result.creative_planning,'planner_mode':'grounded_fallback',
+        'production_status':'DEGRADED_DIAGNOSTIC',
         'limitations':['Factual previsualization only; no artistic originality or live quality claim']}})
+
+
+def supported_rewrite(original,rewrite,review,direction,**kwargs):
+    """Compare through the same bounded rubric, without treating self-ratings as proof."""
+    _,before=select_concept([original],direction,**kwargs)
+    _,after=select_concept([rewrite],direction,**kwargs)
+    old,new=before['concepts'][0],after['concepts'][0]
+    old_scores,new_scores=old['advisory_ratings'],new['advisory_ratings']
+    if any(new_scores[key]<old_scores[key] for key in old_scores):
+        return False,'Rewrite regresses an existing advisory rubric dimension'
+    improved={key for key in old_scores if new_scores[key]>old_scores[key]}
+    if not old['validation']['preproduction_ready'] and new['validation']['preproduction_ready']:
+        improved.add('technical_feasibility')
+    comparison=review.get('comparison') or {}
+    evidence=comparison.get('evidence',[]) if isinstance(comparison,dict) else []
+    relevant=lambda value:{k:value.get(k) for k in ('shots','art_direction','message','story_logic')}
+    old_text=json.dumps(relevant(original),ensure_ascii=False)
+    new_text=json.dumps(relevant(rewrite),ensure_ascii=False)
+    supported=any(isinstance(item,dict) and item.get('dimension') in improved and
+        isinstance(item.get('before'),str) and bool(item['before']) and item['before'] in old_text and
+        isinstance(item.get('after'),str) and bool(item['after']) and item['after'] in new_text and
+        item['before']!=item['after'] and isinstance(item.get('reason'),str) and bool(item['reason'].strip())
+        for item in evidence) if isinstance(evidence,list) else False
+    return supported,'Source-bound advisory comparison supports improvement' if supported else 'No supported rubric improvement; retained draft'
 
 def plan_sync(*, brief: Brief, seed: int | None=None, tracer_step=None, offline=False,
          planning_request=None, critic_request=None, deadline=None, **kw):
@@ -132,7 +165,12 @@ def plan_sync(*, brief: Brief, seed: int | None=None, tracer_step=None, offline=
                 if validation['state']=='FAIL' or (old['preproduction_ready'] and not validation['preproduction_ready']):
                     critique={'state':'rejected_rewrite','issues':validation['issues']}
                 else:
-                    selected=deepcopy(rewrite); critique={'state':'validated_rewrite','reason':review.get('reason','')}
+                    improved,reason=supported_rewrite(selected,rewrite,review,direction,capabilities=capabilities,purpose=purpose)
+                    if improved:
+                        selected=deepcopy(rewrite); critique={'state':'validated_rewrite','reason':reason,
+                            'quality_status':'advisory_comparison_not_empirical_artistic_quality'}
+                    else:
+                        critique={'state':'rejected_rewrite','reason':reason}
             else: critique={'state':'retained_draft','reason':review.get('reason','')}
         except (ValueError,TypeError,KeyError,DeadlineExceeded,TimeoutError) as error:
             critique={'state':'retained_draft','reason':f'invalid_critic_response: {type(error).__name__}'}
@@ -186,8 +224,12 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
                                          'variation_seed': seed}, 'plan.concepts')
         selected, _ = select_concept(response.get('concepts'), direction,
             capabilities=kw.get('capabilities'), purpose=kw.get('purpose', 'production'))
-    except (ValueError, TypeError, KeyError, DeadlineExceeded, TimeoutError):
-        return template_plan(brief, seed, **kw)
+    except (ValueError, TypeError, KeyError, DeadlineExceeded, TimeoutError) as exc:
+        from core.providers import redact
+        fallback=template_plan(brief,seed,**kw)
+        return fallback.model_copy(update={'creative_planning':{**fallback.creative_planning,
+            'planner_failure':{'state':'NOT_VERIFIED','reason':redact(str(exc),limit=300),
+                'attempt_ids':[a.attempt_id for a in gateway.attempts if a.operation.startswith('plan.')]}}})
     review = None
     if critique and not deadline.expired():
         try:

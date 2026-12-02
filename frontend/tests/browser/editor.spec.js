@@ -3,6 +3,9 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {delimiter} from 'node:path';
+const repo=fileURLToPath(new URL('../../../',import.meta.url));
+const callPython=args=>execFileSync(process.env.PYTHON||'python',args,{encoding:'utf8',timeout:30000,env:{...process.env,PYTHONPATH:[repo,process.env.PYTHONPATH].filter(Boolean).join(delimiter)}});
 const path=name=>fileURLToPath(new URL('../fixtures/'+name,import.meta.url));
 const snapshot=page=>page.evaluate(async()=>{const editor=await import('/src/editor.js');return editor.editorSnapshot();});
 async function open(page,name='flower.mp4'){await page.goto('/');await page.locator('#initial-video').setInputFiles(path(name));await expect(page.locator('.layer-row').first()).toBeVisible({timeout:30000});await expect(page.locator('#export-video')).toBeEnabled({timeout:30000});}
@@ -51,6 +54,9 @@ test('real masks stay attached until a real background exists, then actual cutou
  const manifest={source_sha256:source.sha256,fps:source.fps,frames:source.frameCount,tracking_id:'demo-product-001',name:'Product',mask_file:'product_masks.npy'};
  await page.locator('#editor-mask-files').setInputFiles([{name:'masks.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(manifest))},{name:'product_masks.npy',mimeType:'application/octet-stream',buffer:await readFile(path('product_masks.npy'))}]);
  await expect(page.getByText('Attached mask',{exact:true})).toBeVisible({timeout:15000});state=await snapshot(page);const mask=state.project.layers.find(l=>l.type==='mask');
+ expect(state.masks[mask.maskId].binding.source_sha256).toBe(source.sha256);
+ expect(state.masks[mask.maskId].binding.frame_count).toBe(source.frameCount);
+ expect(state.masks[mask.maskId].tracking_verification).toContain('NOT_VERIFIED');
  await page.locator(`[data-select="${mask.id}"]`).click();await expect(page.locator('[data-property="transform.x"]')).toBeDisabled();await expect(page.getByRole('button',{name:'Regenerate selection',exact:true})).toBeDisabled();
  await page.locator('#editor-media').setInputFiles(path('background.mp4'));await expect(page.locator('.media-card')).toHaveCount(2,{timeout:15000});await page.getByRole('button',{name:'Delete',exact:true}).click();
  await page.locator(`[data-select="${mask.id}"]`).click();state=await snapshot(page);const background=Object.values(state.assets).find(a=>a.name==='background.mp4');await page.locator('#background-choice').selectOption(background.id);await page.getByRole('button',{name:'Separate with background',exact:true}).click();
@@ -61,11 +67,19 @@ test('real masks stay attached until a real background exists, then actual cutou
   await page.locator(`[data-select="${mask.id}"]`).click();
  const beforeHash=createHash('sha256').update(await readFile(path('original.mp4'))).digest('hex');
  const download=page.waitForEvent('download',{timeout:90000});await page.getByRole('button',{name:'Export MP4',exact:true}).click();const exported=await download;const output=await exported.path();expect(exported.suggestedFilename()).toMatch(/\.mp4$/);
-  const probe=execFileSync('python',['-B','-c',"import sys,json;sys.path.insert(0,'K:/no-slop-allowed');from rendering.probe import ffprobe_json;print(json.dumps(ffprobe_json(__import__('pathlib').Path(sys.argv[1]),count_frames=True)))",output],{encoding:'utf8'});const data=JSON.parse(probe);expect(data.streams.find(s=>s.codec_type==='video').nb_read_frames).toBe('12');expect(data.streams.find(s=>s.codec_type==='audio').codec_name).toBe('aac');
-  const audio=JSON.parse(execFileSync('python',['-B','-c',"import sys,json,numpy as n,subprocess;sys.path.insert(0,'K:/no-slop-allowed');from rendering.tools import require_tool;raw=subprocess.check_output([require_tool('ffmpeg'),'-v','error','-i',sys.argv[1],'-map','0:a:0','-ac','1','-ar','8000','-f','f32le','-']);a=n.frombuffer(raw,dtype='<f4');print(json.dumps([float(n.sqrt(n.mean(a[:1200]**2))),float(n.sqrt(n.mean(a[2800:5200]**2))),float(n.sqrt(n.mean(a[6800:7600]**2)))]))",output],{encoding:'utf8'}));expect(audio[0]).toBeLessThan(.005);expect(audio[1]).toBeGreaterThan(.015);expect(audio[2]).toBeLessThan(.005);
- const pixel=JSON.parse(execFileSync('python',['-B','-c',"import cv2,sys,json;c=cv2.VideoCapture(sys.argv[1]);ok,f=c.read();print(json.dumps(f[30,26].tolist()));c.release()",output],{encoding:'utf8'}));expect(pixel[2]).toBeGreaterThan(180);expect(pixel[1]).toBeLessThan(80);
+  const probe=callPython(['-B','-c',"import sys,json;from rendering.probe import ffprobe_json;print(json.dumps(ffprobe_json(__import__('pathlib').Path(sys.argv[1]),count_frames=True)))",output]);const data=JSON.parse(probe);expect(data.streams.find(s=>s.codec_type==='video').nb_read_frames).toBe('12');expect(data.streams.find(s=>s.codec_type==='audio').codec_name).toBe('aac');
+  const audio=JSON.parse(callPython(['-B','-c',"import sys,json,numpy as n,subprocess;from rendering.tools import require_tool;raw=subprocess.check_output([require_tool('ffmpeg'),'-v','error','-i',sys.argv[1],'-map','0:a:0','-ac','1','-ar','8000','-f','f32le','-']);a=n.frombuffer(raw,dtype='<f4');print(json.dumps([float(n.sqrt(n.mean(a[:1200]**2))),float(n.sqrt(n.mean(a[2800:5200]**2))),float(n.sqrt(n.mean(a[6800:7600]**2)))]))",output]));expect(audio[0]).toBeLessThan(.005);expect(audio[1]).toBeGreaterThan(.015);expect(audio[2]).toBeLessThan(.005);
+ const pixel=JSON.parse(callPython(['-B','-c',"import cv2,sys,json;c=cv2.VideoCapture(sys.argv[1]);ok,f=c.read();print(json.dumps(f[30,26].tolist()));c.release()",output]));expect(pixel[2]).toBeGreaterThan(180);expect(pixel[1]).toBeLessThan(80);
  expect(createHash('sha256').update(await readFile(path('original.mp4'))).digest('hex')).toBe(beforeHash);
  await page.screenshot({path:'docs/screenshots/editor-semantic.png',fullPage:true,animations:'disabled'});
+});
+
+test('current checkout serves capabilities and refuses cross-origin GET requests',async({request})=>{
+ const response=await request.get('/api/capabilities');expect(response.status()).toBe(200);
+ const capabilities=await response.json();
+ const head=execFileSync('git',['-C',repo,'rev-parse','HEAD'],{encoding:'utf8',timeout:5000}).trim();
+ expect(capabilities.renderingRevision).toBe(head);expect(capabilities.semanticRevision).toBe(head);
+ expect((await request.get('/api/capabilities',{headers:{Origin:'https://unrelated.invalid'}})).status()).toBe(403);
 });
 test('mask import rejects another source hash without creating a fake object layer',async({page})=>{
  await open(page,'original.mp4');const state=await snapshot(page),source=Object.values(state.assets)[0];
@@ -79,7 +93,7 @@ test('filmed video with transforms and text exports the actual preview compositi
  await page.getByRole('button',{name:'+ Text',exact:true}).click();await property(page,'text','UNFLAT');await property(page,'duration',.5);
   const whitePixels=()=>page.locator('#preview').evaluate(canvas=>{const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;let count=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]>220&&pixels[i+1]>220&&pixels[i+2]>220)count++;return count;});await expect.poll(whitePixels).toBeGreaterThan(100);const normalText=await whitePixels();await property(page,'transform.height',160);await expect.poll(whitePixels).toBeGreaterThan(normalText*1.2);
  const download=page.waitForEvent('download',{timeout:90000});await page.getByRole('button',{name:'Export MP4',exact:true}).click();const output=await (await download).path();
- const pixelCount=JSON.parse(execFileSync('python',['-B','-c',"import cv2,sys,json,numpy as n;c=cv2.VideoCapture(sys.argv[1]);ok,f=c.read();print(json.dumps({'ok':ok,'frames':int(c.get(cv2.CAP_PROP_FRAME_COUNT)),'bright':int(n.count_nonzero(n.min(f,axis=2)>220))}));c.release()",output],{encoding:'utf8'}));expect(pixelCount.ok).toBe(true);expect(pixelCount.frames).toBeGreaterThan(10);expect(pixelCount.frames).toBeLessThan(20);expect(pixelCount.bright).toBeGreaterThan(100);
+ const pixelCount=JSON.parse(callPython(['-B','-c',"import cv2,sys,json,numpy as n;c=cv2.VideoCapture(sys.argv[1]);ok,f=c.read();print(json.dumps({'ok':ok,'frames':int(c.get(cv2.CAP_PROP_FRAME_COUNT)),'bright':int(n.count_nonzero(n.min(f,axis=2)>220))}));c.release()",output]));expect(pixelCount.ok).toBe(true);expect(pixelCount.frames).toBeGreaterThan(10);expect(pixelCount.frames).toBeLessThan(20);expect(pixelCount.bright).toBeGreaterThan(100);
  await page.screenshot({path:'docs/screenshots/editor-film.png',fullPage:true,animations:'disabled'});
 });
 test('real source-track import preserves held frames, loops, fades and ducking in MP4',async({page})=>{
@@ -89,5 +103,5 @@ test('real source-track import preserves held frames, loops, fades and ducking i
  const timeline={fps:'12/1',canvas:{width:96,height:64,background:'black'},duration_ticks:24,video_track:[{shot_id:'Product',kind:'video',asset:ref(video),timeline_in:0,duration_ticks:24,source_in_ticks:0,freeze_tail_ticks:12,fit:'contain'}],audio:{tracks:[{role:'music',asset:ref(audio),timeline_in:0,duration_ticks:24,source_in_ticks:0,loop:true,gain_db:-6,fade_in_ticks:1,fade_out_ticks:1},{role:'voiceover',asset:ref(audio),timeline_in:3,duration_ticks:6,source_in_ticks:0,gain_db:-12}],ducking:{duck_db:-12,ramp_ticks:1}}};
  await page.locator('#editor-project-file').setInputFiles({name:'timeline.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(timeline))});await expect(page.locator('#editor-status')).toContainText('Source tracks opened.');expect((await snapshot(page)).project.layers.filter(l=>l.type==='audio')).toHaveLength(2);
  const download=page.waitForEvent('download',{timeout:90000});await page.getByRole('button',{name:'Export MP4',exact:true}).click();const output=await (await download).path();
- const measured=JSON.parse(execFileSync('python',['-B','-c',"import cv2,sys,json,numpy as n,subprocess;sys.path.insert(0,'K:/no-slop-allowed');from rendering.tools import require_tool;c=cv2.VideoCapture(sys.argv[1]);frames=int(c.get(cv2.CAP_PROP_FRAME_COUNT));c.release();raw=subprocess.check_output([require_tool('ffmpeg'),'-v','error','-i',sys.argv[1],'-map','0:a:0','-ac','1','-ar','8000','-f','f32le','-']);a=n.frombuffer(raw,dtype='<f4');print(json.dumps({'frames':frames,'tail':float(n.sqrt(n.mean(a[10000:12000]**2)))}))",output],{encoding:'utf8'}));expect(measured.frames).toBe(24);expect(measured.tail).toBeGreaterThan(.02);
+ const measured=JSON.parse(callPython(['-B','-c',"import cv2,sys,json,numpy as n,subprocess;from rendering.tools import require_tool;c=cv2.VideoCapture(sys.argv[1]);frames=int(c.get(cv2.CAP_PROP_FRAME_COUNT));c.release();raw=subprocess.check_output([require_tool('ffmpeg'),'-v','error','-i',sys.argv[1],'-map','0:a:0','-ac','1','-ar','8000','-f','f32le','-']);a=n.frombuffer(raw,dtype='<f4');print(json.dumps({'frames':frames,'tail':float(n.sqrt(n.mean(a[10000:12000]**2)))}))",output]));expect(measured.frames).toBe(24);expect(measured.tail).toBeGreaterThan(.02);
 });

@@ -6,7 +6,7 @@
                                  out_dir="run/render", timeout_s=300)
     artifact.to_dict()   # plain JSON-serialisable dict
 
-The renderer never imports core/ or creative/ and never builds a Candidate: the caller does that
+The renderer consumes Core's bounded I/O helpers and never builds a Candidate: the caller does that
 from the returned dict. Acceptance is not decided here: qc.decision is always "pending_core".
 Errors raise RenderingError subclasses with .code / .to_dict(); no partial artifact is returned.
 """
@@ -26,7 +26,7 @@ from .errors import CompileError, ManifestError
 from .loudness import LoudnessTarget, normalize_loudness
 from .qc import run_qc
 from .render import render_video, write_json
-from .timeline import compile_timeline, dump_timeline
+from .timeline import compile_timeline, dump_timeline,timeline_id,visual_timeline_id
 from .tools import ffmpeg_version, require_tool
 
 ARTIFACT_SCHEMA = "rendering.artifact/0.1"
@@ -79,7 +79,7 @@ def _qc_summary(qc: dict) -> dict:
 
 def render_storyboard(*, storyboard, assets, out_dir, assets_base_dir=None, timeout_s: float | None = None,
                       output: dict | None = None, loudness: dict | None = None, typography: dict | None = None,
-                      video_name: str = "final.mp4") -> RenderArtifact:
+                      video_name: str = "final.mp4",preserve_video_from: dict | None = None) -> RenderArtifact:
     """storyboard.json + assets.json -> final MP4 + reports.
 
     storyboard / assets: path to the JSON file or an already-loaded dict. Relative asset URIs resolve
@@ -89,8 +89,15 @@ def render_storyboard(*, storyboard, assets, out_dir, assets_base_dir=None, time
       when given and the video has audio, two-pass loudnorm is applied and QC checks the targets.
     typography: optional {font_file, ...}; enables on_screen_text / end cards (see README).
     timeout_s: wall-clock budget for this call; every ffmpeg/ffprobe call is bounded by what is left.
+    preserve_video_from: exact parent {uri, sha256, timeline, timeline_id} for audio-only repair.
+      Visual intent and measured stream geometry/timing must match; video packets are copied.
     """
     out_dir = Path(out_dir).resolve()
+    if preserve_video_from is not None:
+        if not isinstance(preserve_video_from,dict) or not isinstance(preserve_video_from.get('uri'),str):
+            raise CompileError('Audio repair requires an explicit parent video')
+        if Path(preserve_video_from['uri']).resolve().is_relative_to(out_dir):
+            raise CompileError('Audio repair output cannot contain or overwrite the parent video/reports')
     out_dir.mkdir(parents=True, exist_ok=True)
     tr = _trace.Trace(timeout_s)
     with _trace.activate(tr):
@@ -124,10 +131,29 @@ def render_storyboard(*, storyboard, assets, out_dir, assets_base_dir=None, time
                              "clips": len(timeline["video_track"]), "warnings": timeline["warnings"]}
 
         video_path = out_dir / video_name
+        copy_video=None
+        if preserve_video_from is not None:
+            from .probe import probe
+            source=Path(preserve_video_from['uri']).resolve()
+            previous=preserve_video_from['timeline']
+            if not preserve_video_from.get('sha256') or sha256_file(source)!=preserve_video_from['sha256']:
+                raise CompileError('Audio repair parent hash differs from the protected video')
+            if timeline_id(previous)!=preserve_video_from['timeline_id'] or previous.get('timeline_id')!=preserve_video_from['timeline_id']:
+                raise CompileError('Audio repair parent timeline integrity failed')
+            if visual_timeline_id(previous)!=visual_timeline_id(timeline):
+                raise CompileError('Audio-only repair cannot change visual intent')
+            measured=probe(source,count_frames=True)
+            from .rational import parse_fps,ticks_to_seconds
+            fps=parse_fps(timeline['fps'])
+            if (measured.video_codec!='h264' or measured.nb_frames!=timeline['duration_ticks'] or measured.fps!=fps or
+                (measured.width,measured.height)!=(timeline['canvas']['width'],timeline['canvas']['height']) or
+                measured.duration is None or abs(measured.duration-ticks_to_seconds(timeline['duration_ticks'],fps))>1/fps):
+                raise CompileError('Audio repair parent visual timing/geometry is not verified')
+            copy_video=source
         with tr.step("encode", codec="h264+aac" if timeline["audio"]["mode"] != "none" else "h264") as st:
-            enc = render_video(timeline, video_path)
+            enc = render_video(timeline, video_path,copy_video_from=copy_video)
             st["outputs"] = {"file": video_path.name, "size_bytes": video_path.stat().st_size,
-                             "text_layout": enc["text_layout"]}
+                             "text_layout": enc["text_layout"],"video_packets_copied":copy_video is not None}
 
         loud_info = None
         if target is not None:

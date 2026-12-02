@@ -1,6 +1,6 @@
 """Loopback editor adapter. Existing rendering/ and semantic/ are never modified."""
 from __future__ import annotations
-import base64, hashlib, importlib, json, math, mimetypes, os, re, subprocess, sys, threading, types, uuid
+import json, math, mimetypes, os, re, sys, threading, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from fractions import Fraction
@@ -10,28 +10,17 @@ from PIL import Image
 
 ROOT=Path(__file__).resolve().parents[1]
 REPO=Path(os.environ.get('UNFLAT_REPO',str(ROOT.parent))).resolve()
-DATA=ROOT/'.editor-data'
-DATA.mkdir(exist_ok=True)
+DATA=Path(os.environ.get('UNFLAT_EDITOR_DATA',str(ROOT/'.editor-data'))).resolve()
+DATA.mkdir(parents=True,exist_ok=True)
 sys.path.insert(0,str(REPO))
-# Depend on an immutable owner's snapshot, not whichever branch another local
-# agent happens to have checked out. No backend implementation is copied to Git.
-RENDERING_REV=None
-try:
-    RENDERING_REV=subprocess.check_output(['git','-C',str(REPO),'rev-parse','origin/integration'],text=True).strip()
-    renderer_root=DATA/'dependencies'/RENDERING_REV
-    renderer_package=renderer_root/'rendering'
-    if not (renderer_package/'.ready').is_file():
-        renderer_package.mkdir(parents=True,exist_ok=True)
-        entries=subprocess.check_output(['git','-C',str(REPO),'ls-tree','-r','--name-only',RENDERING_REV,'--','rendering/'],text=True).splitlines()
-        for entry in entries:
-            if len(Path(entry).parts)==2 and entry.endswith('.py'):
-                (renderer_root/entry).write_bytes(subprocess.check_output(['git','-C',str(REPO),'show',f'{RENDERING_REV}:{entry}']))
-        if not (renderer_package/'api.py').is_file():raise ValueError('No renderer in this revision')
-        (renderer_package/'.ready').write_text(RENDERING_REV)
-    sys.path.insert(0,str(renderer_root))
-except Exception:
-    if not (REPO/'rendering'/'api.py').is_file():raise RuntimeError('Fetch the integration branch to make the existing renderer available.')
+# Run exactly the assembled checkout. Never select mutable remote refs or copy
+# older owner modules into a second execution environment.
+from core.procs import run_bounded
+from core.fileops import sha256_file
+revision=run_bounded(['git','-C',str(REPO),'rev-parse','HEAD'],timeout_s=3,operation='editor.revision')
+RENDERING_REV=revision.stdout.decode('utf-8','replace').strip() if revision.ok else None
 from rendering import render_storyboard
+from rendering.probe import ffprobe_json,summarize
 from rendering.tools import require_tool, media_arg, run
 FFMPEG=require_tool('ffmpeg'); FFPROBE=require_tool('ffprobe')
 ASSETS={}; MASKS={}; EXPORTS={}
@@ -42,18 +31,12 @@ def save_registry():
     with REGISTRY_LOCK:
         temporary=DATA/'registry.tmp'
         temporary.write_text(json.dumps(ASSETS),encoding='utf8');temporary.replace(DATA/'registry.json')
-SEMANTIC_REV=None; SEMANTIC_ERROR=None
+SEMANTIC_REV=RENDERING_REV; SEMANTIC_ERROR=None
 try:
-    SEMANTIC_REV=subprocess.check_output(['git','-C',str(REPO),'rev-parse','origin/feature/semantic-editing'],text=True).strip()
-    cache=DATA/'dependencies'/SEMANTIC_REV/'semantic';cache.mkdir(parents=True,exist_ok=True)
-    for name in ['models','tracking','compositor','protection']:
-        code=subprocess.check_output(['git','-C',str(REPO),'show',f'{SEMANTIC_REV}:semantic/{name}.py'])
-        (cache/f'{name}.py').write_bytes(code)
-    package=types.ModuleType('_unflat_semantic');package.__path__=[str(cache)];sys.modules[package.__name__]=package
-    models=importlib.import_module('_unflat_semantic.models');tracking=importlib.import_module('_unflat_semantic.tracking')
-    compositor=importlib.import_module('_unflat_semantic.compositor');protection=importlib.import_module('_unflat_semantic.protection')
+    from semantic import models,tracking,compositor,protection
+    from semantic.repair import serialize_layers,load_layers
 except Exception as error:
-    SEMANTIC_ERROR='Semantic module snapshot is unavailable.'
+    SEMANTIC_ERROR='Semantic module is unavailable ('+type(error).__name__+').'
 
 def ff(args,timeout=180):
     result=run([FFMPEG,'-nostdin','-hide_banner','-v','error','-y',*map(str,args)],timeout=timeout,record=False)
@@ -66,25 +49,31 @@ def path_for(identifier):
 
 def register(path,name):
     identifier=path.parent.name
-    item={'id':identifier,'name':name,'url':f'/media/{identifier}/{path.name}','path':str(path),'sha256':hashlib.sha256(path.read_bytes()).hexdigest()}
+    item={'id':identifier,'name':name,'url':f'/media/{identifier}/{path.name}','path':str(path),'sha256':sha256_file(path)}
     if path.suffix.lower()=='.npy':
         item.update(kind='mask');ASSETS[identifier]=item;save_registry();return public(item)
     if path.suffix.lower() in ['.png','.jpg','.jpeg','.webp']:
         with Image.open(path) as image:item.update(kind='image',width=image.width,height=image.height,duration=5,fps=30,hasAudio=False)
     else:
-        probe=json.loads(subprocess.check_output([FFPROBE,'-v','error','-show_streams','-show_format','-of','json',media_arg(path)],text=True))
+        probe=ffprobe_json(path,count_frames=True,timeout=30)
         video=next((s for s in probe['streams'] if s['codec_type']=='video'),None)
         audio=next((s for s in probe['streams'] if s['codec_type']=='audio'),None)
-        length=float(probe.get('format',{}).get('duration') or (video or audio or {}).get('duration') or 0)
+        length=float(summarize(probe).duration or 0)
         if length<=0 or length>120:raise ValueError('Choose a file shorter than two minutes.')
         item.update(kind='video' if video else 'audio',duration=length,hasAudio=bool(audio),fps=30)
         if video:
-            numerator,denominator=map(int,video.get('avg_frame_rate','30/1').split('/'))
-            item.update(width=int(video['width']),height=int(video['height']),fps=numerator/denominator,frameCount=int(video.get('nb_frames') or round(length*numerator/denominator)))
+            rate=Fraction(video.get('avg_frame_rate') or '0/1')
+            count=video.get('nb_read_frames')
+            if not 0<float(rate)<=120 or not isinstance(count,str) or not count.isdigit() or int(count)<1:
+                raise ValueError('Source frame count and rate could not be verified.')
+            item.update(width=int(video['width']),height=int(video['height']),fps=float(rate),frameCount=int(count))
             ff(['-i',media_arg(path),'-frames:v','1','-vf','scale=160:-2',str(path.parent/'thumb.png')])
             item['thumbnail']=f'/media/{identifier}/thumb.png'
         if audio:
-            decoded=subprocess.check_output([FFMPEG,'-v','error','-i',media_arg(path),'-vn','-ac','1','-ar','8000','-f','f32le','-'],timeout=180)
+            waveform=run_bounded([FFMPEG,'-nostdin','-v','error','-i',media_arg(path),'-t',str(length),
+                '-vn','-ac','1','-ar','8000','-f','f32le','-'],timeout_s=30,operation='editor.waveform')
+            if not waveform.ok:raise ValueError('Audio waveform could not be decoded within its allowance.')
+            decoded=waveform.stdout
             signal=np.frombuffer(decoded,dtype='<f4');chunks=np.array_split(signal,min(512,max(1,math.ceil(length*30))))
             item['waveform']=[round(float(np.abs(chunk).max(initial=0)),4) for chunk in chunks]
     ASSETS[identifier]=item
@@ -107,9 +96,24 @@ def add_masks(doc,identifier=None):
     source=ASSETS.get(doc.get('sourceId'));mask_asset=ASSETS.get(doc.get('maskAssetId'))
     if not source or source['kind']!='video' or not mask_asset or mask_asset['kind']!='mask':raise ValueError('Choose a video and its mask file.')
     if doc.get('source_sha256')!=source['sha256']:raise ValueError('These masks do not match the source video hash.')
-    masks=np.load(path_for(mask_asset['id']),allow_pickle=False)
     expected=(source['frameCount'],source['height'],source['width'])
-    if masks.shape!=expected or masks.size>64_000_000:raise ValueError('Masks must match every source frame and its dimensions.')
+    mask_path=path_for(mask_asset['id'])
+    # Validate shape, scalar dtype and actual payload length before np.load can
+    # allocate based on an untrusted NPY header. Then read through a memory map.
+    try:
+        with mask_path.open('rb') as stream:
+            version=np.lib.format.read_magic(stream)
+            reader={(1,0):np.lib.format.read_array_header_1_0,(2,0):np.lib.format.read_array_header_2_0}.get(version)
+            if reader is None:raise ValueError('Unsupported mask header version.')
+            shape,order,dtype=reader(stream,max_header_size=10000)
+            size=math.prod(shape)
+            if shape!=expected or size>64_000_000 or dtype not in (np.dtype('bool'),np.dtype('uint8')):
+                raise ValueError('Mask header dimensions/size/dtype do not match this video.')
+            if mask_path.stat().st_size-stream.tell()!=size*dtype.itemsize:
+                raise ValueError('Mask header payload size is invalid.')
+    except (OSError,EOFError,TypeError) as error:
+        raise ValueError('Mask header could not be verified.') from error
+    masks=np.load(mask_path,allow_pickle=False,mmap_mode='r')
     if not math.isclose(float(doc.get('fps',0)),source['fps'],abs_tol=.001) or doc.get('frames')!=source['frameCount']:raise ValueError('Mask timing does not match this video.')
     if not np.isin(masks,[0,1]).all() or not masks.any():raise ValueError('Masks need actual zero/one object pixels.')
     tracking_id=doc.get('tracking_id')
@@ -117,12 +121,18 @@ def add_masks(doc,identifier=None):
     layer=models.SemanticLayer(tracking_id,str(doc.get('name') or 'Tracked object'),models.MaskSequence(tracking_id,[frame.astype(bool) for frame in masks]),locked=True)
     observations=tracking.tracking_manifest(layer,source['fps'])
     identifier=identifier or uuid.uuid4().hex;directory=DATA/identifier;directory.mkdir(exist_ok=True)
+    # W4 owns serialization and source-byte binding. Keep the published format,
+    # rather than maintaining a separate persistent unbound mask implementation.
+    bound_manifest=serialize_layers([layer],directory/'bound-layers',source=path_for(source['id']),fps=source['fps'])
+    layer=load_layers(bound_manifest)[0]
     frames=[]
     for index,mask in enumerate(masks):
         Image.fromarray(mask.astype('uint8')*255).save(directory/f'{index}.png')
         frames.append({'url':f'/media/{identifier}/{index}.png','bbox':observations[index].bbox_xywh,'state':observations[index].state})
     result={'id':identifier,'sourceId':source['id'],'source_sha256':source['sha256'],'tracking_id':tracking_id,'name':layer.name,'fps':source['fps'],'frames':frames,'width':source['width'],'height':source['height'],'semanticRevision':SEMANTIC_REV}
-    MASKS[identifier]={'public':result,'layer':layer}
+    result.update(binding=layer.masks.binding.__dict__,mask_sha256=layer.masks.mask_sha256(),
+        tracking_verification='NOT_VERIFIED: supplied mask geometry is not model identity evidence')
+    MASKS[identifier]={'public':result,'layer':layer,'bound_manifest':bound_manifest}
     (directory/'manifest.json').write_text(json.dumps({**doc,'id':identifier}),encoding='utf8')
     return result
 
@@ -138,6 +148,10 @@ def compose(doc):
     source=ASSETS.get(doc.get('sourceId'));background=ASSETS.get(doc.get('backgroundId'));mask=MASKS.get(doc.get('maskId'))
     if not source or not background or not mask or mask['public']['sourceId']!=source['id']:raise ValueError('Choose aligned source, masks and background.')
     if any(item is None or item['public']['sourceId']!=source['id'] for item in selected_masks):raise ValueError('All masks must belong to the original video.')
+    if sha256_file(path_for(source['id']))!=source['sha256']:raise ValueError('Source bytes changed after mask registration.')
+    for item in selected_masks:
+        item['layer'].masks.binding.check(source_sha256=source['sha256'],width=source['width'],height=source['height'],
+            fps=source['fps'],frame_count=source['frameCount'])
     if any(frame['state']=='identity-risk' for item in selected_masks for frame in item['public']['frames']):raise ValueError('Tracking is uncertain. Review these masks before separating the object.')
     if background.get('kind')!='video' or any(source.get(k)!=background.get(k) for k in ['width','height','frameCount']) or not math.isclose(source['fps'],background['fps'],abs_tol=.001):raise ValueError('Background must have the same size, frame rate and length.')
     if source['width']*source['height']*source['frameCount']>32_000_000:raise ValueError('This local mask composite is too large. Use a shorter clip.')
@@ -212,7 +226,12 @@ class Handler(BaseHTTPRequestHandler):
         size=int(self.headers.get('Content-Length','0'))
         if size<1 or size>limit:raise ValueError('The selected file is too large.')
         return self.rfile.read(size)
+    def local_request(self):
+        host=self.headers.get('Host');origin=self.headers.get('Origin')
+        return host in [f'127.0.0.1:{self.server.server_port}',f'localhost:{self.server.server_port}'] and (
+            not origin or origin==f'http://{host}') and self.headers.get('Sec-Fetch-Site')!='cross-site'
     def do_GET(self):
+        if not self.local_request():return self.json({'error':'This editor only accepts local requests.'},403)
         path=unquote(urlparse(self.path).path)
         if path=='/api/capabilities':return self.json({'export':True,'renderingRevision':RENDERING_REV,'semantic':not bool(SEMANTIC_ERROR),'semanticRevision':SEMANTIC_REV,'generation':False,'regeneration':False})
         try:
@@ -243,9 +262,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(block);remaining-=len(block)
         except (ValueError,OSError):self.send_error(404)
     def do_POST(self):
-        origin=self.headers.get('Origin');host=self.headers.get('Host')
-        if host not in [f'127.0.0.1:{self.server.server_port}',f'localhost:{self.server.server_port}'] or (origin and origin not in [f'http://{host}']):return self.json({'error':'This editor only accepts local requests.'},403)
-        if self.headers.get('Sec-Fetch-Site')=='cross-site':return self.json({'error':'This editor only accepts local requests.'},403)
+        if not self.local_request():return self.json({'error':'This editor only accepts local requests.'},403)
         path=urlparse(self.path).path
         try:
             if path=='/api/media':

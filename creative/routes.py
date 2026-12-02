@@ -34,7 +34,7 @@ def motion_comparison_routes():
         'h3-max': ModelRoute('minimax/h3-max/image-to-video', 'motion',
             'https://fal.ai/models/minimax/h3-max/image-to-video/api',
             'image_url', 1, arguments={'duration':5, 'resolution':'768P',
-                'prompt_expansion_mode':'disabled'}, cost_estimate_usd=.15)}
+                'prompt_expansion_mode':'disabled'}, cost_estimate_usd=None)}
 
 
 def configured_routes(plan):

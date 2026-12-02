@@ -10,6 +10,7 @@ no environment, no stderr except a short tail on failure.
 from __future__ import annotations
 
 import contextvars
+import math
 import os
 import time
 from contextlib import contextmanager
@@ -41,8 +42,10 @@ def _scrub(line: str) -> str:
 
 class Trace:
     def __init__(self, timeout_s: float | None = None):
+        if timeout_s is not None and (isinstance(timeout_s,bool) or not isinstance(timeout_s,(int,float)) or not math.isfinite(timeout_s) or timeout_s < 0):
+            raise ValueError('render timeout must be finite and nonnegative, or None')
         self.started = time.monotonic()
-        self.deadline = self.started + timeout_s if timeout_s else None
+        self.deadline = self.started + timeout_s if timeout_s is not None else None
         self.steps: list[dict] = []
         self._step: dict | None = None
 
@@ -50,6 +53,10 @@ class Trace:
         return None if self.deadline is None else self.deadline - time.monotonic()
 
     def effective_timeout(self, wanted: float | None) -> float | None:
+        if wanted is not None and (not math.isfinite(wanted) or wanted < 0):
+            raise ValueError('operation timeout must be finite and nonnegative, or None')
+        if wanted == 0:
+            raise RenderTimeout('operation allowance is exhausted')
         rem = self.remaining()
         if rem is None:
             return wanted

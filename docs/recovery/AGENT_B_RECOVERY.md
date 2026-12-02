@@ -1,0 +1,720 @@
+# Agent B recovery ledger
+
+W0 tested SHA: `ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945`. Audit baseline: `3552ecf07482c005023dcf236c9ef03e1234c012`.
+Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfbb5b16d8`. Entire source read before changes.
+All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
+OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
+
+Status totals: LIMITATION=1, OPEN=66, PARTIAL=12, VERIFIED=31.
+
+## Checkpoints
+
+### W0 baseline verification
+
+Tested source SHA: `ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945`. Result: **PASS**.
+- Python 3.11.15; Node 24.18.0; npm 11.16.0; installed only declared local test/runtime dependencies.
+- Existing Creative + complete Rendering suite: 175 passed in 111.02s, 0 failed, 0 skipped.
+- Frontend unit tests: 19 passed; JS BackendClient tests: 2 passed; baseline browser tests: 10 passed in 37.2s.
+- Browser tests used the legacy loopback editor and local fixtures, not a complete production Backend path. FE-045/046/058 remain open.
+- Historical 16 fake classification failures are not reproduced at this newer baseline: FakeTransport.paid=False is already committed at ac69a8f.
+- C: had about 46MB free. Supported runtime, detached verification checkout and temporary media use the writable K: workspace; no existing user files deleted.
+- Master Plan read entirely before changes; all 110 assigned IDs recorded; no provider calls, external reference uploads or live GX10 transfers.
+
+### Independent renderer integrity checkpoint
+
+Tested source SHA: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`. Result: **PASS**.
+- Pre-fix: 9 failures reproduced across REN-NEW-002/003/004/010/011/012.
+- Post-fix: 37 focused unit checks passed; 22 real-media and production-format checks passed.
+- Full owned Creative + Rendering suite: 189 passed in 103.52s, 0 failed, 0 skipped.
+- Actual short-video/long-audio fixture cannot authorize padding; source hash preserved.
+- Actual fractional edit: 36 frames, 1.5s; actual landscape/portrait/square defaults: 144 frames, 6s each.
+- W1 execution/evidence, W4 immutable child and W6 Backend API publication remain dependencies. Independent planner and frontend fixes continue.
+
+### W1 integration, grounded critic and immutable frontend imports
+
+Tested source SHA: `bbfb5d27111c612f1c0da0c34d6737cdf7987c87`. Result: **102 Python + 26 Node passed; 10 browser passed at f60a0e7**.
+- Consumed exact Agent A W1 checkpoint 7d9ea67d050d36d582da4811130a0164e75f8b0f with a clean merge.
+- All provider outputs and evaluator results in these production regressions are explicit mocks, not measured model capability.
+- Backend W6 and strict evaluation/action W2 checkpoints remain outstanding dependencies.
+- W1 deliberately blocks paid requests without a verified cost bound; planner pricing and FLUX edit bounds remain unavailable. No authorization is implied by this checkpoint.
+- Handoff published on this branch; no direct Agent A chat transport available in this session.
+
+### W1 production I/O integration and W2 merge
+
+Tested source SHA: `c09da776f7e5a9aa81fa2bcbf82ad704051ffb90`. Result: **211 owned tests passed; merged W2: 176 focused tests passed**.
+- Shared W2 implementation 33aba18 with published contract documentation 39bfb7517daa902a77f9364ab2ac1aaeaa08dc0b merged cleanly.
+- Python 3.11.15; test media on K task verification root; no paid inference/uploads/GX10.
+- W2 integration command: pytest tests/test_creative_planning.py tests/test_creative_production.py tests/test_creative_io.py tests/test_w2_evaluation.py tests/test_w2b_inventory.py -q; 176 passed in 11.57s.
+- Remaining B adaptations: explicit audio intent/permitted text, preserve keyframe reports, full requirement cache binding and W1 child-candidate factory.
+- Core W2 does not establish complete temporal action ranges; B must not treat a sampled time_s as proof a trim preserves the complete action.
+
+### W2 production intent and immutable localized repair
+
+Tested source SHA: `9bb293e8730af5c718a2de1e3d63c2e164fc5218`. Result: **237 passed in 35.15s**.
+- Exact W2 checkpoint consumed: 39bfb7517daa902a77f9364ab2ac1aaeaa08dc0b (implementation 33aba18).
+- New typed fields: Shot.audio_intent and permitted_text; all required supplied facts remain overlay-bound.
+- Both keyframe and clip reports are preserved by report_id with exact source hashes; existing evaluator inventory remains Agent A-owned.
+- Actual local repair proof: docs/recovery/agent_b_evidence/W2_LOCAL_REPAIR.json.
+- Parent cut sha256 5f08149e250289b68c243e7e72a54e81f867f25e56951c547da9a4c37aefa628; child c825f1081aa6f3e50458f1140d4cc9fb1d763286abb23c932cd90f35dc106ce7.
+- Extracted and visually inspected child overlay frame at 3.5s: exact revised copy rendered. No listening or independent creative-quality judgement claimed.
+- Handoff dependency: real action-range evidence and forthcoming Backend API W6. No direct chat transport to Agent A is available; checkpoint handoff is published here.
+
+### Bounded client wait and observable cancellation
+
+Tested source SHA: `1149cd480e2ea74400de9eb1e60c69ef40ded323`. Result: **33 Node tests passed**.
+- node --test backend/tests/client.test.mjs frontend/tests/contracts.test.mjs frontend/tests/editor-state.test.mjs
+- All network responses in tests are explicit fake fetch responses; no backend or provider contacted.
+- Local polling timeout does not cancel a remote job. User cancellation performs a separate bounded request and preserves failure or acknowledgement without claiming provider termination.
+- BE-042/043 remain open pending exact Backend W6 manifest/idempotency/streaming contract.
+
+### Source-bound mask and asynchronous preview recovery
+
+Tested source SHA: `adac972e52e511a492fdf34f3d624ebd801c8e7e`. Result: **40 Node tests + 10 browser tests passed**.
+- Node regressions use deterministic image/canvas doubles; browser tests decode actual local video, masks and exports.
+- Existing browser suite: 10 passed in 34.7s using isolated K verification worktree and local Edge.
+- Legacy browser-server contour remains FE-045/046/058; this result does not establish complete production Backend integration.
+- Registered new scene regressions in npm test.
+
+### Diagnostic fallback cannot pass as finished creative production
+
+Tested source SHA: `2e3349ffd7327e2c9b5f1f2d77cb86dfa05a611e`. Result: **115 offline tests passed**.
+- Existing Core mandatory provenance gate rejects the declared diagnostic degradation; no policy thresholds changed.
+- A legitimate intentionally static concept built through ordinary to_plan is not marked diagnostic merely for being still or graphical.
+- Unpriced production planning remains blocked with an explicit retained reason; no spending occurred.
+
+### Renderer consumes W1 process-tree executor
+
+Tested source SHA: `0b0a358d2503c2922996597c8ac2c13803052f14`. Result: **98 renderer/production-rendering tests passed in 131.08s**.
+- Two new pre-fix tests reproduced shared process/deadline bypass.
+- Renderer now consumes Core run_bounded, preserves CompletedProcess compatibility and reports unreaped work.
+- pytest rendering/tests tests/test_production_rendering.py -q; actual bounded local FFmpeg encoding, decoding and audio QC included.
+
+### W5 executable offline pilot and verified public API input schemas
+
+Tested source SHA: `79bbcc8b18f4bca2b8af6be2c26584325e31584a`. Result: **251 tests passed in 54.53s; 12 pilot tests passed separately**.
+- CLI: python -m creative.experiments.run_flower_pilot --dry-run --out <report.json>; no provider instantiated.
+- Offline mode: six explicit fake submissions, two shared generated-keyframe placeholders and four motion placeholders; no real inference or external transfer.
+- Both preserved cuts: 14 seconds, 336 frames, 640x360; sha256 da8e72c3019bedc50086e27ad4da672dec6a751e76ae6ff75a164b90e2c492b5. Identical hashes are expected because the same filmed fixture is returned for both routes. No comparative model score exists.
+- Stable local artifacts and actual QC are recorded in docs/recovery/agent_b_evidence/W5_OFFLINE_PILOT.json. Two extracted frames at 1.5s and 8.5s were visually inspected; no listening claim.
+- Public OpenAPI raw response hashes: FLUX 9a60ad1d07028484b03a6a05327137d48f6f1da5ba3f30b7f21bcb29a1b76caa; Kling d761a21e557c9989e0d50e0b8770fea74707907bed3af1986e2c97a2ea4f05ec; H3 d513415a9b05f3af280f46c08870d82f205fe7fbd38ec8201f22d22585713710.
+- Proposed real total maximum remains unknown. Historical $3 is not authorization. Live prerequisites and exact complete-action evidence are recorded in the specification and README.
+
+### Consume exact A-W4 repair checkpoint
+
+Tested source SHA: `b900e9c52712d55a1ab7c43d03a990db855b764b`. Result: **97 production and W4 repair/semantic/vision tests passed in 18.79s**.
+- Merged exact published documentation checkpoint 8739578a36418f8d412d9b07ec82d0235e1a8aa0, implementation a2f1642 and routing tests d092586.
+- Existing B repairs already use derive_child; no competing repair factory or Core schema introduced.
+- Command: pytest tests/test_creative_production.py tests/test_w4_repair.py tests/test_w4_semantic.py tests/test_w4_vision.py -q
+- Next independent integration: frontend must import current checkout implementations and persist masks through serialize_layers(..., source=<exact video>).
+- Backend W6 checkpoint remains unavailable.
+
+### Preserved legacy editor completion and exact W6 consumption
+
+Tested source SHA: `942468374d94c81c240f133b37b35a373901f381`. Result: **136 offline tests passed; 11 browser tests passed at exact 53d99b1**.
+- Master Plan hash unchanged: 3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfbb5b16d8. All 110 original registry IDs remain.
+- Consumed A head 91f54db, including W6 351f982 / published 7e2c9c6, CORE-003/007 action ranges babcf1d, immutable nested models beba64d.
+- Initial compatibility run: 134 passed, 1 failed due to a test mutating now-immutable nested metadata. Updated the test to verify mutation rejection and separately reject an explicitly tampered copied model; no production immutability bypass.
+- Final command: pytest tests/test_creative_planning.py tests/test_creative_production.py tests/test_creative_io.py frontend/tests/test_editor_server.py -q; 136 passed, 0 failed/skipped/deselected in 8.75s.
+- Browser command: npm --prefix frontend run test:browser, CI=1, TEST_PORT=4187, Edge, Python 3.11.15, isolated K worktree exact 53d99b1; 11 passed, 0 failed/skipped in 33.1s.
+- Native export decision and exact cross-owner interfaces are recorded in docs/recovery/AGENT_B_HANDOFF.md. Backend W6 is consumed; media authorization/idempotent project creation/schema fingerprint interfaces remain dependencies.
+- No paid inference, external reference transfer or live GX10 calls. Next implementation package: scoped audio-only correction and independent W3/renderer blockers; frontend is not used as a reason to delay CLI recovery.
+
+### W4 scoped audio repair and explicit full-cut protection
+
+Tested source SHA: `67ec17a5af9a2c9356ee0ddcc9d51b3d3559a96c`. Result: **PARTIAL**.
+- Baseline 37dc004686d8b9062ad942365b9f3de31a7f3a82; consumed A 91f54db159ddaf5d0d0c6a414040fe190800c819. Implementation 67ec17a5af9a2c9356ee0ddcc9d51b3d3559a96c.
+- Changed creative/media.py, creative/production.py, rendering/{api,render,timeline}.py and README, existing production tests; evidence agent_b_evidence/W4_AUDIO_REPAIR.json.
+- Python 3.11.15 isolated venv, FFmpeg/ffprobe 9.1, Windows PowerShell. Command: python -m pytest tests/test_creative_planning.py tests/test_creative_production.py tests/test_creative_io.py tests/test_production_rendering.py rendering/tests tests/test_w4_repair.py -q --basetemp=<K verification root>/pytest-audio-verify.
+- Actual: 241 passed in 188.84s; failed=0, skipped=0, deselected=0. Test tree now recorded as implementation commit; prior interrupted result was not used.
+- Real local 144-frame / 6s replacement and remix retained encoded video hashes; delivered loudness -15.8 and -15.9 LUFS. Parent immutable; all unrelated asset hashes preserved. Zero provider requests, uploads, spend/reserved/unresolved exposure.
+- CR-025 VERIFIED; CR-026 PARTIAL. Global soundtrack scope only; mixed visual/audio repair refused. No inference, listening or artistic-quality claim.
+- Next gate: approved autonomous audio source selection and remaining W3 route/price/research blockers. Native Backend export and scoped browser media authorization still require published A integration contracts.
+
+### W3 approved autonomous audio-source selection
+
+Tested source SHA: `c166a3f9f3eae5ba600602b164eca49c10288b02`. Result: **PARTIAL**.
+- Baseline 461969171666a7867677fe3177fd537744f415b1; A dependency 91f54db159ddaf5d0d0c6a414040fe190800c819. Implementation c166a3f9f3eae5ba600602b164eca49c10288b02.
+- Changed creative/audio.py, creative/production.py, creative/AUDIO_SOURCES.md and existing production/render tests. Evidence agent_b_evidence/W3_APPROVED_AUDIO.json.
+- Python 3.11.15 / FFmpeg 9.1 isolated Windows verification environment. python -m pytest tests/test_creative_production.py tests/test_production_rendering.py -q: 84 passed in 42.84s, failed=0 skipped=0 deselected=0. Added short-source test: python -m pytest tests/test_creative_production.py -q -k cr_017: 8 passed, 62 deselected in 0.84s.
+- Real local six-second / 144-frame render selected an authored score via relative config path and preserved its source during overlay repair; technical QC passed. Offline fixture transport only. Zero paid requests/uploads/spend/reserved/unresolved exposure.
+- CR-017 VERIFIED for original approved-source-selection option. Other W3 capability/pricing/research findings stay outstanding. No listening, artistic suitability or live model-quality claim.
+- The first sandbox test process stalled without result and was stopped. Established escalated offline test environment produced the recorded results; no stalled-run success is claimed.
+- Next independent package: renderer text collision and explicit input color handling; CLI pilot live admission still blocked on verified route/exposure requirements.
+
+## Assigned observation status
+
+| ID | Status | Current location | Limitation / next action |
+|---|---|---|---|
+| AG-005 | VERIFIED | `agent/planner.py:106` | Advisory comparison is not empirical artistic-quality evidence. |
+| AG-006 | PARTIAL | `agent/planner.py:227` | Verified planner pricing/maximum token cost and configuration interface are still required before real planning admission. |
+| AG-007 | VERIFIED | `agent/planner.py:105` | Fallback remains available for diagnostic previsualization; no automatic new paid recovery attempts added. |
+| AG-008 | OPEN | `agent/planner.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-001 | VERIFIED | `creative/production.py:124` | No paid model capability or artistic improvement claimed. Cache invalidation is conservative when any plan requirement changes. |
+| CR-002 | OPEN | `creative/animatic.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-003 | PARTIAL | `creative/media.py:24` | Production and renderer now use W1 helpers. Cancellation cannot terminate Python threads; residual work is tracked by Core. Offline reference-edit fixture preparation still performs local authored audio synthesis synchronously. |
+| CR-004 | VERIFIED | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
+| CR-005 | VERIFIED | `creative/experiments/prepare_flower_pilot.py:13` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
+| CR-006 | PARTIAL | `creative/experiments/run_flower_pilot.py:46` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
+| CR-007 | VERIFIED | `creative/media.py:140` | HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed. |
+| CR-008 | PARTIAL | `creative/media.py:105` | Renderer process-tree helper adaptation remains outstanding; small synchronous cache reads remain. |
+| CR-009 | VERIFIED | `creative/media.py:140` | HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed. |
+| CR-010 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-011 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-012 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-013 | PARTIAL | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
+| CR-014 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-015 | VERIFIED | `creative/planning.py:333` | Real generated visual quality remains unmeasured. |
+| CR-016 | OPEN | `creative/planning_examples.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-017 | VERIFIED | `creative/production.py:351` | Approved source-selection option implemented; no audio-generation provider. Metadata matching does not certify artistic suitability. Automatic voice/timed SFX and mixed silence/music remain unsupported and explicitly blocked. |
+| CR-018 | VERIFIED | `creative/production.py:350` | Artistic composition and intentional framing are separate checks. |
+| CR-019 | PARTIAL | `creative/production.py:182` | Plan/reference/evaluator-version binding and consumed checkpoint are verified. An authoritative analyzer configuration/mandatory inventory fingerprint is requested from Agent A; current EVALUATOR_VERSION does not identify every runtime model/policy change. |
+| CR-020 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-021 | VERIFIED | `creative/media.py:130` | HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed. |
+| CR-022 | PARTIAL | `creative/production.py:251` | Stable in-process IDs and unknown-outcome nonresubmission are tested; persisted restart journal depends on W1. |
+| CR-023 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-024 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-025 | VERIFIED | `creative/production.py:349` | Supports approved local soundtrack replacement/remix/removal. Local SFX-only repair and autonomous authorized audio selection remain separate work. Audio artistic quality not evaluated. |
+| CR-026 | PARTIAL | `creative/production.py:78` | PARTIAL: no implicit full-cut expansion; complete operation-level financial quote/admission and additional protection-region validation remain outstanding. |
+| CR-027 | PARTIAL | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
+| CR-028 | OPEN | `creative/research.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-029 | VERIFIED | `creative/research.py:22` | Approved source discovery is still bounded supplied-source collection, not autonomous discovery. |
+| CR-030 | OPEN | `creative/routes.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-031 | LIMITATION | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
+| REN-NEW-001 | OPEN | `rendering/api.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-002 | VERIFIED | `rendering/probe.py:113` | No live-model quality claim. Other renderer observations retain separate statuses. |
+| REN-NEW-003 | VERIFIED | `rendering/probe.py:102` | No live-model quality claim. Other renderer observations retain separate statuses. |
+| REN-NEW-004 | VERIFIED | `rendering/render.py:92` | No live-model quality claim. Other renderer observations retain separate statuses. |
+| REN-NEW-005 | OPEN | `rendering/render.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-006 | OPEN | `rendering/timeline.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-007 | OPEN | `rendering/timeline.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-008 | OPEN | `rendering/typography.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-009 | OPEN | `rendering/typography.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-010 | VERIFIED | `rendering/timeline.py:202` | No live-model quality claim. Other renderer observations retain separate statuses. |
+| REN-NEW-011 | VERIFIED | `rendering/qc.py:45` | No live-model quality claim. Other renderer observations retain separate statuses. |
+| REN-NEW-012 | VERIFIED | `rendering/trace.py:44` | No live-model quality claim. Other renderer observations retain separate statuses. |
+| REN-NEW-013 | OPEN | `rendering/batches/starter_briefs.jobs.json` (line unverified) | Current source anchor and applicability require verification |
+| BE-040 | VERIFIED | `backend/client.js:43` | Caller/UI must retain jobId and cursor to resume. This package does not provide durable server sessions or W6 production streaming. |
+| BE-041 | VERIFIED | `backend/client.js:50` | Caller/UI must retain jobId and cursor to resume. This package does not provide durable server sessions or W6 production streaming. |
+| BE-042 | OPEN | `backend/client.js` (line unverified) | Current source anchor and applicability require verification |
+| BE-043 | OPEN | `backend/client.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-001 | OPEN | `frontend/index.html` (line unverified) | Current source anchor and applicability require verification |
+| FE-002 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-003 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-004 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-005 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-006 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-007 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-008 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-009 | OPEN | `frontend/src/contracts.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-010 | OPEN | `frontend/src/contracts.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-011 | VERIFIED | `frontend/src/contracts.js:97` | Canonical Backend graph integration awaits Agent A W6. |
+| FE-012 | OPEN | `frontend/src/contracts.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-013 | VERIFIED | `frontend/src/contracts.js:13` | Legacy reports without explicit report IDs use candidate identity; revisions require new report IDs. |
+| FE-014 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-015 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-016 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-017 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-018 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-019 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-020 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-021 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-022 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-023 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-024 | VERIFIED | `frontend/src/editor-scene.js:101` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
+| FE-025 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-026 | VERIFIED | `frontend/src/editor-scene.js:17` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
+| FE-027 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-028 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-029 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-030 | VERIFIED | `frontend/src/editor-scene.js:83` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
+| FE-031 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-032 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-033 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-034 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-035 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-036 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-037 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-038 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-039 | PARTIAL | `frontend/src/editor-scene.js:63` | Concurrent media seek/audio synchronization still needs review; canonical Backend graph mapping awaits W6. |
+| FE-040 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-041 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-042 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-043 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-044 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-045 | VERIFIED | `frontend/scripts/editor_server.py:20` | Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs. |
+| FE-046 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-047 | VERIFIED | `frontend/scripts/editor_server.py:58` | Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs. |
+| FE-048 | VERIFIED | `frontend/scripts/editor_server.py:66` | Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs. |
+| FE-049 | VERIFIED | `frontend/scripts/editor_server.py:94` | Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs. |
+| FE-050 | PARTIAL | `frontend/scripts/editor_server.py:134` | Actual model confidence evidence and standard Backend production browser workflow remain incomplete. |
+| FE-051 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-052 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-053 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-054 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-055 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-056 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-057 | VERIFIED | `frontend/scripts/editor_server.py:229` | Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs. |
+| FE-058 | PARTIAL | `frontend/tests/browser/editor.spec.js:1` | Actual model confidence evidence and standard Backend production browser workflow remain incomplete. |
+
+## Reviewed observation evidence
+
+### AG-005 — VERIFIED
+
+Current source: `agent/planner.py:106`. Implementation commit: `03a551107ceba002cae72e624a1698eb4c0146ab`.
+- Reproduction: New deterministic regressions executed and failed before the behavior fix.
+- Root cause: Valid but weaker critic rewrites replaced the selected draft without supported comparison.
+- Implementation: Retain original unless literal production changes support a non-regressing rubric improvement.
+- Regression: `tests/test_creative_planning.py`
+- Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
+- Remaining: Advisory comparison is not empirical artistic-quality evidence.
+
+### AG-006 — PARTIAL
+
+Current source: `agent/planner.py:227`. Implementation commit: `2e3349ffd7327e2c9b5f1f2d77cb86dfa05a611e`.
+- Reproduction: At 5a3ab37, diagnostic fallback Candidate.degraded was empty; new regression failed before the fix.; A paid-classified fake planner with no cost bound is refused before transport submission and retains the skipped_budget failure and attempt ID.
+- Root cause: Fallback status was private planner metadata only, disconnected from mandatory candidate provenance gates; planner call still lacks verified route pricing.
+- Implementation: Mark template output DEGRADED_DIAGNOSTIC and propagate plan:diagnostic_grounded_fallback into Candidate.degraded; retain redacted planner blocker and shared attempt IDs. W2 gateway continues refusing unpriced paid production calls.
+- Regression: `tests/test_creative_production.py`, `tests/test_creative_planning.py`
+- Actual result: 115 offline planning/production tests passed in 7.94s.
+- Remaining: Verified planner pricing/maximum token cost and configuration interface are still required before real planning admission.
+
+### AG-007 — VERIFIED
+
+Current source: `agent/planner.py:105`. Implementation commit: `2e3349ffd7327e2c9b5f1f2d77cb86dfa05a611e`.
+- Reproduction: At 5a3ab37, diagnostic fallback Candidate.degraded was empty; new regression failed before the fix.; A paid-classified fake planner with no cost bound is refused before transport submission and retains the skipped_budget failure and attempt ID.
+- Root cause: Fallback status was private planner metadata only, disconnected from mandatory candidate provenance gates; planner call still lacks verified route pricing.
+- Implementation: Mark template output DEGRADED_DIAGNOSTIC and propagate plan:diagnostic_grounded_fallback into Candidate.degraded; retain redacted planner blocker and shared attempt IDs. W2 gateway continues refusing unpriced paid production calls.
+- Regression: `tests/test_creative_production.py`, `tests/test_creative_planning.py`
+- Actual result: 115 offline planning/production tests passed in 7.94s.
+- Remaining: Fallback remains available for diagnostic previsualization; no automatic new paid recovery attempts added.
+
+### CR-001 — VERIFIED
+
+Current source: `creative/production.py:124`. Implementation commit: `9bb293e8730af5c718a2de1e3d63c2e164fc5218`.
+- Reproduction: Six deterministic regressions failed at 708d6c2 before the fix: requirement-cache collision, absent still evidence, sampled-range trim, lost parent metadata, mixed-target instruction leak and missing typed silence.; Real overlay repair: parent and child decoded with technical QC; 144 frames each; parent and child cut hashes differ; all approved photo/audio asset IDs and hashes unchanged.
+- Root cause: Target/global instruction ambiguity, incomplete cache requirement projection and direct Candidate construction bypassed published contracts.
+- Implementation: Scope instructions to exact stage; bind cache decisions to canonical plan hash plus W2 checkpoint; preserve keyframe and motion reports; use W1 derive_child with unchanged assets and cumulative provenance.
+- Regression: `tests/test_creative_planning.py`, `tests/test_creative_production.py`, `tests/test_production_rendering.py`
+- Actual result: 237 planning/production/I-O/rendering and W1/W2 contract tests passed in 35.15s. Real repair alone passed in 11.43s.
+- Remaining: No paid model capability or artistic improvement claimed. Cache invalidation is conservative when any plan requirement changes.
+
+### CR-003 — PARTIAL
+
+Current source: `creative/media.py:24`. Implementation commit: `0b0a358d2503c2922996597c8ac2c13803052f14`.
+- Reproduction: Three new regressions failed at c3e4144 before the fix: arbitrary local result accepted, buffered media fetch used, shared process helper bypassed.; Added fault injection for interrupted/invalid JSON publication, hash-mismatched copies, worker cap, disallowed protocols and paid-classified fake local results.
+- Root cause: Creative media/process operations bypassed published W1 helpers; provider local filenames were implicitly trusted; cache writes replaced valid data directly.
+- Implementation: Consume core.modules.call, core.procs.run_bounded, core.fetch.fetch and core.fileops for capped tracked workers, streamed/hash-verified atomic files and explicit offline-only local fixture roots. Renderer FFmpeg calls now also use W1 process-tree execution and active Core stage deadlines.
+- Regression: `tests/test_creative_io.py`, `tests/test_creative_production.py`
+- Actual result: 211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension. Renderer W1 package: 98 actual/unit renderer and production-rendering tests passed in 131.08s.
+- Remaining: Production and renderer now use W1 helpers. Cancellation cannot terminate Python threads; residual work is tracked by Core. Offline reference-edit fixture preparation still performs local authored audio synthesis synchronously.
+
+### CR-004 — VERIFIED
+
+Current source: `creative/experiments/run_flower_pilot.py:111`. Implementation commit: `79bbcc8b18f4bca2b8af6be2c26584325e31584a`.
+- Reproduction: CR-005 reproduced before the fix: preparation wrote reference URIs for creative/fixtures despite writing the bytes into a different requested directory.; Actual CLI dry-run wrote six enumerated requests, requiring shared keyframes before four matched motion requests.; Offline fake transport submitted six requests through one W1 Gateway and produced two actual 336-frame, 14-second, 640x360 local cuts. Shared anchor hashes were preserved.; Public OpenAPI schemas retrieved without authentication/inference; full-response hashes recorded in creative/fixtures/provider-schema-snapshot.json.
+- Root cause: Experiment was a specification without an executable control-flow runner; reference paths assumed one machine layout; API support/pricing evidence was insufficiently bound to actual inputs.
+- Implementation: Executable dry-run/offline-only runner consumes the existing production executor, Core configuration/gateway/deadline/journal and renderer. Explicit path bases and source hashes. Paid generation arguments validated against recorded public schemas; unknown paid routes refused. Stale H3 cost removed.
+- Regression: `tests/test_creative_pilot.py`, `tests/test_creative_production.py`
+- Actual result: 251 production/planning/I-O/pilot/rendering and W1/W2 integration tests passed in 54.53s; pilot-specific 12 passed in 23.21s.
+- Remaining: No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0.
+
+### CR-005 — VERIFIED
+
+Current source: `creative/experiments/prepare_flower_pilot.py:13`. Implementation commit: `79bbcc8b18f4bca2b8af6be2c26584325e31584a`.
+- Reproduction: CR-005 reproduced before the fix: preparation wrote reference URIs for creative/fixtures despite writing the bytes into a different requested directory.; Actual CLI dry-run wrote six enumerated requests, requiring shared keyframes before four matched motion requests.; Offline fake transport submitted six requests through one W1 Gateway and produced two actual 336-frame, 14-second, 640x360 local cuts. Shared anchor hashes were preserved.; Public OpenAPI schemas retrieved without authentication/inference; full-response hashes recorded in creative/fixtures/provider-schema-snapshot.json.
+- Root cause: Experiment was a specification without an executable control-flow runner; reference paths assumed one machine layout; API support/pricing evidence was insufficiently bound to actual inputs.
+- Implementation: Executable dry-run/offline-only runner consumes the existing production executor, Core configuration/gateway/deadline/journal and renderer. Explicit path bases and source hashes. Paid generation arguments validated against recorded public schemas; unknown paid routes refused. Stale H3 cost removed.
+- Regression: `tests/test_creative_pilot.py`, `tests/test_creative_production.py`
+- Actual result: 251 production/planning/I-O/pilot/rendering and W1/W2 integration tests passed in 54.53s; pilot-specific 12 passed in 23.21s.
+- Remaining: No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0.
+
+### CR-006 — PARTIAL
+
+Current source: `creative/experiments/run_flower_pilot.py:46`. Implementation commit: `79bbcc8b18f4bca2b8af6be2c26584325e31584a`.
+- Reproduction: CR-005 reproduced before the fix: preparation wrote reference URIs for creative/fixtures despite writing the bytes into a different requested directory.; Actual CLI dry-run wrote six enumerated requests, requiring shared keyframes before four matched motion requests.; Offline fake transport submitted six requests through one W1 Gateway and produced two actual 336-frame, 14-second, 640x360 local cuts. Shared anchor hashes were preserved.; Public OpenAPI schemas retrieved without authentication/inference; full-response hashes recorded in creative/fixtures/provider-schema-snapshot.json.
+- Root cause: Experiment was a specification without an executable control-flow runner; reference paths assumed one machine layout; API support/pricing evidence was insufficiently bound to actual inputs.
+- Implementation: Executable dry-run/offline-only runner consumes the existing production executor, Core configuration/gateway/deadline/journal and renderer. Explicit path bases and source hashes. Paid generation arguments validated against recorded public schemas; unknown paid routes refused. Stale H3 cost removed.
+- Regression: `tests/test_creative_pilot.py`, `tests/test_creative_production.py`
+- Actual result: 251 production/planning/I-O/pilot/rendering and W1/W2 integration tests passed in 54.53s; pilot-specific 12 passed in 23.21s.
+- Remaining: No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0.
+
+### CR-007 — VERIFIED
+
+Current source: `creative/media.py:140`. Implementation commit: `c09da776f7e5a9aa81fa2bcbf82ad704051ffb90`.
+- Reproduction: Three new regressions failed at c3e4144 before the fix: arbitrary local result accepted, buffered media fetch used, shared process helper bypassed.; Added fault injection for interrupted/invalid JSON publication, hash-mismatched copies, worker cap, disallowed protocols and paid-classified fake local results.
+- Root cause: Creative media/process operations bypassed published W1 helpers; provider local filenames were implicitly trusted; cache writes replaced valid data directly.
+- Implementation: Consume core.modules.call, core.procs.run_bounded, core.fetch.fetch and core.fileops for capped tracked workers, streamed/hash-verified atomic files and explicit offline-only local fixture roots.
+- Regression: `tests/test_creative_io.py`, `tests/test_creative_production.py`
+- Actual result: 211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension.
+- Remaining: HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed.
+
+### CR-008 — PARTIAL
+
+Current source: `creative/media.py:105`. Implementation commit: `c09da776f7e5a9aa81fa2bcbf82ad704051ffb90`.
+- Reproduction: Three new regressions failed at c3e4144 before the fix: arbitrary local result accepted, buffered media fetch used, shared process helper bypassed.; Added fault injection for interrupted/invalid JSON publication, hash-mismatched copies, worker cap, disallowed protocols and paid-classified fake local results.
+- Root cause: Creative media/process operations bypassed published W1 helpers; provider local filenames were implicitly trusted; cache writes replaced valid data directly.
+- Implementation: Consume core.modules.call, core.procs.run_bounded, core.fetch.fetch and core.fileops for capped tracked workers, streamed/hash-verified atomic files and explicit offline-only local fixture roots.
+- Regression: `tests/test_creative_io.py`, `tests/test_creative_production.py`
+- Actual result: 211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension.
+- Remaining: Renderer process-tree helper adaptation remains outstanding; small synchronous cache reads remain.
+
+### CR-009 — VERIFIED
+
+Current source: `creative/media.py:140`. Implementation commit: `c09da776f7e5a9aa81fa2bcbf82ad704051ffb90`.
+- Reproduction: Three new regressions failed at c3e4144 before the fix: arbitrary local result accepted, buffered media fetch used, shared process helper bypassed.; Added fault injection for interrupted/invalid JSON publication, hash-mismatched copies, worker cap, disallowed protocols and paid-classified fake local results.
+- Root cause: Creative media/process operations bypassed published W1 helpers; provider local filenames were implicitly trusted; cache writes replaced valid data directly.
+- Implementation: Consume core.modules.call, core.procs.run_bounded, core.fetch.fetch and core.fileops for capped tracked workers, streamed/hash-verified atomic files and explicit offline-only local fixture roots.
+- Regression: `tests/test_creative_io.py`, `tests/test_creative_production.py`
+- Actual result: 211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension.
+- Remaining: HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed.
+
+### CR-013 — PARTIAL
+
+Current source: `creative/experiments/run_flower_pilot.py:111`. Implementation commit: `79bbcc8b18f4bca2b8af6be2c26584325e31584a`.
+- Reproduction: CR-005 reproduced before the fix: preparation wrote reference URIs for creative/fixtures despite writing the bytes into a different requested directory.; Actual CLI dry-run wrote six enumerated requests, requiring shared keyframes before four matched motion requests.; Offline fake transport submitted six requests through one W1 Gateway and produced two actual 336-frame, 14-second, 640x360 local cuts. Shared anchor hashes were preserved.; Public OpenAPI schemas retrieved without authentication/inference; full-response hashes recorded in creative/fixtures/provider-schema-snapshot.json.
+- Root cause: Experiment was a specification without an executable control-flow runner; reference paths assumed one machine layout; API support/pricing evidence was insufficiently bound to actual inputs.
+- Implementation: Executable dry-run/offline-only runner consumes the existing production executor, Core configuration/gateway/deadline/journal and renderer. Explicit path bases and source hashes. Paid generation arguments validated against recorded public schemas; unknown paid routes refused. Stale H3 cost removed.
+- Regression: `tests/test_creative_pilot.py`, `tests/test_creative_production.py`
+- Actual result: 251 production/planning/I-O/pilot/rendering and W1/W2 integration tests passed in 54.53s; pilot-specific 12 passed in 23.21s.
+- Remaining: No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0.
+
+### CR-015 — VERIFIED
+
+Current source: `creative/planning.py:333`. Implementation commit: `03a551107ceba002cae72e624a1698eb4c0146ab`.
+- Reproduction: New deterministic regressions executed and failed before the behavior fix.
+- Root cause: Private cached instructions could diverge from reconstructed selected concept.
+- Implementation: Rebuild instructions and preflight complete private shot specifications against the grounded concept.
+- Regression: `tests/test_creative_planning.py`
+- Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
+- Remaining: Real generated visual quality remains unmeasured.
+
+### CR-017 — VERIFIED
+
+Current source: `creative/production.py:351`. Implementation commit: `c166a3f9f3eae5ba600602b164eca49c10288b02`.
+- Reproduction: Five corrected deterministic regressions failed before integration: catalog ignored and missing/unapproved/restricted/changed music did not block generation. An earlier inconsistent fixture failed preflight and was corrected before counting reproduction evidence.
+- Root cause: Production only consumed plan.production_audio; no approved source selection ran for declared music intent.
+- Implementation: Bounded provenance/rights/hash-backed local music catalog through existing SLON_CREATIVE_CONFIG. Deterministic intent-tag selection with stable IDs, pre-generation decode/duration check, recorded source choice; visual repair reuses parent selection. Required unavailable music blocks; intentional silence remains intentional.
+- Regression: `tests/test_creative_production.py`, `tests/test_production_rendering.py`
+- Actual result: 84 passed in 42.84s (production and real renderer); added short-source guard then 8 focused passed / 62 deselected in 0.84s. Zero failures/skips.
+- Remaining: Approved source-selection option implemented; no audio-generation provider. Metadata matching does not certify artistic suitability. Automatic voice/timed SFX and mixed silence/music remain unsupported and explicitly blocked.
+
+### CR-018 — VERIFIED
+
+Current source: `creative/production.py:350`. Implementation commit: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`.
+- Reproduction: At W0, the old always-landscape behavior is not reproduced; prior production commit already derives dimensions from aspect.; Actual default landscape, portrait and square renders verified, each six seconds and 144 frames.
+- Root cause: Audit source describes behavior superseded by ac69a8f; actual media regression coverage was missing.
+- Implementation: Retain aspect-aware production code; add real-media default-format coverage.
+- Regression: `tests/test_production_rendering.py::test_cr_018_default_production_format_is_verified_on_real_media`
+- Actual result: 3 aspect cases passed in the 189-test owned suite
+- Remaining: Artistic composition and intentional framing are separate checks.
+
+### CR-019 — PARTIAL
+
+Current source: `creative/production.py:182`. Implementation commit: `9bb293e8730af5c718a2de1e3d63c2e164fc5218`.
+- Reproduction: Six deterministic regressions failed at 708d6c2 before the fix: requirement-cache collision, absent still evidence, sampled-range trim, lost parent metadata, mixed-target instruction leak and missing typed silence.; Real overlay repair: parent and child decoded with technical QC; 144 frames each; parent and child cut hashes differ; all approved photo/audio asset IDs and hashes unchanged.
+- Root cause: Target/global instruction ambiguity, incomplete cache requirement projection and direct Candidate construction bypassed published contracts.
+- Implementation: Scope instructions to exact stage; bind cache decisions to canonical plan hash plus W2 checkpoint; preserve keyframe and motion reports; use W1 derive_child with unchanged assets and cumulative provenance. Cache binding updated to exact consumed A checkpoint 91f54db after the latest Core policy changes.
+- Regression: `tests/test_creative_planning.py`, `tests/test_creative_production.py`, `tests/test_production_rendering.py`
+- Actual result: 237 planning/production/I-O/rendering and W1/W2 contract tests passed in 35.15s. Real repair alone passed in 11.43s.
+- Remaining: Plan/reference/evaluator-version binding and consumed checkpoint are verified. An authoritative analyzer configuration/mandatory inventory fingerprint is requested from Agent A; current EVALUATOR_VERSION does not identify every runtime model/policy change.
+
+### CR-021 — VERIFIED
+
+Current source: `creative/media.py:130`. Implementation commit: `c09da776f7e5a9aa81fa2bcbf82ad704051ffb90`.
+- Reproduction: Three new regressions failed at c3e4144 before the fix: arbitrary local result accepted, buffered media fetch used, shared process helper bypassed.; Added fault injection for interrupted/invalid JSON publication, hash-mismatched copies, worker cap, disallowed protocols and paid-classified fake local results.
+- Root cause: Creative media/process operations bypassed published W1 helpers; provider local filenames were implicitly trusted; cache writes replaced valid data directly.
+- Implementation: Consume core.modules.call, core.procs.run_bounded, core.fetch.fetch and core.fileops for capped tracked workers, streamed/hash-verified atomic files and explicit offline-only local fixture roots.
+- Regression: `tests/test_creative_io.py`, `tests/test_creative_production.py`
+- Actual result: 211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension.
+- Remaining: HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed.
+
+### CR-022 — PARTIAL
+
+Current source: `creative/production.py:251`. Implementation commit: `ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945`.
+- Reproduction: Reviewed current source and existing regression suite at ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945
+- Root cause: Part of the baseline observation was addressed after the recorded audit head; remaining behavior still needs the new contract/runner.
+- Implementation: Existing ac69a8f behavior retained; no closure claimed.
+- Regression: `tests/test_creative_production.py`
+- Actual result: 50 production tests passed within the 175-test W0 suite
+- Remaining: Stable in-process IDs and unknown-outcome nonresubmission are tested; persisted restart journal depends on W1.
+
+### CR-025 — VERIFIED
+
+Current source: `creative/production.py:349`. Implementation commit: `67ec17a5af9a2c9356ee0ddcc9d51b3d3559a96c`.
+- Reproduction: At parent 37dc004 production rejects every audio repair; renderer has no preserve_video_from argument. Deterministic regressions reproduced both before implementation.; Real local replacement and remix: 144 frames / 6 seconds, parent and child encoded-video stream hashes identical, parent snapshots and unrelated source hashes unchanged.
+- Root cause: Audio repair had no executable operation; the visual production path rejected audio targets.
+- Implementation: Typed all-shot audio scope routes to existing renderer audio mixer/loudness/QC with hash-bound parent timeline and video-packet copy. Immutable child records replacement/remix and preserves visual sources. Visual changes and parent-output aliases are rejected.
+- Regression: `tests/test_creative_production.py`, `tests/test_production_rendering.py`
+- Actual result: 241 passed in 188.84s; 0 failed/skipped/deselected. Includes real replacement, remix, silence removal, visual-change/hash/alias rejection and source preservation.
+- Remaining: Supports approved local soundtrack replacement/remix/removal. Local SFX-only repair and autonomous authorized audio selection remain separate work. Audio artistic quality not evaluated.
+
+### CR-026 — PARTIAL
+
+Current source: `creative/production.py:78`. Implementation commit: `67ec17a5af9a2c9356ee0ddcc9d51b3d3559a96c`.
+- Reproduction: Six deterministic regressions failed at 708d6c2 before the fix: requirement-cache collision, absent still evidence, sampled-range trim, lost parent metadata, mixed-target instruction leak and missing typed silence.; Real overlay repair: parent and child decoded with technical QC; 144 frames each; parent and child cut hashes differ; all approved photo/audio asset IDs and hashes unchanged.
+- Root cause: Target/global instruction ambiguity, incomplete cache requirement projection and direct Candidate construction bypassed published contracts.
+- Implementation: Scope instructions to exact stage; bind cache decisions to canonical plan hash plus W2 checkpoint; preserve keyframe and motion reports; use W1 derive_child with unchanged assets and cumulative provenance. Full-cut now requires typed explicit flag and nonempty reason. Protected brief facts/reference identity stay locked; unrequested global visual-intent changes are rejected.
+- Regression: `tests/test_creative_planning.py`, `tests/test_creative_production.py`, `tests/test_production_rendering.py`
+- Actual result: 241 passed in 188.84s; explicit full-cut flag/reason and protected facts regressions included.
+- Remaining: PARTIAL: no implicit full-cut expansion; complete operation-level financial quote/admission and additional protection-region validation remain outstanding.
+
+### CR-027 — PARTIAL
+
+Current source: `creative/experiments/run_flower_pilot.py:111`. Implementation commit: `79bbcc8b18f4bca2b8af6be2c26584325e31584a`.
+- Reproduction: CR-005 reproduced before the fix: preparation wrote reference URIs for creative/fixtures despite writing the bytes into a different requested directory.; Actual CLI dry-run wrote six enumerated requests, requiring shared keyframes before four matched motion requests.; Offline fake transport submitted six requests through one W1 Gateway and produced two actual 336-frame, 14-second, 640x360 local cuts. Shared anchor hashes were preserved.; Public OpenAPI schemas retrieved without authentication/inference; full-response hashes recorded in creative/fixtures/provider-schema-snapshot.json.
+- Root cause: Experiment was a specification without an executable control-flow runner; reference paths assumed one machine layout; API support/pricing evidence was insufficiently bound to actual inputs.
+- Implementation: Executable dry-run/offline-only runner consumes the existing production executor, Core configuration/gateway/deadline/journal and renderer. Explicit path bases and source hashes. Paid generation arguments validated against recorded public schemas; unknown paid routes refused. Stale H3 cost removed.
+- Regression: `tests/test_creative_pilot.py`, `tests/test_creative_production.py`
+- Actual result: 251 production/planning/I-O/pilot/rendering and W1/W2 integration tests passed in 54.53s; pilot-specific 12 passed in 23.21s.
+- Remaining: No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0.
+
+### CR-029 — VERIFIED
+
+Current source: `creative/research.py:22`. Implementation commit: `03a551107ceba002cae72e624a1698eb4c0146ab`.
+- Reproduction: New deterministic regressions executed and failed before the behavior fix.
+- Root cause: Inline supplied-source text lacked hash verification.
+- Implementation: Require normalized UTF-8 text hashes; retain raw remote snapshot provenance before deterministic extraction.
+- Regression: `tests/test_creative_production.py`
+- Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
+- Remaining: Approved source discovery is still bounded supplied-source collection, not autonomous discovery.
+
+### CR-031 — LIMITATION
+
+Current source: `creative/experiments/run_flower_pilot.py:111`. Implementation commit: `79bbcc8b18f4bca2b8af6be2c26584325e31584a`.
+- Reproduction: CR-005 reproduced before the fix: preparation wrote reference URIs for creative/fixtures despite writing the bytes into a different requested directory.; Actual CLI dry-run wrote six enumerated requests, requiring shared keyframes before four matched motion requests.; Offline fake transport submitted six requests through one W1 Gateway and produced two actual 336-frame, 14-second, 640x360 local cuts. Shared anchor hashes were preserved.; Public OpenAPI schemas retrieved without authentication/inference; full-response hashes recorded in creative/fixtures/provider-schema-snapshot.json.
+- Root cause: Experiment was a specification without an executable control-flow runner; reference paths assumed one machine layout; API support/pricing evidence was insufficiently bound to actual inputs.
+- Implementation: Executable dry-run/offline-only runner consumes the existing production executor, Core configuration/gateway/deadline/journal and renderer. Explicit path bases and source hashes. Paid generation arguments validated against recorded public schemas; unknown paid routes refused. Stale H3 cost removed.
+- Regression: `tests/test_creative_pilot.py`, `tests/test_creative_production.py`
+- Actual result: 251 production/planning/I-O/pilot/rendering and W1/W2 integration tests passed in 54.53s; pilot-specific 12 passed in 23.21s.
+- Remaining: No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0.
+
+### REN-NEW-002 — VERIFIED
+
+Current source: `rendering/probe.py:113`. Implementation commit: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`.
+- Reproduction: Nine deterministic pre-fix cases failed across these six IDs at source ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945; docs/recovery/agent_b_evidence/W0_RENDERER.json
+- Root cause: Container duration was preferred even when audio outlasted the video stream.
+- Implementation: Prefer actual video duration, stream duration ticks, then reliable frame-count/rate evidence; do not borrow audio length.
+- Regression: `rendering/tests/test_recovery.py`
+- Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s
+- Remaining: No live-model quality claim. Other renderer observations retain separate statuses.
+
+### REN-NEW-003 — VERIFIED
+
+Current source: `rendering/probe.py:102`. Implementation commit: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`.
+- Reproduction: Nine deterministic pre-fix cases failed across these six IDs at source ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945; docs/recovery/agent_b_evidence/W0_RENDERER.json
+- Root cause: Missing frame count was replaced by zero before still classification.
+- Implementation: Unknown stays None; image container or an observed one-frame still codec is needed.
+- Regression: `rendering/tests/test_recovery.py`
+- Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s
+- Remaining: No live-model quality claim. Other renderer observations retain separate statuses.
+
+### REN-NEW-004 — VERIFIED
+
+Current source: `rendering/render.py:92`. Implementation commit: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`.
+- Reproduction: Nine deterministic pre-fix cases failed across these six IDs at source ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945; docs/recovery/agent_b_evidence/W0_RENDERER.json
+- Root cause: Encoder unconditionally added two cloned frames beyond the declared freeze tail.
+- Implementation: Emit tpad only for the exact declared nonzero freeze tail; strict short video remains blocked.
+- Regression: `rendering/tests/test_recovery.py`
+- Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s
+- Remaining: No live-model quality claim. Other renderer observations retain separate statuses.
+
+### REN-NEW-010 — VERIFIED
+
+Current source: `rendering/timeline.py:202`. Implementation commit: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`.
+- Reproduction: Nine deterministic pre-fix cases failed across these six IDs at source ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945; docs/recovery/agent_b_evidence/W0_RENDERER.json
+- Root cause: Independent shot rounding accumulated duration error: ten 0.15s shots at 24fps became 40 instead of 36 frames.
+- Implementation: Quantize cumulative boundaries and absolute overlay times to the same frame grid.
+- Regression: `rendering/tests/test_recovery.py`
+- Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s
+- Remaining: No live-model quality claim. Other renderer observations retain separate statuses.
+
+### REN-NEW-011 — VERIFIED
+
+Current source: `rendering/qc.py:45`. Implementation commit: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`.
+- Reproduction: Nine deterministic pre-fix cases failed across these six IDs at source ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945; docs/recovery/agent_b_evidence/W0_RENDERER.json
+- Root cause: Signal output was parsed without checking FFmpeg exit status or complete audio measurement output.
+- Implementation: Reject failed or incomplete signal measurement before returning QC evidence.
+- Regression: `rendering/tests/test_recovery.py`
+- Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s
+- Remaining: No live-model quality claim. Other renderer observations retain separate statuses.
+
+### REN-NEW-012 — VERIFIED
+
+Current source: `rendering/trace.py:44`. Implementation commit: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`.
+- Reproduction: Nine deterministic pre-fix cases failed across these six IDs at source ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945; docs/recovery/agent_b_evidence/W0_RENDERER.json
+- Root cause: A truthiness check interpreted timeout zero as no deadline; nonfinite values were accepted.
+- Implementation: Distinguish None from zero, reject nonfinite/negative values, and refuse exhausted operation allowance.
+- Regression: `rendering/tests/test_recovery.py`
+- Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s Shared Core deadline/process-tree integration: 98 passed in 131.08s.
+- Remaining: No live-model quality claim. Other renderer observations retain separate statuses.
+
+### BE-040 — VERIFIED
+
+Current source: `backend/client.js:43`. Implementation commit: `1149cd480e2ea74400de9eb1e60c69ef40ded323`.
+- Reproduction: Four new deterministic fake-fetch regressions failed at c5c63ca: ignored wait deadline, ignored resume cursor, swallowed cancel error and unbounded request.
+- Root cause: Unbounded polling/request lifecycle, local cursor reset to zero and a catch that discarded cancellation errors.
+- Implementation: Bounded HTTP and absolute polling allowances, abortable polling delay, validated resume cursor, recoverable job/cursor errors and independently bounded cancellation outcomes. Acknowledgement remains remoteState=NOT_VERIFIED.
+- Regression: `backend/tests/client.test.mjs`
+- Actual result: 33 Node client/editor contract/state tests passed; 9 are client tests.
+- Remaining: Caller/UI must retain jobId and cursor to resume. This package does not provide durable server sessions or W6 production streaming.
+
+### BE-041 — VERIFIED
+
+Current source: `backend/client.js:50`. Implementation commit: `1149cd480e2ea74400de9eb1e60c69ef40ded323`.
+- Reproduction: Four new deterministic fake-fetch regressions failed at c5c63ca: ignored wait deadline, ignored resume cursor, swallowed cancel error and unbounded request.
+- Root cause: Unbounded polling/request lifecycle, local cursor reset to zero and a catch that discarded cancellation errors.
+- Implementation: Bounded HTTP and absolute polling allowances, abortable polling delay, validated resume cursor, recoverable job/cursor errors and independently bounded cancellation outcomes. Acknowledgement remains remoteState=NOT_VERIFIED.
+- Regression: `backend/tests/client.test.mjs`
+- Actual result: 33 Node client/editor contract/state tests passed; 9 are client tests.
+- Remaining: Caller/UI must retain jobId and cursor to resume. This package does not provide durable server sessions or W6 production streaming.
+
+### FE-011 — VERIFIED
+
+Current source: `frontend/src/contracts.js:97`. Implementation commit: `f60a0e726c991cfed1cc9be60dee5e855d8555b0`.
+- Reproduction: New deterministic regressions executed and failed before the behavior fix.
+- Root cause: Nonfinite, zero-denominator and unbounded frame rates entered imported timelines.
+- Implementation: Validate finite rational or numeric frame rates from 1 through 120.
+- Regression: `frontend/tests/contracts.test.mjs`
+- Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
+- Remaining: Canonical Backend graph integration awaits Agent A W6.
+
+### FE-013 — VERIFIED
+
+Current source: `frontend/src/contracts.js:13`. Implementation commit: `f60a0e726c991cfed1cc9be60dee5e855d8555b0`.
+- Reproduction: New deterministic regressions executed and failed before the behavior fix.
+- Root cause: Duplicate identified artifacts silently replaced immutable evidence and shared caller objects.
+- Implementation: Snapshot and deep-freeze imports; reject conflicting same-ID content atomically; preserve explicit report revisions.
+- Regression: `frontend/tests/contracts.test.mjs`
+- Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
+- Remaining: Legacy reports without explicit report IDs use candidate identity; revisions require new report IDs.
+
+### FE-024 — VERIFIED
+
+Current source: `frontend/src/editor-scene.js:101`. Implementation commit: `adac972e52e511a492fdf34f3d624ebd801c8e7e`.
+- Reproduction: Pre-fix deterministic regressions reproduced mask clamping, retained rejected image promises, cache growth, leaked canvas save state and an old async frame painting over a new playhead.; The first canvas-error fixture lacked pause(); corrected the fixture and independently reproduced leaked save depth before changing production behavior.
+- Root cause: Mask indexes were clamped, caches had no eviction, context restore was not in finally and asynchronous draws lacked generation guards.
+- Implementation: Exact available source-time masks only; bounded count/estimated decoded-byte LRU caches with failed-promise eviction; load asynchronously before canvas save and restore in finally; abandon stale draws before painting.
+- Regression: `frontend/tests/editor-scene.test.mjs`, `frontend/tests/browser/editor.spec.js`
+- Actual result: 40 Node client/editor tests passed; exact adac972 browser suite 10 passed in 34.7s.
+- Remaining: Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008.
+
+### FE-026 — VERIFIED
+
+Current source: `frontend/src/editor-scene.js:17`. Implementation commit: `adac972e52e511a492fdf34f3d624ebd801c8e7e`.
+- Reproduction: Pre-fix deterministic regressions reproduced mask clamping, retained rejected image promises, cache growth, leaked canvas save state and an old async frame painting over a new playhead.; The first canvas-error fixture lacked pause(); corrected the fixture and independently reproduced leaked save depth before changing production behavior.
+- Root cause: Mask indexes were clamped, caches had no eviction, context restore was not in finally and asynchronous draws lacked generation guards.
+- Implementation: Exact available source-time masks only; bounded count/estimated decoded-byte LRU caches with failed-promise eviction; load asynchronously before canvas save and restore in finally; abandon stale draws before painting.
+- Regression: `frontend/tests/editor-scene.test.mjs`, `frontend/tests/browser/editor.spec.js`
+- Actual result: 40 Node client/editor tests passed; exact adac972 browser suite 10 passed in 34.7s.
+- Remaining: Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008.
+
+### FE-030 — VERIFIED
+
+Current source: `frontend/src/editor-scene.js:83`. Implementation commit: `adac972e52e511a492fdf34f3d624ebd801c8e7e`.
+- Reproduction: Pre-fix deterministic regressions reproduced mask clamping, retained rejected image promises, cache growth, leaked canvas save state and an old async frame painting over a new playhead.; The first canvas-error fixture lacked pause(); corrected the fixture and independently reproduced leaked save depth before changing production behavior.
+- Root cause: Mask indexes were clamped, caches had no eviction, context restore was not in finally and asynchronous draws lacked generation guards.
+- Implementation: Exact available source-time masks only; bounded count/estimated decoded-byte LRU caches with failed-promise eviction; load asynchronously before canvas save and restore in finally; abandon stale draws before painting.
+- Regression: `frontend/tests/editor-scene.test.mjs`, `frontend/tests/browser/editor.spec.js`
+- Actual result: 40 Node client/editor tests passed; exact adac972 browser suite 10 passed in 34.7s.
+- Remaining: Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008.
+
+### FE-039 — PARTIAL
+
+Current source: `frontend/src/editor-scene.js:63`. Implementation commit: `adac972e52e511a492fdf34f3d624ebd801c8e7e`.
+- Reproduction: Pre-fix deterministic regressions reproduced mask clamping, retained rejected image promises, cache growth, leaked canvas save state and an old async frame painting over a new playhead.; The first canvas-error fixture lacked pause(); corrected the fixture and independently reproduced leaked save depth before changing production behavior.
+- Root cause: Mask indexes were clamped, caches had no eviction, context restore was not in finally and asynchronous draws lacked generation guards.
+- Implementation: Exact available source-time masks only; bounded count/estimated decoded-byte LRU caches with failed-promise eviction; load asynchronously before canvas save and restore in finally; abandon stale draws before painting.
+- Regression: `frontend/tests/editor-scene.test.mjs`, `frontend/tests/browser/editor.spec.js`
+- Actual result: 40 Node client/editor tests passed; exact adac972 browser suite 10 passed in 34.7s.
+- Remaining: Concurrent media seek/audio synchronization still needs review; canonical Backend graph mapping awaits W6.
+
+### FE-045 — VERIFIED
+
+Current source: `frontend/scripts/editor_server.py:20`. Implementation commit: `b05568c396c0b62d072bb0106bdb444dbc607192`.
+- Reproduction: Six offline regressions failed before implementation: remote semantic module path, unbounded probe/estimated frame count, allocation before NPY header checks and three unauthorized GET cases.; Oversized NPY loading was mocked to raise before allocation in the reproduction; no heavy allocation attempted.; Actual tiny video/NPY fixtures verified W4 serialization binding and refusal of tampered source bytes.
+- Root cause: Legacy adapter bypassed current checkout/contracts, used check_output without a probe deadline, estimated frame counts, loaded untrusted NPY before size checks and applied origin checks only to POST.
+- Implementation: Import current assembled modules; bounded Core process/renderer probe with decoded frame count and video-stream duration; validate NPY header/dtype/size before memory mapping; persist via W4 serialize_layers(source=...); enforce identical local request policy for GET/POST.
+- Regression: `frontend/tests/test_editor_server.py`, `frontend/tests/browser/editor.spec.js`
+- Actual result: 7 adapter tests passed in 2.13s. Exact 53d99b1: 11 real Edge browser tests passed in 33.1s. W6 integration 9424683: 136 offline tests passed in 8.75s.
+- Remaining: Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs.
+
+### FE-047 — VERIFIED
+
+Current source: `frontend/scripts/editor_server.py:58`. Implementation commit: `b05568c396c0b62d072bb0106bdb444dbc607192`.
+- Reproduction: Six offline regressions failed before implementation: remote semantic module path, unbounded probe/estimated frame count, allocation before NPY header checks and three unauthorized GET cases.; Oversized NPY loading was mocked to raise before allocation in the reproduction; no heavy allocation attempted.; Actual tiny video/NPY fixtures verified W4 serialization binding and refusal of tampered source bytes.
+- Root cause: Legacy adapter bypassed current checkout/contracts, used check_output without a probe deadline, estimated frame counts, loaded untrusted NPY before size checks and applied origin checks only to POST.
+- Implementation: Import current assembled modules; bounded Core process/renderer probe with decoded frame count and video-stream duration; validate NPY header/dtype/size before memory mapping; persist via W4 serialize_layers(source=...); enforce identical local request policy for GET/POST.
+- Regression: `frontend/tests/test_editor_server.py`, `frontend/tests/browser/editor.spec.js`
+- Actual result: 7 adapter tests passed in 2.13s. Exact 53d99b1: 11 real Edge browser tests passed in 33.1s. W6 integration 9424683: 136 offline tests passed in 8.75s.
+- Remaining: Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs.
+
+### FE-048 — VERIFIED
+
+Current source: `frontend/scripts/editor_server.py:66`. Implementation commit: `b05568c396c0b62d072bb0106bdb444dbc607192`.
+- Reproduction: Six offline regressions failed before implementation: remote semantic module path, unbounded probe/estimated frame count, allocation before NPY header checks and three unauthorized GET cases.; Oversized NPY loading was mocked to raise before allocation in the reproduction; no heavy allocation attempted.; Actual tiny video/NPY fixtures verified W4 serialization binding and refusal of tampered source bytes.
+- Root cause: Legacy adapter bypassed current checkout/contracts, used check_output without a probe deadline, estimated frame counts, loaded untrusted NPY before size checks and applied origin checks only to POST.
+- Implementation: Import current assembled modules; bounded Core process/renderer probe with decoded frame count and video-stream duration; validate NPY header/dtype/size before memory mapping; persist via W4 serialize_layers(source=...); enforce identical local request policy for GET/POST.
+- Regression: `frontend/tests/test_editor_server.py`, `frontend/tests/browser/editor.spec.js`
+- Actual result: 7 adapter tests passed in 2.13s. Exact 53d99b1: 11 real Edge browser tests passed in 33.1s. W6 integration 9424683: 136 offline tests passed in 8.75s.
+- Remaining: Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs.
+
+### FE-049 — VERIFIED
+
+Current source: `frontend/scripts/editor_server.py:94`. Implementation commit: `b05568c396c0b62d072bb0106bdb444dbc607192`.
+- Reproduction: Six offline regressions failed before implementation: remote semantic module path, unbounded probe/estimated frame count, allocation before NPY header checks and three unauthorized GET cases.; Oversized NPY loading was mocked to raise before allocation in the reproduction; no heavy allocation attempted.; Actual tiny video/NPY fixtures verified W4 serialization binding and refusal of tampered source bytes.
+- Root cause: Legacy adapter bypassed current checkout/contracts, used check_output without a probe deadline, estimated frame counts, loaded untrusted NPY before size checks and applied origin checks only to POST.
+- Implementation: Import current assembled modules; bounded Core process/renderer probe with decoded frame count and video-stream duration; validate NPY header/dtype/size before memory mapping; persist via W4 serialize_layers(source=...); enforce identical local request policy for GET/POST.
+- Regression: `frontend/tests/test_editor_server.py`, `frontend/tests/browser/editor.spec.js`
+- Actual result: 7 adapter tests passed in 2.13s. Exact 53d99b1: 11 real Edge browser tests passed in 33.1s. W6 integration 9424683: 136 offline tests passed in 8.75s.
+- Remaining: Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs.
+
+### FE-050 — PARTIAL
+
+Current source: `frontend/scripts/editor_server.py:134`. Implementation commit: `b05568c396c0b62d072bb0106bdb444dbc607192`.
+- Reproduction: Current local browser/adapter tests use actual source-bound mask fixtures, not live segmentation or identity judgements.
+- Root cause: Historical snapshot code and tests did not establish current assembled production integration or model tracking confidence.
+- Implementation: Current-checkout tests and W4 bindings now run; public tracking_verification explicitly remains NOT_VERIFIED for supplied mask geometry. Removed machine-specific Python import paths from browser tests.
+- Regression: `frontend/tests/test_editor_server.py`, `frontend/tests/browser/editor.spec.js`
+- Actual result: 11 real local browser tests passed at 53d99b1; no live segmentation/provider quality result claimed.
+- Remaining: Actual model confidence evidence and standard Backend production browser workflow remain incomplete.
+
+### FE-057 — VERIFIED
+
+Current source: `frontend/scripts/editor_server.py:229`. Implementation commit: `b05568c396c0b62d072bb0106bdb444dbc607192`.
+- Reproduction: Six offline regressions failed before implementation: remote semantic module path, unbounded probe/estimated frame count, allocation before NPY header checks and three unauthorized GET cases.; Oversized NPY loading was mocked to raise before allocation in the reproduction; no heavy allocation attempted.; Actual tiny video/NPY fixtures verified W4 serialization binding and refusal of tampered source bytes.
+- Root cause: Legacy adapter bypassed current checkout/contracts, used check_output without a probe deadline, estimated frame counts, loaded untrusted NPY before size checks and applied origin checks only to POST.
+- Implementation: Import current assembled modules; bounded Core process/renderer probe with decoded frame count and video-stream duration; validate NPY header/dtype/size before memory mapping; persist via W4 serialize_layers(source=...); enforce identical local request policy for GET/POST.
+- Regression: `frontend/tests/test_editor_server.py`, `frontend/tests/browser/editor.spec.js`
+- Actual result: 7 adapter tests passed in 2.13s. Exact 53d99b1: 11 real Edge browser tests passed in 33.1s. W6 integration 9424683: 136 offline tests passed in 8.75s.
+- Remaining: Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs.
+
+### FE-058 — PARTIAL
+
+Current source: `frontend/tests/browser/editor.spec.js:1`. Implementation commit: `b05568c396c0b62d072bb0106bdb444dbc607192`.
+- Reproduction: Current local browser/adapter tests use actual source-bound mask fixtures, not live segmentation or identity judgements.
+- Root cause: Historical snapshot code and tests did not establish current assembled production integration or model tracking confidence.
+- Implementation: Current-checkout tests and W4 bindings now run; public tracking_verification explicitly remains NOT_VERIFIED for supplied mask geometry. Removed machine-specific Python import paths from browser tests.
+- Regression: `frontend/tests/test_editor_server.py`, `frontend/tests/browser/editor.spec.js`
+- Actual result: 11 real local browser tests passed at 53d99b1; no live segmentation/provider quality result claimed.
+- Remaining: Actual model confidence evidence and standard Backend production browser workflow remain incomplete.
+
+## Additional findings (original 110 IDs unchanged)
+
+### B-NEW-001 — VERIFIED
+
+Current source: `creative/production.py:137`. Commit: `9bb293e8730af5c718a2de1e3d63c2e164fc5218`.
+- Root cause: A sampled CheckResult.time_s was treated as a complete action interval and could authorize trimming away the actual action.
+- Implementation: Only explicit observed.action_range_s can authorize a crop; require subject and camera ranges when both are mandatory. No crop preserves the entire original interval.
+- Regression: `tests/test_creative_production.py::test_cr_complete_action_cannot_be_inferred_from_sampled_time_range`
+- Actual result: Reproduced before fix; passed after fix in 237-test checkpoint.
+- Remaining: Agent A must supply verified complete action ranges for real crops; sampled-frame judgements remain insufficient.
+
+### B-NEW-002 — VERIFIED
+
+Current source: `creative/routes.py:38`. Commit: `79bbcc8b18f4bca2b8af6be2c26584325e31584a`.
+- Root cause: Stored H3 Max 768P five-second cost bound was $0.15. Public fal guidance inspected 2026-12-01 lists $0.08 per output second, contradicting the old $0.03/second assumption. Actual account billing was not executed or measured.
+- Implementation: Remove the stale numeric admission bound from the route/spec. Retain unknown total exposure and $0 authorization; Core W2 refuses the unpriced production request.
+- Regression: `tests/test_creative_pilot.py::test_stale_h3_price_cannot_authorize_production`
+- Actual result: Passed within the 251-test checkpoint. Source: https://fal.ai/learn/tools/how-to-generate-ai-videos-with-an-api (updated 2026-10-18, inspected 2026-12-01).
+- Remaining: Verified account-specific maximum charges including possible output overrun and evaluation remain unavailable.
+

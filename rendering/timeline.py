@@ -181,6 +181,7 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
 
     clips = []
     cursor = 0
+    requested_cursor = Fraction(0)
     seen = set()
     for idx, shot in enumerate(shots):
         if not isinstance(shot, dict):
@@ -198,7 +199,9 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
         if dur_s is None or dur_s <= 0:
             problems.append(f"shot {sid!r}: duration_s must be > 0")
             continue
-        dur = seconds_to_ticks(dur_s, fps)
+        requested_start = requested_cursor
+        requested_cursor += dur_s
+        dur = seconds_to_ticks(requested_cursor, fps) - cursor
         if dur < 1:
             problems.append(f"shot {sid!r}: duration_s {fmt_decimal(dur_s)} is shorter than one frame")
             continue
@@ -221,10 +224,15 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
             if not copy or begin is None or end is None or not 0 <= begin < end <= dur_s or scale is None or not Fraction(1,2) <= scale <= 2 or y is None or not Fraction(1,10) <= y <= Fraction(9,10):
                 problems.append(f'shot {sid!r}: invalid overlay text, timing, size or placement')
                 continue
+            layer_start=max(cursor,seconds_to_ticks(requested_start+begin,fps))
+            layer_end=min(cursor+dur,seconds_to_ticks(requested_start+end,fps))
+            if layer_end <= layer_start:
+                problems.append(f'shot {sid!r}: overlay interval is shorter than one output frame')
+                continue
             text_items.append({'id': f't{len(text_items):03d}', 'clip_index': len(clips), 'shot_id': sid,
                 'role': 'end_card' if shot.get('end_card') else 'caption', 'text': copy, 'position': 'center',
                 'size_scale': float(scale), 'y_fraction': float(y),
-                'start_tick': cursor + seconds_to_ticks(begin, fps), 'end_tick': cursor + seconds_to_ticks(end, fps)})
+                'start_tick': layer_start, 'end_tick': layer_end})
         if shot.get("end_card"):
             bg = shot.get("background", background)
             if typography is None:
@@ -517,6 +525,12 @@ def canonical_json(obj) -> str:
 def timeline_id(timeline: dict) -> str:
     digest = hashlib.sha256(canonical_json(_for_id(timeline)).encode("utf-8")).hexdigest()
     return f"tl_{digest[:20]}"
+
+
+def visual_timeline_id(timeline: dict) -> str:
+    """Canonical visual intent for audio-only stream copying; source paths are excluded as in timeline_id."""
+    return timeline_id({key:timeline[key] for key in
+        ('time_base','fps','canvas','duration_ticks','duration_s','video_track','text','dropped_text')})
 
 
 def dump_timeline(timeline: dict) -> str:
