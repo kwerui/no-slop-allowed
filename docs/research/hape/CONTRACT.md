@@ -1,0 +1,107 @@
+# HAPE shared contract: `unflat.prompt/1` (H1/H2, Agent A)
+
+**Branch:** `damir/unflat-hape-intelligence`. It is isolated and not integrated into the recovery branches or main.
+**Base:** `b712cff` (recovery integration; code `395e012`: 795 Python tests passed, Node 9/0).
+**Status:** offline foundation only. HAPE is disabled by default (`ExecutionConfig.hape_enabled=False`). Nothing here is production-ready or live-ready.
+
+Package: `creative/prompt_engine/`.
+- **Agent A modules:** `schemas.py`, `intent.py`, `verify.py`, `patch.py`, `history.py`, `preferences.py`, `budget.py`.
+- **Agent B modules** (`templates.py`, `expand.py`, `profiles.py`, `compiler.py`, `vendor/`) consume these interfaces and must not re-define them.
+
+## Records (`schemas.py`)
+
+Every record subclasses `PromptRecord`:
+- `extra="forbid"`;
+- finite numbers only, and a boolean is never accepted as a number;
+- safe ids (`[A-Za-z0-9_.:@#/-]{1,128}`, no `..`);
+- lowercase sha256 hex digests;
+- deeply frozen containers (core `Frozen`);
+- `schema_version == "unflat.prompt/1"`.
+
+Content hashes use `core.lineage.canonical_hash`. `PromptVersion.content_hash()` excludes `created_at`.
+
+| Record | Key rules |
+|---|---|
+| `SourceDocument` | Exact UTF-8 text, never normalized. `sha256` must match the text bytes. |
+| `IntentAtom` | `kind`: entity, attribute, quantity, relation, action, event_order, location, duration, camera, style, text, prohibition, identity, delivery, delegation.<br>Span `[start_char,end_char)` must equal `source_text` exactly.<br>`origin`: user, approved_reference, approved_source, plan, inferred. An inferred atom and a delegation can never be mandatory.<br>Empty `shot_ids` means global scope. |
+| `ReferenceBinding` | Built from an existing `ReferenceAsset` only when it is `approved` and has a sha256. `approved` is `Literal[True]`. |
+| `IntentConflict` | Kinds: contradiction, ungrounded_fact, reference_unverified, reference_conflict, uncovered_source, unsupported_requirement. A conflict is unresolved until it has an authorized `resolution`. |
+| `IntentManifest` | Binds the brief sha256, plan sha256, sources, atoms, references, conflicts, `coverage_state` and `uncovered` sentences.<br>An empty atom list is allowed only with `empty_reason` and complete coverage. |
+| `PromptComponent` | Name: subject, environment, composition, lighting, camera, motion, materials, style, palette or continuity.<br>`origin`: user, approved_reference, planner, inferred_style or repair. Carries `atom_ids`. |
+| `TemporalSegment` | Half-open `[start_s,end_s)`, finite and non-negative. Within a version, segments are ordered and may not overlap unless `overlap_reason` is set. |
+| `SpatialConstraint` | Normalized box with `x0<x1` and `y0<y1`, all within `[0,1]`. `basis` is `measured` only when `source_sha256` is set; otherwise it is `inferred`. |
+| `PromptVersion` | Holds the plan, shot, stage, intent hash, global and local components, temporal and spatial records, constraints, locked components, references, `temporal_mode`/`spatial_mode`, template version and parent hash.<br>A version can never claim `native` control; only a compiler profile may. |
+| `IntentVerification` | Exactly one `AtomVerdict` (PRESERVED, MISSING, CONTRADICTED or UNKNOWN) per expected atom, plus `DeterministicCheck`s and a state of PASS, FAIL or UNKNOWN. |
+| `CompiledPrompt` (for B) | Text, parameters, endpoint, profile and schema hashes, source prompt hash, verification hash, control modes, limitations and fingerprint. Parameters may not contain URLs, `data:` or `file:`. |
+| `PromptPatch` | `replacements` is keyed by exact paths only: `components.<name>`, `global_components.<name>` (always rejected for shot repair) or `temporal.<segment>.event` / `temporal.<segment>.end_state`.<br>Also carries the defect ids, evidence report hash, parameter changes and rationale. |
+| `PromptArtifactRef`, `PreferenceRecord` | See `history` and `preferences` below. A `PreferenceRecord` is `trainable` only when its decision is `chosen_child` or `chosen_parent`. |
+
+## Functions
+
+```python
+from creative.prompt_engine import (extract_atoms, validate_intent_manifest, verify_deterministic,
+    verify_semantic, JudgeRoute, apply_patch, PatchRejected, save, save_version, load_version,
+    record_preference, export_pairs)
+from creative.prompt_engine.budget import hape_exposure
+
+extract_atoms(brief, plan, *, approved_sources=((source_id, text), ...), reference_bindings=None) -> IntentManifest
+validate_intent_manifest(manifest, *, brief, plan) -> None                     # raises ValueError
+verify_deterministic(version, manifest, *, plan, shot) -> IntentVerification    # pure
+async verify_semantic(version, manifest, *, plan, shot, gateway, deadline, llm_route: JudgeRoute, run_scope)
+apply_patch(parent, patch, *, intent, plan, repair_target, evidence_report, rejected_hashes=frozenset())
+history.save(record, *, workdir, deadline=None) -> PromptArtifactRef ; history.load(kind, hash, *, workdir)
+history.lineage(hash, *, workdir) -> [PromptVersion newest..root] ; history.index(workdir)
+record_preference(parent, child, *, comparison, evidence=(parent_report, child_report), experiment_context)
+export_pairs(records) -> chosen/rejected prompt-hash pairs (decided pairs only)
+hape_exposure([(shot_id, stage)], *, config, expand_usd, judge_usd, max_attempts=1) -> core.admission exposure
+```
+
+### Semantics B must preserve
+
+**Verification**
+- Exact copy (quoted text, money, URLs, required facts) is PRESERVED only through a deterministic overlay. If it appears in a generation prompt, it is CONTRADICTED.
+- Any money, URL or percentage token in the prompt that no atom grounds fails `check:no-invented-facts`.
+- Unresolved conflicts that touch the shot fail the check.
+- Partial coverage can never produce PASS.
+- `verify_semantic` makes at most one Gateway call, and only for deterministic UNKNOWNs. It passes `operation="hape.verify"`, `endpoint_class="llm"`, the explicit `cost_estimate_usd` and a stable `logical_id` of `run_scope:shot:stage:hape.verify:<args-hash>`.
+- An unpriced route makes no call. Malformed, missing or duplicate answers, or evidence that is not an exact prompt span, all stay UNKNOWN.
+- The semantic judge never overrides a deterministic MISSING, CONTRADICTED or FAIL.
+
+**Patches**
+- The `RepairTarget` must name exactly this one shot, with the same stage as the patch and the parent version, and must not be `full_cut`.
+- The defect ids must be a subset of the target's.
+- `evidence_report_sha256 == canonical_hash(report)`, and the report must carry `subject_sha256`.
+- Stage paths:
+  - keyframe: subject, materials, composition, lighting, environment, style, palette;
+  - motion: motion, camera, continuity, plus `temporal.*`;
+  - overlay, grade, audio and edit change no prompt.
+- Locked and global components cannot be changed. Model parameter changes are rejected (none are allowlisted yet).
+- A patch may not add an ungrounded fact, be a no-op, or reproduce a rejected child hash.
+- The child is re-verified. It must not FAIL and must not lose an atom the parent preserved.
+
+**History**
+- Records are written as `<folder>/<content_hash>.json` through an atomic temp file plus `os.replace`, and are never overwritten.
+- Every read re-validates the schema and the hash; a corrupt record, a tampered record or a different schema version raises `HistoryError`.
+- `prompt_manifest.json` is an append-only index.
+
+**Preferences**
+- A pair is decided only when both reports are bound to the recorded media bytes, use the same `plan_hash`, the same evaluator version and the same expected-check inventory, and Core marks them comparable. Otherwise the record is `incomparable`.
+- No Core winner means `tie`.
+- `human_review="reviewed"` requires reviewer ids. A seed is recorded only when the endpoint supports seeds.
+
+**Config** (`ExecutionConfig`, set by A only)
+
+| Field | Default | Allowed range |
+|---|---|---|
+| `hape_enabled` | `False` | boolean |
+| `hape_max_prompt_revisions` | 1 | 0–3 |
+| `hape_max_prompt_repairs_per_shot` | 2 | 0–5 |
+| `hape_max_output_tokens` | 1200 | 64–8192 |
+
+These are limits, not authorization. `hape_exposure` returns zero when HAPE is disabled; an unknown price gives `usd_bound=None` and `live_admissible=False`.
+
+## Deviations from the plan
+
+- **Atom origin `plan`:** added for the selected concept's per-shot `action`, `end_state` and `camera`. These atoms are shot-scoped, mandatory and kept distinct from user atoms.
+- **`verify_semantic` signature:** it also takes `plan`, `shot` and `run_scope`, which it needs for its deterministic base and the stable `logical_id`.
+- **CR-014 is not duplicated:** required `BriefFact`s are only bound to exact source spans, or recorded as an `ungrounded_fact` conflict.
