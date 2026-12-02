@@ -162,6 +162,16 @@ Tested source SHA: `0ac54b3d1ce7a2b2a8d66d0de69d80c161856065`. Result: **PARTIAL
 - REN-NEW-005 and REN-NEW-013 VERIFIED. Untagged SDR assumptions, absent ICC/HDR processing and unavailable historical starter assets remain explicit. Zero paid calls/uploads/spend/reserved/unresolved exposure.
 - Next package: stable content/source-bound fact IDs and approved bounded research discovery; no new architecture or research project.
 
+### Consume published A W8 contracts without ownership changes
+
+Tested source SHA: `7a142051a19cb296b5f2513687eba009eb586748`. Result: **PARTIAL**.
+- Baseline a031c367349b176cfa86919ac5eaa4170ee6399b; clean merge 34b43ee0ea1d093043a634086e4d5b0a232172a0 of exact A 600d5561107ace439e43338ea26bc13865b4dc7c. SHARED_CONTRACTS section 15 inspected; no B edits to A-owned implementation.
+- Production evaluation-intent cache now binds consumed checkpoint 600d556; rendered timeline path remains authoritative for A rendered_spans. Existing localized complete-action, immutable child and Gateway contracts retained.
+- Python 3.11.15 isolated environment. python -m pytest tests/test_creative_planning.py tests/test_creative_production.py tests/test_w8_semantic.py tests/test_w8_vision.py tests/test_w4_repair.py frontend/tests/test_editor_server.py -q: 170 passed in 23.50s; failed=0 skipped=0 deselected=0.
+- Synthetic media/mocks establish contract compatibility, not calibrated physical/identity confidence or live creative quality. Zero paid inference, uploads or GX10 transfers.
+- B export binding decision remains rendering.editor_adapter:compose using existing server renderer (AGENT_B_HANDOFF.md); not PNG-per-frame as primary path. Implementation outstanding; branch publication does not claim A receipt.
+- Next independent work: grounded stable fact IDs and approved bounded research; native editor adapter remains B implementation dependency for BE-030.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |

@@ -31,3 +31,7 @@ Implementation c166a3f9f3eae5ba600602b164eca49c10288b02 consumes approved_audio_
 ## Renderer color and portable batch checkpoint
 
 Implementation 0ac54b3d1ce7a2b2a8d66d0de69d80c161856065 retains source color properties in renderer asset/timeline evidence, explicitly converts known SDR 601 primaries/transfer to BT.709, and blocks unsupported tagged HDR/wide-gamut. Untagged assumptions are warnings. Relative batch font paths now bind to jobs base; starter roots/fonts are explicit env config. 210 combined production/I-O/pilot/render tests passed. REN-NEW-005/013 verified within documented limits. Existing parent timelines predating the color policy may require remeasurement; audio-copy mode will not bypass a changed visual-timeline fingerprint. No shared Core/API schema changed.
+
+## Consumed A W8 checkpoint
+
+Exact A 600d5561107ace439e43338ea26bc13865b4dc7c merged at 34b43ee0ea1d093043a634086e4d5b0a232172a0; production evaluation binding updated at 7a142051a19cb296b5f2513687eba009eb586748. 170 combined planning/production/W8 semantic+vision/scoped-repair/legacy-adapter tests passed in 23.50s. B still writes authoritative params.render.reports.timeline. BE-030 decision remains the existing-engine server compositor interface specified above; its implementation is still outstanding. Please retain frontend_export_unavailable until the actual adapter checkpoint is published.
