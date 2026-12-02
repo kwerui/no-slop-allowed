@@ -20,7 +20,7 @@ from core.lineage import derive_child
 from .media import digest, fingerprint, inspect_media, materialize, process, offload, copy_local, write_json,read_json
 from .planning import ensure_generation_ready, instructions_for
 
-EVALUATION_CHECKPOINT='5ac2da81992d779d6aedd462c46f76a379640f3c'
+EVALUATION_CHECKPOINT='5595466ddeeb8538657427a441118553278169dd'
 
 
 @dataclass(frozen=True)
@@ -33,12 +33,15 @@ class ModelRoute:
     arguments: dict = field(default_factory=dict)
     cost_estimate_usd: float | None = None
     requires_references: bool = False
+    qualification_sha256: str | None = None
 
     def validate(self, stage, references):
         if self.stage != stage or not self.endpoint or not self.evidence_url:
             raise ValueError('Route lacks stage/capability evidence')
         if references and (not self.reference_field or len(references) > self.max_references):
             raise ValueError('Route cannot condition on required references')
+        if len(references)>1 and self.reference_field and not self.reference_field.endswith('s'):
+            raise ValueError('Scalar route cannot preserve all required references')
         if self.requires_references and not references:
             raise ValueError('Route requires reference input')
 
@@ -200,8 +203,10 @@ def select_interval(shot, duration_s, report, *, fps=24):
 
 def evaluation_intent(shot,plan):
     from core.evaluation import plan_hash
+    from core.admission import mandatory_inventory
     return fingerprint({'shot_id':shot.shot_id,'plan_hash':plan_hash(plan),
-        'evaluation_checkpoint':EVALUATION_CHECKPOINT})
+        'evaluation_checkpoint':EVALUATION_CHECKPOINT,
+        'mandatory_inventory_fingerprint':mandatory_inventory(plan)['inventory_fingerprint']})
 
 
 def validate_report(raw,asset,shot,plan):
@@ -243,7 +248,10 @@ def _copy_verified(asset, root, deadline):
     source = Path(asset.uri)
     if not source.is_file() or not asset.sha256 or digest(source) != asset.sha256:
         raise ValueError('Cached asset integrity failure')
-    destination = root / (asset.sha256 + source.suffix)
+    # Identical approved bytes can belong to several concurrent shot stages.
+    # Isolate publication paths so one Windows reader cannot lock another
+    # stage's atomic replacement; hashes still establish content identity.
+    destination = root / (asset.sha256+'-'+fingerprint([asset.shot_id,asset.stage])[:12]+source.suffix)
     if destination != source:
         copy_local(source, destination, deadline=deadline, expected_sha256=asset.sha256)
     return asset.model_copy(update={'uri': str(destination), 'parent_asset_id': asset.asset_id})
@@ -309,6 +317,7 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
         source_hashes=[source.sha256] if source else [], reference_hashes=[r.sha256 for r in refs],
         provider_request_id=result.request_id, metadata=meta, keyframe_uri=source.uri if source else None,
         provider_schema_sha256=schema_sha256,
+        model_qualification_sha256=route.qualification_sha256,
         keyframe_asset_id=source.asset_id if source else None,
         conditioning={'mode':'validated_keyframe' if source else 'approved_references',
             'input_hashes':[item.sha256 for item in inputs],
@@ -456,8 +465,12 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     refs_by_shot = {s.shot_id: await offload(locked_references, deadline=deadline,
         operation='creative.references', plan=plan, shot=s) for s in plan.shots}
     if routes is None:
-        from .routes import configured_routes
-        routes = configured_routes(plan)
+        if gateway is not None and gateway.paid:
+            from .route_selection import select
+            routes=await offload(select,deadline=deadline,operation='creative.route_selection',plan=plan,pass_deadline=True)
+        else:
+            from .routes import configured_routes
+            routes = configured_routes(plan)
     if evaluate_asset is None and analyzers is None:
         from core.analyzers import default
         analyzers = await offload(default, deadline=deadline, operation='creative.analyzers')
@@ -496,6 +509,10 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     raise ValueError('Motion route duration is insufficient; freezing is prohibited')
         for ref in refs_by_shot[shot.shot_id]:
             await inspect_media(ref.uri, 'image', deadline=deadline)
+    if generated and gateway.paid:
+        from .route_selection import validate_paid_routes
+        await offload(validate_paid_routes,deadline=deadline,operation='creative.production_admission',
+            plan=plan,routes=routes,generated=generated,pass_deadline=True)
     if parent and any('audio' in stages for stages in scope.values()):
         raise ValueError('Mixed audio/visual repair must use separate scoped child operations')
     root = Path(workdir).resolve() / ('creative-' + fingerprint([plan.plan_id, parent.candidate_id if parent else None,

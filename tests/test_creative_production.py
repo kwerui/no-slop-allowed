@@ -696,9 +696,7 @@ def test_production_cannot_override_shared_spending_policy(setup,authorized,maxi
     gateway=ProviderGateway(s.transport,spending=SpendingPolicy(paid_authorized=authorized,
         uploads_authorized=True,max_total_usd=maximum,unknown_cost_usd=.5))
     with pytest.raises(ValueError,match=expected):
-        run(render(plan=s.make(),brief=s.brief,workdir=s.tmp_path/'policy',deadline=Deadline.after(30),
-            gateway=gateway,routes=s.routes,provider_authorized=True,
-            allow_reference_upload=True,evaluate_asset=fake_evaluator,render_fn=s.renderer,local_result_roots=(s.tmp_path,)))
+        run(direct_keyframe_policy_fixture(s,gateway,s.routes['keyframe']))
     assert not s.transport.calls and gateway.attempts[-1].state==expected
 
 
@@ -720,10 +718,20 @@ def test_cr_009_paid_provider_cannot_enable_local_fixture_results(setup):
     routes={key:replace(route,cost_estimate_usd=.1) for key,route in s.routes.items()}
     routes['keyframe']=replace(routes['keyframe'],endpoint='fal-ai/flux-2/edit')
     with pytest.raises(ValueError,match='Unapproved local'):
-        run(render(plan=s.make(),brief=s.brief,workdir=s.tmp_path/'paid-local',deadline=Deadline.after(30),
-            gateway=gateway,routes=routes,evaluate_asset=fake_evaluator,render_fn=s.renderer,
-            local_result_roots=(s.tmp_path,)))
+        run(direct_keyframe_policy_fixture(s,gateway,routes['keyframe']))
     assert [endpoint for endpoint,_ in s.transport.calls]==['fal-ai/flux-2/edit']
+
+
+async def direct_keyframe_policy_fixture(s,gateway,route):
+    # Isolate the existing submission/download security boundary: whole-plan
+    # admission now rejects these deliberately unqualified mock plans earlier.
+    # No guard is patched or bypassed inside the production stage under test.
+    from creative.production import _generate,locked_references
+    p=s.make();shot=p.shots[0]
+    return await _generate(shot=shot,stage='keyframe',prompt=shot.description,route=route,
+        refs=locked_references(p,shot),source=None,root=s.tmp_path,gateway=gateway,
+        deadline=Deadline.after(30),provider_authorized=True,allow_reference_upload=True,
+        download_hosts=(),evaluate_asset=fake_evaluator,plan=p,local_result_roots=(s.tmp_path,))
 
 
 def test_unknown_motion_submission_is_not_resubmitted_on_resume(setup):
@@ -814,3 +822,99 @@ def test_cr_029_collector_excludes_tampered_and_hashless_inline_sources():
     for invalid in [{**original,'text':'Tampered source text'},{**original,'sha256':None}]:
         sources,limits=run(collect_sources([invalid],deadline=Deadline.after(5)))
         assert not sources and limits[0]['state']=='NOT_VERIFIED'
+
+def route_catalog_fixture(s,monkeypatch,records):
+    """Explicitly synthetic qualification/pricing data; no real model qualification."""
+    from creative.media import fingerprint
+    entries=[];prices={}
+    for index,(route,changes,usd) in enumerate(records):
+        record={'state':'VERIFIED','qualification_method':'MOCK_STRUCTURAL_CONFORMANCE_NOT_REAL_MODEL',
+            'endpoint':route.endpoint,'stage':route.stage,'evidence_url':route.evidence_url,
+            'arguments':route.arguments,'reference_field':route.reference_field,'max_references':route.max_references,
+            'modalities':['generated_video','generated_still'],'aspect_ratios':['16:9'],
+            'actions':['petals sway'],'camera_moves':['hold'],'identity_conditioning_qualified':True,
+            'max_duration_s':5,'max_latency_s':2,'pricing_key':str(index),**changes}
+        path=s.tmp_path/f'qualification-{index}.json';path.write_text(json.dumps(record),encoding='utf-8')
+        entries.append({'path':str(path),'sha256':digest(path),'approval':'approved','provenance':'SYNTHETIC TEST ONLY'})
+        prices[str(index)]={'endpoint':route.endpoint,'unit':'request_upper_bound','source':'MOCK NEVER LIVE PRICE',
+            'usd':usd,'basis':'conservative_request_upper_bound','arguments_sha256':fingerprint(route.arguments)}
+    config=s.tmp_path/'routes.json';config.write_text(json.dumps({'route_qualifications':entries,'pricing':prices}),encoding='utf-8')
+    monkeypatch.setenv('SLON_CREATIVE_CONFIG',str(config));return config
+
+
+def test_b2_route_selection_is_action_reference_format_time_and_cost_bound(setup,monkeypatch):
+    from creative.route_selection import select
+    from dataclasses import replace
+    s=setup;image=s.routes['keyframe'];motion=s.routes['motion']
+    expensive=replace(motion,endpoint='mock/expensive')
+    route_catalog_fixture(s,monkeypatch,[(image,{},.02),(motion,{'actions':[]},.01),
+        (motion,{'max_latency_s':1000},.01),(expensive,{},.2),(motion,{},.1)])
+    selected=select(s.make(),Deadline.after(30))
+    assert selected['s1:motion'].endpoint=='mock/motion' and selected['s1:motion'].cost_estimate_usd==.1
+    assert selected['s1:motion'].qualification_sha256==digest(s.tmp_path/'qualification-4.json')
+    assert selected['s1:keyframe'].cost_estimate_usd==.02
+    p=s.make().model_copy(update={'aspect_ratio':'9:16'})
+    with pytest.raises(ValueError,match='no admitted route'):select(p,Deadline.after(30))
+
+
+def test_b2_route_qualification_tampering_and_price_config_drift_block(setup,monkeypatch):
+    from creative.route_selection import select
+    s=setup;config=route_catalog_fixture(s,monkeypatch,[(s.routes['keyframe'],{},.02),(s.routes['motion'],{},.1)])
+    data=json.loads(config.read_text());data['pricing']['1']['arguments_sha256']='changed'
+    config.write_text(json.dumps(data),encoding='utf-8')
+    with pytest.raises(ValueError,match='no admitted route'):select(s.make(),Deadline.after(30))
+    proof=s.tmp_path/'qualification-0.json';proof.write_bytes(b'changed')
+    with pytest.raises(ValueError,match='qualification bytes changed'):select(s.make(),Deadline.after(30))
+
+
+def test_b2_declared_plan_capability_cannot_authorize_an_unqualified_route(setup):
+    s=setup;s.transport.paid=True
+    gateway=ProviderGateway(s.transport,spending=SpendingPolicy(paid_authorized=True,uploads_authorized=True,
+        max_total_usd=1,max_requests=8))
+    with pytest.raises(ValueError,match='no qualified'):
+        run(render(plan=s.make(),brief=s.brief,workdir=s.tmp_path/'unqualified',deadline=Deadline.after(30),
+            gateway=gateway,routes=s.routes,evaluate_asset=fake_evaluator,provider_authorized=True,allow_reference_upload=True))
+    assert not s.transport.calls and not gateway.attempts
+
+
+def test_b2_api_schema_support_does_not_fill_unknown_evaluator_exposure(setup,monkeypatch):
+    from creative.route_selection import select,validate_paid_routes
+    from dataclasses import replace
+    s=setup
+    image=replace(s.routes['keyframe'],endpoint='fal-ai/flux-2/edit')
+    motion=replace(s.routes['motion'],endpoint='fal-ai/kling-video/v2.5-turbo/pro/image-to-video',arguments={'duration':'5'})
+    route_catalog_fixture(s,monkeypatch,[(image,{},.02),(motion,{},.1)])
+    p=s.make();routes=select(p,Deadline.after(30))
+    with pytest.raises(ValueError,match='asset-evaluator:unbounded-topology'):
+        validate_paid_routes(p,routes,[p.shots[0]],Deadline.after(30))
+    assert not s.transport.calls
+
+
+def test_b2_authoritative_evaluator_fingerprint_invalidates_cached_decision(setup,monkeypatch):
+    from core.admission import evaluator_fingerprint
+    from creative.production import evaluate
+    s=setup;p=s.make();candidate=run(s.execute(p));asset=candidate.assets[0];calls=[]
+    async def counted(**kw):calls.append(kw['asset'].sha256);return await fake_evaluator(**kw)
+    counted.version=fake_evaluator.version
+    run(evaluate(asset,p.shots[0],p,counted,Deadline.after(10)));assert not calls
+    old=evaluator_fingerprint()
+    monkeypatch.setattr('core.admission.evaluator_fingerprint',lambda:{**old,'fingerprint':'different-authoritative-policy'})
+    run(evaluate(asset,p.shots[0],p,counted,Deadline.after(10)));assert calls==[asset.sha256]
+
+def test_b2_concurrent_reuse_of_identical_source_bytes_has_stage_owned_paths(setup):
+    from creative.production import _copy_verified
+    from core.schemas import MediaAsset
+    from creative.media import offload
+    s=setup
+    async def execute():
+        return await asyncio.gather(*[offload(_copy_verified,deadline=Deadline.after(10),operation='test.copy',
+            asset=MediaAsset(shot_id=sid,stage='keyframe',uri=str(s.image),sha256=digest(s.image),actual_media_type='image'),
+            root=s.tmp_path,pass_deadline=True) for sid in ('s1','s2')])
+    a,b=run(execute())
+    assert a.uri!=b.uri and a.sha256==b.sha256==digest(s.image)
+    assert digest(a.uri)==digest(b.uri)==digest(s.image)
+
+
+def test_b2_scalar_route_cannot_silently_drop_required_references():
+    route=ModelRoute('mock/scalar','keyframe','mock:API','image_url',4)
+    with pytest.raises(ValueError,match='all required references'):route.validate('keyframe',['one','two'])
