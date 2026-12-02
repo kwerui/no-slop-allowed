@@ -1,0 +1,277 @@
+{
+  "schema": "unflat.editor.validation-fixtures/1",
+  "notice": "Deterministic graph conformance cases, not source-mask identity evidence",
+  "base": {
+    "project": {
+      "schema": "unflat.editor/1",
+      "id": "project-1",
+      "name": "Validation fixture",
+      "width": 640,
+      "height": 360,
+      "fps": 30,
+      "background": "#111713",
+      "layers": [
+        {
+          "id": "clip-1",
+          "name": "Source clip",
+          "type": "video",
+          "assetId": "source-1",
+          "start": 0,
+          "in": 0,
+          "duration": 60,
+          "visible": true,
+          "locked": false,
+          "volume": 1,
+          "transform": {
+            "x": 320,
+            "y": 180,
+            "width": 640,
+            "height": 360,
+            "rotation": 0
+          }
+        }
+      ]
+    },
+    "assets": {
+      "source-1": {
+        "id": "source-1",
+        "name": "source.mp4",
+        "kind": "video",
+        "width": 640,
+        "height": 360,
+        "duration": 4,
+        "hasAudio": true,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "missing-x",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "transform",
+            "x"
+          ],
+          "remove": true
+        }
+      ]
+    },
+    {
+      "id": "missing-rotation",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "transform",
+            "rotation"
+          ],
+          "remove": true
+        }
+      ]
+    },
+    {
+      "id": "invalid-layer-id",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "id"
+          ],
+          "value": "bad\" data-injected=\"yes"
+        }
+      ]
+    },
+    {
+      "id": "missing-layer-id",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "id"
+          ],
+          "remove": true
+        }
+      ]
+    },
+    {
+      "id": "nonboolean-visible",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "visible"
+          ],
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "id": "nonboolean-locked",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "locked"
+          ],
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "nonboolean-loop",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "loop"
+          ],
+          "value": "yes"
+        }
+      ]
+    },
+    {
+      "id": "wrong-source-kind",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "assets",
+            "source-1",
+            "kind"
+          ],
+          "value": "audio"
+        }
+      ]
+    },
+    {
+      "id": "unbounded-transform",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "transform",
+            "width"
+          ],
+          "value": 1000000000
+        }
+      ]
+    },
+    {
+      "id": "valid-audio-from-video",
+      "valid": true,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "type"
+          ],
+          "value": "audio"
+        },
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "role"
+          ],
+          "value": "Original audio"
+        }
+      ]
+    },
+    {
+      "id": "video-without-audio-cannot-supply-audio",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "type"
+          ],
+          "value": "audio"
+        },
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "role"
+          ],
+          "value": "Original audio"
+        },
+        {
+          "path": [
+            "assets",
+            "source-1",
+            "hasAudio"
+          ],
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": "orphan-mask",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            1
+          ],
+          "value": {
+            "id": "mask-1",
+            "name": "Attached mask",
+            "type": "mask",
+            "assetId": "source-1",
+            "start": 0,
+            "in": 0,
+            "duration": 60,
+            "visible": true,
+            "locked": false,
+            "volume": 1,
+            "transform": {
+              "x": 320,
+              "y": 180,
+              "width": 640,
+              "height": 360,
+              "rotation": 0
+            },
+            "maskId": "mask-binding-1",
+            "parentClipId": "missing"
+          }
+        }
+      ]
+    }
+  ]
+}

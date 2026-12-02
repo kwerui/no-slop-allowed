@@ -81,6 +81,30 @@ test('current checkout serves capabilities and refuses cross-origin GET requests
  expect(capabilities.renderingRevision).toBe(head);expect(capabilities.semanticRevision).toBe(head);
  expect((await request.get('/api/capabilities',{headers:{Origin:'https://unrelated.invalid'}})).status()).toBe(403);
 });
+
+test('invalid imported graph and transform edits retain the existing project',async({page})=>{
+ const errors=[];page.on('pageerror',error=>errors.push(error.message));await open(page);
+ const original=await snapshot(page),invalid=structuredClone(original);
+ invalid.project.layers[0].id='bad" data-injected="yes';
+ await page.locator('#editor-project-file').setInputFiles({name:'invalid.unflat',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(invalid))});
+ await expect(page.locator('#editor-status')).toContainText('Invalid layer');
+ expect((await snapshot(page)).project).toEqual(original.project);
+ const video=original.project.layers.find(layer=>layer.type==='video');await page.locator(`[data-select="${video.id}"]`).click();
+ await property(page,'transform.width',1000000000);
+ await expect(page.locator('#editor-status')).toContainText('Invalid transform');
+ expect((await snapshot(page)).project).toEqual(original.project);
+ expect(await page.locator('[data-injected]').count()).toBe(0);expect(errors).toEqual([]);
+});
+
+test('unreferenced hostile asset identifiers render as inert attributes',async({page})=>{
+ await open(page);const state=await snapshot(page),source=Object.values(state.assets)[0];
+ const hostile='asset" data-injected="yes';state.assets[hostile]={...source,id:hostile,name:'Hostile metadata'};
+ await page.locator('#editor-project-file').setInputFiles({name:'asset-metadata.unflat',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(state))});
+ await expect(page.locator('#editor-status')).toContainText('Project opened.');
+ const card=page.getByRole('button',{name:'Hostile metadata',exact:true});await expect(card).toBeVisible();
+ expect(await card.getAttribute('data-add-asset')).toBe(hostile);
+ expect(await page.locator('[data-injected]').count()).toBe(0);
+});
 test('mask import rejects another source hash without creating a fake object layer',async({page})=>{
  await open(page,'original.mp4');const state=await snapshot(page),source=Object.values(state.assets)[0];
  await page.locator('#editor-mask-files').setInputFiles([{name:'masks.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({source_sha256:'wrong',fps:source.fps,frames:source.frameCount,tracking_id:'test'}))},{name:'product_masks.npy',mimeType:'application/octet-stream',buffer:await readFile(path('product_masks.npy'))}]);

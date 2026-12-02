@@ -20,19 +20,36 @@ export function edit(project,id,changes){const next=clone(project),layer=next.la
 export function duplicate(project,id){const layer=project.layers.find(layer=>layer.id===id);if(!layer||layer.locked||layer.type==='mask')return project;const next=clone(project),copy=clone(layer);copy.id=uid();copy.name+=' copy';copy.start+=Math.max(1,Math.round(project.fps/2));if(copy.type!=='audio'){copy.transform.x+=20;copy.transform.y+=20;}next.layers.splice(next.layers.findIndex(item=>item.id===id)+1,0,copy);return next;}
 export function trim(project,id,startDelta,endDelta,asset){const layer=project.layers.find(layer=>layer.id===id);if(!layer||layer.locked||layer.type==='mask')return project;const next=clone(project),target=next.layers.find(item=>item.id===id);const minimum=-Math.min(layer.start,layer.in);const ds=Math.max(minimum,Math.min(layer.duration-1,Math.round(startDelta)));target.start+=ds;target.in+=ds;target.duration-=ds;const max=asset?.duration?Math.floor(asset.duration*project.fps)-target.in:project.fps*120;target.duration=Math.max(1,Math.min(max,target.duration+Math.round(endDelta)));return next;}
 export function validateProject(project,assets){
+  const identifier=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
+  if(!project||typeof project!=='object'||!identifier(project.id)||!assets||typeof assets!=='object'||Array.isArray(assets))throw new Error('Invalid project identity or assets.');
   if(project.schema!=='unflat.editor/1'||!Number.isInteger(project.width)||!Number.isInteger(project.height)||project.width<16||project.height<16||project.width>1920||project.height>1920||!Number.isFinite(project.fps)||project.fps<1||project.fps>60||!Array.isArray(project.layers)||project.layers.length>100)throw new Error('Invalid project');
   if(duration(project)>Math.ceil(project.fps*120))throw new Error('This editor supports films up to two minutes.');
   const ids=new Set();
   for(const layer of project.layers){
-    if(ids.has(layer.id)||!['video','image','audio','text','shape','semantic','mask'].includes(layer.type)||!Number.isInteger(layer.start)||layer.start<0||!Number.isInteger(layer.in)||layer.in<0||!Number.isInteger(layer.duration)||layer.duration<1)throw new Error('Invalid layer');ids.add(layer.id);
-    if(!['text','shape'].includes(layer.type)&&!assets[layer.assetId])throw new Error('A source file is missing.');
+    if(!layer||typeof layer!=='object'||!identifier(layer.id)||ids.has(layer.id)||!['video','image','audio','text','shape','semantic','mask'].includes(layer.type)||!Number.isInteger(layer.start)||layer.start<0||!Number.isInteger(layer.in)||layer.in<0||!Number.isInteger(layer.duration)||layer.duration<1)throw new Error('Invalid layer');ids.add(layer.id);
+    if(typeof layer.visible!=='boolean'||typeof layer.locked!=='boolean'||layer.loop!=null&&typeof layer.loop!=='boolean')throw new Error('Invalid layer flags.');
+    if(!['text','shape'].includes(layer.type)){
+      if(!identifier(layer.assetId)||!Object.hasOwn(assets,layer.assetId))throw new Error('A source file is missing.');
+      const source=assets[layer.assetId];
+      if(!source||source.id!==layer.assetId)throw new Error('Source identity does not match the asset map.');
+      const compatible=layer.type==='audio'?(source.kind==='audio'||source.kind==='video'&&source.hasAudio===true):layer.type==='image'?source.kind==='image':source.kind==='video';
+      if(!compatible)throw new Error('Layer type does not match its source media.');
+    }
     if(!Number.isFinite(layer.volume)||layer.volume<0||layer.volume>1)throw new Error('Invalid volume');
-    if(layer.type!=='audio'&&(!layer.transform||!Object.values(layer.transform).every(Number.isFinite)||layer.transform.width<=0||layer.transform.height<=0))throw new Error('Invalid transform');
+    if(layer.type!=='audio'){
+      const transform=layer.transform,fields=['x','y','width','height','rotation'],limit=Math.max(project.width,project.height)*16;
+      if(!transform||typeof transform!=='object'||!fields.every(key=>Number.isFinite(transform[key]))||Object.keys(transform).some(key=>!fields.includes(key))||transform.width<=0||transform.height<=0||transform.width>limit||transform.height>limit||Math.abs(transform.x)>limit||Math.abs(transform.y)>limit||Math.abs(transform.rotation)>360)throw new Error('Invalid transform');
+    }
     if(['text','shape'].includes(layer.type)&&!/^#[0-9a-f]{6}$|^(black|white)$/i.test(layer.color||''))throw new Error('Invalid layer colour');
     if(layer.type==='text'&&(typeof layer.text!=='string'||layer.text.length>4000||!Number.isFinite(layer.fontSize)||layer.fontSize<8||layer.fontSize>300))throw new Error('Invalid caption');
     if(layer.textBaseHeight!=null&&(!Number.isFinite(layer.textBaseHeight)||layer.textBaseHeight<=0))throw new Error('Invalid caption size');
     if(layer.type==='audio'&&(!['Original audio','Music','Voiceover'].includes(layer.role)||['fadeIn','fadeOut'].some(key=>layer[key]!=null&&(!Number.isInteger(layer[key])||layer[key]<0))))throw new Error('Invalid audio timing');
   }
+  for(const layer of project.layers.filter(item=>item.type==='mask')){
+    const parent=project.layers.find(item=>item.id===layer.parentClipId);
+    if(!identifier(layer.maskId)||!parent||parent.type!=='video'||parent.assetId!==layer.assetId)throw new Error('Attached mask has an invalid parent or source.');
+  }
   if(project.ducking&&(!Number.isFinite(project.ducking.duckDb)||project.ducking.duckDb>0||project.ducking.duckDb< -60||!Number.isInteger(project.ducking.ramp)||project.ducking.ramp<0))throw new Error('Invalid music ducking');
   return true;
 }
+export function commitValidated(history,next,assets){validateProject(next,assets);return history.commit(next);}
