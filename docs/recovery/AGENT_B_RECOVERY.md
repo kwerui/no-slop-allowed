@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: LIMITATION=1, OPEN=61, PARTIAL=13, VERIFIED=35.
+Status totals: LIMITATION=1, OPEN=59, PARTIAL=15, VERIFIED=35.
 
 ## Checkpoints
 
@@ -183,6 +183,16 @@ Tested source SHA: `b87119c6e17152ead22ebe49364519621182abeb`. Result: **PARTIAL
 - Historical planning_event_plan.json remains unchanged; direct preflight reports old typed overlay divergence. This was not counted as a newly reproduced baseline defect or success.
 - Next package: bounded approved source discovery via existing configuration channel; unavailable research stays explicitly unverified.
 
+### W3 bounded approved research discovery and unavailable evidence
+
+Tested source SHA: `a4f2367865f281c5b7769f8ec04ecb7c4f192adf`. Result: **PARTIAL**.
+- Baseline ca676d69b1be6c74c214945df32fc8fc44b4960a; A dependency 600d5561107ace439e43338ea26bc13865b4dc7c. Implementation a4f2367865f281c5b7769f8ec04ecb7c4f192adf.
+- Changed agent/planner.py, creative/{config,audio,research,planning}.py, creative/RESEARCH_SOURCES.md and existing planner/production tests. No Core/API schema or paid research service added.
+- Python 3.11.15 / FFmpeg 9.1 Windows venv. python -m pytest tests/test_creative_planning.py tests/test_creative_production.py tests/test_production_rendering.py -q: 154 passed in 57.35s. After final wording/state fix: python -m pytest tests/test_creative_planning.py tests/test_creative_production.py -q: 136 passed in 6.19s. Each run failed=0 skipped=0 deselected=0.
+- Offline fake planning provider only; synthetic inline catalog snapshots. Actual rendering included approved audio source selection and scoped repair regressions. No web fetch, inference or upload was executed by research tests. URL query/userinfo are absent from persisted provenance; opaque URL identity hash retained.
+- AG-008/CR-028 remain PARTIAL under original broader discovery requirements. Shared child deadline and supplied-source priority tested; failed catalog content cannot be presented as verified discovery.
+- Known spend/reserved/unresolved exposure zero. Next package: dependency-aware production overlap, remaining renderer audio/transition/protection and native editor integration work; verified pricing still blocks paid pilot admission.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -190,7 +200,7 @@ Tested source SHA: `b87119c6e17152ead22ebe49364519621182abeb`. Result: **PARTIAL
 | AG-005 | VERIFIED | `agent/planner.py:106` | Advisory comparison is not empirical artistic-quality evidence. |
 | AG-006 | PARTIAL | `agent/planner.py:227` | Verified planner pricing/maximum token cost and configuration interface are still required before real planning admission. |
 | AG-007 | VERIFIED | `agent/planner.py:105` | Fallback remains available for diagnostic previsualization; no automatic new paid recovery attempts added. |
-| AG-008 | OPEN | `agent/planner.py` (line unverified) | Current source anchor and applicability require verification |
+| AG-008 | PARTIAL | `creative/research.py:37` | PARTIAL: autonomous approved-catalog discovery implemented; broader approved-domain/current-web discovery not implemented. Unknown products remain explicitly unavailable. Literal provenance is not contextual entity entailment or reference-image rights approval. |
 | CR-001 | VERIFIED | `creative/production.py:124` | No paid model capability or artistic improvement claimed. Cache invalidation is conservative when any plan requirement changes. |
 | CR-002 | OPEN | `creative/animatic.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-003 | PARTIAL | `creative/media.py:24` | Production and renderer now use W1 helpers. Cancellation cannot terminate Python threads; residual work is tracked by Core. Offline reference-edit fixture preparation still performs local authored audio synthesis synchronously. |
@@ -218,7 +228,7 @@ Tested source SHA: `b87119c6e17152ead22ebe49364519621182abeb`. Result: **PARTIAL
 | CR-025 | VERIFIED | `creative/production.py:349` | Supports approved local soundtrack replacement/remix/removal. Local SFX-only repair and autonomous authorized audio selection remain separate work. Audio artistic quality not evaluated. |
 | CR-026 | PARTIAL | `creative/production.py:78` | PARTIAL: no implicit full-cut expansion; complete operation-level financial quote/admission and additional protection-region validation remain outstanding. |
 | CR-027 | PARTIAL | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
-| CR-028 | OPEN | `creative/research.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-028 | PARTIAL | `creative/research.py:37` | PARTIAL: autonomous approved-catalog discovery implemented; broader approved-domain/current-web discovery not implemented. Unknown products remain explicitly unavailable. Literal provenance is not contextual entity entailment or reference-image rights approval. |
 | CR-029 | VERIFIED | `creative/research.py:22` | Approved source discovery is still bounded supplied-source collection, not autonomous discovery. |
 | CR-030 | OPEN | `creative/routes.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-031 | LIMITATION | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
@@ -329,6 +339,16 @@ Current source: `agent/planner.py:105`. Implementation commit: `2e3349ffd7327e2c
 - Regression: `tests/test_creative_production.py`, `tests/test_creative_planning.py`
 - Actual result: 115 offline planning/production tests passed in 7.94s.
 - Remaining: Fallback remains available for diagnostic previsualization; no automatic new paid recovery attempts added.
+
+### AG-008 — PARTIAL
+
+Current source: `creative/research.py:37`. Implementation commit: `a4f2367865f281c5b7769f8ec04ecb7c4f192adf`.
+- Reproduction: Three deterministic async planner regressions failed at ca676d6: configured approved catalog was ignored; unmatched and unavailable catalog content produced no explicit research limitations.
+- Root cause: Planner only collected the research_sources callback argument; existing CLI/Backend creative configuration was disconnected from source discovery.
+- Implementation: Bounded entity-scoped approved snapshot discovery through existing creative configuration; 64 catalog entries, at most three total sources, shared 12-second child deadline. Source hashes/provenance and selected versus verified IDs recorded; unavailable content stays NOT_VERIFIED. No open-ended paid search or approval inference.
+- Regression: `tests/test_creative_planning.py`, `tests/test_creative_production.py`, `tests/test_production_rendering.py`
+- Actual result: 154 planning/production/real renderer tests passed in 57.35s; final state/wording adjustment followed by 136 planner/production tests passed in 6.19s. Zero failures/skips/deselections in both runs.
+- Remaining: PARTIAL: autonomous approved-catalog discovery implemented; broader approved-domain/current-web discovery not implemented. Unknown products remain explicitly unavailable. Literal provenance is not contextual entity entailment or reference-image rights approval.
 
 ### CR-001 — VERIFIED
 
@@ -529,6 +549,16 @@ Current source: `creative/experiments/run_flower_pilot.py:111`. Implementation c
 - Regression: `tests/test_creative_pilot.py`, `tests/test_creative_production.py`
 - Actual result: 251 production/planning/I-O/pilot/rendering and W1/W2 integration tests passed in 54.53s; pilot-specific 12 passed in 23.21s.
 - Remaining: No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0.
+
+### CR-028 — PARTIAL
+
+Current source: `creative/research.py:37`. Implementation commit: `a4f2367865f281c5b7769f8ec04ecb7c4f192adf`.
+- Reproduction: Three deterministic async planner regressions failed at ca676d6: configured approved catalog was ignored; unmatched and unavailable catalog content produced no explicit research limitations.
+- Root cause: Planner only collected the research_sources callback argument; existing CLI/Backend creative configuration was disconnected from source discovery.
+- Implementation: Bounded entity-scoped approved snapshot discovery through existing creative configuration; 64 catalog entries, at most three total sources, shared 12-second child deadline. Source hashes/provenance and selected versus verified IDs recorded; unavailable content stays NOT_VERIFIED. No open-ended paid search or approval inference.
+- Regression: `tests/test_creative_planning.py`, `tests/test_creative_production.py`, `tests/test_production_rendering.py`
+- Actual result: 154 planning/production/real renderer tests passed in 57.35s; final state/wording adjustment followed by 136 planner/production tests passed in 6.19s. Zero failures/skips/deselections in both runs.
+- Remaining: PARTIAL: autonomous approved-catalog discovery implemented; broader approved-domain/current-web discovery not implemented. Unknown products remain explicitly unavailable. Literal provenance is not contextual entity entailment or reference-image rights approval.
 
 ### CR-029 — VERIFIED
 

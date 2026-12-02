@@ -39,3 +39,7 @@ Exact A 600d5561107ace439e43338ea26bc13865b4dc7c merged at 34b43ee0ea1d093043a63
 ## Stable fact checkpoint
 
 Implementation b87119c6e17152ead22ebe49364519621182abeb: logical IDs hash brief/source/text and remain stable under source order changes; exact source SHA/range remain separate version evidence. Every fact is checked against original source spans/hashes. New BriefFact instances carry optional extra source_sha256; no Core schema changed. 130 planner/production tests passed (7.16s). CR-016 verified; contextual entity/relation entailment CR-014 remains partial. Historical fixture outputs are preserved.
+
+## Bounded approved research checkpoint
+
+Implementation a4f2367865f281c5b7769f8ec04ecb7c4f192adf consumes approved_source_catalog via existing SLON_CREATIVE_CONFIG. Bounded local catalog discovery and approved snapshot collection record selected/verified IDs, source hashes and missing evidence. No Core/API changes; no paid search or brand approval inferred. AG-008/CR-028 remain PARTIAL for broader approved-domain discovery. Existing audio catalog reads the same bounded config helper; actual local rendering regressions pass. See creative/RESEARCH_SOURCES.md. 154 combined tests passed (57.35s), then 136 final planner/production tests (6.19s).

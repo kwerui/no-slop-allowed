@@ -81,20 +81,26 @@
     {
       "id": "AG-008",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "PARTIAL",
       "baseline_source": "`agent/planner.py`; `creative/research.py`",
-      "current_file": "agent/planner.py",
-      "current_line": null,
+      "current_file": "creative/research.py",
+      "current_line": 37,
       "observation": "Research depends on supplied sources.",
       "required_change": "Bounded approved source discovery, distinguish sourced facts and assumptions.",
       "acceptance": "Unknown brief produces traceable research or explicit unavailable status.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Three deterministic async planner regressions failed at ca676d6: configured approved catalog was ignored; unmatched and unavailable catalog content produced no explicit research limitations."
+      ],
+      "root_cause": "Planner only collected the research_sources callback argument; existing CLI/Backend creative configuration was disconnected from source discovery.",
+      "implementation": "Bounded entity-scoped approved snapshot discovery through existing creative configuration; 64 catalog entries, at most three total sources, shared 12-second child deadline. Source hashes/provenance and selected versus verified IDs recorded; unavailable content stays NOT_VERIFIED. No open-ended paid search or approval inference.",
+      "regression_test_paths": [
+        "tests/test_creative_planning.py",
+        "tests/test_creative_production.py",
+        "tests/test_production_rendering.py"
+      ],
+      "actual_test_result": "154 planning/production/real renderer tests passed in 57.35s; final state/wording adjustment followed by 136 planner/production tests passed in 6.19s. Zero failures/skips/deselections in both runs.",
+      "commit_sha": "a4f2367865f281c5b7769f8ec04ecb7c4f192adf",
+      "remaining_limitation": "PARTIAL: autonomous approved-catalog discovery implemented; broader approved-domain/current-web discovery not implemented. Unknown products remain explicitly unavailable. Literal provenance is not contextual entity entailment or reference-image rights approval."
     },
     {
       "id": "CR-001",
@@ -709,20 +715,26 @@
     {
       "id": "CR-028",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "PARTIAL",
       "baseline_source": "`creative/research.py`",
       "current_file": "creative/research.py",
-      "current_line": null,
+      "current_line": 37,
       "observation": "No autonomous source discovery; only supplied sources.",
       "required_change": "Bounded approved research mechanism with provenance and permission.",
       "acceptance": "Unseen brief obtains sourced facts or states missing sources.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Three deterministic async planner regressions failed at ca676d6: configured approved catalog was ignored; unmatched and unavailable catalog content produced no explicit research limitations."
+      ],
+      "root_cause": "Planner only collected the research_sources callback argument; existing CLI/Backend creative configuration was disconnected from source discovery.",
+      "implementation": "Bounded entity-scoped approved snapshot discovery through existing creative configuration; 64 catalog entries, at most three total sources, shared 12-second child deadline. Source hashes/provenance and selected versus verified IDs recorded; unavailable content stays NOT_VERIFIED. No open-ended paid search or approval inference.",
+      "regression_test_paths": [
+        "tests/test_creative_planning.py",
+        "tests/test_creative_production.py",
+        "tests/test_production_rendering.py"
+      ],
+      "actual_test_result": "154 planning/production/real renderer tests passed in 57.35s; final state/wording adjustment followed by 136 planner/production tests passed in 6.19s. Zero failures/skips/deselections in both runs.",
+      "commit_sha": "a4f2367865f281c5b7769f8ec04ecb7c4f192adf",
+      "remaining_limitation": "PARTIAL: autonomous approved-catalog discovery implemented; broader approved-domain/current-web discovery not implemented. Unknown products remain explicitly unavailable. Literal provenance is not contextual entity entailment or reference-image rights approval."
     },
     {
       "id": "CR-029",
@@ -2498,6 +2510,19 @@
         "Offline deterministic fixtures only; no new media produced in this package; zero provider requests/uploads/spend/reserved/unresolved exposure.",
         "Historical planning_event_plan.json remains unchanged; direct preflight reports old typed overlay divergence. This was not counted as a newly reproduced baseline defect or success.",
         "Next package: bounded approved source discovery via existing configuration channel; unavailable research stays explicitly unverified."
+      ]
+    },
+    {
+      "package": "W3 bounded approved research discovery and unavailable evidence",
+      "tested_sha": "a4f2367865f281c5b7769f8ec04ecb7c4f192adf",
+      "result": "PARTIAL",
+      "evidence": [
+        "Baseline ca676d69b1be6c74c214945df32fc8fc44b4960a; A dependency 600d5561107ace439e43338ea26bc13865b4dc7c. Implementation a4f2367865f281c5b7769f8ec04ecb7c4f192adf.",
+        "Changed agent/planner.py, creative/{config,audio,research,planning}.py, creative/RESEARCH_SOURCES.md and existing planner/production tests. No Core/API schema or paid research service added.",
+        "Python 3.11.15 / FFmpeg 9.1 Windows venv. python -m pytest tests/test_creative_planning.py tests/test_creative_production.py tests/test_production_rendering.py -q: 154 passed in 57.35s. After final wording/state fix: python -m pytest tests/test_creative_planning.py tests/test_creative_production.py -q: 136 passed in 6.19s. Each run failed=0 skipped=0 deselected=0.",
+        "Offline fake planning provider only; synthetic inline catalog snapshots. Actual rendering included approved audio source selection and scoped repair regressions. No web fetch, inference or upload was executed by research tests. URL query/userinfo are absent from persisted provenance; opaque URL identity hash retained.",
+        "AG-008/CR-028 remain PARTIAL under original broader discovery requirements. Shared child deadline and supplied-source priority tested; failed catalog content cannot be presented as verified discovery.",
+        "Known spend/reserved/unresolved exposure zero. Next package: dependency-aware production overlap, remaining renderer audio/transition/protection and native editor integration work; verified pricing still blocks paid pilot admission."
       ]
     }
   ],
