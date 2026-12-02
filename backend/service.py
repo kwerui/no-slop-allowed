@@ -68,6 +68,14 @@ class Service:
             value = self.settings[name]
             if value is not None and (not isinstance(value, str) or ':' not in value):
                 raise APIError('invalid_settings', 'Callables are server-configured module:function references')
+        # AG-006/CR-006/CR-031: admit the approved creative configuration once; workers refuse other bytes.
+        self.creative_admission = None
+        if self.settings['creative_config'] is not None:
+            from core.admission import AdmissionError, admit_creative_config
+            try:
+                self.creative_admission = admit_creative_config(self.settings['creative_config'])
+            except AdmissionError as error:
+                raise APIError('invalid_settings', f'creative_config: {error}') from error
         self.store = Store(root)
         self.store.quota_bytes = self.settings['project_quota_bytes']
         self.root = self.store.root
@@ -312,7 +320,8 @@ class Service:
             directory = self.root / 'jobs' / job_id
             directory.mkdir(parents=True, exist_ok=True)
             settings_path = directory / f"settings-{job['attempt']}.json"
-            per_job = {**self.settings, 'job_budget_usd': reservation['reserved'] if reservation else None}
+            per_job = {**self.settings, 'job_budget_usd': reservation['reserved'] if reservation else None,
+                       'creative_config_sha256': (self.creative_admission or {}).get('sha256')}
             settings_path.write_text(encode(per_job), encoding='utf-8')
             log = (directory / f"worker-{job['attempt']}.log").open('wb')
             args = [sys.executable, '-m', 'backend.worker', '--root', str(self.root), '--job', job_id,
