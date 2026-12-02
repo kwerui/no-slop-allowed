@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import bisect
+
 import json
 import tempfile
 import time
@@ -54,6 +56,34 @@ DETAIL_LONG_SIDE = 1024     # detail frames for small logos/products (SEM-018)
 MAX_DETAILS = 6
 
 
+def _frame_scan(path: Path) -> tuple[list[int], list[float]]:
+    """One sequential 64-px luma pass: (abrupt-change frame indexes (SEM-017), every frame's own timestamp in
+    seconds from the first frame). Real timestamps, not index/fps: a variable-frame-rate clip keeps true times (G2)."""
+    capture = cv2.VideoCapture(str(path))
+    if not capture.isOpened():
+        return [], []
+    mads, times, prev, first = [], [], None, None
+    try:
+        while True:
+            ok, frame = capture.read()
+            if not ok:
+                break
+            t = capture.get(cv2.CAP_PROP_POS_MSEC) / 1000.0
+            first = t if first is None else first
+            times.append(t - first)
+            g = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (64, 36), interpolation=cv2.INTER_AREA)
+            g = g.astype(np.int16)
+            mads.append(float(np.abs(g - prev).mean()) if prev is not None else 0.0)
+            prev = g
+    finally:
+        capture.release()
+    if len(mads) < 3:
+        return [], times
+    med = float(np.median(mads[1:]))
+    cand = [i for i in range(1, len(mads)) if mads[i] > max(SPIKE_MIN_MAD, SPIKE_FACTOR * med)]
+    return sorted(sorted(cand, key=lambda i: -mads[i])[:MAX_SPIKES]), times
+
+
 def _change_spikes(path: Path) -> list[int]:
     """Frame indexes where the picture changes abruptly (SEM-017), from one sequential 64-px luma pass."""
     capture = cv2.VideoCapture(str(path))
@@ -99,7 +129,18 @@ def _shot_aware_contact_sheet(path: Path, destination: Path, plan: Plan,
         raise ValueError(f"cannot decode candidate video: {path}")
     count = max(1, int(capture.get(cv2.CAP_PROP_FRAME_COUNT)))
     fps = capture.get(cv2.CAP_PROP_FPS) or 1.0
-    media_duration = max(0.0, (count - 1) / fps)
+    spikes, times = _frame_scan(path)
+    if times:                                   # G2: true per-frame times (variable frame rate stays exact)
+        count = len(times)
+    else:
+        times = [i / fps for i in range(count)]
+    media_duration = max(0.0, times[-1])
+
+    def index_at(t: float) -> int:
+        k = bisect.bisect_left(times, t)
+        if k >= count:
+            return count - 1
+        return k if k == 0 or times[k] - t <= t - times[k - 1] else k - 1
     exact = bool(spans)
     spans = spans or approximate_spans(plan, media_duration)
     samples: list[dict[str, Any]] = []
@@ -107,20 +148,20 @@ def _shot_aware_contact_sheet(path: Path, destination: Path, plan: Plan,
         start, end = span["start_s"], span["end_s"]
         for phase, fraction in (("early", 0.2), ("mid", 0.5), ("late", 0.8)):
             timestamp = min(media_duration, max(0.0, start + (end - start) * fraction))
-            frame_index = min(count - 1, max(0, round(timestamp * fps)))
+            frame_index = index_at(timestamp)
             samples.append({
                 "shot_id": span["shot_id"],
                 "frame_index": frame_index,
-                "timestamp_seconds": round(frame_index / fps, 3),
+                "timestamp_seconds": round(times[frame_index], 3),
                 "phase": phase,
                 "localization": "rendered_timeline" if exact else "approximate",
             })
-    for spike in _change_spikes(path):                       # SEM-017: neighbouring-frame bursts
+    for spike in spikes:                                     # SEM-017: neighbouring-frame bursts
         for k, phase in ((spike - 1, "suspicious-before"), (spike, "suspicious"), (spike + 1, "suspicious-after")):
             if 0 <= k < count:
-                owner = next((sp["shot_id"] for sp in spans if sp["start_s"] <= k / fps < sp["end_s"]),
+                owner = next((sp["shot_id"] for sp in spans if sp["start_s"] <= times[k] < sp["end_s"]),
                              spans[-1]["shot_id"] if spans else None)
-                samples.append({"shot_id": owner, "frame_index": k, "timestamp_seconds": round(k / fps, 3),
+                samples.append({"shot_id": owner, "frame_index": k, "timestamp_seconds": round(times[k], 3),
                                 "phase": phase, "localization": "rendered_timeline" if exact else "approximate"})
     samples = sorted({s["frame_index"]: s for s in samples}.values(), key=lambda s: s["frame_index"])
     frames: list[tuple[dict[str, Any], Any]] = []
