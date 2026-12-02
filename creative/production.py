@@ -424,6 +424,27 @@ async def _audio_only(plan,brief,parent,scope,root,deadline,render_fn=None):
             'preserved_video_source_sha256':parent.sha256,'evaluation_checkpoint':EVALUATION_CHECKPOINT})
 
 
+def _hape_admit(hape, generated, scope, gateway, admission):
+    """HAPE-015: HAPE's extra LLM requests join the admitted production workload before any generation. Live
+    work needs a verified price for every HAPE route and the combined bound within the run's USD/request caps."""
+    from creative.prompt_engine.session import HapeBlocked
+    pairs = [(s.shot_id, st) for s in generated for st in (['keyframe','motion'] if s.modality == 'generated_video'
+             else ['keyframe']) if st in scope.get(s.shot_id, set()) or (st == 'motion' and 'keyframe' in scope.get(s.shot_id, set()))]
+    extra = hape.exposure(pairs)
+    if not gateway.paid:
+        return extra
+    if extra['usd_bound'] is None:
+        raise HapeBlocked('NOT_VERIFIED: unknown HAPE exposure: ' + ','.join(extra['unknown_price_routes']))
+    base = (admission or {}).get('exposure') or {'usd_bound': 0.0, 'requests_bound': 0}
+    usd, requests = base['usd_bound'] + extra['usd_bound'], base['requests_bound'] + extra['requests_bound']
+    cap, cap_requests = gateway.spending.max_total_usd, gateway.spending.max_requests
+    if cap is not None and usd > cap + 1e-9:
+        raise HapeBlocked(f'production + HAPE exposure ${usd:.4f} exceeds the run limit ${cap:.4f}; nothing submitted')
+    if cap_requests is not None and requests > cap_requests:
+        raise HapeBlocked(f'production + HAPE exposure {requests} requests exceeds the run limit {cap_requests}')
+    return extra
+
+
 async def _hape_prepare(hape, *, plan, shot, stage, route, source, prior, feedback, evidence, workdir, gateway, deadline):
     """Parent prompt lineage for an invalidated stage: a Core target for exactly this shot/stage is a prompt
     repair; a dependent stage (motion after a keyframe repair) re-verifies the parent's exact prompt version."""
@@ -581,10 +602,13 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     raise ValueError('Motion route duration is insufficient; freezing is prohibited')
         for ref in refs_by_shot[shot.shot_id]:
             await inspect_media(ref.uri, 'image', deadline=deadline)
+    admission = None
     if generated and gateway.paid:
         from .route_selection import validate_paid_routes
-        await offload(validate_paid_routes,deadline=deadline,operation='creative.production_admission',
+        admission = await offload(validate_paid_routes,deadline=deadline,operation='creative.production_admission',
             plan=plan,routes=routes,generated=generated,pass_deadline=True)
+    if hape is not None and generated:
+        _hape_admit(hape, generated, scope, gateway, admission)
     if parent and any('audio' in stages for stages in scope.values()):
         raise ValueError('Mixed audio/visual repair must use separate scoped child operations')
     root = Path(workdir).resolve() / ('creative-' + fingerprint([plan.plan_id, parent.candidate_id if parent else None,

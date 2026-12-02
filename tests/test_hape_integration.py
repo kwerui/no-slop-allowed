@@ -288,3 +288,60 @@ def test_hape_006_015_priced_expansion_runs_through_gateway_and_unpriced_blocks(
     with pytest.raises(HapeBlocked, match="different plan"):
         b.render(transport=t2, hape=e.session())                   # a session is bound to exactly one plan
     assert t2.calls == []
+
+
+# ── admission, canonical consistency, no network side channel ─────────────────────────────────────────
+
+def test_hape_015_hape_exposure_joins_the_admitted_workload_before_generation(env):
+    from types import SimpleNamespace
+    from creative.production import _hape_admit
+    gen = [s for s in env.plan.shots if s.modality == "generated_video"]
+    scope = {s.shot_id: {"keyframe", "motion", "overlay", "edit"} for s in env.plan.shots}
+    paid = lambda usd, req=None: SimpleNamespace(paid=True, spending=SimpleNamespace(max_total_usd=usd, max_requests=req))
+    base = {"exposure": {"usd_bound": 0.35, "requests_bound": 2}}
+    priced = env.session(expand_route=ExpandRoute("fake/llm-expand", "fake", 0.01))
+    extra = _hape_admit(priced, gen, scope, paid(1.0), base)
+    cfg = ExecutionConfig(hape_enabled=True)
+    assert extra["requests_bound"] == 2 * (1 + cfg.hape_max_prompt_revisions) + cfg.hape_max_prompt_repairs_per_shot
+    with pytest.raises(HapeBlocked, match="exceeds the run limit"):
+        _hape_admit(priced, gen, scope, paid(0.36), base)
+    with pytest.raises(HapeBlocked, match="requests"):
+        _hape_admit(priced, gen, scope, paid(None, 3), base)
+    with pytest.raises(HapeBlocked, match="unknown HAPE exposure"):
+        _hape_admit(env.session(expand_route=ExpandRoute("fake/llm-expand", "fake", None)), gen, scope, paid(5), base)
+    assert _hape_admit(env.session(), gen, scope, paid(0.35), base)["requests_bound"] == 0   # structured: no LLM
+
+
+def test_hape_010_hape_never_bypasses_canonical_instruction_consistency(env):
+    from creative.prompt_engine.expand import structure_prompt
+    data = env.plan.creative_planning
+    tampered_shots = [{**s, "instructions": {**s["instructions"], "keyframe": "TAMPERED"}} if s["shot_id"] == "s1" else s
+                      for s in data["shots"]]
+    tampered = env.plan.model_copy(update={"creative_planning": {**data, "shots": tampered_shots}})
+    session = HapeSession.open(config=ExecutionConfig(hape_enabled=True), brief=env.brief, plan=tampered, run_id="x")
+    with pytest.raises(ValueError, match="diverged"):
+        structure_prompt(intent=session.intent, plan=tampered, shot=tampered.shots[0], stage="keyframe",
+                         config=ExecutionConfig(hape_enabled=True), run_id="x")
+
+
+def test_hape_016_prompt_engine_has_no_network_side_channel():
+    import ast
+    root = Path(__file__).resolve().parents[1] / "creative" / "prompt_engine"
+    banned = {"socket", "requests", "httpx", "urllib", "aiohttp", "http", "fal_client", "openai", "subprocess"}
+    for path in root.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        names = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+        names |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
+        assert not names & banned, (path.name, names & banned)
+
+
+def test_hape_007_stale_reference_bytes_block_before_hape_or_any_call(tmp_path):
+    from creative.experiments.hape_offline import make_png
+    e = Env(tmp_path)
+    make_png(Path(e.fx["reference"]["path"]), 7)              # bytes no longer match the approved sha256
+    t = FakeMediaTransport(tmp_path / "provider")
+    with pytest.raises(ValueError, match="Reference hash differs from approved bytes"):
+        e.render(transport=t)
+    assert t.calls == [] and not (e.work / HISTORY_DIR).exists()
+    # the motion request's compiled identity binds the actual keyframe anchor: see HAPE-023 (new anchor ->
+    # new compiled fingerprint with the same prompt version) and HAPE-018 (motion source_hashes == keyframe sha)

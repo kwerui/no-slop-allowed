@@ -107,7 +107,7 @@ These are limits, not authorization. `hape_exposure` returns zero when HAPE is d
 - **`verify_semantic` signature:** it also takes `plan`, `shot` and `run_scope`, which it needs for its deterministic base and the stable `logical_id`.
 - **CR-014 is not duplicated:** required `BriefFact`s are only bound to exact source spans, or recorded as an `ungrounded_fact` conflict.
 
-## H3 offline modules (on this branch; production integration pending)
+## H3 offline modules (integrated into production on `damir/unflat-hape-integration`; see H4–H6 below)
 
 ```python
 structure_prompt(*, intent, plan, shot, stage, config, run_id, segments=()) -> PromptVersion   # no LLM
@@ -143,3 +143,72 @@ creative.experiments.prompt_benchmark.plan_workload(...)                      # 
 | SCMAPR, Prompt-Relay, Prompt-A-Video | unconfirmed | **Retained** as independent implementations; no upstream text or code. |
 
 **Retained without rework:** intent extraction, deterministic and semantic verification, patching, history, compiler and profiles. The upstream files contain nothing comparable, because they are prompt text and model I/O only.
+
+## H4–H6 integration (`damir/unflat-hape-integration`)
+
+### Production switch (`creative/production.py`)
+
+```python
+render(..., hape: HapeSession | None = None, evidence: EvaluationReport | None = None, **kw)
+```
+
+**`hape=None`** is the recovery path, byte-identical (HAPE-026): same prompt, arguments, cache key and media.
+
+**With a session**
+- **Before generation:**
+  - `hape.admit(plan)` checks the plan hash.
+  - Legacy feedback without `repair_targets` is blocked.
+  - `evidence` must match `parent.sha256` and `plan_hash(plan)`, otherwise "stale or substituted evidence".
+  - `_hape_admit` adds HAPE's LLM exposure to the admitted production exposure. On a paid gateway, an unknown price or a total above `max_total_usd` / `max_requests` raises `HapeBlocked` before any call.
+- **Per generation stage:**
+  - `_hape_prepare` → `session.prepare(...)` returns a PASS-verified, compiled `Prepared` (mode `structured | expanded | patched | reused`).
+  - `merge_arguments` merges it into the route arguments; a conflicting key raises.
+  - The stage cache identity gains `hape: prepared.cache_identity()` (prompt version, compiled fingerprint, profile).
+- **After generation:** `_hape_bind` attaches `MediaAsset.prompt_provenance` (prompt, compiled, profile, schema, endpoint, mode, history refs, `media_sha256`, `report_sha256`, evaluator, intent; for repairs also parent prompt, patch, defect ids and selection). It writes nothing outside `workdir/hape-history`.
+- `Candidate.params["hape"]` summarizes the stages and states "no quality claim".
+
+**Core wiring (`core/pipeline.py`)**
+- `render_kw["evidence"] = lineage[-1].evaluation` only when `modules.render` explicitly declares an `evidence` parameter.
+- Renderers without that parameter are called exactly as before.
+
+### Session (`creative/prompt_engine/session.py`)
+
+- `HapeSession.open(*, config, brief, plan, run_id, run_scope=None, approved_sources=(), expand_route=None, judge_route=None, profiles=None)`
+  - raises `HapeDisabled` unless `hape_enabled`;
+  - extracts and validates intent once.
+- `prepare(session, *, plan, shot, stage, route, anchor_sha256, gateway, deadline, workdir, parent_version=None, repair_target=None, evidence=None)` modes:
+  - `patched`: Core target plus bound evidence;
+  - `reused`: dependent stage, parent's exact version re-verified;
+  - `expanded`: an `expand_route` is configured, with 1 + `hape_max_prompt_revisions` attempts;
+  - `structured`: no LLM.
+- Every version, verification, compiled request and patch is saved to content-addressed history. Non-PASS raises `HapeBlocked`; there is no fallback to the legacy prompt.
+- Repairs per shot are bounded by `hape_max_prompt_repairs_per_shot`; a previously tried prompt hash is refused.
+- The compiler receives the route's generation duration, which must be ≥ the shot duration; the trim stays in `select_interval`.
+
+### Repair and selection (`creative/prompt_engine/repair.py`)
+
+- **`bind_target(target, report, *, shot_id, stage)`:** defect ids are the report's FAIL mandatory checks for this shot whose family maps to this stage (`FAMILY_COMPONENT`), intersected with Core's `defect_ids` when given. If none are measured, it raises.
+- **`propose_patch(...)`:** appends a fixed grounded clarification (`WORDING`) to the mapped component. It never edits locked components and never copies evaluator or OCR text.
+- **`select_stage(parent, child, *, parent_sha256, child_sha256, targeted)`:** the child is kept only if all of the following hold:
+  - both reports are bound to the exact media;
+  - they are comparable (evaluator, plan hash, mandatory inventory);
+  - the child is eligible;
+  - the child has no mandatory regression;
+  - the child improves a targeted defect wherever the parent's stage report measured it as non-PASS.
+- Otherwise `hape-rejected-<asset>.json` is written, `HapeBlocked` is raised, and Core retains the parent (rollback).
+
+### Preferences (`preferences.py`, `schemas.PreferenceRecord`)
+
+**Axes**
+- `correctness`: strict dominance;
+- `artistic`: advisory, source and dimensions recorded, decided only between equally correct eligible candidates;
+- `marketing`: `not_measured` unless audience evidence ids exist.
+- `decision` = correctness, else artistic.
+
+**Export:** `export_pairs(records, axis="correctness" | "artistic", artistic_sources=("human_review",))`.
+
+### Offline harness (`creative/experiments/`)
+
+- **`hape_offline.py`:** `FakeMediaTransport` (`paid=False`, real PNG/H.264 bytes), `FixtureEvaluator` (`FIXTURE_EVAL/1`), `cut_report`, `fixture()` (planner fallback concept, real routes).
+- **`hape_offline_e2e.py`:** `core.pipeline.run_brief` end to end, scenarios `improved` / `regressed`.
+- **`hape_fixture_benchmark.py`:** the P0 benchmark; see `BENCHMARK_PROTOCOL.md`.

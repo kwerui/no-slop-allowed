@@ -73,6 +73,14 @@ class HapeSession:
         if self.intent.plan_sha256 != canonical_hash(plan):
             raise HapeBlocked("HAPE intent was extracted for a different plan; reopen the session")
 
+    def exposure(self, shot_stages: list[tuple[str, str]]) -> dict:
+        """Worst-case extra LLM requests/USD for these generation stages with the routes this session has."""
+        from .budget import hape_exposure
+        return hape_exposure(shot_stages, config=self.config,
+                             expand_usd=self.expand_route.cost_estimate_usd if self.expand_route else None,
+                             judge_usd=self.judge_route.cost_estimate_usd if self.judge_route else None,
+                             with_expand=self.expand_route is not None, with_judge=self.judge_route is not None)
+
     def profile(self, endpoint: str, stage: str) -> ModelProfile:
         return self.profiles.get(f"{endpoint}|{stage}") or profile_for(endpoint, stage)
 
