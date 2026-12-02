@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 import hashlib
+import re
 import json
 import mimetypes
 import math
@@ -44,6 +45,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_active_job_per_project ON jobs(project_id)
  WHERE state IN ('queued','running');
 CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,job_id TEXT NOT NULL,
  at REAL NOT NULL,stage TEXT NOT NULL,state TEXT NOT NULL,data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS project_creations(key TEXT PRIMARY KEY,fingerprint TEXT NOT NULL,
+ project_id TEXT NOT NULL,created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS idempotency(project_id TEXT NOT NULL,key TEXT NOT NULL,
  fingerprint TEXT NOT NULL,job_id TEXT NOT NULL,PRIMARY KEY(project_id,key));
 CREATE INDEX IF NOT EXISTS assets_by_project ON assets(project_id, created);
@@ -102,6 +105,11 @@ CREATE TRIGGER IF NOT EXISTS keep_jobs_spend BEFORE DELETE ON jobs
 '''
 
 
+
+def check_creation_key(key):
+    if not isinstance(key, str) or not re.fullmatch(r'[A-Za-z0-9_.-]{8,128}', key):
+        raise APIError('invalid_idempotency_key', 'Idempotency-Key must be 8..128 characters of [A-Za-z0-9_.-]')
+
 class Store:
     def __init__(self, root, *, initialize=True):
         self.root = Path(root).resolve()
@@ -141,7 +149,18 @@ class Store:
             return [dict(row) | {'brief': json.loads(row['brief'])} for row in db.execute(
                 'SELECT * FROM projects ORDER BY created DESC, id LIMIT ? OFFSET ?', (limit, offset))]
 
-    def create_project(self, brief):
+    def create_project(self, brief, *, key=None):
+        """BE-042: with an Idempotency-Key the same request always yields the same project; a different request
+        under that key is a 409 conflict. `creation(key)` reconciles a lost response without resubmitting."""
+        if key is not None:
+            check_creation_key(key)
+            fingerprint = hashlib.sha256(encode({'brief': brief}).encode()).hexdigest()
+            with self.db() as db:
+                prior = db.execute('SELECT * FROM project_creations WHERE key=?', (key,)).fetchone()
+            if prior is not None:
+                if prior['fingerprint'] != fingerprint:
+                    raise APIError('idempotency_conflict', 'Idempotency key was used for a different project', 409)
+                return {**self.project(prior['project_id']), 'replayed': True}
         if not isinstance(brief, dict) or not isinstance(brief.get('text'), str) or not brief['text'].strip():
             raise APIError('invalid_brief', 'brief.text must contain the commercial brief')
         if len(brief['text']) > 100000 or brief.get('aspect', '16:9') not in ('16:9', '9:16', '1:1'):
@@ -153,13 +172,33 @@ class Store:
                     raise ValueError()
             except (TypeError, ValueError):
                 raise APIError('invalid_brief', 'duration must be finite seconds in (0,120]') from None
-        project_id, now = uid('p'), time.time()
+        project_id, now, replay = uid('p'), time.time(), None
         with self.db(write=True) as db:
-            db.execute('INSERT INTO projects VALUES(?,?,NULL,?,?)', (project_id, encode(brief), now, now))
-            self._version(db, project_id, None, {'schema': 'unflat.backend.project/0.1', 'storyboard': None,
-                'assets': [], 'layers': [], 'editor': {}, 'semantic': {'status': 'not_started'},
-                'provenance': {'generation': 'not_started'}}, 'created', activate=True)
+            if key is not None:
+                prior = db.execute('SELECT * FROM project_creations WHERE key=?', (key,)).fetchone()
+                if prior is not None:          # a concurrent request with the same key committed first
+                    if prior['fingerprint'] != fingerprint:
+                        raise APIError('idempotency_conflict', 'Idempotency key was used for a different project', 409)
+                    replay = prior['project_id']
+                else:
+                    db.execute('INSERT INTO project_creations VALUES(?,?,?,?)', (key, fingerprint, project_id, now))
+            if replay is None:             # creation row, project and first version commit in one transaction
+                db.execute('INSERT INTO projects VALUES(?,?,NULL,?,?)', (project_id, encode(brief), now, now))
+                self._version(db, project_id, None, {'schema': 'unflat.backend.project/0.1', 'storyboard': None,
+                    'assets': [], 'layers': [], 'editor': {}, 'semantic': {'status': 'not_started'},
+                    'provenance': {'generation': 'not_started'}}, 'created', activate=True)
+        if replay is not None:
+            return {**self.project(replay), 'replayed': True}
         return self.project(project_id)
+
+    def creation(self, key):
+        """BE-042 reconciliation: the project created under this key, or 404 when no creation committed."""
+        check_creation_key(key)
+        with self.db() as db:
+            row = db.execute('SELECT * FROM project_creations WHERE key=?', (key,)).fetchone()
+        if row is None:
+            raise APIError('creation_not_found', 'No project was created with this Idempotency-Key', 404)
+        return {'key': key, 'project_id': row['project_id'], 'created': row['created']}
 
     def version(self, project_id, version_id=None):
         if version_id is None:
