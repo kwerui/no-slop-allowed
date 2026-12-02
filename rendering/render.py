@@ -150,11 +150,11 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
             mix_inputs.append(f"[{label}]")
             idx += 1
         if len(mix_inputs) == 1:
-            graph.append(f"{mix_inputs[0]}atrim=end_sample={n_samples}[aout]")
+            graph.append(f"{mix_inputs[0]}atrim=end_sample={n_samples},asetpts=N/SR/TB[aout]")
         else:
             graph.append("".join(mix_inputs)
                          + f"amix=inputs={len(mix_inputs)}:duration=longest:dropout_transition=0:normalize=0,"
-                         + f"atrim=end_sample={n_samples}[aout]")
+                         + f"atrim=end_sample={n_samples},asetpts=N/SR/TB[aout]")
         aout = "[aout]"
 
     if graph:
@@ -164,7 +164,7 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
         args += ["-map", aout]
     args += (["-c:v","copy"] if copy_video_from is not None else VIDEO_ARGS + [
         "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709",
-        "-color_trc", "bt709", "-r", fps_s, "-frames:v", str(total)])
+        "-color_trc", "bt709", "-r", fps_s])
     if aout:
         args += AUDIO_ARGS + ["-ar", str(sr), "-ac", "2"]
     else:

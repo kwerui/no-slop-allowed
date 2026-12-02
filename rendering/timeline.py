@@ -365,7 +365,8 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
     return timeline
 
 
-AUDIO_KEYS = {"music", "voiceover", "ducking", "on_missing"}
+AUDIO_KEYS = {"music", "voiceover", "ducking", "on_missing", "sfx", "ambience"}
+TIMED_AUDIO_KEYS={'asset_id','start_s','duration_s','source_in_s','gain_db','fade_in_s','fade_out_s','loop'}
 MUSIC_KEYS = {"asset_id", "source_in_s", "gain_db", "fade_in_s", "fade_out_s", "loop"}
 VO_KEYS = {"asset_id", "start_s", "gain_db"}
 DUCK_KEYS = {"enabled", "duck_db", "ramp_s"}
@@ -374,8 +375,48 @@ DUCK_KEYS = {"enabled", "duck_db", "ramp_s"}
 def _unknown(obj: dict, allowed: set, where: str, warnings: list[str]):
     extra = sorted(set(obj) - allowed)
     if extra:
-        warnings.append(f"{where}: ignored unsupported field(s) {', '.join(extra)} "
-                        "(SFX/ambience need an agreed extension)")
+        warnings.append(f"{where}: ignored unsupported field(s) {', '.join(extra)}")
+
+
+def _timed_audio(spec,role,assets,fps,total,problems):
+    entries=spec.get(role,[])
+    maximum=16 if role=='sfx' else 8
+    if not isinstance(entries,list) or len(entries)>maximum:
+        problems.append(f'audio.{role} must contain at most {maximum} timed tracks');return []
+    tracks=[]
+    for index,entry in enumerate(entries):
+        where=f'audio.{role}[{index}]'
+        if not isinstance(entry,dict):
+            problems.append(where+' must be an object');continue
+        if set(entry)-TIMED_AUDIO_KEYS:
+            problems.append(where+' has unsupported timed-track fields');continue
+        if role=='sfx' and 'start_s' not in entry:
+            problems.append(where+'.start_s is required');continue
+        asset=_audio_asset(entry,where,assets,problems)
+        if not asset:continue
+        start=_seconds(entry,'start_s',where,problems,0)
+        source=_seconds(entry,'source_in_s',where,problems,0)
+        start_tick=seconds_to_ticks(start,fps);source_tick=seconds_to_ticks(source,fps)
+        available=floor_ticks(asset.duration,fps)-source_tick
+        loop=entry.get('loop',False)
+        if type(loop) is not bool:
+            problems.append(where+'.loop must be boolean');continue
+        if start_tick>=total or available<1:
+            problems.append(where+' starts outside the timeline/source');continue
+        default_duration=ticks_to_seconds(total-start_tick if loop else min(available,total-start_tick),fps)
+        duration=_seconds(entry,'duration_s',where,problems,default_duration)
+        ticks=seconds_to_ticks(duration,fps)
+        if ticks<1 or start_tick+ticks>total or not loop and ticks>available:
+            problems.append(where+' duration exceeds the declared timeline/source interval; no silent padding');continue
+        fade_in=seconds_to_ticks(_seconds(entry,'fade_in_s',where,problems,0),fps)
+        fade_out=seconds_to_ticks(_seconds(entry,'fade_out_s',where,problems,0),fps)
+        if fade_in>ticks or fade_out>ticks:
+            problems.append(where+' fades exceed the track duration');continue
+        tracks.append({'role':role,'asset':_asset_ref(asset),'timeline_in':start_tick,'duration_ticks':ticks,
+            'source_in_ticks':source_tick,'loop':loop,
+            'gain_db':_db(entry.get('gain_db'),where+'.gain_db',problems,0 if role=='sfx' else -18),
+            'fade_in_ticks':fade_in,'fade_out_ticks':fade_out})
+    return tracks
 
 
 def _seconds(obj, key, where, problems, default, *, minimum=Fraction(0)):
@@ -478,6 +519,9 @@ def _compile_audio(spec, assets: AssetReport, fps: Fraction, total: int, problem
             "source_in_ticks": 0, "loop": False, "gain_db": gain, "fade_in_ticks": 0, "fade_out_ticks": 0,
         })
 
+    tracks.extend(_timed_audio(spec,'sfx',assets,fps,total,problems))
+    tracks.extend(_timed_audio(spec,'ambience',assets,fps,total,problems))
+    if len(tracks)>32:problems.append('Audio mix exceeds 32 total tracks')
     out["tracks"] = tracks
     if tracks:
         out["mode"] = "mix"
@@ -490,7 +534,7 @@ def _compile_audio(spec, assets: AssetReport, fps: Fraction, total: int, problem
     unassigned = [aid for aid in assets.order
                   if assets.assets[aid].kind == "audio" and aid not in referenced_audio]
     if unassigned:
-        warnings.append(f"audio assets not assigned to music/voiceover (not used): {', '.join(unassigned)}")
+        warnings.append(f"audio assets not assigned to an explicit track (not used): {', '.join(unassigned)}")
 
     duck = spec.get("ducking")
     if duck is None:

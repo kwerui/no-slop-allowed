@@ -284,8 +284,31 @@ under VO (accepted 9–15 dB) and back within 2 dB between phrases, exact durati
 
 ## Not yet
 
-Beat-aware cuts, transitions other than cuts, Ken Burns, SFX/ambience tracks (need an agreed
-extension), remote URIs, alpha compositing.
+Beat-aware cuts, transitions other than cuts, Ken Burns, remote URIs, alpha compositing.
+
+## Timed effects and ambience
+
+`storyboard.audio.sfx` (up to 16) and `.ambience` (up to 8) are explicit track arrays.
+Each entry identifies a verified `asset_id` and may set `start_s`, `source_in_s`,
+`duration_s`, `gain_db`, `fade_in_s`, `fade_out_s` and boolean `loop` (default false).
+SFX requires `start_s`; ambience defaults to zero. Source and timeline intervals
+must fit exactly after output-frame quantization. Short sources cannot silently
+pad; looping must be explicit. Source audio can come from a registered audio or
+video asset with an actual audio stream. No role is inferred from filenames.
+
+The existing FFmpeg mixer trims, fades, delays, resamples and normalizes these
+tracks together with music/voiceover; music ducking remains tied to voiceover,
+not every sound accent. Mixes are capped at 32 total tracks. Invalid timing,
+unsupported timed-track fields and unavailable media fail compilation.
+
+This is renderer support, not autonomous sound design or a new audio engine.
+Creative's current soundtrack-only repair refuses a multi-track parent until
+an exact source-layer repair binding is available; it will not erase effects.
+
+The final mix uses a sample-count timestamp clock. Per-clip frame trims bound video;
+there is no mux-level frame cap that could finish before audio drains. Normalization
+checks the raw audio duration, resamples and trims its filtered result to the exact
+timeline sample count. It never pads a truncated input to manufacture success.
 
 ## Input colour policy
 

@@ -16,11 +16,13 @@ import json
 import math
 import os
 import re
+from fractions import Fraction
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from .errors import CompileError, RenderFailed
 from .tools import media_arg, require_tool, run
+from .rational import parse_fps,ticks_to_samples
 
 LRA_RANGE = (1.0, 50.0)          # loudnorm's accepted LRA range
 I_RANGE = (-70.0, -5.0)          # loudnorm's accepted integrated target range
@@ -97,6 +99,15 @@ def normalize_loudness(video: Path, timeline: dict, target: LoudnessTarget) -> d
     """Normalise the audio of `video` in place (atomic replace). Returns what was done."""
     if timeline["audio"]["mode"] != "mix":
         return {"applied": False, "reason": f"audio mode {timeline['audio']['mode']!r}: nothing to normalise"}
+    from .probe import ffprobe_json
+    sr=timeline['audio']['sample_rate']
+    samples=ticks_to_samples(timeline['duration_ticks'],parse_fps(timeline['fps']),sr)
+    info=ffprobe_json(video)
+    stream=next((s for s in info.get('streams',[]) if s.get('codec_type')=='audio'),{})
+    try:actual=Fraction(str(stream['duration']))
+    except (KeyError,ValueError,ZeroDivisionError):raise RenderFailed('Pre-normalization audio duration is unverified') from None
+    if abs(actual-Fraction(samples,sr))>Fraction(1024,sr):
+        raise RenderFailed('Pre-normalization audio duration differs from the exact timeline; no padding repair')
     lra_probe = target.lra if target.lra is not None else 50.0
     m1 = measure(video, target, lra_probe)
     i, tp, lra, thresh = _f(m1, "input_i"), _f(m1, "input_tp"), _f(m1, "input_lra"), _f(m1, "input_thresh")
@@ -108,6 +119,9 @@ def normalize_loudness(video: Path, timeline: dict, target: LoudnessTarget) -> d
           f":measured_I={i:.2f}:measured_TP={tp if tp is not None else -99:.2f}:measured_LRA={lra or 0:.2f}"
           f":measured_thresh={thresh:.2f}:offset={offset:.2f}:linear=true:print_format=json")
     sr = timeline["audio"]["sample_rate"]
+    # Dynamic loudnorm may flush extra samples. Resample before counting samples
+    # and trim its output; never conceal a truncated input with generated silence.
+    af+=f',aresample={sr},atrim=end_sample={samples},asetpts=PTS-STARTPTS'
     tmp = video.with_name(video.stem + ".loudnorm.partial.mp4")
     exe = require_tool("ffmpeg")
     res = run([exe, "-nostdin", "-hide_banner", "-nostats", "-y", "-v", "info", "-i", media_arg(video),
@@ -122,6 +136,6 @@ def normalize_loudness(video: Path, timeline: dict, target: LoudnessTarget) -> d
     m2 = _last_json(res.stderr)
     os.replace(tmp, video)
     return {"applied": True, "normalization_type": m2.get("normalization_type"),
-            "target": target.to_dict(), "lra_target": lra_target,
+            "target": target.to_dict(), "lra_target": lra_target,'target_samples':samples,
             "pass1": {k: m1.get(k) for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")},
             "pass2": {k: m2.get(k) for k in ("output_i", "output_tp", "output_lra", "normalization_type")}}

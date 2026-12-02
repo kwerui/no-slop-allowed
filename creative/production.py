@@ -376,6 +376,8 @@ async def _audio_only(plan,brief,parent,scope,root,deadline,render_fn=None):
     else:
         board=await offload(read_json,deadline=deadline,operation='creative.parent.storyboard',
             path=Path(parent.params['creative_dir'])/'storyboard.json')
+    if any((board.get('audio') or {}).get(role) for role in ('voiceover','sfx','ambience')):
+        raise ValueError('Multi-track parent audio repair requires explicit source-layer binding; parent retained')
     for asset in parent.assets:
         if await offload(digest,deadline=deadline,operation='creative.preserve.hash',path=asset.uri)!=asset.sha256:
             raise ValueError('Parent source asset hash changed')
