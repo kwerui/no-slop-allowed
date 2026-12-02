@@ -26,7 +26,7 @@ export function validateProject(project,assets){
   if(duration(project)>Math.ceil(project.fps*120))throw new Error('This editor supports films up to two minutes.');
   const ids=new Set();
   for(const layer of project.layers){
-    if(!layer||typeof layer!=='object'||!identifier(layer.id)||ids.has(layer.id)||!['video','image','audio','text','shape','semantic','mask'].includes(layer.type)||!Number.isInteger(layer.start)||layer.start<0||!Number.isInteger(layer.in)||layer.in<0||!Number.isInteger(layer.duration)||layer.duration<1)throw new Error('Invalid layer');ids.add(layer.id);
+    if(!layer||typeof layer!=='object'||!identifier(layer.id)||ids.has(layer.id)||!['video','image','audio','text','shape','semantic','mask'].includes(layer.type)||!Number.isSafeInteger(layer.start)||layer.start<0||!Number.isSafeInteger(layer.in)||layer.in<0||!Number.isSafeInteger(layer.duration)||layer.duration<1)throw new Error('Invalid layer');ids.add(layer.id);
     if(typeof layer.visible!=='boolean'||typeof layer.locked!=='boolean'||layer.loop!=null&&typeof layer.loop!=='boolean')throw new Error('Invalid layer flags.');
     if(!['text','shape'].includes(layer.type)){
       if(!identifier(layer.assetId)||!Object.hasOwn(assets,layer.assetId))throw new Error('A source file is missing.');
@@ -34,6 +34,10 @@ export function validateProject(project,assets){
       if(!source||source.id!==layer.assetId)throw new Error('Source identity does not match the asset map.');
       const compatible=layer.type==='audio'?(source.kind==='audio'||source.kind==='video'&&source.hasAudio===true):layer.type==='image'?source.kind==='image':source.kind==='video';
       if(!compatible)throw new Error('Layer type does not match its source media.');
+      if(layer.type!=='image'&&layer.type!=='mask'){
+        const frames=Math.floor(source.duration*project.fps+1e-6),hold=layer.freezeTail??0;
+        if(!Number.isFinite(source.duration)||source.duration<=0||!Number.isSafeInteger(frames)||!Number.isSafeInteger(hold)||hold<0||hold>=layer.duration||layer.in>=frames||!layer.loop&&layer.in+layer.duration-hold>frames)throw new Error('The layer interval exceeds its verified source.');
+      }
     }
     if(!Number.isFinite(layer.volume)||layer.volume<0||layer.volume>1)throw new Error('Invalid volume');
     if(layer.type!=='audio'){

@@ -272,6 +272,36 @@
           }
         }
       ]
+    },
+    {
+      "id": "source-interval-past-end",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "in"
+          ],
+          "value": 10000
+        }
+      ]
+    },
+    {
+      "id": "noninteger-freeze-tail",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "freezeTail"
+          ],
+          "value": 0.5
+        }
+      ]
     }
   ]
 }
