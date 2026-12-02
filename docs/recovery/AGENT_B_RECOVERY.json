@@ -130,20 +130,30 @@
     {
       "id": "CR-002",
       "priority": "P2",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`creative/animatic.py`",
-      "current_file": "creative/animatic.py",
-      "current_line": null,
+      "current_file": "creative/animatic_plan.py",
+      "current_line": 1,
       "observation": "Animatic hardcoded to demo geometry/timing.",
       "required_change": "Compile arbitrary Plan to storyboard through existing renderer.",
       "acceptance": "Two different layouts/durations render without hardcoded adjustments.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Consumed supplied implementations 1fd1e90135534d80152aeb12ed94c70ef1084ab9 and d64bb92570e02e622f828fe2fd0e9fdbfa28a088 through exact A integration checkpoint 5ac2da81992d779d6aedd462c46f76a379640f3c; original regressions retained, not reimplemented."
+      ],
+      "root_cause": "Original positional/lexical concept selection, fixed demo animatic and repeated source verification are addressed by the supplied isolated recovery implementation.",
+      "implementation": "Reuse supplied bounded mechanism/visual-beat and advisory concept comparison; generic diagnostic Plan animatic through existing renderer; per-validation successful source probe/decode reuse with rehashed bytes and unchanged final QC.",
+      "regression_test_paths": [
+        "tests/test_concept_selection.py",
+        "tests/test_creative_planning.py",
+        "tests/test_creative_production.py",
+        "tests/test_plan_animatic.py",
+        "rendering/tests/test_probe_cache_unit.py",
+        "rendering/tests/test_probe_cache_integration.py",
+        "rendering/tests/test_recovery.py"
+      ],
+      "actual_test_result": "Exact merged 399d07d: 203 passed in 29.99s; failed=0 skipped=0 deselected=0. Prior supplied A count of 176 is historical, not substituted for this run.",
+      "commit_sha": "399d07d1251e8657b2b356426ecf91e0fbbb301d",
+      "remaining_limitation": "Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked."
     },
     {
       "id": "CR-003",
@@ -340,38 +350,58 @@
     {
       "id": "CR-011",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`creative/planning.py`",
-      "current_file": "creative/planning.py",
-      "current_line": null,
+      "current_file": "creative/concept_selection.py",
+      "current_line": 1,
       "observation": "Lexical 80% duplication check misses semantically identical concepts.",
       "required_change": "Compare concept mechanisms and visual narrative; use bounded semantic review.",
       "acceptance": "Paraphrased duplicate not treated as distinct.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Consumed supplied implementations 1fd1e90135534d80152aeb12ed94c70ef1084ab9 and d64bb92570e02e622f828fe2fd0e9fdbfa28a088 through exact A integration checkpoint 5ac2da81992d779d6aedd462c46f76a379640f3c; original regressions retained, not reimplemented."
+      ],
+      "root_cause": "Original positional/lexical concept selection, fixed demo animatic and repeated source verification are addressed by the supplied isolated recovery implementation.",
+      "implementation": "Reuse supplied bounded mechanism/visual-beat and advisory concept comparison; generic diagnostic Plan animatic through existing renderer; per-validation successful source probe/decode reuse with rehashed bytes and unchanged final QC.",
+      "regression_test_paths": [
+        "tests/test_concept_selection.py",
+        "tests/test_creative_planning.py",
+        "tests/test_creative_production.py",
+        "tests/test_plan_animatic.py",
+        "rendering/tests/test_probe_cache_unit.py",
+        "rendering/tests/test_probe_cache_integration.py",
+        "rendering/tests/test_recovery.py"
+      ],
+      "actual_test_result": "Exact merged 399d07d: 203 passed in 29.99s; failed=0 skipped=0 deselected=0. Prior supplied A count of 176 is historical, not substituted for this run.",
+      "commit_sha": "399d07d1251e8657b2b356426ecf91e0fbbb301d",
+      "remaining_limitation": "Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked."
     },
     {
       "id": "CR-012",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`creative/planning.py`",
-      "current_file": "creative/planning.py",
-      "current_line": null,
+      "current_file": "creative/concept_selection.py",
+      "current_line": 1,
       "observation": "Feasibility-first ranking may systematically favor generic concepts.",
       "required_change": "Maintain hard feasibility; compare eligible concepts for originality and brand specificity.",
       "acceptance": "Strong feasible original alternative can win; no forced novelty.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Consumed supplied implementations 1fd1e90135534d80152aeb12ed94c70ef1084ab9 and d64bb92570e02e622f828fe2fd0e9fdbfa28a088 through exact A integration checkpoint 5ac2da81992d779d6aedd462c46f76a379640f3c; original regressions retained, not reimplemented."
+      ],
+      "root_cause": "Original positional/lexical concept selection, fixed demo animatic and repeated source verification are addressed by the supplied isolated recovery implementation.",
+      "implementation": "Reuse supplied bounded mechanism/visual-beat and advisory concept comparison; generic diagnostic Plan animatic through existing renderer; per-validation successful source probe/decode reuse with rehashed bytes and unchanged final QC.",
+      "regression_test_paths": [
+        "tests/test_concept_selection.py",
+        "tests/test_creative_planning.py",
+        "tests/test_creative_production.py",
+        "tests/test_plan_animatic.py",
+        "rendering/tests/test_probe_cache_unit.py",
+        "rendering/tests/test_probe_cache_integration.py",
+        "rendering/tests/test_recovery.py"
+      ],
+      "actual_test_result": "Exact merged 399d07d: 203 passed in 29.99s; failed=0 skipped=0 deselected=0. Prior supplied A count of 176 is historical, not substituted for this run.",
+      "commit_sha": "399d07d1251e8657b2b356426ecf91e0fbbb301d",
+      "remaining_limitation": "Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked."
     },
     {
       "id": "CR-013",
@@ -813,20 +843,30 @@
     {
       "id": "REN-NEW-001",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`rendering/api.py`, `assets.py`, `probe.py`",
-      "current_file": "rendering/api.py",
-      "current_line": null,
+      "current_file": "rendering/probe_cache.py",
+      "current_line": 1,
       "observation": "Redundant media decode/verification.",
       "required_change": "Reuse verified technical probe for exact content and checker version; final output always checked.",
       "acceptance": "Same source not repeatedly decoded unnecessarily.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Consumed supplied implementations 1fd1e90135534d80152aeb12ed94c70ef1084ab9 and d64bb92570e02e622f828fe2fd0e9fdbfa28a088 through exact A integration checkpoint 5ac2da81992d779d6aedd462c46f76a379640f3c; original regressions retained, not reimplemented."
+      ],
+      "root_cause": "Original positional/lexical concept selection, fixed demo animatic and repeated source verification are addressed by the supplied isolated recovery implementation.",
+      "implementation": "Reuse supplied bounded mechanism/visual-beat and advisory concept comparison; generic diagnostic Plan animatic through existing renderer; per-validation successful source probe/decode reuse with rehashed bytes and unchanged final QC.",
+      "regression_test_paths": [
+        "tests/test_concept_selection.py",
+        "tests/test_creative_planning.py",
+        "tests/test_creative_production.py",
+        "tests/test_plan_animatic.py",
+        "rendering/tests/test_probe_cache_unit.py",
+        "rendering/tests/test_probe_cache_integration.py",
+        "rendering/tests/test_recovery.py"
+      ],
+      "actual_test_result": "Exact merged 399d07d: 203 passed in 29.99s; failed=0 skipped=0 deselected=0. Prior supplied A count of 176 is historical, not substituted for this run.",
+      "commit_sha": "399d07d1251e8657b2b356426ecf91e0fbbb301d",
+      "remaining_limitation": "Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked."
     },
     {
       "id": "REN-NEW-002",
@@ -2622,6 +2662,19 @@
         "A prior final browser rerun was not executed because automatic approval review hit a usage limit. The current execution cycle successfully reviewed and ran that exact verification; no bypass or result fabrication.",
         "FE-016/018/032 VERIFIED at frontend boundary; FE-014/015 PARTIAL for full mask evidence and server parity. No complete product/Backend acceptance or native export claim. No paid requests/uploads.",
         "Next: consume exact stable integration 5ac2da81992d779d6aedd462c46f76a379640f3c; reuse CR-002/011/012 and REN-NEW-001 assistance, then B1 creative realization. Native editor compositor deferred per current cycle scope."
+      ]
+    },
+    {
+      "package": "Consume supplied CR-002/011/012 and REN-NEW-001 implementation",
+      "tested_sha": "399d07d1251e8657b2b356426ecf91e0fbbb301d",
+      "result": "PASS",
+      "evidence": [
+        "Preserved/pushed frontend checkpoint 2182ebeb763ca370c3724d4570b344b3dbc7db31 first. Merged exact stable A integration 5ac2da81992d779d6aedd462c46f76a379640f3c at 399d07d1251e8657b2b356426ecf91e0fbbb301d without conflicts or discarding newer B changes.",
+        "Supplied source commits 1fd1e90135534d80152aeb12ed94c70ef1084ab9 and d64bb92570e02e622f828fe2fd0e9fdbfa28a088 are consumed via A cherry-picks d80105a / 7adf725. No duplicate implementation or edits to reserved CR-014/003/008.",
+        "Python 3.11.15 / FFmpeg 9.1 Windows venv. python -m pytest tests/test_concept_selection.py tests/test_creative_planning.py tests/test_creative_production.py tests/test_plan_animatic.py rendering/tests/test_probe_cache_unit.py rendering/tests/test_probe_cache_integration.py rendering/tests/test_recovery.py -q: 203 passed in 29.99s; failed=0 skipped=0 deselected=0.",
+        "CR-002/011/012 and REN-NEW-001 VERIFIED against original targeted acceptance with explicit limits: diagnostic animatic is not production media; originality is advisory; successful source reuse is one validation invocation; delivered QC unchanged.",
+        "Master SHA256 unchanged 3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfbb5b16d8. No paid calls, external uploads or GX10 transfers. Full combined release suite not claimed.",
+        "Next B1: actual art-direction realization and intent-aware adjoining-shot continuity. Published SHARED_CONTRACTS through stable 5ac2da8 contains no new verified pricing/exposure/evaluator-fingerprint interface; B2 dependent financial work must wait for exact A publication rather than invent it."
       ]
     }
   ],

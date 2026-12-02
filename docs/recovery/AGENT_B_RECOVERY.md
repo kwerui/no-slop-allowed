@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: LIMITATION=1, OPEN=52, PARTIAL=17, VERIFIED=40.
+Status totals: LIMITATION=1, OPEN=48, PARTIAL=17, VERIFIED=44.
 
 ## Checkpoints
 
@@ -235,6 +235,16 @@ Tested source SHA: `44256b0dc87343de7e760ce20c7e0c92462cd28e`. Result: **PARTIAL
 - FE-016/018/032 VERIFIED at frontend boundary; FE-014/015 PARTIAL for full mask evidence and server parity. No complete product/Backend acceptance or native export claim. No paid requests/uploads.
 - Next: consume exact stable integration 5ac2da81992d779d6aedd462c46f76a379640f3c; reuse CR-002/011/012 and REN-NEW-001 assistance, then B1 creative realization. Native editor compositor deferred per current cycle scope.
 
+### Consume supplied CR-002/011/012 and REN-NEW-001 implementation
+
+Tested source SHA: `399d07d1251e8657b2b356426ecf91e0fbbb301d`. Result: **PASS**.
+- Preserved/pushed frontend checkpoint 2182ebeb763ca370c3724d4570b344b3dbc7db31 first. Merged exact stable A integration 5ac2da81992d779d6aedd462c46f76a379640f3c at 399d07d1251e8657b2b356426ecf91e0fbbb301d without conflicts or discarding newer B changes.
+- Supplied source commits 1fd1e90135534d80152aeb12ed94c70ef1084ab9 and d64bb92570e02e622f828fe2fd0e9fdbfa28a088 are consumed via A cherry-picks d80105a / 7adf725. No duplicate implementation or edits to reserved CR-014/003/008.
+- Python 3.11.15 / FFmpeg 9.1 Windows venv. python -m pytest tests/test_concept_selection.py tests/test_creative_planning.py tests/test_creative_production.py tests/test_plan_animatic.py rendering/tests/test_probe_cache_unit.py rendering/tests/test_probe_cache_integration.py rendering/tests/test_recovery.py -q: 203 passed in 29.99s; failed=0 skipped=0 deselected=0.
+- CR-002/011/012 and REN-NEW-001 VERIFIED against original targeted acceptance with explicit limits: diagnostic animatic is not production media; originality is advisory; successful source reuse is one validation invocation; delivered QC unchanged.
+- Master SHA256 unchanged 3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfbb5b16d8. No paid calls, external uploads or GX10 transfers. Full combined release suite not claimed.
+- Next B1: actual art-direction realization and intent-aware adjoining-shot continuity. Published SHARED_CONTRACTS through stable 5ac2da8 contains no new verified pricing/exposure/evaluator-fingerprint interface; B2 dependent financial work must wait for exact A publication rather than invent it.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -244,7 +254,7 @@ Tested source SHA: `44256b0dc87343de7e760ce20c7e0c92462cd28e`. Result: **PARTIAL
 | AG-007 | VERIFIED | `agent/planner.py:105` | Fallback remains available for diagnostic previsualization; no automatic new paid recovery attempts added. |
 | AG-008 | PARTIAL | `creative/research.py:37` | PARTIAL: autonomous approved-catalog discovery implemented; broader approved-domain/current-web discovery not implemented. Unknown products remain explicitly unavailable. Literal provenance is not contextual entity entailment or reference-image rights approval. |
 | CR-001 | VERIFIED | `creative/production.py:124` | No paid model capability or artistic improvement claimed. Cache invalidation is conservative when any plan requirement changes. |
-| CR-002 | OPEN | `creative/animatic.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-002 | VERIFIED | `creative/animatic_plan.py:1` | Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked. |
 | CR-003 | PARTIAL | `creative/media.py:24` | Production and renderer now use W1 helpers. Cancellation cannot terminate Python threads; residual work is tracked by Core. Offline reference-edit fixture preparation still performs local authored audio synthesis synchronously. |
 | CR-004 | VERIFIED | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
 | CR-005 | VERIFIED | `creative/experiments/prepare_flower_pilot.py:13` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
@@ -253,8 +263,8 @@ Tested source SHA: `44256b0dc87343de7e760ce20c7e0c92462cd28e`. Result: **PARTIAL
 | CR-008 | PARTIAL | `creative/media.py:105` | Renderer process-tree helper adaptation remains outstanding; small synchronous cache reads remain. |
 | CR-009 | VERIFIED | `creative/media.py:140` | HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed. |
 | CR-010 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
-| CR-011 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
-| CR-012 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-011 | VERIFIED | `creative/concept_selection.py:1` | Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked. |
+| CR-012 | VERIFIED | `creative/concept_selection.py:1` | Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked. |
 | CR-013 | PARTIAL | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
 | CR-014 | PARTIAL | `creative/planning.py:136` | PARTIAL: entity/relation/unit entailment still requires implementation; a literal number from an unrelated product must not be treated as authorized commercial evidence. |
 | CR-015 | VERIFIED | `creative/planning.py:333` | Real generated visual quality remains unmeasured. |
@@ -274,7 +284,7 @@ Tested source SHA: `44256b0dc87343de7e760ce20c7e0c92462cd28e`. Result: **PARTIAL
 | CR-029 | VERIFIED | `creative/research.py:22` | Approved source discovery is still bounded supplied-source collection, not autonomous discovery. |
 | CR-030 | OPEN | `creative/routes.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-031 | LIMITATION | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
-| REN-NEW-001 | OPEN | `rendering/api.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-001 | VERIFIED | `rendering/probe_cache.py:1` | Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked. |
 | REN-NEW-002 | VERIFIED | `rendering/probe.py:113` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-003 | VERIFIED | `rendering/probe.py:102` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-004 | VERIFIED | `rendering/render.py:92` | No live-model quality claim. Other renderer observations retain separate statuses. |
@@ -402,6 +412,16 @@ Current source: `creative/production.py:124`. Implementation commit: `9bb293e873
 - Actual result: 237 planning/production/I-O/rendering and W1/W2 contract tests passed in 35.15s. Real repair alone passed in 11.43s.
 - Remaining: No paid model capability or artistic improvement claimed. Cache invalidation is conservative when any plan requirement changes.
 
+### CR-002 — VERIFIED
+
+Current source: `creative/animatic_plan.py:1`. Implementation commit: `399d07d1251e8657b2b356426ecf91e0fbbb301d`.
+- Reproduction: Consumed supplied implementations 1fd1e90135534d80152aeb12ed94c70ef1084ab9 and d64bb92570e02e622f828fe2fd0e9fdbfa28a088 through exact A integration checkpoint 5ac2da81992d779d6aedd462c46f76a379640f3c; original regressions retained, not reimplemented.
+- Root cause: Original positional/lexical concept selection, fixed demo animatic and repeated source verification are addressed by the supplied isolated recovery implementation.
+- Implementation: Reuse supplied bounded mechanism/visual-beat and advisory concept comparison; generic diagnostic Plan animatic through existing renderer; per-validation successful source probe/decode reuse with rehashed bytes and unchanged final QC.
+- Regression: `tests/test_concept_selection.py`, `tests/test_creative_planning.py`, `tests/test_creative_production.py`, `tests/test_plan_animatic.py`, `rendering/tests/test_probe_cache_unit.py`, `rendering/tests/test_probe_cache_integration.py`, `rendering/tests/test_recovery.py`
+- Actual result: Exact merged 399d07d: 203 passed in 29.99s; failed=0 skipped=0 deselected=0. Prior supplied A count of 176 is historical, not substituted for this run.
+- Remaining: Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked.
+
 ### CR-003 — PARTIAL
 
 Current source: `creative/media.py:24`. Implementation commit: `0b0a358d2503c2922996597c8ac2c13803052f14`.
@@ -471,6 +491,26 @@ Current source: `creative/media.py:140`. Implementation commit: `c09da776f7e5a9a
 - Regression: `tests/test_creative_io.py`, `tests/test_creative_production.py`
 - Actual result: 211 owned offline tests passed in 137.35s, including bounded real FFmpeg renders; 65 focused I/O/production tests passed before the final hash-copy extension.
 - Remaining: HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed.
+
+### CR-011 — VERIFIED
+
+Current source: `creative/concept_selection.py:1`. Implementation commit: `399d07d1251e8657b2b356426ecf91e0fbbb301d`.
+- Reproduction: Consumed supplied implementations 1fd1e90135534d80152aeb12ed94c70ef1084ab9 and d64bb92570e02e622f828fe2fd0e9fdbfa28a088 through exact A integration checkpoint 5ac2da81992d779d6aedd462c46f76a379640f3c; original regressions retained, not reimplemented.
+- Root cause: Original positional/lexical concept selection, fixed demo animatic and repeated source verification are addressed by the supplied isolated recovery implementation.
+- Implementation: Reuse supplied bounded mechanism/visual-beat and advisory concept comparison; generic diagnostic Plan animatic through existing renderer; per-validation successful source probe/decode reuse with rehashed bytes and unchanged final QC.
+- Regression: `tests/test_concept_selection.py`, `tests/test_creative_planning.py`, `tests/test_creative_production.py`, `tests/test_plan_animatic.py`, `rendering/tests/test_probe_cache_unit.py`, `rendering/tests/test_probe_cache_integration.py`, `rendering/tests/test_recovery.py`
+- Actual result: Exact merged 399d07d: 203 passed in 29.99s; failed=0 skipped=0 deselected=0. Prior supplied A count of 176 is historical, not substituted for this run.
+- Remaining: Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked.
+
+### CR-012 — VERIFIED
+
+Current source: `creative/concept_selection.py:1`. Implementation commit: `399d07d1251e8657b2b356426ecf91e0fbbb301d`.
+- Reproduction: Consumed supplied implementations 1fd1e90135534d80152aeb12ed94c70ef1084ab9 and d64bb92570e02e622f828fe2fd0e9fdbfa28a088 through exact A integration checkpoint 5ac2da81992d779d6aedd462c46f76a379640f3c; original regressions retained, not reimplemented.
+- Root cause: Original positional/lexical concept selection, fixed demo animatic and repeated source verification are addressed by the supplied isolated recovery implementation.
+- Implementation: Reuse supplied bounded mechanism/visual-beat and advisory concept comparison; generic diagnostic Plan animatic through existing renderer; per-validation successful source probe/decode reuse with rehashed bytes and unchanged final QC.
+- Regression: `tests/test_concept_selection.py`, `tests/test_creative_planning.py`, `tests/test_creative_production.py`, `tests/test_plan_animatic.py`, `rendering/tests/test_probe_cache_unit.py`, `rendering/tests/test_probe_cache_integration.py`, `rendering/tests/test_recovery.py`
+- Actual result: Exact merged 399d07d: 203 passed in 29.99s; failed=0 skipped=0 deselected=0. Prior supplied A count of 176 is historical, not substituted for this run.
+- Remaining: Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked.
 
 ### CR-013 — PARTIAL
 
@@ -631,6 +671,16 @@ Current source: `creative/experiments/run_flower_pilot.py:111`. Implementation c
 - Regression: `tests/test_creative_pilot.py`, `tests/test_creative_production.py`
 - Actual result: 251 production/planning/I-O/pilot/rendering and W1/W2 integration tests passed in 54.53s; pilot-specific 12 passed in 23.21s.
 - Remaining: No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0.
+
+### REN-NEW-001 — VERIFIED
+
+Current source: `rendering/probe_cache.py:1`. Implementation commit: `399d07d1251e8657b2b356426ecf91e0fbbb301d`.
+- Reproduction: Consumed supplied implementations 1fd1e90135534d80152aeb12ed94c70ef1084ab9 and d64bb92570e02e622f828fe2fd0e9fdbfa28a088 through exact A integration checkpoint 5ac2da81992d779d6aedd462c46f76a379640f3c; original regressions retained, not reimplemented.
+- Root cause: Original positional/lexical concept selection, fixed demo animatic and repeated source verification are addressed by the supplied isolated recovery implementation.
+- Implementation: Reuse supplied bounded mechanism/visual-beat and advisory concept comparison; generic diagnostic Plan animatic through existing renderer; per-validation successful source probe/decode reuse with rehashed bytes and unchanged final QC.
+- Regression: `tests/test_concept_selection.py`, `tests/test_creative_planning.py`, `tests/test_creative_production.py`, `tests/test_plan_animatic.py`, `rendering/tests/test_probe_cache_unit.py`, `rendering/tests/test_probe_cache_integration.py`, `rendering/tests/test_recovery.py`
+- Actual result: Exact merged 399d07d: 203 passed in 29.99s; failed=0 skipped=0 deselected=0. Prior supplied A count of 176 is historical, not substituted for this run.
+- Remaining: Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked.
 
 ### REN-NEW-002 — VERIFIED
 
