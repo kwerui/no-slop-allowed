@@ -76,6 +76,8 @@ class CinematographyIntent(BaseModel):
     color_style: Literal["natural", "warm", "cool", "monochrome", "stylised"] = "natural"
     camera_motion_intent: Literal["static", "smooth", "handheld", "dynamic", "any"] = "any"
     allow_dutch_angle: bool = False
+    # VIS-011: deliberate framing from the plan; grid placement (thirds/golden) is judged against it, not universally
+    framing_intent: Literal["any", "symmetric", "off_center"] = "any"
     safe_margins: tuple[float, float] = (0.04, 0.04)
 
 
@@ -113,6 +115,8 @@ class MediaInfo(BaseModel):
     aspect_ratio: float
     codec: str = "unknown"
     has_audio: bool = False
+    # VIS-016: how the clip was sampled - suspicious (abrupt-change) frames included, and what was NOT looked at
+    sampling: dict[str, Any] = Field(default_factory=dict)
 
 
 class HierarchicalConfidence(BaseModel):
@@ -123,6 +127,9 @@ class HierarchicalConfidence(BaseModel):
     agreement: float = Field(ge=0.0, le=1.0)
     applicability: float = Field(ge=0.0, le=1.0)
     combined: float = Field(ge=0.0, le=1.0)
+    # VIS-013: every factor above is hand-set, not fitted on labelled data with a held-out split. No calibration
+    # report exists, so this confidence is an ordering heuristic, never a probability.
+    calibration: Literal["heuristic_uncalibrated", "calibrated"] = "heuristic_uncalibrated"
 
 
 class ConstraintViolation(BaseModel):

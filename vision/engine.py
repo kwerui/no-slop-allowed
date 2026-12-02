@@ -32,6 +32,7 @@ from .cinematography import (
     plan_shot_corrections,
 )
 from core.lineage import derive_child
+from core.rendered import approximate_spans, rendered_spans
 
 from .admission import UnsupportedVisionRepair, admitted_ops, restrict_plan
 from .correct import render_plan
@@ -63,6 +64,18 @@ from .schemas import (
 
 def _clamp01(x: float) -> float:
     return round(float(max(0.0, min(1.0, x))), 4)
+
+
+def framing_fit(comp: Any, intent: CinematographyIntent) -> float:
+    """How well the measured placement fits the INTENDED framing. Undeclared: best of thirds/golden/(damped)
+    symmetry. Declared symmetric: the symmetry measurement itself. Declared off-center: distance of the subject
+    centroid from the frame centre (0.25 of the frame = full credit). Heuristic, uncalibrated (VIS-013)."""
+    if intent.framing_intent == "symmetric":
+        return float(comp.vertical_symmetry_score)
+    if intent.framing_intent == "off_center":
+        off = math.hypot(comp.saliency_centroid_x - 0.5, comp.saliency_centroid_y - 0.5)
+        return float(min(1.0, off / 0.25))
+    return max(comp.rule_of_thirds_score, comp.golden_ratio_score, 0.75 * comp.vertical_symmetry_score)
 
 
 def _compute_scores_and_issues(
@@ -230,7 +243,8 @@ def _compute_scores_and_issues(
     ar_mismatch = abs(media_info.aspect_ratio - target_ar) / max(target_ar, 1e-4)
 
     sharp_factor = min(1.0, math.log1p(max(0.0, comp.sharpness_laplacian)) / math.log1p(120.0))
-    grid_best = max(comp.rule_of_thirds_score, comp.golden_ratio_score, 0.75 * comp.vertical_symmetry_score)
+    # VIS-011: grid placement is advisory and judged against declared framing intent, never a universal rule
+    grid_best = framing_fit(comp, intent)
     base_comp = 0.45 * grid_best + 0.25 * sharp_factor + 0.15 * comp.leading_lines_score + 0.15
     cut_pen = min(0.45, comp.subject_edge_cut_ratio * 0.8)
     lb_pen = min(0.35, comp.letterbox_border_ratio * 1.4)
@@ -381,12 +395,14 @@ def analyze_media(
 
     t_probe = time.perf_counter()
     info = probe_media(candidate.path, kind=candidate.kind)
+    sampling: dict[str, Any] = {}
     frames_rgb, timestamps_s, frame_indices, _ = sample_media_frames(
         info,
         max_frames=options.max_frames,
         analysis_max_dim=options.analysis_max_dim,
+        report=sampling,
     )
-    info = info.model_copy(update={"sampled_frames": int(frames_rgb.shape[0])})
+    info = info.model_copy(update={"sampled_frames": int(frames_rgb.shape[0]), "sampling": sampling})
     probe_ms = int(round((time.perf_counter() - t_probe) * 1000))
     tool_calls_raw.append(
         {
@@ -398,6 +414,7 @@ def analyze_media(
                 "fps": info.fps,
                 "duration_s": info.duration_s,
                 "sampled_frames": info.sampled_frames,
+                "sampling": sampling,
             },
             "duration_ms": probe_ms,
         }
@@ -623,6 +640,41 @@ def evaluate_and_correct(
 # ── core/ integration contracts (Nikolay's core.modules loader) ───────────────────────────────
 
 
+NO_STABILIZE_INTENTS = {"handheld", "dynamic"}
+
+
+def _motion_intent(camera_text: str) -> str:
+    cam = (camera_text or "").lower()
+    if "handheld" in cam:
+        return "handheld"
+    if any(k in cam for k in ("static", "locked", "tripod")):
+        return "static"
+    if any(k in cam for k in ("smooth", "dolly", "gimbal", "orbit", "pan")):
+        return "smooth"
+    return "any"
+
+
+def _shot_intents(plan: Plan | None, candidate: Any = None, media_duration_s: float | None = None) -> list[dict]:
+    """VIS-010: each shot's own camera intent, placed on the delivered cut (VIS-017: rendered tick boundaries when
+    the render report carries a timeline, else plan durations scaled to the media - labelled approximate)."""
+    if plan is None or not plan.shots:
+        return []
+    spans = rendered_spans(candidate) if candidate is not None else None
+    localization = "rendered_timeline"
+    if not spans:
+        spans = approximate_spans(plan, media_duration_s or plan.duration_s or 0.0)
+        localization = "plan_scaled_approximation"
+    where = {sp["shot_id"]: sp for sp in spans}
+    out = []
+    for shot in plan.shots:
+        sp = where.get(shot.shot_id)
+        out.append({"shot_id": shot.shot_id, "camera_motion_intent": _motion_intent(shot.camera),
+                    "start_s": round(sp["start_s"], 3) if sp else None,
+                    "end_s": round(sp["end_s"], 3) if sp else None,
+                    "localization": localization if sp else "not_in_render"})
+    return out
+
+
 def _intent_from_plan(plan: Plan | None) -> CinematographyIntent:
     if plan is None:
         return CinematographyIntent()
@@ -645,15 +697,20 @@ def _intent_from_plan(plan: Plan | None) -> CinematographyIntent:
     elif "cool" in style_low or "cyber" in style_low:
         color = "cool"
 
-    motion_intent = "any"
-    if "handheld" in cam_text:
-        motion_intent = "handheld"
-    elif any(k in cam_text for k in ("static", "locked", "tripod")):
-        motion_intent = "static"
-    elif any(k in cam_text for k in ("smooth", "dolly", "gimbal", "orbit", "pan")):
-        motion_intent = "smooth"
+    # Clip-wide corrections (one stabilization pass over the whole cut) are admitted only when EVERY shot permits
+    # them: one handheld shot keeps the whole clip unstabilized rather than flattening its intended motion (VIS-010).
+    per_shot = [_motion_intent(s.camera) for s in plan.shots]
+    motion_intent = next((m for m in ("handheld", "static", "smooth") if m in per_shot), "any")
 
     allow_dutch = "dutch" in style_low or "dutch" in cam_text or "tilted" in cam_text
+    framing_text = style_low + " " + cam_text + " " + " ".join(s.description.lower() for s in plan.shots)
+    framing = "any"
+    if any(k in framing_text for k in ("off-center", "off-centre", "off center", "off centre",
+                                       "negative space", "asymmetric")):     # before "centered"/"symmetric"
+        framing = "off_center"
+    elif any(k in framing_text for k in ("symmetric", "symmetrical", "symmetry", "centered", "centred",
+                                         "center-framed", "centre-framed")):
+        framing = "symmetric"
 
     return CinematographyIntent(
         target_aspect_ratio=plan.aspect_ratio,
@@ -661,6 +718,7 @@ def _intent_from_plan(plan: Plan | None) -> CinematographyIntent:
         color_style=color,  # type: ignore[arg-type]
         camera_motion_intent=motion_intent,  # type: ignore[arg-type]
         allow_dutch_angle=allow_dutch,
+        framing_intent=framing,  # type: ignore[arg-type]
     )
 
 
@@ -740,6 +798,7 @@ def measure(
     intent = _intent_from_plan(plan)
     cand_kind = "image" if candidate.kind == "image" else "video"
     params = candidate.params or {}
+    shot_spans = rendered_spans(candidate)          # VIS-017: actual tick boundaries when rendered
     tracking_obs = list(kw.get("tracking_manifest") or params.get("tracking_manifest") or []) + list(
         kw.get("subject_regions") or params.get("subject_regions") or []
     )
@@ -854,9 +913,18 @@ def measure(
         ):
             # One row per planned shot (2 frames each): lets the critic judge and target shots individually.
             try:
-                wins = shot_windows([s.duration_s for s in plan.shots], rep.media_info.duration_s)
+                if shot_spans:
+                    by_id = {sp["shot_id"]: (sp["start_s"], sp["end_s"]) for sp in shot_spans}
+                    wins = [by_id.get(s.shot_id) for s in plan.shots]
+                    win_source = "rendered_timeline"
+                else:
+                    wins = shot_windows([s.duration_s for s in plan.shots], rep.media_info.duration_s)
+                    win_source = "plan_scaled_approximation"
                 shot_frames = []
-                for s, (w0, w1) in zip(plan.shots, wins):
+                for s, win in zip(plan.shots, wins):
+                    if win is None:                       # shot absent from the delivered cut
+                        continue
+                    w0, w1 = win
                     span = w1 - w0
                     shot_frames.append(
                         (s.shot_id, sample_frames_at(rep.media_info, [w0 + 0.3 * span, w0 + 0.75 * span], 512))
@@ -866,7 +934,7 @@ def measure(
                     work / f"shotgrid-{candidate.candidate_id[:10]}.jpg",
                     style=plan.style or plan.format,
                 )
-                shot_windows_map = {s.shot_id: win for s, win in zip(plan.shots, wins)}
+                shot_windows_map = {s.shot_id: win for s, win in zip(plan.shots, wins) if win is not None}
             except Exception:
                 vlm_res = None
         if vlm_res is None:
@@ -927,7 +995,8 @@ def measure(
                                 severity="warn",
                                 confidence=0.7,
                                 evidence=f"{'; '.join(s['issues'])}. FIX: {fix}",
-                                region={"t_start_s": round(win[0], 2), "t_end_s": round(win[1], 2)} if win else None,
+                                region={"t_start_s": round(win[0], 2), "t_end_s": round(win[1], 2),
+                                        "localization": win_source} if win else None,
                             )
                         )
 
@@ -959,6 +1028,8 @@ def measure(
             severity=_sev(comp_score_final),  # type: ignore[arg-type]
             confidence=0.88,
             evidence=(
+                f"advisory (heuristic, uncalibrated): framing_intent={intent.framing_intent}, "
+                f"framing_fit={framing_fit(comp, intent):.2f}, "
                 f"thirds={comp.rule_of_thirds_score:.2f}, golden={comp.golden_ratio_score:.2f}, "
                 f"symmetry={comp.vertical_symmetry_score:.2f}, leading_lines={comp.leading_lines_score:.2f}, "
                 f"sharpness={comp.sharpness_laplacian:.1f}{vlm_defect_notes}"
@@ -1086,6 +1157,8 @@ def measure(
         for tc in raw_tcs
     ]
 
+    # VIS-013: these confidences are hand-set (no labelled calibration set exists): say so on every check
+    checks = [c.model_copy(update={"confidence_basis": "heuristic_uncalibrated"}) for c in checks]
     return VisualReport(
         candidate_id=candidate.candidate_id,
         checks=checks,
@@ -1097,6 +1170,8 @@ def measure(
         measurements=rep.measurements.model_dump(),
         shot_plan=rep.plan.model_dump() if rep.plan else None,
         intent=intent.model_dump(),
+        intent_by_shot=_shot_intents(plan, candidate, rep.media_info.duration_s),
+        sampling_coverage=rep.media_info.sampling,       # VIS-016: suspicious frames + what was not looked at
     )
 
 
@@ -1140,7 +1215,14 @@ def apply(
         shot_plan = fresh_rep.plan
 
     # VIS-002: execute only what the action admitted; every other transform is neutralised
-    shot_plan, scope = restrict_plan(shot_plan, admitted_ops(action), info)
+    ops = admitted_ops(action)
+    # VIS-010: stabilization is one clip-wide pass; never applied when any shot's own intent is handheld/dynamic
+    by_shot = extra.get("intent_by_shot") if isinstance(extra, dict) else None
+    shot_moods = {s.get("camera_motion_intent") for s in by_shot or []} | {
+        _motion_intent(s.camera) for s in (plan.shots if plan is not None else [])}
+    if shot_moods & NO_STABILIZE_INTENTS:
+        ops = ops - {"stabilize"}
+    shot_plan, scope = restrict_plan(shot_plan, ops, info)
 
     ext = ".mp4" if info.kind == "video" else (local_path.suffix or ".png")
     next_round = candidate.round + 1
