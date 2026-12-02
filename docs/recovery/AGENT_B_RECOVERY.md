@@ -215,6 +215,15 @@ Tested source SHA: `f7ac20c62f64933b470c1c769b81be8e68096124`. Result: **PARTIAL
 - REN-NEW-007 VERIFIED; B-NEW-003 newly registered without renumbering original 110. Multi-track production repair remains unavailable, not silently approximated. Zero paid calls/uploads/spend/reserved/unresolved exposure.
 - Next independent work: exact final frame-count gate and frontend graph validation/attribute safety while native export and remaining W3 price/route requirements continue.
 
+### Rendering exact final frame-count gate
+
+Tested source SHA: `718dfae10c743e99ff34fcb4aba832a7feee5668`. Result: **PARTIAL**.
+- Baseline 08edf9112790cb1bb94b3b4693869062096e97ff; dependency A 600d5561107ace439e43338ea26bc13865b4dc7c. Implementation 718dfae10c743e99ff34fcb4aba832a7feee5668.
+- Changed rendering/qc.py and existing recovery tests. B-NEW-004 records overly permissive technical gate; original registry IDs retained.
+- Python 3.11.15 / FFmpeg 9.1 Windows venv. python -m pytest rendering/tests/test_recovery.py -q: 38 passed in 9.39s; failed=0 skipped=0 deselected=0. Before: 2 failed / 1 passed / 35 deselected in exact-frame mock cases.
+- Actual fractional/frame/audio recovery renders remain valid. Synthetic metadata is explicit and not evidence of a live model or an incorrectly accepted final Core candidate. Zero provider calls/uploads/spend/reserved/unresolved exposure.
+- Next frontend package tightens existing editor graph invariants, compatible asset kinds and centralized validated commits. Backend mirror remains A-owned; B will publish shared conformance fixtures and exact constraints without editing backend/editor_schema.py.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -890,4 +899,13 @@ Current source: `rendering/render.py:155`. Commit: `f7ac20c62f64933b470c1c769b81
 - Regression: `rendering/tests/test_recovery.py::test_b_new_003_normalization_cannot_conceal_truncated_input_audio`
 - Actual result: Three measured before/three after raw renders retained in RENDER_AUDIO_CLOCK.json; all three corrected outputs zero-based / 3s audio / 72 video frames. Final combined suite 206 passed in 150.64s.
 - Remaining: Not a measured live reliability rate or proof of FFmpeg internals. No incorrect final acceptance was established; QC rejected the observed bad duration.
+
+### B-NEW-004 — VERIFIED
+
+Current source: `rendering/qc.py:81`. Commit: `718dfae10c743e99ff34fcb4aba832a7feee5668`.
+- Root cause: Final technical QC allowed a decoded frame surplus/deficit of one even though the renderer compiles an exact integer frame count.
+- Implementation: Require measured nb_frames to equal duration_ticks exactly. Keep video/audio duration and decode checks independent; no gate was lowered.
+- Regression: `rendering/tests/test_recovery.py::test_final_frame_gate_requires_the_exact_compiled_frame_count`
+- Actual result: Explicit mocked metadata: +/-1 frame cases failed before fix, exact-count control passed. After fix all 38 renderer recovery tests passed in 9.39s, including actual fractional-timing and audio renders.
+- Remaining: The incorrect technical gate was reproduced; no actual incorrect final Core acceptance was established.
 
