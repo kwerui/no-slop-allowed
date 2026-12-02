@@ -12,6 +12,7 @@ Whatever happens, a run with candidates ends with the best one (rollback to the 
 from __future__ import annotations
 
 import asyncio
+import inspect
 import contextlib
 import json
 import importlib.metadata
@@ -395,6 +396,13 @@ def admit_round(action: NextAction | None, left_s: float, op_time: dict[str, flo
     return left_s > need, need
 
 
+def _declares(fn, name: str) -> bool:
+    try:
+        return name in inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
+
+
 async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.Policy, seed, deadline: Deadline,
                 b: StageBudgets, tracer: Tracer, work: Path, out_dir: Path, lineage: list[Entry],
                 final: list, out: _Outcome):
@@ -433,6 +441,10 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
                                      "parent_id": parent.candidate_id if parent else None,
                                      "remaining_s": round(deadline.remaining(), 3)}) as s:
             render_kw = dict(plan=plan, brief=brief, feedback=action, parent=parent, workdir=work)
+            if parent is not None and lineage and lineage[-1].evaluation is not None and _declares(modules.render, "evidence"):
+                # HAPE: the exact report that produced the repair targets (bound to the parent's bytes). Only
+                # renderers that declare `evidence` receive it; every existing renderer is called unchanged.
+                render_kw["evidence"] = lineage[-1].evaluation
             if remeasure:
                 # missing evidence -> measure the SAME candidate again; never regenerate for it (QUA-001)
                 cand = parent

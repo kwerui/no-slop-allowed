@@ -7,6 +7,8 @@ Reference/anchor URLs are added later by production after transfer authorization
 """
 from __future__ import annotations
 
+import math
+
 from core.lineage import canonical_hash
 from core.schemas import Plan, Shot
 
@@ -49,23 +51,29 @@ def _sentences(version: PromptVersion, order: tuple[str, ...]) -> list[str]:
     return uniq
 
 
-def _duration(profile: ModelProfile, shot: Shot) -> dict:
+def _duration(profile: ModelProfile, shot: Shot, requested: float | None = None) -> dict:
+    """Generation duration: the route's requested clip length (production trims to the shot after measuring the
+    complete action interval), else the shot length. Never shorter than the shot: freezing is prohibited."""
     if profile.stage != "motion" or not profile.duration_type:
         return {}
+    want = shot.duration_s if requested is None else requested
+    if isinstance(want, bool) or not isinstance(want, (int, float)) or not math.isfinite(want) or want < shot.duration_s:
+        raise CompileBlocked(f"generation duration {want!r} is shorter than the {shot.duration_s}s shot")
     if profile.duration_type == "string":
-        value = f"{shot.duration_s:g}"
+        value = f"{want:g}"
         if value not in profile.durations:
-            raise CompileBlocked(f"shot duration {shot.duration_s}s is not a supported value {profile.durations}; "
+            raise CompileBlocked(f"generation duration {value}s is not a supported value {profile.durations}; "
                                  "changing shot structure needs planning authorization")
         return {"duration": value}
     lo, hi = profile.duration_range
-    if not lo <= shot.duration_s <= hi:
-        raise CompileBlocked(f"shot duration {shot.duration_s}s outside the documented range {lo}..{hi}")
-    return {"duration": float(shot.duration_s)}
+    if not lo <= want <= hi:
+        raise CompileBlocked(f"generation duration {want}s outside the documented range {lo}..{hi}")
+    return {"duration": float(want)}
 
 
 def compile_prompt(*, version: PromptVersion, verification: IntentVerification, plan: Plan, shot: Shot, stage: str,
-                   profile: ModelProfile, anchor_sha256: str | None = None) -> CompiledPrompt:
+                   profile: ModelProfile, anchor_sha256: str | None = None,
+                   generation_duration_s: float | None = None) -> CompiledPrompt:
     if verification.prompt_hash != version.content_hash() or verification.intent_sha256 != version.intent_sha256:
         raise CompileBlocked("verification is not bound to this prompt version")
     if verification.state != "PASS":
@@ -88,7 +96,7 @@ def compile_prompt(*, version: PromptVersion, verification: IntentVerification, 
             and v.evidence and v.evidence.strip().rstrip(".") not in text]
     if lost:
         raise CompileBlocked(f"compilation would drop preserved requirements: {lost}")
-    params = {**profile.fixed, **profile.expansion_off, **_duration(profile, shot)}
+    params = {**profile.fixed, **profile.expansion_off, **_duration(profile, shot, generation_duration_s)}
     probe = {**params, "prompt": text}
     if profile.conditioning == "image":
         probe["image_urls" if profile.endpoint.endswith("/edit") else "image_url"] = (
@@ -106,7 +114,7 @@ def compile_prompt(*, version: PromptVersion, verification: IntentVerification, 
         limitations.append("spatial constraints compiled as prose; no mask/region control")
     body = {"endpoint": profile.endpoint, "parameters": params, "prompt_text": text, "profile": profile.sha256(),
             "schema": schema_sha, "source": version.content_hash(), "compiler": COMPILER_VERSION,
-            "anchor": anchor_sha256}
+            "anchor": anchor_sha256, "generation_duration_s": generation_duration_s}
     return CompiledPrompt(prompt_text=text, parameters=params, endpoint=profile.endpoint, profile_id=profile.profile_id,
                           profile_sha256=profile.sha256(), schema_sha256=schema_sha,
                           source_prompt_hash=version.content_hash(), verification_hash=verification.content_hash(),

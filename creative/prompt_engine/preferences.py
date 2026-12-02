@@ -1,5 +1,11 @@
 """Evidence-backed preference records (HAPE-019). Pair shape after VPO's chosen/rejected pairs; `dominance`
-adapts VPO's strict comparison (see vendor/NOTICE.md). VPO weights, datasets and score margins are not used. Correctness comes from Core's EvaluationReport/ComparisonResult.
+adapts VPO's strict comparison (see vendor/NOTICE.md). VPO weights, datasets and score margins are not used.
+
+Correctness, artistic preference and (future) marketing preference are separate axes. Correctness is Core's winner
+only when it strictly dominates on mandatory checks. When both candidates have identical mandatory outcomes, Core's
+advisory artistic ordering (one shared source and rubric dimensions, `core.evaluation.artistic_basis`) decides the
+artistic axis, so a genuine artistic improvement is not flattened into a tie; it stays labelled with its source and
+is never presented as correctness. Marketing preference has no producer yet and is `not_measured`. Correctness comes from Core's EvaluationReport/ComparisonResult.
 
 A pair is decided only when both reports are bound to the exact media bytes, the same plan hash, the same expected
 check inventory and the same evaluator version. Otherwise it is `incomparable`. Equal mandatory verdicts with no
@@ -56,21 +62,27 @@ def record_preference(parent: PromptVersion, child: PromptVersion, *, comparison
     if not why and not comparison.comparable:
         why = "Core comparison marked the candidates non-comparable"
     pid, cid = p_rep.candidate_id, c_rep.candidate_id
+    correctness, artistic, art_src, art_dims = "tie", "not_assessed", None, []
     if why:
-        decision, reason = "incomparable", why
-    elif comparison.winner_id in (cid, pid) and comparison.winner_id:
-        win, lose = (c_rep, p_rep) if comparison.winner_id == cid else (p_rep, c_rep)
-        ok, regressed = dominance(win, lose)
-        side = "child" if comparison.winner_id == cid else "parent"
-        if ok:
-            decision = f"chosen_{side}"
-            reason = comparison.basis or f"Core selected the {side}; it dominates on mandatory checks"
-        else:
-            decision = "tie"
-            reason = (f"Core selected the {side} but it does not strictly dominate on mandatory checks"
-                      + (f" (regressed: {', '.join(regressed)})" if regressed else " (no measured improvement)"))
+        decision = correctness = artistic = "incomparable"
+        reason = why
     else:
-        decision, reason = "tie", comparison.basis or "no eligible winner between parent and child"
+        reason = comparison.basis or "no eligible winner between parent and child"
+        if comparison.winner_id in (cid, pid) and comparison.winner_id:
+            win, lose = (c_rep, p_rep) if comparison.winner_id == cid else (p_rep, c_rep)
+            side = "child" if comparison.winner_id == cid else "parent"
+            ok, regressed = dominance(win, lose)
+            if ok:
+                correctness = f"chosen_{side}"
+                reason = comparison.basis or f"Core selected the {side}; it dominates on mandatory checks"
+            else:
+                reason = (f"Core selected the {side} but it does not strictly dominate on mandatory checks"
+                          + (f" (regressed: {', '.join(regressed)})" if regressed else " (identical mandatory outcome)"))
+        if correctness == "tie" and _same_outcome(p_rep, c_rep) and p_rep.eligible and c_rep.eligible:
+            artistic, art_src, art_dims = _artistic(comparison, pid, cid)
+            if artistic in ("chosen_child", "chosen_parent"):
+                reason += f"; artistic ({art_src}, advisory) prefers the {artistic.split('_')[1]}"
+        decision = correctness if correctness != "tie" else (artistic if artistic.startswith("chosen") else "tie")
     review = ctx.get("human_review", "none")
     return PreferenceRecord(
         parent_media_sha256=ctx["parent_media_sha256"], child_media_sha256=ctx["child_media_sha256"],
@@ -82,18 +94,57 @@ def record_preference(parent: PromptVersion, child: PromptVersion, *, comparison
         experiment_id=ctx["experiment_id"], replicate_id=ctx["replicate_id"],
         observed_cost_usd=ctx.get("observed_cost_usd"), observed_latency_ms=ctx.get("observed_latency_ms"),
         decision=decision, reason=reason[:4000], targeted_defect_ids=list(ctx.get("targeted_defect_ids", [])),
+        correctness=correctness, artistic=artistic, artistic_source=art_src, artistic_dimensions=art_dims,
         human_review=review, reviewer_ids=list(ctx.get("reviewer_ids", [])) if review == "reviewed" else [])
 
 
-def export_pairs(records: list[PreferenceRecord]) -> list[dict]:
-    """chosen/rejected prompt pairs from decided, comparable records only (no scores, no training here)."""
+def _same_outcome(a: EvaluationReport, b: EvaluationReport) -> bool:
+    sa = {c.check_id: c.state for c in a.checks if c.mandatory}
+    sb = {c.check_id: c.state for c in b.checks if c.mandatory}
+    return sa == sb
+
+
+def _artistic(comparison: ComparisonResult, pid: str, cid: str) -> tuple[str, str | None, list[str]]:
+    """Mean of Core's shared rubric (same source and dimensions for both), exactly as Core ranks eligible ones."""
+    basis = comparison.artistic_basis or {}
+    obs = basis.get("observations") or {}
+    if not basis.get("source") or pid not in obs or cid not in obs:
+        return "not_assessed", None, []
+    dims = list(basis["dimensions"])
+
+    def mean(i):
+        per = [sum(obs[i][d]) / len(obs[i][d]) for d in dims if obs[i].get(d)]
+        return sum(per) / len(per) if len(per) == len(dims) else None
+
+    mp, mc = mean(pid), mean(cid)
+    if mp is None or mc is None:
+        return "not_assessed", None, []
+    verdict = "tie" if abs(mp - mc) < 1e-9 else ("chosen_child" if mc > mp else "chosen_parent")
+    return verdict, basis["source"], dims
+
+
+def export_pairs(records: list[PreferenceRecord], *, axis: str = "correctness",
+                 artistic_sources: tuple[str, ...] = ("human_review",)) -> list[dict]:
+    """chosen/rejected prompt pairs for ONE axis, from decided comparable records only (no scores, no training).
+    Artistic pairs default to human-reviewed ones; model predictions must be requested explicitly and stay
+    labelled. Marketing pairs require audience evidence, which no producer supplies yet."""
+    if axis not in ("correctness", "artistic", "marketing"):
+        raise ValueError("axis must be correctness, artistic or marketing")
     out = []
     for r in records:
-        if not r.trainable:
+        d = r.axis_decision(axis)
+        if d not in ("chosen_child", "chosen_parent"):
             continue
-        chosen, rejected = ((r.child_prompt_hash, r.parent_prompt_hash) if r.decision == "chosen_child"
+        if axis == "artistic" and r.artistic_source not in artistic_sources:
+            continue
+        chosen, rejected = ((r.child_prompt_hash, r.parent_prompt_hash) if d == "chosen_child"
                             else (r.parent_prompt_hash, r.child_prompt_hash))
-        out.append({"chosen_prompt": chosen, "rejected_prompt": rejected, "experiment_id": r.experiment_id,
-                    "replicate_id": r.replicate_id, "evidence": [r.parent_report_sha256, r.child_report_sha256],
-                    "human_review": r.human_review})
+        pair = {"axis": axis, "chosen_prompt": chosen, "rejected_prompt": rejected, "experiment_id": r.experiment_id,
+                "replicate_id": r.replicate_id, "evidence": [r.parent_report_sha256, r.child_report_sha256],
+                "human_review": r.human_review}
+        if axis == "artistic":
+            pair.update(source=r.artistic_source, dimensions=list(r.artistic_dimensions), advisory=True)
+        if axis == "marketing":
+            pair["marketing_evidence_ids"] = list(r.marketing_evidence_ids)
+        out.append(pair)
     return out

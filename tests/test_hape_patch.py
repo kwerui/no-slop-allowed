@@ -160,7 +160,7 @@ def test_decided_comparable_pair_exports_and_ties_do_not():
                             evidence=reps, experiment_context=CTX)
     tie = record_preference(v, c, comparison=ComparisonResult(winner_id=None), evidence=reps, experiment_context=CTX)
     assert win.decision == "chosen_child" and tie.decision == "tie" and win.human_review == "none"
-    assert export_pairs([win, tie]) == [{"chosen_prompt": c.content_hash(), "rejected_prompt": v.content_hash(),
+    assert export_pairs([win, tie]) == [{"axis": "correctness", "chosen_prompt": c.content_hash(), "rejected_prompt": v.content_hash(),
                                          "experiment_id": "exp1", "replicate_id": "r1", "human_review": "none",
                                          "evidence": [win.parent_report_sha256, win.child_report_sha256]}]
 

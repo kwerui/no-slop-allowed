@@ -49,12 +49,44 @@ def _verdict(a: IntentAtom, v: str, mech: str = "none", evidence: str = "", reas
     return AtomVerdict(atom_id=a.atom_id, verdict=v, mechanism=mech, evidence=evidence[:4000], reason=reason[:4000])
 
 
+RENDER_CUE = r"(?:text|caption|title|headline|words?|letter(?:s|ing)|reads?|says?|spell(?:s|ed|ing)?|sign|label|typography|written)"
+MOTION_ONLY = ("action", "event_order")
+
+
+def _asks_to_render(value: str, prompt: str) -> bool:
+    """Exact copy in a generation prompt is a contradiction when the generator is asked to draw it: a factual token
+    (price, URL, percentage), a quoted occurrence, or the value right after a text-rendering cue. A plain word that
+    is also a title (e.g. a product noun) describing the subject is not a request to render lettering."""
+    if value not in prompt:
+        return False
+    if facts_pattern_hits(value) or " " in value.strip() and len(value) > 24:
+        return True
+    v = re.escape(value)
+    if re.search(rf"[\"“'‘«]\s*{v}\s*[\"”'’»]", prompt):
+        return True
+    return bool(re.search(rf"(?i){RENDER_CUE}\W+(?:\w+\W+){{0,3}}{v}", prompt))
+
+
+def _seconds(text: str) -> float | None:
+    m = re.match(r"\s*(\d+(?:[.,]\d+)?)", text)
+    return float(m.group(1).replace(",", ".")) if m else None
+
+
+def expected_atoms(manifest: IntentManifest, shot: Shot, stage: str) -> list[IntentAtom]:
+    """Atoms a prompt for this shot/stage must answer for. A video shot's keyframe is a still: its action and
+    event order are motion-stage requirements (checked on the motion prompt), never silently dropped."""
+    atoms = atoms_for(manifest, shot.shot_id)
+    if stage == "keyframe" and shot.modality == "generated_video":
+        atoms = [a for a in atoms if a.kind not in MOTION_ONLY]
+    return atoms
+
+
 def _check_atom(a: IntentAtom, version: PromptVersion, plan: Plan, shot: Shot, prompt: str) -> AtomVerdict:
     low = prompt.lower()
     here, everywhere = _overlay_texts(plan, shot)
     if a.kind in COPY_KINDS or (a.kind == "quantity" and facts_pattern_hits(a.source_text)):
         value = a.value or a.source_text
-        if value in prompt:
+        if _asks_to_render(value, prompt):
             return _verdict(a, "CONTRADICTED", "prompt", value, "exact copy must be rendered by overlay, not generated")
         pool = everywhere if not a.shot_ids else here
         hit = next((t for t in pool if value in t), None)
@@ -93,8 +125,28 @@ def _check_atom(a: IntentAtom, version: PromptVersion, plan: Plan, shot: Shot, p
         if others:
             return _verdict(a, "CONTRADICTED", "prompt", reason=f"{noun} described as {others[0]}")
         m = re.search(rf"\b{a.value}\s+(?:[a-z-]+\s)?{re.escape(noun)}", prompt, re.I)
-        return _verdict(a, "PRESERVED", "prompt", m.group(0), "colour preserved") if m else \
-            _verdict(a, "UNKNOWN", reason="colour not stated for the subject")
+        if m:
+            return _verdict(a, "PRESERVED", "prompt", m.group(0), "colour preserved")
+        if a.shot_ids:
+            return _verdict(a, "UNKNOWN", reason="colour not stated for the subject")
+    if a.kind == "duration":
+        want, have = _seconds(a.value or a.source_text), (shot.duration_s if a.shot_ids else plan.duration_s)
+        if want is None:
+            return _verdict(a, "UNKNOWN", reason="duration value not parseable")
+        if abs(want - have) > 1e-6:
+            return _verdict(a, "CONTRADICTED", "control",
+                            reason=f"{'shot' if a.shot_ids else 'plan'} duration {have:g}s != required {want:g}s")
+        return _verdict(a, "PRESERVED", "control", reason=f"{'shot' if a.shot_ids else 'delivery'} duration {have:g}s is "
+                        "enforced by the plan/renderer and measured by Core technical QC, not by prompt wording")
+    if not a.shot_ids and a.kind not in ("identity", "camera"):
+        # Global non-copy atoms are a plan-level responsibility. This prompt must not contradict them (checked
+        # above for colours/counts); they are PRESERVED here only when the prompt or an overlay carries them.
+        if a.source_text.lower() in low:
+            i = low.find(a.source_text.lower())
+            return _verdict(a, "PRESERVED", "prompt", prompt[i:i + len(a.source_text)], "exact wording present")
+        hit = next((t for t in everywhere if a.source_text.lower() in t.lower()), None)
+        if hit:
+            return _verdict(a, "PRESERVED", "overlay", a.source_text, "carried by a deterministic overlay in the plan")
     if a.kind == "delegation":
         return _verdict(a, "PRESERVED", "none", reason="delegation grants freedom; nothing to preserve")
     # actions, relations, order, prohibitions, end states: containment establishes PRESERVED, otherwise UNKNOWN
@@ -122,7 +174,7 @@ def verify_deterministic(version: PromptVersion, manifest: IntentManifest, *, pl
     if version.shot_id != shot.shot_id or version.plan_sha256 != canonical_hash(plan):
         raise ValueError("prompt version is bound to a different plan or shot")
     prompt = version.text()
-    atoms = atoms_for(manifest, shot.shot_id)
+    atoms = expected_atoms(manifest, shot, version.stage)
     verdicts = [_check_atom(a, version, plan, shot, prompt) for a in atoms]
     grounded = {a.value for a in manifest.atoms} | {a.source_text for a in manifest.atoms}
     invented = [t for t in facts_pattern_hits(prompt) if not any(t in g or g in t for g in grounded if g)]
@@ -229,7 +281,7 @@ async def verify_semantic(version: PromptVersion, manifest: IntentManifest, *, p
                           deadline, llm_route: JudgeRoute, run_scope: str) -> IntentVerification:
     """At most one Gateway call for the atoms the deterministic pass left UNKNOWN."""
     base = verify_deterministic(version, manifest, plan=plan, shot=shot)
-    atoms = {a.atom_id: a for a in atoms_for(manifest, shot.shot_id)}
+    atoms = {a.atom_id: a for a in expected_atoms(manifest, shot, version.stage)}
     mandatory = {i for i, a in atoms.items() if a.mandatory}
     pending = [atoms[v.atom_id] for v in base.verdicts if v.verdict == "UNKNOWN"]
     if not pending or base.state == "FAIL":

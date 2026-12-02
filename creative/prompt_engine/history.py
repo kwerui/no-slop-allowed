@@ -18,12 +18,12 @@ from pathlib import Path
 
 from core.fileops import sha256_file, temp_beside
 
-from .schemas import (CompiledPrompt, IntentManifest, IntentVerification, PreferenceRecord, PromptArtifactRef,
+from .schemas import (CompiledPrompt, IntentManifest, IntentVerification, PreferenceRecord, PromptArtifactRef, PromptPatch,
                       PromptVersion)
 
 KINDS = {"intent": ("prompt_intent", IntentManifest), "version": ("prompt_versions", PromptVersion),
          "verification": ("prompt_verification", IntentVerification), "compiled": ("compiled_requests", CompiledPrompt),
-         "preference": ("prompt_preferences", PreferenceRecord)}
+         "preference": ("prompt_preferences", PreferenceRecord), "patch": ("prompt_patches", PromptPatch)}
 INDEX = "prompt_manifest.json"
 MAX_RECORD_BYTES = 2 * 1024 * 1024
 

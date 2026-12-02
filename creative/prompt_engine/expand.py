@@ -53,10 +53,37 @@ def _ids(manifest: IntentManifest, shot: Shot, kinds: tuple[str, ...]) -> list[s
     return [a.atom_id for a in atoms_for(manifest, shot.shot_id) if a.kind in kinds]
 
 
+def _canonical(plan: Plan, shot: Shot) -> tuple[dict, dict] | None:
+    """The selected concept's art direction and shot spec, after B's own consistency check (`instructions_for`
+    recomputes and rejects divergent stored instructions). None for plans without pre-production metadata."""
+    data = getattr(plan, "creative_planning", None) or {}
+    concept = data.get("selected_concept")
+    if not concept:
+        return None
+    from creative.planning import instructions_for
+    instructions_for(plan, shot)                                   # raises on divergence; HAPE never bypasses it
+    source = next(s for s in concept["shots"] if s["shot_id"] == shot.shot_id)
+    return dict(concept.get("art_direction") or {}), dict(source)
+
+
+def _style_text(plan: Plan) -> str:
+    style = plan.style.strip()
+    if style.startswith("{"):
+        try:
+            json.loads(style)
+            return ""                    # structured art-direction blob: mapped to components, never pasted raw
+        except ValueError:
+            pass
+    return style
+
+
 def structure_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage: str, config, run_id: str,
                      segments: list[TemporalSegment] = ()) -> PromptVersion:
-    """Deterministic structured version from the canonical plan only (no LLM)."""
+    """Deterministic structured version from the canonical plan only (no LLM). With pre-production metadata the
+    components come from the selected concept (shot composition/lighting, art-direction palette, materials,
+    atmosphere, continuity); typography and identity titles stay with the deterministic overlays."""
     _require(config, shot, stage)
+    canon = _canonical(plan, shot)
     comps = [PromptComponent(name="subject", text=shot.description, origin="planner",
                              atom_ids=_ids(intent, shot, ("quantity", "attribute", "relation", "entity", "identity")))]
     if shot.camera.strip():
@@ -67,15 +94,30 @@ def structure_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage: s
     if motion and stage == "motion":
         comps.append(PromptComponent(name="motion", text=motion, origin="planner",
                                      atom_ids=_ids(intent, shot, ("action", "event_order"))))
-    globals_ = [PromptComponent(name="style", text=plan.style, origin="planner")] if plan.style.strip() else []
-    negatives = [a.source_text for a in atoms_for(intent, shot.shot_id, mandatory_only=True)
-                 if a.kind == "prohibition" and a.origin == "user"]
+    globals_: list[PromptComponent] = []
+    constraints = [a.source_text for a in atoms_for(intent, shot.shot_id, mandatory_only=True)
+                   if a.kind == "prohibition" and a.origin == "user"]
+    if canon:
+        art, spec = canon
+        local = {"composition": "; ".join(x for x in (spec.get("composition"), art.get("composition")) if x),
+                 "lighting": spec.get("lighting") or ""}
+        for name, text in local.items():
+            if text.strip():
+                comps.append(PromptComponent(name=name, text=text, origin="planner"))
+        for name, key in (("palette", "palette"), ("materials", "materials"), ("style", "atmosphere"),
+                          ("continuity", "continuity")):
+            if str(art.get(key) or "").strip():
+                globals_.append(PromptComponent(name=name, text=str(art[key]), origin="planner"))
+        if stage == "motion" and spec.get("requires_exact_identity"):
+            constraints.append("Preserve the approved subject shape, colour, proportions and materials throughout")
+    elif _style_text(plan):
+        globals_.append(PromptComponent(name="style", text=_style_text(plan), origin="planner"))
     refs = [r for r in intent.references if not r.shot_ids or shot.shot_id in r.shot_ids]
     locked = ["subject"] + (["camera"] if shot.camera.strip() else [])
     return PromptVersion(run_id=run_id, plan_id=plan.plan_id, plan_sha256=canonical_hash(plan), shot_id=shot.shot_id,
                          stage=stage, shot_duration_s=shot.duration_s, intent_sha256=intent.content_hash(),
                          global_components=globals_, components=comps, temporal_segments=list(segments),
-                         constraints=negatives, locked_components=locked, references=refs,
+                         constraints=constraints, locked_components=locked, references=refs,
                          template_version=TEMPLATE_VERSION, change_reason="structured from canonical plan")
 
 

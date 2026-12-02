@@ -400,7 +400,7 @@ class PromptPatch(PromptRecord):
 
 
 class PromptArtifactRef(PromptRecord):
-    kind: Literal["intent", "version", "verification", "compiled", "preference"]
+    kind: Literal["intent", "version", "verification", "compiled", "preference", "patch"]
     content_hash: Sha
     relpath: str
     bytes_sha256: Sha
@@ -424,8 +424,18 @@ class PreferenceRecord(PromptRecord):
     replicate_id: Id
     observed_cost_usd: Num | None = Field(default=None, ge=0)
     observed_latency_ms: Int | None = Field(default=None, ge=0)
-    decision: Literal["chosen_child", "chosen_parent", "tie", "incomparable"]
+    decision: Literal["chosen_child", "chosen_parent", "tie", "incomparable"]   # overall: correctness, then artistic
     reason: Text = Field(min_length=1)
+    # Three separate axes (never merged into one score):
+    # correctness - Core's winner that strictly dominates on mandatory checks;
+    # artistic    - Core's advisory rubric ordering among candidates with identical mandatory outcomes;
+    # marketing   - audience/market evidence; no producer exists yet, so it is recorded as not_measured.
+    correctness: Literal["chosen_child", "chosen_parent", "tie", "incomparable"] = "tie"
+    artistic: Literal["chosen_child", "chosen_parent", "tie", "not_assessed", "incomparable"] = "not_assessed"
+    artistic_source: Literal["human_review", "model_prediction"] | None = None
+    artistic_dimensions: list[Id] = []
+    marketing: Literal["chosen_child", "chosen_parent", "tie", "not_measured"] = "not_measured"
+    marketing_evidence_ids: list[Id] = []
     targeted_defect_ids: list[Id] = []
     human_review: Literal["none", "pending", "reviewed"] = "none"
     reviewer_ids: list[Id] = []
@@ -440,9 +450,23 @@ class PreferenceRecord(PromptRecord):
             raise ValueError("reviewer ids without a completed review")
         if len(set(self.reviewer_ids)) != len(self.reviewer_ids):
             raise ValueError("duplicate reviewer ids")
+        if self.artistic in ("chosen_child", "chosen_parent", "tie") and (not self.artistic_source or not self.artistic_dimensions):
+            raise ValueError("an artistic preference names its source and rubric dimensions")
+        if self.artistic in ("chosen_child", "chosen_parent") and self.correctness != "tie":
+            raise ValueError("artistic preference only orders candidates with identical mandatory outcomes")
+        if self.artistic_source == "human_review" and self.human_review != "reviewed":
+            raise ValueError("a human artistic preference requires a completed, attributed review")
+        if self.marketing != "not_measured" and not self.marketing_evidence_ids:
+            raise ValueError("a marketing preference requires audience/market evidence ids")
+        decided = [x for x in (self.correctness, self.artistic) if x in ("chosen_child", "chosen_parent")]
+        if self.decision in ("chosen_child", "chosen_parent") and (not decided or self.decision != decided[0]):
+            raise ValueError("overall decision must follow correctness, then artistic")
         return self
 
     @property
     def trainable(self) -> bool:
         """Only a decided, comparable pair is a chosen/rejected example; ties/incomparable never are."""
         return self.decision in ("chosen_child", "chosen_parent")
+
+    def axis_decision(self, axis: str) -> str:
+        return {"correctness": self.correctness, "artistic": self.artistic, "marketing": self.marketing}[axis]
