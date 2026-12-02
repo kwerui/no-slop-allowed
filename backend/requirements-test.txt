@@ -1,5 +1,7 @@
 # Only the existing Core/semantic modules need these; HTTP/storage use stdlib.
 pydantic>=2.6,<3
 numpy>=2,<3
-opencv-python-headless>=4.10,<5
+# same distribution as pyproject.toml; every verified run used opencv-python 5.1.0.95 (BE-045, A-NEW-008).
+# opencv-python-headless of the same version is an equivalent substitute on servers without a display.
+opencv-python>=4.10,<6
 imageio-ffmpeg>=0.6
