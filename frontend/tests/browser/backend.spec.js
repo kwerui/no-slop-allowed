@@ -1,19 +1,20 @@
 import {test,expect} from '@playwright/test';
 import {spawn} from 'node:child_process';
-import {mkdtemp,mkdir} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {once} from 'node:events';
 
-let child;
+let child,stopFile;
 test.beforeAll(async()=>{
  const port=process.env.BACKEND_TEST_PORT;
  if(!port)throw new Error('BACKEND_TEST_PORT and matching UNFLAT_BACKEND_URL are required for isolated Backend browser tests.');
  const localTemp=process.platform==='win32'?join(process.env.LOCALAPPDATA,'Temp'):tmpdir();
  const parent=fileURLToPath(new URL('../../test-results/backend-api/',import.meta.url));
- await mkdir(parent,{recursive:true});const root=await mkdtemp(join(parent,'api-'));
- const script=`import sys,json,threading
+ await mkdir(parent,{recursive:true});const root=await mkdtemp(join(parent,'api-'));stopFile=join(root,'stop');
+ const script=`import sys,json,threading,time
+from pathlib import Path
 from backend.service import Service
 from backend.http import Server
 s=Service(sys.argv[1],{'fixture':True,'generation_callable':'creative.experiments.editor_fixture:generate','generation_requires_paid':False})
@@ -21,11 +22,11 @@ s.start()
 h=Server(('127.0.0.1',int(sys.argv[2])),s,token='b'*32)
 threading.Thread(target=h.serve_forever,daemon=True).start()
 print('READY',flush=True)
-sys.stdin.readline()
+while not Path(sys.argv[1],'stop').exists(): time.sleep(.1)
 h.shutdown();h.server_close();s.close()
 `;
  child=spawn(process.env.PYTHON||'python',['-B','-c',script,root,port],{cwd:fileURLToPath(new URL('../../../',import.meta.url)),
-  env:{...process.env,TEMP:localTemp,TMP:localTemp},windowsHide:true,stdio:['pipe','pipe','pipe']});
+  env:{...process.env,TEMP:localTemp,TMP:localTemp},windowsHide:true,stdio:['ignore','pipe','pipe']});
  await new Promise((resolve,reject)=>{let diagnostic='';const timer=setTimeout(()=>reject(new Error('Backend fixture startup timeout '+diagnostic)),10000);
   child.stderr.on('data',chunk=>diagnostic=(diagnostic+chunk).slice(-1000));child.once('error',reject);
   child.once('exit',code=>{clearTimeout(timer);reject(new Error('Backend fixture exited '+code+' '+diagnostic));});
@@ -33,7 +34,7 @@ h.shutdown();h.server_close();s.close()
  });
 });
 test.afterAll(async()=>{
- if(!child)return;child.stdin.end();let timer;
+ if(!child)return;await writeFile(stopFile,'stop');let timer;
  try{await Promise.race([once(child,'exit'),new Promise(resolve=>{timer=setTimeout(()=>{child.kill();resolve();},5000);})]);}
  finally{clearTimeout(timer);}
 });
@@ -55,7 +56,7 @@ test('standard page uses actual Backend, editable source tracks, immutable saves
  const saved=await page.evaluate(()=>sessionStorage.getItem('unflat.backend.project'));expect(saved).not.toContain('media_token');
  expect(requests.some(url=>url.includes('/api/exports'))).toBe(false);
  await page.reload();await page.getByRole('button',{name:'Continue editing',exact:true}).click();
- await expect(page.locator('.editor')).toBeVisible();
+ await expect(page.locator('.editor')).toHaveAttribute('aria-busy','false');
  state=await page.evaluate(async()=> (await import('/src/editor.js')).editorSnapshot());
  expect(state.project.layers.find(layer=>layer.id===first.id).transform.x).toBe(75);
  expect(state.project.layers.filter(layer=>layer.type==='video')).toHaveLength(2);

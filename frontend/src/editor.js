@@ -32,7 +32,7 @@ export async function openEditor(files=[],options={}){
   scene?.pause();
   history=new History(newProject());assets={};masks={};selected=null;frame=0;playing=false;message='';
   document.body.classList.add('editing');
-  $('#app').innerHTML=`<div class="editor"><header class="editor-top"><a class="wordmark" href="/">UNFLAT</a><input id="project-name" aria-label="Project name" value="Untitled film"><div class="history-controls">${button('↶','undo',true,'Undo (Ctrl+Z)')}${button('↷','redo',true,'Redo (Ctrl+Shift+Z)')}</div><div class="top-right">${button('Open project','open-project')}${button('Save project','save-project')}<button type="button" id="cancel-export" hidden>Cancel job</button><button type="button" class="primary" id="export-video">Export MP4</button></div></header>
+  $('#app').innerHTML=`<div class="editor" aria-busy="true" inert><header class="editor-top"><a class="wordmark" href="/">UNFLAT</a><input id="project-name" aria-label="Project name" value="Untitled film"><div class="history-controls">${button('↶','undo',true,'Undo (Ctrl+Z)')}${button('↷','redo',true,'Redo (Ctrl+Shift+Z)')}</div><div class="top-right">${button('Open project','open-project')}${button('Save project','save-project')}<button type="button" id="cancel-export" hidden>Cancel job</button><button type="button" class="primary" id="export-video">Export MP4</button></div></header>
   <div class="editor-body"><aside class="library"><div class="panel-heading"><h2>Layers</h2>${button('+ Text','text')}</div><div id="layers"></div><div class="panel-heading media-heading"><h2>Media</h2>${button('+ Add','media')}</div><div id="media-library"></div><button type="button" class="mask-import" data-editor-action="masks">Add object masks</button></aside>
   <section class="preview-panel" aria-label="Video preview"><div class="canvas-wrap"><div class="canvas-stage"><canvas id="preview" aria-label="Editable video preview"></canvas><div id="selection-overlay"></div></div></div><div class="transport"><button type="button" id="play" aria-label="Play">▶</button><span id="timecode">0.00s</span><input id="seek" type="range" min="0" max="1" value="0" step="1" aria-label="Playhead"><span id="total-time">0.00s</span></div></section>
   <aside class="inspector" id="properties" aria-label="Selected layer properties"></aside></div>
@@ -49,6 +49,7 @@ export async function openEditor(files=[],options={}){
   else if(files.length){await importMedia(files,!options.timeline);if(options.timeline){try{history=new History(projectFromTimeline(options.timeline,assets));selected=current().layers.find(layer=>layer.type==='video')?.id||null;save();renderPanels();}catch(error){status('The complete timeline could not be imported: '+error.message);}}}
   else {try{const saved=JSON.parse(localStorage.getItem('unflat.project')||'null');if(saved){validateProject(saved.project,saved.assets);assets=saved.assets;masks=saved.masks||{};scene.assets=assets;scene.masks=masks;history=new History(saved.project);status('Project restored.');renderPanels();}}catch{status('Your saved project could not be restored. Open its source files to begin.');}}
   await draw();
+  $('.editor').removeAttribute('inert');$('.editor').setAttribute('aria-busy','false');
 }
 
 function renderPanels(){
