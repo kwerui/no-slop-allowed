@@ -20,7 +20,7 @@ from core.lineage import derive_child
 from .media import digest, fingerprint, inspect_media, materialize, process, offload, copy_local, write_json,read_json
 from .planning import ensure_generation_ready, instructions_for
 
-EVALUATION_CHECKPOINT='600d5561107ace439e43338ea26bc13865b4dc7c'
+EVALUATION_CHECKPOINT='5ac2da81992d779d6aedd462c46f76a379640f3c'
 
 
 @dataclass(frozen=True)
@@ -461,6 +461,15 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     if evaluate_asset is None and analyzers is None:
         from core.analyzers import default
         analyzers = await offload(default, deadline=deadline, operation='creative.analyzers')
+    required_continuity=any((s.get('continuity_from_previous') or {}).get('mode') in {'same_identity','continuous_action'}
+        for s in plan.creative_planning.get('selected_concept',{}).get('shots',[]))
+    if required_continuity and (not getattr(analyzers,'inspect_image',None) or gateway is not None and gateway.paid):
+        raise ValueError('NOT_VERIFIED: required continuity comparison lacks an admitted evaluator; no generation submitted')
+    from .art_direction import resolve_font
+    selected_font=await offload(resolve_font,deadline=deadline,operation='creative.typography.prerequisite',
+        design=getattr(plan,'production_design',{}),fallback=_font())
+    if any(s.overlays or s.on_screen_text for s in plan.shots) and not selected_font:
+        raise ValueError('Required deterministic typography font unavailable before generation')
     if evaluate_asset is None and analyzers is not None and analyzers.inspect_image is not None:
         from .evaluation_adapter import asset_evaluator
         evaluate_asset = asset_evaluator(analyzers)
@@ -502,11 +511,14 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     design = getattr(plan, 'production_design', {})
     from .routes import image_dimensions
     output = getattr(plan, 'production_output', {**image_dimensions(plan.aspect_ratio),'fps':'24/1'})
+    output=dict(output)
+    if design.get('background'):output.setdefault('background',design['background'])
     cache_lock=asyncio.Lock()
     async def produce_shot(shot):
         own_assets,own_reports=[],[]
         refs = refs_by_shot[shot.shot_id]
-        spec = {'shot_id': shot.shot_id, 'duration_s': shot.duration_s, 'fit': 'contain', 'strict_source_duration': True}
+        spec = {'shot_id':shot.shot_id,'duration_s':shot.duration_s,'fit':design.get('fit','contain'),
+            'strict_source_duration':True,'narrative_purpose':shot.purpose,'audio_intent':shot.audio}
         # Preserve exact deterministic layers and their intended timing/hierarchy.
         if shot.overlays:
             spec['text_layers'] = [{'text': o.text, 'start_s': o.start_s or 0,
@@ -632,6 +644,11 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         raise
     for own_assets,spec,own_reports in produced:
         assets.extend(own_assets);board_shots.append(spec);shot_reports.extend(own_reports)
+    from .continuity import assess as assess_continuity
+    continuity_checks=await assess_continuity(plan=plan,assets=assets,shots=board_shots,root=root,
+        deadline=deadline,analyzers=analyzers,gateway=gateway)
+    if any(c['mandatory'] and c['state']!='PASS' for c in continuity_checks):
+        raise ValueError('Required boundary continuity failed or NOT_VERIFIED; inspect continuity.json; no final candidate')
     # Audio is an explicit approved local source. It is preserved on every visual repair.
     audio,audio_config=await _prepare_audio(plan,previous,root,deadline)
     if audio:assets.append(audio)
@@ -645,11 +662,11 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         destination=root/'assets.json', value=manifest)
     # Existing renderer bounds every subprocess using its own cap clipped to the run deadline.
     allowance = deadline.admit('creative.edit', min_s=1, cap_s=180)
+    from .art_direction import typography_options
     artifact = await offload(render_fn or render_storyboard, deadline=deadline, operation='creative.edit',
         max_s=allowance, storyboard=board, assets=manifest,
         assets_base_dir=root, out_dir=root / 'render', timeout_s=allowance,
-        typography={'font_file': _font(), 'box_opacity': design.get('box_opacity',0),
-                    'color': design.get('text_color','#FFFFFF')} if _font() else None,
+        typography=typography_options(design,selected_font) if selected_font else None,
         loudness={'target_lufs': -16, 'true_peak_dbtp': -1.5} if audio else None)
     result = artifact.to_dict()
     if not result.get('qc', {}).get('technical_pass'):
@@ -659,6 +676,9 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         'plan_snapshot':plan.model_dump(mode='json'),'storyboard_snapshot':board,
         'audio_selection':getattr(plan,'production_audio_selection',None),'configured_parallel_shots':max_parallel_shots,
         'clip_reports':list({r['report_id']:r for r in shot_reports}.values()),
+        'continuity_checks':continuity_checks,'art_direction_realized':{'design':design,
+            'font_policy':'Existing configured local font; no brand typeface approval inferred',
+            'generation_style':'Prompt intent, not empirical confirmation of generated appearance'},
         'render':result,'evaluation_contract':'2.1+W6','evaluation_checkpoint':EVALUATION_CHECKPOINT,
         'spend':gateway.spend_breakdown() if gateway else None,
         'cost_basis':'gateway conservative exposure; confirmed and estimated amounts separated in spend'}

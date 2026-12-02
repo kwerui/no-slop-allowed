@@ -1,0 +1,108 @@
+"""Source-bound adjoining-shot checks through existing Core analyzer/CheckResult contracts.
+
+No provider lifecycle, pricing or new evaluation schema. Paid comparison remains
+unavailable until A publishes a verified evaluator exposure contract.
+"""
+from pathlib import Path
+from core.schemas import CheckResult
+from core.evaluation import Question
+from .media import digest,offload,process,write_json,fingerprint
+
+MODES={'same_identity','continuous_action','intentional_discontinuity'}
+
+
+def contact_sheet(frames,destination):
+    from PIL import Image,ImageDraw,ImageOps
+    sheet=Image.new('RGB',(640,416),'#202020');draw=ImageDraw.Draw(sheet)
+    for index,(_,path) in enumerate(frames):
+        with Image.open(path) as source:
+            if source.width*source.height>40_000_000:raise ValueError('Boundary image exceeds decoded pixel bound')
+            panel=ImageOps.contain(source.convert('RGB'),(320,180))
+        x=(index%2)*320;y=(index//2)*208
+        sheet.paste(panel,(x+(320-panel.width)//2,y+24+(180-panel.height)//2))
+        draw.text((x+8,y+6),('LEFT END' if index<2 else 'RIGHT START')+' / '+str(index),fill='white')
+    sheet.save(destination)
+    return destination
+
+
+def validate_intent(value):
+    if value is None:return
+    if not isinstance(value,dict) or value.get('mode') not in MODES:
+        raise ValueError('Unsupported adjoining-shot continuity intent')
+    if value['mode']!='intentional_discontinuity' and (not isinstance(value.get('expectation'),str) or not value['expectation'].strip()):
+        raise ValueError('Required continuity needs an explicit visible expectation')
+
+
+async def assess(*,plan,assets,shots,root,deadline,analyzers=None,gateway=None):
+    from rendering.tools import require_tool
+    from fractions import Fraction
+    specs=plan.creative_planning.get('selected_concept',{}).get('shots',[])
+    intent_by_id={s['shot_id']:s.get('continuity_from_previous') for s in specs}
+    indexed={a.asset_id:a for a in assets};checks=[]
+    stage=deadline.child(20,name='creative.continuity')
+    for left,right in zip(shots,shots[1:]):
+        intent=intent_by_id.get(right['shot_id']);validate_intent(intent)
+        cid='continuity:'+left['shot_id']+':'+right['shot_id']
+        mode=(intent or {}).get('mode')
+        common=dict(check_id=cid,family='temporal' if mode=='continuous_action' else 'identity',
+            shot_ids=[left['shot_id'],right['shot_id']],mandatory=mode in {'same_identity','continuous_action'})
+        if mode=='intentional_discontinuity':
+            checks.append(CheckResult(**common,state='NOT_APPLICABLE',reason='Explicit intentional montage/discontinuity; no match-cut requirement',method='declared_intent'));continue
+        if intent is None:
+            checks.append(CheckResult(**common,state='NOT_VERIFIED',reason='No explicit boundary continuity requirement; no continuity success inferred',method='declared_intent'));continue
+        observed={'mode':mode,'expectation':intent['expectation'],'source_hashes':{},'frames':[]}
+        from core.evaluation import plan_hash
+        observed.update(plan_hash=plan_hash(plan),reference_hashes={r.reference_id:r.sha256 for r in plan.references},
+            confidence_basis='analyzer_self_report_uncalibrated')
+        try:
+            frames=[]
+            for spec,side in ((left,'left'),(right,'right')):
+                asset=indexed.get(spec.get('asset_id'))
+                if asset is None:raise ValueError('Boundary visual source unavailable')
+                sha=await offload(digest,deadline=stage,operation='continuity.source.hash',path=asset.uri)
+                if sha!=asset.sha256:raise ValueError('Boundary source hash changed')
+                observed['source_hashes'][spec['shot_id']]=sha
+                fps=float(Fraction(getattr(plan,'production_output',{}).get('fps','24/1')))
+                start=spec.get('source_in_s',0)
+                end=start+spec['duration_s']-1/fps
+                times=[max(start,end-.2),max(start,end)] if side=='left' else [start,min(end,start+.2)]
+                for index,t in enumerate(times):
+                    destination=Path(root)/(fingerprint([cid,sha,side,index,t])+'.png')
+                    if asset.actual_media_type=='image':
+                        frame=Path(asset.uri)  # intentional photography; no synthetic motion
+                    else:
+                        await process([require_tool('ffmpeg'),'-nostdin','-v','error','-y','-ss',str(t),'-i',asset.uri,
+                            '-frames:v','1','-vf','scale=320:-2',str(destination)],stage.admit('continuity.frame',min_s=.1,cap_s=5))
+                        frame=destination
+                    frame_sha=await offload(digest,deadline=stage,operation='continuity.frame.hash',path=frame)
+                    frames.append((len(frames),frame))
+                    observed['frames'].append({'side':side,'requested_source_time_s':t,'sha256':frame_sha})
+                if await offload(digest,deadline=stage,operation='continuity.source.recheck',path=asset.uri)!=sha:
+                    raise ValueError('Boundary source changed during sampling')
+            inspector=getattr(analyzers,'inspect_image',None)
+            if inspector is None:raise ValueError('Boundary comparison analyzer unavailable')
+            if gateway is not None and gateway.paid:
+                raise ValueError('Paid boundary comparison lacks published evaluator exposure contract')
+            question=Question(question_id=cid,family=common['family'],shot_id=right['shot_id'],prompt=(
+                'This contact sheet shows panels 0/1 as the left shot ending and 2/3 as the next shot beginning. A hard cut, new framing and palette treatment alone are not defects. '
+                'Does the declared '+mode+' remain coherent? Required visible expectation: '+intent['expectation']+
+                '. Judge only visible identity/action continuity; missing evidence must be NOT_VERIFIED.'))
+            contact=await offload(contact_sheet,deadline=stage,operation='continuity.contact',frames=frames,
+                destination=Path(root)/(fingerprint([cid,observed])+'.png'))
+            observed['contact_sha256']=await offload(digest,deadline=stage,operation='continuity.contact.hash',path=contact)
+            result=await offload(inspector,deadline=stage,operation='continuity.inspect',path=contact,questions=[question],pass_deadline=True)
+            if await offload(digest,deadline=stage,operation='continuity.contact.recheck',path=contact)!=observed['contact_sha256']:
+                raise ValueError('Boundary contact changed during evaluation')
+            judgement=result.get(cid)
+            if judgement is None or judgement.state not in {'PASS','FAIL','NOT_VERIFIED'} or not judgement.evidence:
+                raise ValueError('Boundary judgement missing explicit evidence')
+            checks.append(CheckResult(**common,state=judgement.state,evidence=list(judgement.evidence),
+                defects=list(judgement.defects),confidence=judgement.confidence,observed=observed,
+                reason=judgement.reason if judgement.state=='NOT_VERIFIED' else '',method=judgement.method))
+        except Exception as exc:
+            from core.providers import redact
+            checks.append(CheckResult(**common,state='NOT_VERIFIED',observed=observed,
+                reason=redact(str(exc),limit=250),method='boundary_comparison_unavailable'))
+    report=[c.model_dump(mode='json') for c in checks]
+    await offload(write_json,deadline=deadline,operation='continuity.report',destination=Path(root)/'continuity.json',value=report)
+    return report

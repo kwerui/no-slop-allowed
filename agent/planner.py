@@ -26,6 +26,10 @@ Use the supplied fact ledger; never invent prices, currency, specifications, awa
 Each concept: name, advertised_identity, central_idea, narrative_device, story_logic, message,
 emotional_intent, brand_fact_ids, claims [{text,fact_id}], production_complexity,
 art_direction {identity,palette,materials,lighting,composition,camera_language,typography,continuity,atmosphere},
+art_direction may also contain rendering {background,text_color,fit:contain|cover,box_opacity,
+caption_max_frac,end_card_max_frac,min_frac,title_safe,max_lines,overlay_size_scale,overlay_y_fraction,font_id}.
+Use exact #RRGGBB colors and bounded typography controls when deterministic realization matters.
+Only select a font_id if explicitly supplied as an approved configured option; never invent a font approval or path.
 assessment {brand_specificity,originality,message_clarity,emotional_potential,visual_storytelling,technical_feasibility} (0..5 advisory),
 shots (2..8). Each shot: shot_id,narrative_purpose,subject,subject_identity,brand_link,fact_ids,
 modality (generative_motion|still_photography|deterministic_graphics|source_footage),subject_actions (0..1),
@@ -34,6 +38,8 @@ audio_intent (description),audio_mode (music|voice|sound|silence|unspecified),
 permitted_text (exact approved lettering allowed inside generated imagery; otherwise []),
 complexity (1..2),permitted_fallback (fail|retry_same_stage|hold_as_designed),
 overlays [{text,role: factual|brand|creative_label,fact_id?}]. Sum shot durations to delivery exactly.
+For adjoining shots declare continuity_from_previous {mode:same_identity|continuous_action|intentional_discontinuity,
+expectation:visible requirement}; omit on the first shot. Intentional montage needs no match-cut.
 Facts and factual overlays must be literal source spans. Keep every mandatory copy item exact.
 Keyframes describe START images; motion describes change to a visible end state.
 Never request generated readable interfaces/text. Required lettering is deterministic.

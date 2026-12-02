@@ -151,6 +151,9 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
         if not style.get(key): add('ART_DIRECTION', f'Missing art direction {key}')
     if style.get('identity') != direction['advertised_identity']:
         add('ART_IDENTITY', 'Art direction must bind the advertised identity')
+    from .art_direction import rendering_intent
+    try:rendering_intent(style)
+    except ValueError as exc:add('ART_RENDERING',str(exc))
     facts = {f['id']: f for f in direction['facts']}
     sources = {s['id']:s['text'] for s in direction['sources']}
     claims=concept.get('claims',[])
@@ -177,6 +180,11 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
     for shot in shots:
         if not isinstance(shot,dict):raise ValueError('Shot must be a structured object')
         sid=shot.get('shot_id'); ids.append(sid)
+        from .continuity import validate_intent
+        try:
+            validate_intent(shot.get('continuity_from_previous'))
+            if len(ids)==1 and shot.get('continuity_from_previous'):raise ValueError('First shot has no previous boundary')
+        except ValueError as exc:add('CONTINUITY_INTENT',str(exc),sid=sid)
         if shot.get('depends_on'):
             add('DEPENDENCY','Cross-shot generated-input dependencies require an explicit supported binding','NOT_VERIFIED',sid)
         for key in ('narrative_purpose','subject','brand_link','composition','lighting','camera_movement','end_state','keyframe'):
@@ -296,11 +304,17 @@ def select_concept(concepts, direction, *, capabilities=None, purpose='productio
 def compile_instructions(concept, shot):
     art=concept['art_direction']
     keyframe=f"{shot['keyframe']} Composition: {shot['composition']}. Lighting: {shot['lighting']}. Palette: {art['palette']}. Materials: {art['materials']}. Atmosphere: {art['atmosphere']}."
+    keyframe+=f" Art-direction composition: {art['composition']}. Camera language: {art['camera_language']}. Visual continuity: {art['continuity']}. Typography treatment reserved for deterministic overlays: {art['typography']}."
+    keyframe+=f" Overall lighting intent: {art['lighting']}; the explicit scene lighting governs this composition."
     motion='' if shot['modality'] in ('still_photography','deterministic_graphics') and not shot.get('subject_actions') and shot['camera_movement']=='hold' else (
         f"Start from the approved keyframe: {shot['keyframe']}. Subject action: {'; '.join(shot.get('subject_actions',[])) or 'none'}. Camera: {shot['camera_movement']}. End state: {shot['end_state']}. Duration: {shot['duration_s']:g} seconds. One continuous shot.")
     if motion and shot.get('requires_exact_identity'):
         motion += ' Preserve the approved subject shape, colour, proportions and materials throughout.'
+    if motion:
+        motion+=f" Maintain the selected palette {art['palette']}, scene lighting {shot['lighting']} and atmosphere {art['atmosphere']}. The explicit shot camera movement governs motion. Continuity intent: {art['continuity']}."
     return {'keyframe':keyframe,'motion':motion,'overlays':deepcopy(shot.get('overlays',[])),
+            'narrative_purpose':shot['narrative_purpose'],'duration_s':shot['duration_s'],
+            'audio':{'mode':shot.get('audio_mode','unspecified'),'intent':shot.get('audio_intent','')},
             'text_policy':'Render required copy deterministically; never ask an image/video model to spell it',
             'reference_ids':list(shot.get('reference_ids',[]))}
 
@@ -309,6 +323,8 @@ def to_plan(brief, concept, direction, selection, seed, *, capabilities=None, pu
     validation=validate_concept(concept,direction,capabilities=capabilities,purpose=purpose)
     if validation['state']=='FAIL': raise ValueError('Pre-production validation failed: '+json.dumps(validation))
     shot_specs=[]; shots=[]
+    from .art_direction import rendering_intent
+    design=rendering_intent(concept['art_direction'])
     for s in concept['shots']:
         compiled=compile_instructions(concept,s)
         shot_specs.append({**deepcopy(s),'instructions':compiled})
@@ -324,7 +340,8 @@ def to_plan(brief, concept, direction, selection, seed, *, capabilities=None, pu
             fact_ids+= [f['id'] for f in direction['facts'] if f['text'] in direction['mandatory_copy'] and f['text'] in o['text']]
             overlay_specs.append(OverlaySpec(overlay_id=f"{s['shot_id']}:o{i+1}",text=o['text'],fact_ids=list(dict.fromkeys(fact_ids)),
                                               start_s=o.get('start_s',0),end_s=o.get('end_s',s['duration_s']),position=o.get('position','center'),
-                                              size_scale=o.get('size_scale',1),y_fraction=o.get('y_fraction',{'top':.18,'center':.5,'bottom':.84}.get(o.get('position','center')))))
+                                              size_scale=o.get('size_scale',design.get('overlay_size_scale',1)),
+                                              y_fraction=o.get('y_fraction',{'top':.18,'center':.5,'bottom':.84}.get(o['position']) if 'position' in o else design.get('overlay_y_fraction',.5))))
         shots.append(Shot(shot_id=s['shot_id'],duration_s=s['duration_s'],description=s['keyframe'],
                           camera=s['camera_movement'],on_screen_text='\n'.join(o['text'] for o in s.get('overlays',[])),
                           audio=s.get('audio_intent',''),audio_intent=s.get('audio_mode','unspecified'),
@@ -349,7 +366,8 @@ def to_plan(brief, concept, direction, selection, seed, *, capabilities=None, pu
                 alternatives=[x['name'] for x in selection['concepts'] if x['index']!=selection['selected_index'] and x['validation']['state']!='FAIL'],
                 creative_planning={'version':'agent-b-preproduction/1','direction':direction,'selected_concept':concept,
                      'selection':selection,'shots':shot_specs,'validation':validation,'purpose':purpose,
-                     'capabilities':deepcopy(capabilities or {}),'shared_contract_checkpoint':SHARED_CHECKPOINT})
+                     'capabilities':deepcopy(capabilities or {}),'shared_contract_checkpoint':SHARED_CHECKPOINT},
+                **({'production_design':design} if design else {}))
 
 
 def instructions_for(plan, shot):
@@ -383,6 +401,9 @@ def ensure_generation_ready(plan, *, executor=None):
     expected = to_plan(type('BriefID', (), {'brief_id': plan.brief_id})(), data['selected_concept'],
                        data['direction'], data['selection'], plan.seed,
                        capabilities=data.get('capabilities'), purpose=data['purpose'])
+    design=getattr(expected,'production_design',{})
+    if any(getattr(plan,'production_design',{}).get(key)!=value for key,value in design.items()):
+        raise ValueError('Selected art direction diverged from deterministic rendering intent')
     if data['shots']!=expected.creative_planning['shots']:
         raise ValueError('Stored production instructions or shot metadata diverged from selected concept')
     for field in ('facts', 'references', 'must_keep', 'aspect_ratio', 'duration_s', 'style', 'concept'):

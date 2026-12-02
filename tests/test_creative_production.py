@@ -293,6 +293,35 @@ def test_cr_020_cross_shot_input_dependencies_are_not_silently_ignored(setup):
     assert not s.transport.calls
 
 
+def test_b1_required_continuity_is_checked_before_generation_and_before_candidate(setup):
+    from core.evaluation import Analyzers,Judgement
+    s=setup;p=s.make('source_photo',motion_shots=2)
+    concept=p.model_dump(mode='json')['creative_planning']['selected_concept']
+    concept['shots'][1]['continuity_from_previous']={'mode':'same_identity','expectation':'The same red flower identity is preserved'}
+    chosen,selection=select_concept([concept],s.direction,capabilities=s.caps)
+    p=to_plan(s.brief,chosen,s.direction,selection,4,capabilities=s.caps)
+    with pytest.raises(ValueError,match='admitted evaluator'):
+        run(s.execute(p))
+    assert not s.transport.calls and not s.boards
+    def reject(path,questions,**kw):
+        return {questions[0].question_id:Judgement(state='FAIL',evidence=('MOCK deliberate continuity defect',),method='MOCK_ONLY')}
+    with pytest.raises(ValueError,match='boundary continuity'):
+        run(s.execute(p,analyzers=Analyzers(inspect_image=reject)))
+    assert not s.boards and not s.transport.calls
+    report=json.loads(next((s.tmp_path/'work').glob('creative-*/continuity.json')).read_text(encoding='utf-8'))
+    assert report[0]['state']=='FAIL' and report[0]['mandatory']
+
+
+def test_b1_missing_approved_font_cannot_silently_use_default_or_spend(setup):
+    s=setup;p=s.make()
+    concept=p.model_dump(mode='json')['creative_planning']['selected_concept'];concept['art_direction']['rendering']={'font_id':'unavailable'}
+    chosen,selection=select_concept([concept],s.direction,capabilities=s.caps)
+    p=to_plan(s.brief,chosen,s.direction,selection,4,capabilities=s.caps)
+    with pytest.raises(ValueError,match='font.*unavailable'):
+        run(s.execute(p))
+    assert not s.transport.calls
+
+
 def test_ag_008_planner_discovers_only_matching_approved_source_catalog(setup,monkeypatch):
     from creative.research import source_text_hash
     s=setup;text='Flower study source: the petals are red.'
