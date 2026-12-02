@@ -89,9 +89,14 @@ def test_ag_005_worse_but_valid_critic_rewrite_is_retained_as_rejected(inputs):
 
 
 def test_cr_015_tampered_stored_instructions_cannot_pass_preflight(inputs):
+    from core.schemas import thaw
     brief,_,_=inputs
     result=template_plan(brief,1)
-    result.creative_planning['shots'][0]['instructions']['keyframe']='An unrelated unapproved product'
+    with pytest.raises(TypeError,match='immutable'):
+        result.creative_planning['shots'][0]['instructions']['keyframe']='An unrelated unapproved product'
+    data=thaw(result.creative_planning)
+    data['shots'][0]['instructions']['keyframe']='An unrelated unapproved product'
+    result=result.model_copy(update={'creative_planning':data})
     with pytest.raises(ValueError,match='instruction|metadata'):
         ensure_generation_ready(result,executor='modality-aware-v2')
 

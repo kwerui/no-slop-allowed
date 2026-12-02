@@ -54,6 +54,9 @@ test('real masks stay attached until a real background exists, then actual cutou
  const manifest={source_sha256:source.sha256,fps:source.fps,frames:source.frameCount,tracking_id:'demo-product-001',name:'Product',mask_file:'product_masks.npy'};
  await page.locator('#editor-mask-files').setInputFiles([{name:'masks.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(manifest))},{name:'product_masks.npy',mimeType:'application/octet-stream',buffer:await readFile(path('product_masks.npy'))}]);
  await expect(page.getByText('Attached mask',{exact:true})).toBeVisible({timeout:15000});state=await snapshot(page);const mask=state.project.layers.find(l=>l.type==='mask');
+ expect(state.masks[mask.maskId].binding.source_sha256).toBe(source.sha256);
+ expect(state.masks[mask.maskId].binding.frame_count).toBe(source.frameCount);
+ expect(state.masks[mask.maskId].tracking_verification).toContain('NOT_VERIFIED');
  await page.locator(`[data-select="${mask.id}"]`).click();await expect(page.locator('[data-property="transform.x"]')).toBeDisabled();await expect(page.getByRole('button',{name:'Regenerate selection',exact:true})).toBeDisabled();
  await page.locator('#editor-media').setInputFiles(path('background.mp4'));await expect(page.locator('.media-card')).toHaveCount(2,{timeout:15000});await page.getByRole('button',{name:'Delete',exact:true}).click();
  await page.locator(`[data-select="${mask.id}"]`).click();state=await snapshot(page);const background=Object.values(state.assets).find(a=>a.name==='background.mp4');await page.locator('#background-choice').selectOption(background.id);await page.getByRole('button',{name:'Separate with background',exact:true}).click();
@@ -69,6 +72,14 @@ test('real masks stay attached until a real background exists, then actual cutou
  const pixel=JSON.parse(callPython(['-B','-c',"import cv2,sys,json;c=cv2.VideoCapture(sys.argv[1]);ok,f=c.read();print(json.dumps(f[30,26].tolist()));c.release()",output]));expect(pixel[2]).toBeGreaterThan(180);expect(pixel[1]).toBeLessThan(80);
  expect(createHash('sha256').update(await readFile(path('original.mp4'))).digest('hex')).toBe(beforeHash);
  await page.screenshot({path:'docs/screenshots/editor-semantic.png',fullPage:true,animations:'disabled'});
+});
+
+test('current checkout serves capabilities and refuses cross-origin GET requests',async({request})=>{
+ const response=await request.get('/api/capabilities');expect(response.status()).toBe(200);
+ const capabilities=await response.json();
+ const head=execFileSync('git',['-C',repo,'rev-parse','HEAD'],{encoding:'utf8',timeout:5000}).trim();
+ expect(capabilities.renderingRevision).toBe(head);expect(capabilities.semanticRevision).toBe(head);
+ expect((await request.get('/api/capabilities',{headers:{Origin:'https://unrelated.invalid'}})).status()).toBe(403);
 });
 test('mask import rejects another source hash without creating a fake object layer',async({page})=>{
  await open(page,'original.mp4');const state=await snapshot(page),source=Object.values(state.assets)[0];
