@@ -1,0 +1,231 @@
+{
+  "sha256": "7d073f9e31b911463f28dc4d7d341ed6a2a6e10b6850d74cc3e10fdff375cefc",
+  "frames": 24,
+  "colors": [
+    [
+      13,
+      34,
+      30
+    ],
+    [
+      254,
+      0,
+      0
+    ],
+    [
+      254,
+      0,
+      0
+    ],
+    [
+      13,
+      34,
+      30
+    ]
+  ],
+  "qc": {
+    "technical_pass": true,
+    "decision": "pending_core",
+    "note": "Technical file QC only (decode, timing, format, loudness measurements). It is not an evaluation of creative or advertising quality and does not accept the video: the decision belongs to core (Nikolay).",
+    "checked_file": "final.mp4",
+    "checks": [
+      {
+        "name": "container_mp4",
+        "passed": true,
+        "severity": "error",
+        "expected": "mp4",
+        "actual": "mov,mp4,m4a,3gp,3g2,mj2"
+      },
+      {
+        "name": "video_stream_count",
+        "passed": true,
+        "severity": "error",
+        "expected": 1,
+        "actual": 1
+      },
+      {
+        "name": "video_codec",
+        "passed": true,
+        "severity": "error",
+        "expected": "h264",
+        "actual": "h264"
+      },
+      {
+        "name": "pix_fmt",
+        "passed": true,
+        "severity": "error",
+        "expected": "yuv420p",
+        "actual": "yuv420p"
+      },
+      {
+        "name": "resolution",
+        "passed": true,
+        "severity": "error",
+        "expected": "160x90",
+        "actual": "160x90"
+      },
+      {
+        "name": "fps",
+        "passed": true,
+        "severity": "error",
+        "expected": "12/1",
+        "actual": "12/1"
+      },
+      {
+        "name": "frame_count",
+        "passed": true,
+        "severity": "error",
+        "expected": 24,
+        "actual": 24
+      },
+      {
+        "name": "video_duration",
+        "passed": true,
+        "severity": "error",
+        "expected": "2.000000s \u00b11 frame",
+        "actual": "2.000000"
+      },
+      {
+        "name": "audio_present",
+        "passed": true,
+        "severity": "error",
+        "expected": true,
+        "actual": true
+      },
+      {
+        "name": "audio_codec",
+        "passed": true,
+        "severity": "error",
+        "expected": "aac",
+        "actual": "aac"
+      },
+      {
+        "name": "audio_sample_rate",
+        "passed": true,
+        "severity": "error",
+        "expected": 48000,
+        "actual": 48000
+      },
+      {
+        "name": "audio_channels",
+        "passed": true,
+        "severity": "error",
+        "expected": 2,
+        "actual": 2
+      },
+      {
+        "name": "audio_duration",
+        "passed": true,
+        "severity": "error",
+        "expected": "2.000000s \u00b10.105s",
+        "actual": "2.000000"
+      },
+      {
+        "name": "decodes_cleanly",
+        "passed": true,
+        "severity": "error",
+        "expected": [],
+        "actual": []
+      },
+      {
+        "name": "audio_not_silent",
+        "passed": true,
+        "severity": "error",
+        "expected": "measurable loudness",
+        "actual": -16.0
+      },
+      {
+        "name": "loudness_integrated",
+        "passed": true,
+        "severity": "error",
+        "expected": "-16.0 \u00b11.0 LUFS",
+        "actual": -16.0
+      },
+      {
+        "name": "true_peak",
+        "passed": true,
+        "severity": "error",
+        "expected": "<= -1.0 dBTP",
+        "actual": -14.9
+      }
+    ],
+    "loudness": {
+      "integrated_lufs": -16.0,
+      "true_peak_dbtp": -14.9,
+      "loudness_range_lu": 0.0,
+      "target": {
+        "target_lufs": -16.0,
+        "true_peak_dbtp": -1.5,
+        "lra": null,
+        "tolerance_lu": 1.0,
+        "true_peak_tolerance_db": 0.5
+      },
+      "normalization": {
+        "applied": true,
+        "normalization_type": "linear",
+        "target": {
+          "target_lufs": -16.0,
+          "true_peak_dbtp": -1.5,
+          "lra": null,
+          "tolerance_lu": 1.0,
+          "true_peak_tolerance_db": 0.5
+        },
+        "lra_target": 1.0,
+        "target_samples": 96000,
+        "pass1": {
+          "input_i": "-29.27",
+          "input_tp": "-28.21",
+          "input_lra": "0.00",
+          "input_thresh": "-39.27",
+          "target_offset": "-0.01"
+        },
+        "pass2": {
+          "output_i": "-15.99",
+          "output_tp": "-14.94",
+          "output_lra": "0.00",
+          "normalization_type": "linear"
+        }
+      }
+    },
+    "text_layout": [],
+    "measurements": {
+      "probe": {
+        "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+        "has_video": true,
+        "has_audio": true,
+        "is_still": false,
+        "width": 160,
+        "height": 90,
+        "fps": "12/1",
+        "nb_frames": 24,
+        "video_codec": "h264",
+        "pix_fmt": "yuv420p",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_transfer": "bt709",
+        "color_range": "tv",
+        "audio_codec": "aac",
+        "sample_rate": 48000,
+        "channels": 2,
+        "video_streams": 1,
+        "audio_streams": 1,
+        "duration_s": "2.000000"
+      },
+      "black_segments": [],
+      "integrated_lufs": -16.0,
+      "loudness_range_lu": 0.0,
+      "true_peak_dbtp": -14.9
+    },
+    "warnings": []
+  },
+  "source_hashes": {
+    "image": "68eb562430b8508f014985a342ffc9f43e30a0f13577658c86260df838785d6c",
+    "audio": "396f7d21df79e6bc848ca28b85b345628ae312a827c415802861194b38615657"
+  },
+  "implementation_sha": "9b1e76c9fdd54e752acebcdaa4610d9d692fcc35",
+  "dependency_sha": "327f43989752edd7c0de1d95821a9e9918654beb",
+  "environment": "Windows Python 3.11.15 / pytest 9.2 / FFmpeg 9.1",
+  "result": "Native combined: 116 passed, 0 failed/skipped/deselected in 171.82s; actual Backend worker export and file-bound QC. Focused corrected 22 passed in 7.59s.",
+  "command": "python -m pytest rendering/tests/test_editor_adapter.py rendering/tests/test_timeline.py rendering/tests/test_command.py rendering/tests/test_production_intent.py rendering/tests/test_recovery.py tests/test_production_rendering.py backend/tests/test_a2_backend.py -q",
+  "limitation": "Public readiness gate intentionally unmodified; no live model jobs or external uploads."
+}

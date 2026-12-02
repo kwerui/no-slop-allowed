@@ -1686,20 +1686,25 @@
     {
       "id": "FE-023",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "PARTIAL",
       "baseline_source": "`frontend/src/editor-import.js:32–34`",
-      "current_file": "frontend/src/editor-import.js",
-      "current_line": null,
+      "current_file": "rendering/editor_adapter.py",
+      "current_line": 16,
       "observation": "Approximate typography replaces renderer settings.",
       "required_change": "Exact font reference, size, alignment, layout and interval.",
       "acceptance": "Text positions and hierarchy match original export.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "At 4e5a548 rendering/editor_adapter.py was absent and A2 native export capability could not be qualified.",
+        "New native test initially detected frame-zero missing source pixels; corrected zero-based overlay intervals without padding."
+      ],
+      "root_cause": "Canonical editor graph had no server compositor implementation; legacy browser frames were the only editor export path.",
+      "implementation": "Native immutable editor graph compiles through the existing renderer, returns full hash-bound QC and pending Core acceptance. Actual source frames/audio, graph/source preservation and cancellation verified.",
+      "regression_test_paths": [
+        "rendering/tests/test_editor_adapter.py"
+      ],
+      "actual_test_result": "Native combined: 116 passed, 0 failed/skipped/deselected in 171.82s; actual Backend worker export and file-bound QC. Focused corrected 22 passed in 7.59s.",
+      "commit_sha": "9b1e76c9fdd54e752acebcdaa4610d9d692fcc35",
+      "remaining_limitation": "Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance."
     },
     {
       "id": "FE-024",
@@ -1806,20 +1811,25 @@
     {
       "id": "FE-029",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "PARTIAL",
       "baseline_source": "`frontend/src/editor-scene.js:50–51`",
-      "current_file": "frontend/src/editor-scene.js",
-      "current_line": null,
+      "current_file": "rendering/editor_adapter.py",
+      "current_line": 16,
       "observation": "Fixed Arial/approximate layout.",
       "required_change": "Shared typography data and licensed available font references, consistent layout.",
       "acceptance": "Preview and renderer use same font and text arrangement.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "At 4e5a548 rendering/editor_adapter.py was absent and A2 native export capability could not be qualified.",
+        "New native test initially detected frame-zero missing source pixels; corrected zero-based overlay intervals without padding."
+      ],
+      "root_cause": "Canonical editor graph had no server compositor implementation; legacy browser frames were the only editor export path.",
+      "implementation": "Native immutable editor graph compiles through the existing renderer, returns full hash-bound QC and pending Core acceptance. Actual source frames/audio, graph/source preservation and cancellation verified.",
+      "regression_test_paths": [
+        "rendering/tests/test_editor_adapter.py"
+      ],
+      "actual_test_result": "Native combined: 116 passed, 0 failed/skipped/deselected in 171.82s; actual Backend worker export and file-bound QC. Focused corrected 22 passed in 7.59s.",
+      "commit_sha": "9b1e76c9fdd54e752acebcdaa4610d9d692fcc35",
+      "remaining_limitation": "Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance."
     },
     {
       "id": "FE-030",
@@ -2058,20 +2068,25 @@
     {
       "id": "FE-042",
       "priority": "P0",
-      "status": "OPEN",
+      "status": "PARTIAL",
       "baseline_source": "`frontend/src/editor.js:232–238`",
-      "current_file": "frontend/src/editor.js",
-      "current_line": null,
+      "current_file": "rendering/editor_adapter.py",
+      "current_line": 16,
       "observation": "One PNG upload per frame (900 for 30s at 30 FPS).",
       "required_change": "Server-side render from canonical scene graph; browser preview only.",
       "acceptance": "One bounded export job, no per-frame HTTP path in production.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "At 4e5a548 rendering/editor_adapter.py was absent and A2 native export capability could not be qualified.",
+        "New native test initially detected frame-zero missing source pixels; corrected zero-based overlay intervals without padding."
+      ],
+      "root_cause": "Canonical editor graph had no server compositor implementation; legacy browser frames were the only editor export path.",
+      "implementation": "Native immutable editor graph compiles through the existing renderer, returns full hash-bound QC and pending Core acceptance. Actual source frames/audio, graph/source preservation and cancellation verified.",
+      "regression_test_paths": [
+        "rendering/tests/test_editor_adapter.py"
+      ],
+      "actual_test_result": "Native combined: 116 passed, 0 failed/skipped/deselected in 171.82s; actual Backend worker export and file-bound QC. Focused corrected 22 passed in 7.59s.",
+      "commit_sha": "9b1e76c9fdd54e752acebcdaa4610d9d692fcc35",
+      "remaining_limitation": "Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance."
     },
     {
       "id": "FE-043",
@@ -2325,38 +2340,48 @@
     {
       "id": "FE-055",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "PARTIAL",
       "baseline_source": "`frontend/scripts/editor_server.py:201`",
-      "current_file": "frontend/scripts/editor_server.py",
-      "current_line": null,
+      "current_file": "rendering/editor_adapter.py",
+      "current_line": 16,
       "observation": "Delivery loudness profile not explicitly propagated.",
       "required_change": "Shared validated LUFS/true-peak profile; check actual renderer defaults before changing.",
       "acceptance": "Export matches selected profile.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "At 4e5a548 rendering/editor_adapter.py was absent and A2 native export capability could not be qualified.",
+        "New native test initially detected frame-zero missing source pixels; corrected zero-based overlay intervals without padding."
+      ],
+      "root_cause": "Canonical editor graph had no server compositor implementation; legacy browser frames were the only editor export path.",
+      "implementation": "Native immutable editor graph compiles through the existing renderer, returns full hash-bound QC and pending Core acceptance. Actual source frames/audio, graph/source preservation and cancellation verified.",
+      "regression_test_paths": [
+        "rendering/tests/test_editor_adapter.py"
+      ],
+      "actual_test_result": "Native combined: 116 passed, 0 failed/skipped/deselected in 171.82s; actual Backend worker export and file-bound QC. Focused corrected 22 passed in 7.59s.",
+      "commit_sha": "9b1e76c9fdd54e752acebcdaa4610d9d692fcc35",
+      "remaining_limitation": "Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance."
     },
     {
       "id": "FE-056",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "PARTIAL",
       "baseline_source": "`frontend/scripts/editor_server.py:202–204`",
-      "current_file": "frontend/scripts/editor_server.py",
-      "current_line": null,
+      "current_file": "rendering/editor_adapter.py",
+      "current_line": 16,
       "observation": "Only technical QC after user changes.",
       "required_change": "Distinguish export success from quality acceptance; re-evaluate changed required checks.",
       "acceptance": "Edited wrong price yields technical export but not certified acceptance.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "At 4e5a548 rendering/editor_adapter.py was absent and A2 native export capability could not be qualified.",
+        "New native test initially detected frame-zero missing source pixels; corrected zero-based overlay intervals without padding."
+      ],
+      "root_cause": "Canonical editor graph had no server compositor implementation; legacy browser frames were the only editor export path.",
+      "implementation": "Native immutable editor graph compiles through the existing renderer, returns full hash-bound QC and pending Core acceptance. Actual source frames/audio, graph/source preservation and cancellation verified.",
+      "regression_test_paths": [
+        "rendering/tests/test_editor_adapter.py"
+      ],
+      "actual_test_result": "Native combined: 116 passed, 0 failed/skipped/deselected in 171.82s; actual Backend worker export and file-bound QC. Focused corrected 22 passed in 7.59s.",
+      "commit_sha": "9b1e76c9fdd54e752acebcdaa4610d9d692fcc35",
+      "remaining_limitation": "Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance."
     },
     {
       "id": "FE-057",
@@ -2751,6 +2776,17 @@
         "Existing renderer/Gateway preserved; no reserved CR-014/003/008 implementation or frontend redesign.",
         "B-NEW-006 records nonblocking decoded solid-color discrepancy without expanding scope."
       ]
+    },
+    {
+      "package": "Native compositor — existing engine / immutable Backend context",
+      "tested_sha": "9b1e76c9fdd54e752acebcdaa4610d9d692fcc35",
+      "result": "Native combined: 116 passed, 0 failed/skipped/deselected in 171.82s; actual Backend worker export and file-bound QC. Focused corrected 22 passed in 7.59s.",
+      "evidence": [
+        "Baseline 4e5a548; consumed exact A2 327f43989752edd7c0de1d95821a9e9918654beb.",
+        "No A-owned production implementation modified; native allowlist remains enforced.",
+        "Real local 24-frame exports, audio normalization, pixel boundaries, source hashes and original version preservation verified.",
+        "Callable and constraints: rendering/NATIVE_EDITOR.md. Public registration remains a genuine A integration dependency."
+      ]
     }
   ],
   "shared_contract_checkpoint": "600d5561107ace439e43338ea26bc13865b4dc7c",
@@ -2828,6 +2864,18 @@
       "regression_test_path": "rendering/tests/test_production_intent.py::test_actual_b3_edit_has_exact_frames_dissolve_graphic_and_exact_type",
       "actual_result": "Frame 25 pixel (10,10): #F0CE26 target RGB [240,206,38], decoded [244,197,29]; signed differences [4,-9,-9]. No brand-color tolerance was supplied.",
       "remaining_limitation": "Exact solid-card palette fidelity needs separate qualification. Verified SDR video conversion does not certify exact decoded RGB for generated cards."
+    },
+    {
+      "id": "B-NEW-007",
+      "status": "VERIFIED",
+      "current_file": "rendering/render.py",
+      "current_line": 143,
+      "commit_sha": "9b1e76c9fdd54e752acebcdaa4610d9d692fcc35",
+      "root_cause": "Overlay enable interval treated FFmpeg n as one-based; native frame-zero source was absent. Existing graphic activation used the same offset.",
+      "implementation": "Use zero-based inclusive start and exclusive end minus one; exact boundary pixel regression.",
+      "regression_test_path": "rendering/tests/test_editor_adapter.py",
+      "actual_result": "Native combined: 116 passed, 0 failed/skipped/deselected in 171.82s; actual Backend worker export and file-bound QC. Focused corrected 22 passed in 7.59s.",
+      "remaining_limitation": "This confirms temporal activation for tested local sources, not general model quality."
     }
   ]
 }

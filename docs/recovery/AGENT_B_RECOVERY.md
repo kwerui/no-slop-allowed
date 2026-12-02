@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: LIMITATION=1, OPEN=42, PARTIAL=19, VERIFIED=48.
+Status totals: LIMITATION=1, OPEN=37, PARTIAL=24, VERIFIED=48.
 
 ## Checkpoints
 
@@ -272,6 +272,14 @@ Tested source SHA: `42528870292bbda17c43f9941d8a4da66a8d1842`. Result: **307 com
 - Existing renderer/Gateway preserved; no reserved CR-014/003/008 implementation or frontend redesign.
 - B-NEW-006 records nonblocking decoded solid-color discrepancy without expanding scope.
 
+### Native compositor — existing engine / immutable Backend context
+
+Tested source SHA: `9b1e76c9fdd54e752acebcdaa4610d9d692fcc35`. Result: **Native combined: 116 passed, 0 failed/skipped/deselected in 171.82s; actual Backend worker export and file-bound QC. Focused corrected 22 passed in 7.59s.**.
+- Baseline 4e5a548; consumed exact A2 327f43989752edd7c0de1d95821a9e9918654beb.
+- No A-owned production implementation modified; native allowlist remains enforced.
+- Real local 24-frame exports, audio normalization, pixel boundaries, source hashes and original version preservation verified.
+- Callable and constraints: rendering/NATIVE_EDITOR.md. Public registration remains a genuine A integration dependency.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -350,13 +358,13 @@ Tested source SHA: `42528870292bbda17c43f9941d8a4da66a8d1842`. Result: **307 com
 | FE-020 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-021 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-022 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-023 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-023 | PARTIAL | `rendering/editor_adapter.py:16` | Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance. |
 | FE-024 | VERIFIED | `frontend/src/editor-scene.js:101` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
 | FE-025 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-026 | VERIFIED | `frontend/src/editor-scene.js:17` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
 | FE-027 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-028 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-029 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-029 | PARTIAL | `rendering/editor_adapter.py:16` | Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance. |
 | FE-030 | VERIFIED | `frontend/src/editor-scene.js:83` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
 | FE-031 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-032 | VERIFIED | `frontend/src/editor.js:18` | Frontend boundary verified; Backend mirror/integration and native compositor remain separate requirements. No full G7 readiness claim. |
@@ -369,7 +377,7 @@ Tested source SHA: `42528870292bbda17c43f9941d8a4da66a8d1842`. Result: **307 com
 | FE-039 | PARTIAL | `frontend/src/editor-scene.js:63` | Concurrent media seek/audio synchronization still needs review; canonical Backend graph mapping awaits W6. |
 | FE-040 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-041 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-042 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-042 | PARTIAL | `rendering/editor_adapter.py:16` | Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance. |
 | FE-043 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-044 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-045 | VERIFIED | `frontend/scripts/editor_server.py:20` | Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs. |
@@ -382,8 +390,8 @@ Tested source SHA: `42528870292bbda17c43f9941d8a4da66a8d1842`. Result: **307 com
 | FE-052 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
 | FE-053 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
 | FE-054 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
-| FE-055 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
-| FE-056 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-055 | PARTIAL | `rendering/editor_adapter.py:16` | Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance. |
+| FE-056 | PARTIAL | `rendering/editor_adapter.py:16` | Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance. |
 | FE-057 | VERIFIED | `frontend/scripts/editor_server.py:229` | Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs. |
 | FE-058 | PARTIAL | `frontend/tests/browser/editor.spec.js:1` | Actual model confidence evidence and standard Backend production browser workflow remain incomplete. |
 
@@ -949,6 +957,16 @@ Current source: `frontend/src/editor-state.js:21`. Implementation commit: `44256
 - Actual result: 55 frontend/client Node tests passed, 0 failed/skipped. Exact 44256b0: 13 actual Edge browser tests passed in 1.0m, 0 failed/skipped. Earlier exact b8f6294 browser run: 13 passed in 45.9s.
 - Remaining: Frontend boundary verified; Backend mirror/integration and native compositor remain separate requirements. No full G7 readiness claim.
 
+### FE-023 — PARTIAL
+
+Current source: `rendering/editor_adapter.py:16`. Implementation commit: `9b1e76c9fdd54e752acebcdaa4610d9d692fcc35`.
+- Reproduction: At 4e5a548 rendering/editor_adapter.py was absent and A2 native export capability could not be qualified.; New native test initially detected frame-zero missing source pixels; corrected zero-based overlay intervals without padding.
+- Root cause: Canonical editor graph had no server compositor implementation; legacy browser frames were the only editor export path.
+- Implementation: Native immutable editor graph compiles through the existing renderer, returns full hash-bound QC and pending Core acceptance. Actual source frames/audio, graph/source preservation and cancellation verified.
+- Regression: `rendering/tests/test_editor_adapter.py`
+- Actual result: Native combined: 116 passed, 0 failed/skipped/deselected in 171.82s; actual Backend worker export and file-bound QC. Focused corrected 22 passed in 7.59s.
+- Remaining: Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance.
+
 ### FE-024 — VERIFIED
 
 Current source: `frontend/src/editor-scene.js:101`. Implementation commit: `adac972e52e511a492fdf34f3d624ebd801c8e7e`.
@@ -968,6 +986,16 @@ Current source: `frontend/src/editor-scene.js:17`. Implementation commit: `adac9
 - Regression: `frontend/tests/editor-scene.test.mjs`, `frontend/tests/browser/editor.spec.js`
 - Actual result: 40 Node client/editor tests passed; exact adac972 browser suite 10 passed in 34.7s.
 - Remaining: Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008.
+
+### FE-029 — PARTIAL
+
+Current source: `rendering/editor_adapter.py:16`. Implementation commit: `9b1e76c9fdd54e752acebcdaa4610d9d692fcc35`.
+- Reproduction: At 4e5a548 rendering/editor_adapter.py was absent and A2 native export capability could not be qualified.; New native test initially detected frame-zero missing source pixels; corrected zero-based overlay intervals without padding.
+- Root cause: Canonical editor graph had no server compositor implementation; legacy browser frames were the only editor export path.
+- Implementation: Native immutable editor graph compiles through the existing renderer, returns full hash-bound QC and pending Core acceptance. Actual source frames/audio, graph/source preservation and cancellation verified.
+- Regression: `rendering/tests/test_editor_adapter.py`
+- Actual result: Native combined: 116 passed, 0 failed/skipped/deselected in 171.82s; actual Backend worker export and file-bound QC. Focused corrected 22 passed in 7.59s.
+- Remaining: Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance.
 
 ### FE-030 — VERIFIED
 
@@ -998,6 +1026,16 @@ Current source: `frontend/src/editor-scene.js:63`. Implementation commit: `adac9
 - Regression: `frontend/tests/editor-scene.test.mjs`, `frontend/tests/browser/editor.spec.js`
 - Actual result: 40 Node client/editor tests passed; exact adac972 browser suite 10 passed in 34.7s.
 - Remaining: Concurrent media seek/audio synchronization still needs review; canonical Backend graph mapping awaits W6.
+
+### FE-042 — PARTIAL
+
+Current source: `rendering/editor_adapter.py:16`. Implementation commit: `9b1e76c9fdd54e752acebcdaa4610d9d692fcc35`.
+- Reproduction: At 4e5a548 rendering/editor_adapter.py was absent and A2 native export capability could not be qualified.; New native test initially detected frame-zero missing source pixels; corrected zero-based overlay intervals without padding.
+- Root cause: Canonical editor graph had no server compositor implementation; legacy browser frames were the only editor export path.
+- Implementation: Native immutable editor graph compiles through the existing renderer, returns full hash-bound QC and pending Core acceptance. Actual source frames/audio, graph/source preservation and cancellation verified.
+- Regression: `rendering/tests/test_editor_adapter.py`
+- Actual result: Native combined: 116 passed, 0 failed/skipped/deselected in 171.82s; actual Backend worker export and file-bound QC. Focused corrected 22 passed in 7.59s.
+- Remaining: Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance.
 
 ### FE-045 — VERIFIED
 
@@ -1048,6 +1086,26 @@ Current source: `frontend/scripts/editor_server.py:134`. Implementation commit: 
 - Regression: `frontend/tests/test_editor_server.py`, `frontend/tests/browser/editor.spec.js`
 - Actual result: 11 real local browser tests passed at 53d99b1; no live segmentation/provider quality result claimed.
 - Remaining: Actual model confidence evidence and standard Backend production browser workflow remain incomplete.
+
+### FE-055 — PARTIAL
+
+Current source: `rendering/editor_adapter.py:16`. Implementation commit: `9b1e76c9fdd54e752acebcdaa4610d9d692fcc35`.
+- Reproduction: At 4e5a548 rendering/editor_adapter.py was absent and A2 native export capability could not be qualified.; New native test initially detected frame-zero missing source pixels; corrected zero-based overlay intervals without padding.
+- Root cause: Canonical editor graph had no server compositor implementation; legacy browser frames were the only editor export path.
+- Implementation: Native immutable editor graph compiles through the existing renderer, returns full hash-bound QC and pending Core acceptance. Actual source frames/audio, graph/source preservation and cancellation verified.
+- Regression: `rendering/tests/test_editor_adapter.py`
+- Actual result: Native combined: 116 passed, 0 failed/skipped/deselected in 171.82s; actual Backend worker export and file-bound QC. Focused corrected 22 passed in 7.59s.
+- Remaining: Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance.
+
+### FE-056 — PARTIAL
+
+Current source: `rendering/editor_adapter.py:16`. Implementation commit: `9b1e76c9fdd54e752acebcdaa4610d9d692fcc35`.
+- Reproduction: At 4e5a548 rendering/editor_adapter.py was absent and A2 native export capability could not be qualified.; New native test initially detected frame-zero missing source pixels; corrected zero-based overlay intervals without padding.
+- Root cause: Canonical editor graph had no server compositor implementation; legacy browser frames were the only editor export path.
+- Implementation: Native immutable editor graph compiles through the existing renderer, returns full hash-bound QC and pending Core acceptance. Actual source frames/audio, graph/source preservation and cancellation verified.
+- Regression: `rendering/tests/test_editor_adapter.py`
+- Actual result: Native combined: 116 passed, 0 failed/skipped/deselected in 171.82s; actual Backend worker export and file-bound QC. Focused corrected 22 passed in 7.59s.
+- Remaining: Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance.
 
 ### FE-057 — VERIFIED
 
@@ -1124,4 +1182,13 @@ Current source: `rendering/render.py:86`. Commit: `42528870292bbda17c43f9941d8a4
 - Regression: `rendering/tests/test_production_intent.py::test_actual_b3_edit_has_exact_frames_dissolve_graphic_and_exact_type`
 - Actual result: Frame 25 pixel (10,10): #F0CE26 target RGB [240,206,38], decoded [244,197,29]; signed differences [4,-9,-9]. No brand-color tolerance was supplied.
 - Remaining: Exact solid-card palette fidelity needs separate qualification. Verified SDR video conversion does not certify exact decoded RGB for generated cards.
+
+### B-NEW-007 — VERIFIED
+
+Current source: `rendering/render.py:143`. Commit: `9b1e76c9fdd54e752acebcdaa4610d9d692fcc35`.
+- Root cause: Overlay enable interval treated FFmpeg n as one-based; native frame-zero source was absent. Existing graphic activation used the same offset.
+- Implementation: Use zero-based inclusive start and exclusive end minus one; exact boundary pixel regression.
+- Regression: `rendering/tests/test_editor_adapter.py`
+- Actual result: Native combined: 116 passed, 0 failed/skipped/deselected in 171.82s; actual Backend worker export and file-bound QC. Focused corrected 22 passed in 7.59s.
+- Remaining: This confirms temporal activation for tested local sources, not general model quality.
 
