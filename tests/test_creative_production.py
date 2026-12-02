@@ -79,6 +79,20 @@ def test_cr_complete_action_cannot_be_inferred_from_sampled_time_range(setup):
         select_interval(shot,5,report)
 
 
+def test_complete_action_range_consumes_published_core_003_007_contract(setup):
+    from core.clip_checks import localize_action,PROXY_FPS
+    s=setup;shot=s.make().shots[0]
+    localized=localize_action(CheckResult(check_id='action:s1',family='action',state='PASS',mandatory=True),
+        {'moving_idx':[int(4*PROXY_FPS),int(4.5*PROXY_FPS)]})
+    report=EvaluationReport(kind='clip',subject_uri='MOCK_LOCALIZATION_ONLY',checks=[localized],
+        usable_intervals=[UsableInterval(start_s=0,end_s=5,action_state='PASS',
+            action_evidence='Synthetic Core localization; no real generation evidence')])
+    start=select_interval(shot,5,report)
+    assert start<=localized.observed['action_range_s'][0]
+    assert start+shot.duration_s>=localized.observed['action_range_s'][1]
+    assert start>0  # a naive first-three-seconds trim would omit the measured synthetic action
+
+
 def test_w1_repair_child_preserves_lineage_and_invalidates_old_measurements(setup):
     s=setup; p=s.make(); parent=run(s.execute(p))
     parent=parent.model_copy(update={'cost_usd':1.25,'degraded':['prior:diagnostic'],

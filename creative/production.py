@@ -19,6 +19,8 @@ from core.lineage import derive_child
 from .media import digest, fingerprint, inspect_media, materialize, process, offload, copy_local, write_json
 from .planning import ensure_generation_ready, instructions_for
 
+EVALUATION_CHECKPOINT='91f54db159ddaf5d0d0c6a414040fe190800c819'
+
 
 @dataclass(frozen=True)
 class ModelRoute:
@@ -182,7 +184,7 @@ def select_interval(shot, duration_s, report, *, fps=24):
 def evaluation_intent(shot,plan):
     from core.evaluation import plan_hash
     return fingerprint({'shot_id':shot.shot_id,'plan_hash':plan_hash(plan),
-        'evaluation_checkpoint':'33aba18'})
+        'evaluation_checkpoint':EVALUATION_CHECKPOINT})
 
 
 def validate_report(raw,asset,shot,plan):
@@ -530,7 +532,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     params={'creative_dir':str(root),'repair_scope':{k:sorted(v) for k,v in scope.items()},
         'plan_snapshot':plan.model_dump(mode='json'),
         'clip_reports':list({r['report_id']:r for r in shot_reports}.values()),
-        'render':result,'evaluation_contract':'W2','evaluation_checkpoint':'33aba18',
+        'render':result,'evaluation_contract':'2.1+W6','evaluation_checkpoint':EVALUATION_CHECKPOINT,
         'spend':gateway.spend_breakdown() if gateway else None,
         'cost_basis':'gateway conservative exposure; confirmed and estimated amounts separated in spend'}
     attempts=[a for a in (gateway.attempts if gateway else []) if a.attempt_id not in old_attempts]
