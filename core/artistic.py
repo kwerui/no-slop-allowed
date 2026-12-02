@@ -142,24 +142,43 @@ def rubric_markdown(labels: list[str]) -> str:
 
 
 def ingest_blind_review(responses_csv: str | Path, key_json: str | Path) -> dict[str, list[ArtisticObservation]]:
-    """Map blind scores back to candidates: mean per dimension over reviewers, source=human_review."""
+    """Map blind scores back to candidates: mean per dimension over INDEPENDENT reviewers, source=human_review.
+
+    One rating per (reviewer, video, dimension) (CORE-006): a reviewer who submits the same video twice is
+    counted once (their latest non-blank score wins), reviewer names are compared case- and
+    whitespace-insensitively, and rows without a reviewer are not counted at all, since they cannot be shown
+    to come from an independent person. Dropped rows are reported in each observation's evidence."""
     key = json.loads(Path(key_json).read_text(encoding="utf-8"))["labels"]
-    acc: dict[str, dict[str, list[float]]] = {}
-    reviewers: dict[str, set] = {}
+    latest: dict[tuple[str, str, str], float] = {}          # (candidate, reviewer, dimension) -> score
+    duplicates: dict[str, int] = {}
+    anonymous: dict[str, int] = {}
     with open(responses_csv, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             cid = key.get((row.get("video") or "").strip())
             if not cid:
                 continue
-            reviewers.setdefault(cid, set()).add(row.get("reviewer") or "?")
+            reviewer = " ".join((row.get("reviewer") or "").split()).casefold()
+            if not reviewer:
+                anonymous[cid] = anonymous.get(cid, 0) + 1
+                continue
             for d in ARTISTIC_DIMENSIONS:
                 v = (row.get(d) or "").strip()
                 if v.replace(".", "", 1).isdigit() and 1 <= float(v) <= 5:
-                    acc.setdefault(cid, {}).setdefault(d, []).append(float(v))
+                    k = (cid, reviewer, d)
+                    if k in latest:
+                        duplicates[cid] = duplicates.get(cid, 0) + 1
+                    latest[k] = float(v)
+    acc: dict[str, dict[str, list[float]]] = {}
+    reviewers: dict[str, set] = {}
+    for (cid, reviewer, d), v in latest.items():
+        acc.setdefault(cid, {}).setdefault(d, []).append(v)
+        reviewers.setdefault(cid, set()).add(reviewer)
     out: dict[str, list[ArtisticObservation]] = {}
     for cid, dims in acc.items():
-        n = len(reviewers.get(cid, ()))
+        n = len(reviewers[cid])
+        dropped = [f"duplicate_ratings_replaced={duplicates[cid]}"] if duplicates.get(cid) else []
+        dropped += [f"unattributed_rows_ignored={anonymous[cid]}"] if anonymous.get(cid) else []
         out[cid] = [ArtisticObservation(dimension=d, score=round(sum(v) / len(v), 2), source="human_review",
                                         rationale=f"mean of {len(v)} blind ratings ({n} reviewers)",
-                                        evidence=[f"ratings={v}"]) for d, v in dims.items()]
+                                        evidence=[f"ratings={v}", *dropped]) for d, v in dims.items()]
     return out

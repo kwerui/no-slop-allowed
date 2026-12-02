@@ -172,3 +172,16 @@ def test_no_analyzers_outside_a_run_and_no_direct_fal(monkeypatch):
     assert probe_fal_keyframe_geometry(__file__) is None
     assert calls == []
     assert os.environ["FAL_KEY"] == "test-key-not-used"
+
+
+def test_repeated_blind_submissions_do_not_inflate_reviewers(tmp_path):
+    """CORE-006: one rating per (reviewer, video, dimension); anonymous rows are not independent reviewers."""
+    (tmp_path / "k.json").write_text(json.dumps({"labels": {"A": "c1"}}))
+    resp = tmp_path / "r.csv"
+    with open(resp, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["reviewer", "video", "originality"])
+        w.writerows([["r1", "A", 4], ["r1", "A", 5], [" R1 ", "A", 5], ["", "A", 5], ["r2", "A", 1]])
+    o = ingest_blind_review(resp, tmp_path / "k.json")["c1"][0]
+    assert o.score == 3.0 and "(2 reviewers)" in o.rationale and "mean of 2 blind ratings" in o.rationale
+    assert "duplicate_ratings_replaced=2" in o.evidence and "unattributed_rows_ignored=1" in o.evidence
