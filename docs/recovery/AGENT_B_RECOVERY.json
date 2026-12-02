@@ -540,20 +540,28 @@
     {
       "id": "CR-020",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`creative/production.py`",
       "current_file": "creative/production.py",
-      "current_line": null,
+      "current_line": 618,
       "observation": "Sequential independent shots increase latency.",
       "required_change": "Bounded dependency-aware parallelism via existing Gateway.",
       "acceptance": "Independent shots overlap without exceeding budget/concurrency.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "At bb3f7d5, two independent fake keyframe requests could not meet a bounded two-request barrier: the first timed out because shots executed sequentially (one failed-before regression)."
+      ],
+      "root_cause": "One serial shot loop prevented independent provider work from overlapping despite the shared Gateway having available bounded slots.",
+      "implementation": "Bound active shot tasks at configured 1–4 (default 2), retain per-shot accepted-keyframe-before-motion sequence, reuse authoritative Gateway caps/deadline/admission. Gather in plan order; serialize atomic cache publication; cancel/await siblings on failure. Unsupported cross-shot produced-input dependencies explicitly blocked.",
+      "regression_test_paths": [
+        "tests/test_creative_production.py",
+        "tests/test_creative_pilot.py",
+        "tests/test_production_rendering.py",
+        "tests/test_execution.py",
+        "tests/test_execution_r2.py"
+      ],
+      "actual_test_result": "130 production/Core execution tests passed in 15.54s. Final production/pilot/real render suite: 110 passed in 106.46s. Each run failed=0 skipped=0 deselected=0. Fake overlap image=2/video=1; all four cache assets retained; pending sibling cancellation confirmed.",
+      "commit_sha": "b0789db1a7d6b1039421f9e34f2aa0aae39f1be7",
+      "remaining_limitation": "Supports independent shots and per-shot keyframe/evaluation/motion dependencies; cross-shot generated-input binding is explicitly unavailable. Offline concurrency tests do not prove live provider performance or quality."
     },
     {
       "id": "CR-021",
@@ -599,7 +607,7 @@
       ],
       "actual_test_result": "50 production tests passed within the 175-test W0 suite",
       "commit_sha": "ac69a8f7ce4b4ec519b8b5ae00f0dbe5ec29e945",
-      "remaining_limitation": "Stable in-process IDs and unknown-outcome nonresubmission are tested; persisted restart journal depends on W1."
+      "remaining_limitation": "PARTIAL: logical IDs remain Gateway-bound and generated filenames no longer depend on directory count (b0789db). Complete production restart/uncertain-outcome reconciliation still requires end-to-end verification with the persistent journal."
     },
     {
       "id": "CR-023",
@@ -2523,6 +2531,20 @@
         "Offline fake planning provider only; synthetic inline catalog snapshots. Actual rendering included approved audio source selection and scoped repair regressions. No web fetch, inference or upload was executed by research tests. URL query/userinfo are absent from persisted provenance; opaque URL identity hash retained.",
         "AG-008/CR-028 remain PARTIAL under original broader discovery requirements. Shared child deadline and supplied-source priority tested; failed catalog content cannot be presented as verified discovery.",
         "Known spend/reserved/unresolved exposure zero. Next package: dependency-aware production overlap, remaining renderer audio/transition/protection and native editor integration work; verified pricing still blocks paid pilot admission."
+      ]
+    },
+    {
+      "package": "W3 bounded independent shot overlap and cancellation",
+      "tested_sha": "b0789db1a7d6b1039421f9e34f2aa0aae39f1be7",
+      "result": "PARTIAL",
+      "evidence": [
+        "Baseline bb3f7d5aa7fb05c266d816d6f5c7381195ce09b9; A dependency 600d5561107ace439e43338ea26bc13865b4dc7c. Implementation b0789db1a7d6b1039421f9e34f2aa0aae39f1be7.",
+        "Changed creative/production.py, creative/planning.py, existing production tests and creative/PRODUCTION_CONCURRENCY.md. Control-flow evidence agent_b_evidence/W3_PARALLEL_CONTROL.json; no new Gateway/budget/scheduler.",
+        "Python 3.11.15 / FFmpeg 9.1 Windows venv. python -m pytest tests/test_creative_production.py tests/test_execution.py tests/test_execution_r2.py -q: 130 passed in 15.54s. Final: python -m pytest tests/test_creative_production.py tests/test_creative_pilot.py tests/test_production_rendering.py -q: 110 passed in 106.46s. Each run failed=0 skipped=0 deselected=0.",
+        "Fake provider barrier records max image in-flight=2 and video=1; per-shot approved keyframe dependency verified; sibling failure cancels and awaits pending provider work. Four cache entries survive concurrent publication; output order remains plan order.",
+        "Real local renderer/pilot/repair tests pass through concurrent production; no generated footage or live inference. No paid requests/uploads/spend/reserved/unresolved exposure.",
+        "CR-020 VERIFIED for original independent-shot acceptance; CR-022 remains PARTIAL for restart reconciliation. Cross-shot produced-input binding remains blocked rather than guessed.",
+        "Next package: timed SFX/ambience through the existing renderer; remaining financial routing and native editor integration requirements remain outstanding."
       ]
     }
   ],

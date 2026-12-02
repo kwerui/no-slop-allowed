@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: LIMITATION=1, OPEN=59, PARTIAL=15, VERIFIED=35.
+Status totals: LIMITATION=1, OPEN=58, PARTIAL=15, VERIFIED=36.
 
 ## Checkpoints
 
@@ -193,6 +193,17 @@ Tested source SHA: `a4f2367865f281c5b7769f8ec04ecb7c4f192adf`. Result: **PARTIAL
 - AG-008/CR-028 remain PARTIAL under original broader discovery requirements. Shared child deadline and supplied-source priority tested; failed catalog content cannot be presented as verified discovery.
 - Known spend/reserved/unresolved exposure zero. Next package: dependency-aware production overlap, remaining renderer audio/transition/protection and native editor integration work; verified pricing still blocks paid pilot admission.
 
+### W3 bounded independent shot overlap and cancellation
+
+Tested source SHA: `b0789db1a7d6b1039421f9e34f2aa0aae39f1be7`. Result: **PARTIAL**.
+- Baseline bb3f7d5aa7fb05c266d816d6f5c7381195ce09b9; A dependency 600d5561107ace439e43338ea26bc13865b4dc7c. Implementation b0789db1a7d6b1039421f9e34f2aa0aae39f1be7.
+- Changed creative/production.py, creative/planning.py, existing production tests and creative/PRODUCTION_CONCURRENCY.md. Control-flow evidence agent_b_evidence/W3_PARALLEL_CONTROL.json; no new Gateway/budget/scheduler.
+- Python 3.11.15 / FFmpeg 9.1 Windows venv. python -m pytest tests/test_creative_production.py tests/test_execution.py tests/test_execution_r2.py -q: 130 passed in 15.54s. Final: python -m pytest tests/test_creative_production.py tests/test_creative_pilot.py tests/test_production_rendering.py -q: 110 passed in 106.46s. Each run failed=0 skipped=0 deselected=0.
+- Fake provider barrier records max image in-flight=2 and video=1; per-shot approved keyframe dependency verified; sibling failure cancels and awaits pending provider work. Four cache entries survive concurrent publication; output order remains plan order.
+- Real local renderer/pilot/repair tests pass through concurrent production; no generated footage or live inference. No paid requests/uploads/spend/reserved/unresolved exposure.
+- CR-020 VERIFIED for original independent-shot acceptance; CR-022 remains PARTIAL for restart reconciliation. Cross-shot produced-input binding remains blocked rather than guessed.
+- Next package: timed SFX/ambience through the existing renderer; remaining financial routing and native editor integration requirements remain outstanding.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -220,9 +231,9 @@ Tested source SHA: `a4f2367865f281c5b7769f8ec04ecb7c4f192adf`. Result: **PARTIAL
 | CR-017 | VERIFIED | `creative/production.py:351` | Approved source-selection option implemented; no audio-generation provider. Metadata matching does not certify artistic suitability. Automatic voice/timed SFX and mixed silence/music remain unsupported and explicitly blocked. |
 | CR-018 | VERIFIED | `creative/production.py:350` | Artistic composition and intentional framing are separate checks. |
 | CR-019 | PARTIAL | `creative/production.py:182` | Plan/reference/evaluator-version binding and consumed checkpoint are verified. An authoritative analyzer configuration/mandatory inventory fingerprint is requested from Agent A; current EVALUATOR_VERSION does not identify every runtime model/policy change. |
-| CR-020 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-020 | VERIFIED | `creative/production.py:618` | Supports independent shots and per-shot keyframe/evaluation/motion dependencies; cross-shot generated-input binding is explicitly unavailable. Offline concurrency tests do not prove live provider performance or quality. |
 | CR-021 | VERIFIED | `creative/media.py:130` | HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed. |
-| CR-022 | PARTIAL | `creative/production.py:251` | Stable in-process IDs and unknown-outcome nonresubmission are tested; persisted restart journal depends on W1. |
+| CR-022 | PARTIAL | `creative/production.py:251` | PARTIAL: logical IDs remain Gateway-bound and generated filenames no longer depend on directory count (b0789db). Complete production restart/uncertain-outcome reconciliation still requires end-to-end verification with the persistent journal. |
 | CR-023 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-024 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-025 | VERIFIED | `creative/production.py:349` | Supports approved local soundtrack replacement/remix/removal. Local SFX-only repair and autonomous authorized audio selection remain separate work. Audio artistic quality not evaluated. |
@@ -500,6 +511,16 @@ Current source: `creative/production.py:182`. Implementation commit: `9bb293e873
 - Actual result: 237 planning/production/I-O/rendering and W1/W2 contract tests passed in 35.15s. Real repair alone passed in 11.43s.
 - Remaining: Plan/reference/evaluator-version binding and consumed checkpoint are verified. An authoritative analyzer configuration/mandatory inventory fingerprint is requested from Agent A; current EVALUATOR_VERSION does not identify every runtime model/policy change.
 
+### CR-020 — VERIFIED
+
+Current source: `creative/production.py:618`. Implementation commit: `b0789db1a7d6b1039421f9e34f2aa0aae39f1be7`.
+- Reproduction: At bb3f7d5, two independent fake keyframe requests could not meet a bounded two-request barrier: the first timed out because shots executed sequentially (one failed-before regression).
+- Root cause: One serial shot loop prevented independent provider work from overlapping despite the shared Gateway having available bounded slots.
+- Implementation: Bound active shot tasks at configured 1–4 (default 2), retain per-shot accepted-keyframe-before-motion sequence, reuse authoritative Gateway caps/deadline/admission. Gather in plan order; serialize atomic cache publication; cancel/await siblings on failure. Unsupported cross-shot produced-input dependencies explicitly blocked.
+- Regression: `tests/test_creative_production.py`, `tests/test_creative_pilot.py`, `tests/test_production_rendering.py`, `tests/test_execution.py`, `tests/test_execution_r2.py`
+- Actual result: 130 production/Core execution tests passed in 15.54s. Final production/pilot/real render suite: 110 passed in 106.46s. Each run failed=0 skipped=0 deselected=0. Fake overlap image=2/video=1; all four cache assets retained; pending sibling cancellation confirmed.
+- Remaining: Supports independent shots and per-shot keyframe/evaluation/motion dependencies; cross-shot generated-input binding is explicitly unavailable. Offline concurrency tests do not prove live provider performance or quality.
+
 ### CR-021 — VERIFIED
 
 Current source: `creative/media.py:130`. Implementation commit: `c09da776f7e5a9aa81fa2bcbf82ad704051ffb90`.
@@ -518,7 +539,7 @@ Current source: `creative/production.py:251`. Implementation commit: `ac69a8f7ce
 - Implementation: Existing ac69a8f behavior retained; no closure claimed.
 - Regression: `tests/test_creative_production.py`
 - Actual result: 50 production tests passed within the 175-test W0 suite
-- Remaining: Stable in-process IDs and unknown-outcome nonresubmission are tested; persisted restart journal depends on W1.
+- Remaining: PARTIAL: logical IDs remain Gateway-bound and generated filenames no longer depend on directory count (b0789db). Complete production restart/uncertain-outcome reconciliation still requires end-to-end verification with the persistent journal.
 
 ### CR-025 — VERIFIED
 

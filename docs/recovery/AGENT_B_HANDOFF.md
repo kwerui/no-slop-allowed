@@ -43,3 +43,7 @@ Implementation b87119c6e17152ead22ebe49364519621182abeb: logical IDs hash brief/
 ## Bounded approved research checkpoint
 
 Implementation a4f2367865f281c5b7769f8ec04ecb7c4f192adf consumes approved_source_catalog via existing SLON_CREATIVE_CONFIG. Bounded local catalog discovery and approved snapshot collection record selected/verified IDs, source hashes and missing evidence. No Core/API changes; no paid search or brand approval inferred. AG-008/CR-028 remain PARTIAL for broader approved-domain discovery. Existing audio catalog reads the same bounded config helper; actual local rendering regressions pass. See creative/RESEARCH_SOURCES.md. 154 combined tests passed (57.35s), then 136 final planner/production tests (6.19s).
+
+## Concurrent production checkpoint
+
+Implementation b0789db1a7d6b1039421f9e34f2aa0aae39f1be7 bounds active independent shots (default 2, explicit max 4), retains each accepted-keyframe-to-motion dependency, and continues using A Gateway limits/admission/deadline. Cache publication is serialized/atomic; plan ordering deterministic; sibling requests cancelled and awaited on failure. Cross-shot produced-input binding explicitly blocked. 130 production/Core execution tests plus 110 final production/pilot/real-render tests passed. CR-020 verified; journal restart scope CR-022 remains partial.
