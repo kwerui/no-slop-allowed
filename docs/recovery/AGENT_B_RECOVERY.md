@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: LIMITATION=1, OPEN=45, PARTIAL=18, VERIFIED=46.
+Status totals: LIMITATION=1, OPEN=42, PARTIAL=19, VERIFIED=48.
 
 ## Checkpoints
 
@@ -263,6 +263,15 @@ Tested source SHA: `1dd88839ac23c97b4d4c69a07955e7d515d39997`. Result: **Combine
 - Initial combined 205 passed/1 failed (Windows shared-source race), final combined 207 passed; final metadata guard targeted 28 passed.
 - B1 local-media evidence remains applicable; offline flower pilot and production/rendering regressions passed.
 
+### B3 — graphics, intentional dissolves and source-bound protection
+
+Tested source SHA: `42528870292bbda17c43f9941d8a4da66a8d1842`. Result: **307 combined passed (135.31s) at f323eb8; subsequent preservation 16 passed/105 deselected (9.10s) at d57d5fa; planner 9 passed/146 deselected (3.74s) at c2f192b; final Gateway-to-graphic 1 passed (1.44s) at 4252887. Zero failures/skips in these final runs.**.
+- Base d846cd2; exact A1 dependency 5595466. Full suite f323eb8 and subsequent targeted sources/commands recorded separately.
+- CR-024/REN-NEW-006 VERIFIED; REN-NEW-009 PARTIAL for automatic evidence/integration.
+- Real decoded 36-frame 3s 320x180 12fps H.264 fixture passed technical QC; contacts committed, no MP4 binaries.
+- Existing renderer/Gateway preserved; no reserved CR-014/003/008 implementation or frontend redesign.
+- B-NEW-006 records nonblocking decoded solid-color discrepancy without expanding scope.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -280,10 +289,10 @@ Tested source SHA: `1dd88839ac23c97b4d4c69a07955e7d515d39997`. Result: **Combine
 | CR-007 | VERIFIED | `creative/media.py:140` | HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed. |
 | CR-008 | PARTIAL | `creative/media.py:105` | Renderer process-tree helper adaptation remains outstanding; small synchronous cache reads remain. |
 | CR-009 | VERIFIED | `creative/media.py:140` | HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed. |
-| CR-010 | VERIFIED | `creative/planning.py:304` | Generated visual adherence and artistic quality require later authorized media evaluation. Free prose typography cannot confer font approval. Explicit scene camera/lighting govern motion. |
+| CR-010 | VERIFIED | `creative/planning.py:307` | Generated visual adherence and artistic quality require later authorized media evaluation. Free prose typography cannot confer font approval. Explicit scene camera/lighting govern motion. |
 | CR-011 | VERIFIED | `creative/concept_selection.py:1` | Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked. |
 | CR-012 | VERIFIED | `creative/concept_selection.py:1` | Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked. |
-| CR-013 | PARTIAL | `creative/route_selection.py:100` | No real action/identity qualifications or account-specific upper price records supplied. A1 lacks per-asset analyzer request topology/maxima; complete evaluation exposure remains unknown and paid production blocks before spending. No live readiness claimed. |
+| CR-013 | PARTIAL | `creative/route_selection.py:86` | No real action/identity qualifications or account-specific upper price records supplied. A1 lacks per-asset analyzer request topology/maxima; complete evaluation exposure remains unknown and paid production blocks before spending. No live readiness claimed. |
 | CR-014 | PARTIAL | `creative/planning.py:136` | PARTIAL: entity/relation/unit entailment still requires implementation; a literal number from an unrelated product must not be treated as authorized commercial evidence. |
 | CR-015 | VERIFIED | `creative/planning.py:333` | Real generated visual quality remains unmeasured. |
 | CR-016 | VERIFIED | `creative/planning.py:47` | Stable IDs and source spans do not prove semantic entailment or source approval for an unrelated product. Historical fixture outputs are preserved, not rewritten into current results. |
@@ -293,24 +302,24 @@ Tested source SHA: `1dd88839ac23c97b4d4c69a07955e7d515d39997`. Result: **Combine
 | CR-020 | VERIFIED | `creative/production.py:618` | Supports independent shots and per-shot keyframe/evaluation/motion dependencies; cross-shot generated-input binding is explicitly unavailable. Offline concurrency tests do not prove live provider performance or quality. |
 | CR-021 | VERIFIED | `creative/media.py:130` | HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed. |
 | CR-022 | PARTIAL | `creative/production.py:251` | PARTIAL: logical IDs remain Gateway-bound and generated filenames no longer depend on directory count (b0789db). Complete production restart/uncertain-outcome reconciliation still requires end-to-end verification with the persistent journal. |
-| CR-023 | PARTIAL | `creative/continuity.py:44` | General identity/action accuracy and paid evaluator exposure remain unverified. No declared intent is nonmandatory NOT_VERIFIED. Synthetic inspectors demonstrate control flow only. |
-| CR-024 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-023 | PARTIAL | `creative/continuity.py:36` | General identity/action accuracy and paid evaluator exposure remain unverified. No declared intent is nonmandatory NOT_VERIFIED. Synthetic inspectors demonstrate control flow only. |
+| CR-024 | VERIFIED | `rendering/production_intent.py:9` | Small explicit fade primitives only; unavailable instructions block, no default green-line substitution. |
 | CR-025 | VERIFIED | `creative/production.py:349` | Supports approved local soundtrack replacement/remix/removal. Local SFX-only repair and autonomous authorized audio selection remain separate work. Audio artistic quality not evaluated. |
 | CR-026 | PARTIAL | `creative/production.py:78` | PARTIAL: no implicit full-cut expansion; complete operation-level financial quote/admission and additional protection-region validation remain outstanding. |
 | CR-027 | PARTIAL | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
 | CR-028 | PARTIAL | `creative/research.py:37` | PARTIAL: autonomous approved-catalog discovery implemented; broader approved-domain/current-web discovery not implemented. Unknown products remain explicitly unavailable. Literal provenance is not contextual entity entailment or reference-image rights approval. |
 | CR-029 | VERIFIED | `creative/research.py:22` | Approved source discovery is still bounded supplied-source collection, not autonomous discovery. |
-| CR-030 | PARTIAL | `creative/route_selection.py:100` | No real action/identity qualifications or account-specific upper price records supplied. A1 lacks per-asset analyzer request topology/maxima; complete evaluation exposure remains unknown and paid production blocks before spending. No live readiness claimed. |
+| CR-030 | PARTIAL | `creative/route_selection.py:86` | No real action/identity qualifications or account-specific upper price records supplied. A1 lacks per-asset analyzer request topology/maxima; complete evaluation exposure remains unknown and paid production blocks before spending. No live readiness claimed. |
 | CR-031 | LIMITATION | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
 | REN-NEW-001 | VERIFIED | `rendering/probe_cache.py:1` | Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked. |
 | REN-NEW-002 | VERIFIED | `rendering/probe.py:113` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-003 | VERIFIED | `rendering/probe.py:102` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-004 | VERIFIED | `rendering/render.py:92` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-005 | VERIFIED | `rendering/color.py:7` | No HDR tone mapping, ICC verification or artistic grading. Untagged sources remain assumed SDR, explicitly warned. Tagged sRGB transfer currently unsupported. |
-| REN-NEW-006 | OPEN | `rendering/timeline.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-006 | VERIFIED | `rendering/production_intent.py:39` | Cuts and <=1s dissolves only; verified usable source handles required. Artistic suitability remains unevaluated. |
 | REN-NEW-007 | VERIFIED | `rendering/timeline.py:381` | Renderer supports explicit tracks, not autonomous sound design. Creative soundtrack repair rejects a multi-track parent until exact source-layer repair binding exists. No listening/artistic sound-quality assessment. |
 | REN-NEW-008 | VERIFIED | `rendering/typography.py:246` | Checks renderer-created text boxes, not lettering baked into source footage or protected subject/logo visibility (REN-NEW-009). Does not measure aesthetic readability. |
-| REN-NEW-009 | OPEN | `rendering/typography.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-009 | PARTIAL | `rendering/production_intent.py:69` | Automatic generated-subject localisation/whole-interval evidence requires A perception integration. Undeclared protection is not certified. Intentional obstruction override unavailable. |
 | REN-NEW-010 | VERIFIED | `rendering/timeline.py:202` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-011 | VERIFIED | `rendering/qc.py:45` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-012 | VERIFIED | `rendering/trace.py:44` | No live-model quality claim. Other renderer observations retain separate statuses. |
@@ -512,7 +521,7 @@ Current source: `creative/media.py:140`. Implementation commit: `c09da776f7e5a9a
 
 ### CR-010 — VERIFIED
 
-Current source: `creative/planning.py:304`. Implementation commit: `11ed141c2633100acfcf55985656a028ea2324dd`.
+Current source: `creative/planning.py:307`. Implementation commit: `11ed141c2633100acfcf55985656a028ea2324dd`.
 - Reproduction: At fae5e9a, selected composition/camera/continuity/type controls were omitted from prompt compilation and explicit art rendering did not compile into a plan.; See agent_b_evidence/B1_CREATIVE_REALIZATION.json for actual local media hashes and tests.
 - Root cause: Art specification and deterministic production controls were disconnected.
 - Implementation: Compile composition/camera/lighting/palette/materials/atmosphere/continuity into prompts; preserve timing/audio intent; validate exact renderer controls and approved font hashes before generation; no universal look.
@@ -542,7 +551,7 @@ Current source: `creative/concept_selection.py:1`. Implementation commit: `399d0
 
 ### CR-013 — PARTIAL
 
-Current source: `creative/route_selection.py:100`. Implementation commit: `1dd88839ac23c97b4d4c69a07955e7d515d39997`.
+Current source: `creative/route_selection.py:86`. Implementation commit: `1dd88839ac23c97b4d4c69a07955e7d515d39997`.
 - Reproduction: Existing paid fixtures reached generation without an approved capability table; new regression now proves zero submissions for a plan-only capability claim.; Synthetic conformance records prove action/reference/format/latency/cost selection, qualification tampering and configuration drift rejection. No real model qualification inferred.
 - Root cause: Planner capability labels and loose static routes were not tied to approved exact-route qualifications or conservative price configuration.
 - Implementation: Bounded approved source/hash-bound qualification catalog; deterministic per-shot/stage compatible-route selection; exact arguments/schema/identity/price checks before submission; A1 config admission/exposure and qualification hash in asset/cache identity.
@@ -642,13 +651,23 @@ Current source: `creative/production.py:251`. Implementation commit: `ac69a8f7ce
 
 ### CR-023 — PARTIAL
 
-Current source: `creative/continuity.py:44`. Implementation commit: `11ed141c2633100acfcf55985656a028ea2324dd`.
+Current source: `creative/continuity.py:36`. Implementation commit: `11ed141c2633100acfcf55985656a028ea2324dd`.
 - Reproduction: At fae5e9a, production gathered shots directly into the renderer without a boundary comparison.; See agent_b_evidence/B1_CREATIVE_REALIZATION.json for actual local media hashes and tests.
 - Root cause: No adjoining-source sampling or intent-bound evaluation stage existed.
 - Implementation: Bounded hash-bound boundary contact sheets and existing Core Analyzers/CheckResult contract; required unknown/fail blocks candidate; intentional discontinuity exempt; actual chosen trims sampled.
 - Regression: `tests/test_creative_realization.py`, `tests/test_creative_production.py`
 - Actual result: B1 combined: 229 passed, 0 failed/skipped/deselected in 77.17s; focused 8 passed, 80 deselected in 6.47s.
 - Remaining: General identity/action accuracy and paid evaluator exposure remain unverified. No declared intent is nonmandatory NOT_VERIFIED. Synthetic inspectors demonstrate control flow only.
+
+### CR-024 — VERIFIED
+
+Current source: `rendering/production_intent.py:9`. Implementation commit: `42528870292bbda17c43f9941d8a4da66a8d1842`.
+- Reproduction: At d846cd2 compiler forced cuts, graphic generation was hardcoded and no source-bound subject/text obstruction gate existed.; Actual local media, hashes, decoded samples and intermediate rejected defects in agent_b_evidence/B3_RENDERING_QUALITY.json.
+- Root cause: Hardcoded graphic generation was disconnected from selected bounded renderer primitives.
+- Implementation: Bounded exact geometry/palette rectangle fades and UTF-8 glyph fades through existing renderer; real Gateway planner receives canvas/control schema; graphic stages render and run QC; unchanged asset reuse retained.
+- Regression: `rendering/tests/test_production_intent.py`, `tests/test_production_rendering.py`, `tests/test_creative_production.py`
+- Actual result: 307 combined passed (135.31s) at f323eb8; subsequent preservation 16 passed/105 deselected (9.10s) at d57d5fa; planner 9 passed/146 deselected (3.74s) at c2f192b; final Gateway-to-graphic 1 passed (1.44s) at 4252887. Zero failures/skips in these final runs.
+- Remaining: Small explicit fade primitives only; unavailable instructions block, no default green-line substitution.
 
 ### CR-025 — VERIFIED
 
@@ -702,7 +721,7 @@ Current source: `creative/research.py:22`. Implementation commit: `03a551107ceba
 
 ### CR-030 — PARTIAL
 
-Current source: `creative/route_selection.py:100`. Implementation commit: `1dd88839ac23c97b4d4c69a07955e7d515d39997`.
+Current source: `creative/route_selection.py:86`. Implementation commit: `1dd88839ac23c97b4d4c69a07955e7d515d39997`.
 - Reproduction: Existing paid fixtures reached generation without an approved capability table; new regression now proves zero submissions for a plan-only capability claim.; Synthetic conformance records prove action/reference/format/latency/cost selection, qualification tampering and configuration drift rejection. No real model qualification inferred.
 - Root cause: Planner capability labels and loose static routes were not tied to approved exact-route qualifications or conservative price configuration.
 - Implementation: Bounded approved source/hash-bound qualification catalog; deterministic per-shot/stage compatible-route selection; exact arguments/schema/identity/price checks before submission; A1 config admission/exposure and qualification hash in asset/cache identity.
@@ -770,6 +789,16 @@ Current source: `rendering/color.py:7`. Implementation commit: `0ac54b3d1ce7a2b2
 - Actual result: Final combined production/I-O/pilot/render suite: 210 passed in 207.94s; failed=0 skipped=0 deselected=0. Actual SDR 601 render has BT.709 output and explicit colorspace filter; tagged HDR stopped before encoding.
 - Remaining: No HDR tone mapping, ICC verification or artistic grading. Untagged sources remain assumed SDR, explicitly warned. Tagged sRGB transfer currently unsupported.
 
+### REN-NEW-006 — VERIFIED
+
+Current source: `rendering/production_intent.py:39`. Implementation commit: `42528870292bbda17c43f9941d8a4da66a8d1842`.
+- Reproduction: At d846cd2 compiler forced cuts, graphic generation was hardcoded and no source-bound subject/text obstruction gate existed.; Actual local media, hashes, decoded samples and intermediate rejected defects in agent_b_evidence/B3_RENDERING_QUALITY.json.
+- Root cause: Compiler forced cuts without overlap semantics.
+- Implementation: Explicit cut/dissolve integer timing; real outgoing video handles require hash-bound usable intervals; nominal shot starts/text/audio/total frames preserved without cloning.
+- Regression: `rendering/tests/test_production_intent.py`, `tests/test_production_rendering.py`, `tests/test_creative_production.py`
+- Actual result: 307 combined passed (135.31s) at f323eb8; subsequent preservation 16 passed/105 deselected (9.10s) at d57d5fa; planner 9 passed/146 deselected (3.74s) at c2f192b; final Gateway-to-graphic 1 passed (1.44s) at 4252887. Zero failures/skips in these final runs.
+- Remaining: Cuts and <=1s dissolves only; verified usable source handles required. Artistic suitability remains unevaluated.
+
 ### REN-NEW-007 — VERIFIED
 
 Current source: `rendering/timeline.py:381`. Implementation commit: `f7ac20c62f64933b470c1c769b81be8e68096124`.
@@ -789,6 +818,16 @@ Current source: `rendering/typography.py:246`. Implementation commit: `7a016b6b1
 - Regression: `tests/test_production_rendering.py`, `rendering/tests/test_recovery.py`
 - Actual result: 105 passed in 162.63s; failed=0 skipped=0 deselected=0. Actual 12-frame collision/intentional/sequential renders measured and hashed.
 - Remaining: Checks renderer-created text boxes, not lettering baked into source footage or protected subject/logo visibility (REN-NEW-009). Does not measure aesthetic readability.
+
+### REN-NEW-009 — PARTIAL
+
+Current source: `rendering/production_intent.py:69`. Implementation commit: `42528870292bbda17c43f9941d8a4da66a8d1842`.
+- Reproduction: At d846cd2 compiler forced cuts, graphic generation was hardcoded and no source-bound subject/text obstruction gate existed.; Actual local media, hashes, decoded samples and intermediate rejected defects in agent_b_evidence/B3_RENDERING_QUALITY.json.
+- Root cause: Typography fitting did not bind source subject/logo geometry or check obstruction.
+- Implementation: Source hash/decoded size/whole-interval boxes, contain/cover mapping and crop rejection; measured text/graphic intersection blocks before encoding and is checked in QC.
+- Regression: `rendering/tests/test_production_intent.py`, `tests/test_production_rendering.py`, `tests/test_creative_production.py`
+- Actual result: 307 combined passed (135.31s) at f323eb8; subsequent preservation 16 passed/105 deselected (9.10s) at d57d5fa; planner 9 passed/146 deselected (3.74s) at c2f192b; final Gateway-to-graphic 1 passed (1.44s) at 4252887. Zero failures/skips in these final runs.
+- Remaining: Automatic generated-subject localisation/whole-interval evidence requires A perception integration. Undeclared protection is not certified. Intentional obstruction override unavailable.
 
 ### REN-NEW-010 — VERIFIED
 
@@ -1076,4 +1115,13 @@ Current source: `creative/production.py:245`. Commit: `1dd88839ac23c97b4d4c69a07
 - Regression: `tests/test_creative_production.py::test_b2_concurrent_reuse_of_identical_source_bytes_has_stage_owned_paths`
 - Actual result: Combined 207 passed, 0 failed/skipped/deselected in 105.37s; final qualification metadata/scalar guard: 28 passed, 78 deselected in 34.72s.
 - Remaining: No cross-process shared writable production directory guarantee; distinct runs should continue using their own workdir.
+
+### B-NEW-006 — LIMITATION
+
+Current source: `rendering/render.py:86`. Commit: `42528870292bbda17c43f9941d8a4da66a8d1842`.
+- Root cause: Decoded flat-background RGB differs from configured hex. Matrix/range/codec contribution has not been isolated.
+- Implementation: Measured evidence recorded; no unrelated grading architecture or acceptance tolerance invented.
+- Regression: `rendering/tests/test_production_intent.py::test_actual_b3_edit_has_exact_frames_dissolve_graphic_and_exact_type`
+- Actual result: Frame 25 pixel (10,10): #F0CE26 target RGB [240,206,38], decoded [244,197,29]; signed differences [4,-9,-9]. No brand-color tolerance was supplied.
+- Remaining: Exact solid-card palette fidelity needs separate qualification. Verified SDR video conversion does not certify exact decoded RGB for generated cards.
 

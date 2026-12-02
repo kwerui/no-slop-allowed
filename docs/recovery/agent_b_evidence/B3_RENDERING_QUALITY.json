@@ -1,0 +1,353 @@
+{
+  "package": "B3",
+  "baseline": "d846cd2600febb989201910689ec8460c6897525",
+  "dependency": "5595466ddeeb8538657427a441118553278169dd",
+  "implementation_sha": "42528870292bbda17c43f9941d8a4da66a8d1842",
+  "environment": "Windows; Python 3.11.15 / pytest 9.2 / FFmpeg 9.1",
+  "tests": [
+    {
+      "sha": "f323eb818a8a2b2a497c731ccf3d16a8fc2c9747",
+      "passed": 307,
+      "deselected": 0,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 135.31,
+      "command": "python -m pytest rendering/tests tests/test_production_rendering.py tests/test_creative_production.py tests/test_creative_planning.py tests/test_creative_realization.py -q"
+    },
+    {
+      "sha": "d57d5fa8bdebab6b13586a841adb156469eee47f",
+      "passed": 16,
+      "deselected": 105,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 9.1,
+      "command": "python -m pytest rendering/tests/test_production_intent.py tests/test_production_rendering.py tests/test_creative_production.py -q -k 'production_intent or audio_only or audio_repair or graphic_asset'"
+    },
+    {
+      "sha": "c2f192b48140fe77b4b2191739c18693318f90d4",
+      "passed": 9,
+      "deselected": 146,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 3.74,
+      "command": "python -m pytest tests/test_creative_planning.py tests/test_creative_production.py -q -k 'async_planner or planner_integration or modalities or graphic_asset'"
+    },
+    {
+      "sha": "42528870292bbda17c43f9941d8a4da66a8d1842",
+      "passed": 1,
+      "deselected": 0,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 1.44,
+      "command": "python -m pytest tests/test_creative_production.py::test_b3_gateway_planner_emits_controls_consumed_by_existing_graphic_renderer -q"
+    }
+  ],
+  "actual_media": {
+    "video_sha256": "4bf4bdd3bc87c6f2071ec8d6566d5eb94b894b91488dda50d44a93e66939f16a",
+    "source_sha256": "ac81e2b3854f497b70199225930a5f6a19471f80d16492762deff6a6b28cbbd3",
+    "frames": 36,
+    "decoded_samples": [
+      {
+        "corner": [
+          15,
+          36,
+          29
+        ],
+        "rule": [
+          15,
+          36,
+          29
+        ]
+      },
+      {
+        "corner": [
+          130,
+          117,
+          29
+        ],
+        "rule": [
+          67,
+          85,
+          88
+        ]
+      },
+      {
+        "corner": [
+          244,
+          197,
+          29
+        ],
+        "rule": [
+          31,
+          64,
+          129
+        ]
+      }
+    ]
+  },
+  "qc": {
+    "technical_pass": true,
+    "decision": "pending_core",
+    "note": "Technical file QC only (decode, timing, format, loudness measurements). It is not an evaluation of creative or advertising quality and does not accept the video: the decision belongs to core (Nikolay).",
+    "checked_file": "final.mp4",
+    "checks": [
+      {
+        "name": "container_mp4",
+        "passed": true,
+        "severity": "error",
+        "expected": "mp4",
+        "actual": "mov,mp4,m4a,3gp,3g2,mj2"
+      },
+      {
+        "name": "video_stream_count",
+        "passed": true,
+        "severity": "error",
+        "expected": 1,
+        "actual": 1
+      },
+      {
+        "name": "video_codec",
+        "passed": true,
+        "severity": "error",
+        "expected": "h264",
+        "actual": "h264"
+      },
+      {
+        "name": "pix_fmt",
+        "passed": true,
+        "severity": "error",
+        "expected": "yuv420p",
+        "actual": "yuv420p"
+      },
+      {
+        "name": "resolution",
+        "passed": true,
+        "severity": "error",
+        "expected": "320x180",
+        "actual": "320x180"
+      },
+      {
+        "name": "fps",
+        "passed": true,
+        "severity": "error",
+        "expected": "12/1",
+        "actual": "12/1"
+      },
+      {
+        "name": "frame_count",
+        "passed": true,
+        "severity": "error",
+        "expected": 36,
+        "actual": 36
+      },
+      {
+        "name": "video_duration",
+        "passed": true,
+        "severity": "error",
+        "expected": "3.000000s \u0412\u00b11 frame",
+        "actual": "3.000000"
+      },
+      {
+        "name": "audio_present",
+        "passed": true,
+        "severity": "error",
+        "expected": true,
+        "actual": true
+      },
+      {
+        "name": "audio_codec",
+        "passed": true,
+        "severity": "error",
+        "expected": "aac",
+        "actual": "aac"
+      },
+      {
+        "name": "audio_sample_rate",
+        "passed": true,
+        "severity": "error",
+        "expected": 48000,
+        "actual": 48000
+      },
+      {
+        "name": "audio_channels",
+        "passed": true,
+        "severity": "error",
+        "expected": 2,
+        "actual": 2
+      },
+      {
+        "name": "audio_duration",
+        "passed": true,
+        "severity": "error",
+        "expected": "3.000000s \u0412\u00b10.105s",
+        "actual": "3.000000"
+      },
+      {
+        "name": "decodes_cleanly",
+        "passed": true,
+        "severity": "error",
+        "expected": [],
+        "actual": []
+      },
+      {
+        "name": "text_fits_safe_area",
+        "passed": true,
+        "severity": "error",
+        "expected": "all text inside the title-safe area",
+        "actual": "ok"
+      },
+      {
+        "name": "text_no_unintended_collisions",
+        "passed": true,
+        "severity": "error",
+        "expected": "no concurrent intersecting text boxes without explicit exceptions",
+        "actual": []
+      },
+      {
+        "name": "protected_regions_layout_evidence",
+        "passed": true,
+        "severity": "error",
+        "expected": "measured layout for every text item",
+        "actual": {
+          "expected": 1,
+          "measured": 1
+        }
+      },
+      {
+        "name": "protected_regions_unobstructed",
+        "passed": true,
+        "severity": "error",
+        "expected": "source-bound required regions unobstructed",
+        "actual": []
+      }
+    ],
+    "loudness": {
+      "integrated_lufs": null,
+      "true_peak_dbtp": null,
+      "loudness_range_lu": 0.0,
+      "target": null
+    },
+    "text_layout": [
+      {
+        "id": "t000",
+        "lines": [
+          "UNFLAT"
+        ],
+        "font_size": 12,
+        "x": 132,
+        "y": 67,
+        "width": 55,
+        "height": 18,
+        "safe_box": [
+          16,
+          9,
+          304,
+          171
+        ],
+        "overflow": false,
+        "reason": ""
+      }
+    ],
+    "measurements": {
+      "probe": {
+        "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+        "has_video": true,
+        "has_audio": true,
+        "is_still": false,
+        "width": 320,
+        "height": 180,
+        "fps": "12/1",
+        "nb_frames": 36,
+        "video_codec": "h264",
+        "pix_fmt": "yuv420p",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_transfer": "bt709",
+        "color_range": "tv",
+        "audio_codec": "aac",
+        "sample_rate": 48000,
+        "channels": 2,
+        "video_streams": 1,
+        "audio_streams": 1,
+        "duration_s": "3.000000"
+      },
+      "black_segments": [],
+      "integrated_lufs": null,
+      "loudness_range_lu": 0.0,
+      "true_peak_dbtp": null
+    },
+    "warnings": []
+  },
+  "graphics": [
+    {
+      "box_xywh": [
+        20,
+        130,
+        280,
+        6
+      ],
+      "color": "#204080",
+      "start_tick": 18,
+      "end_tick": 36,
+      "fade_ticks": 6,
+      "shot_id": "graphic"
+    }
+  ],
+  "protected_regions": [
+    {
+      "shot_id": "product",
+      "kind": "product",
+      "source_sha256": "ac81e2b3854f497b70199225930a5f6a19471f80d16492762deff6a6b28cbbd3",
+      "source_size": [
+        320,
+        180
+      ],
+      "source_box_xywh": [
+        130,
+        30,
+        60,
+        98
+      ],
+      "coverage": "whole_interval",
+      "method": "AUTHORED_GEOMETRY_NOT_COMPUTER_VISION",
+      "evidence_ref": "authored_product fixture",
+      "box_xywh": [
+        128,
+        28,
+        64,
+        102
+      ],
+      "start_tick": 0,
+      "end_tick": 24
+    }
+  ],
+  "clock": {
+    "duration_s": 3,
+    "fps": "12/1",
+    "resolution": [
+      320,
+      180
+    ],
+    "dissolve_start_tick": 18,
+    "dissolve_ticks": 6,
+    "copy_start_tick": 24
+  },
+  "local_video_path": "K:\\Codex\\Data\\.codex\\visualizations\\2026\\12\\01\\01a23202-16e9-7610-bd17-b4c6e1efc9dd\\unflat-w0\\pytest-b3-combined\\test_actual_b3_edit_has_exact_0\\render\\final.mp4",
+  "contacts": {
+    "B1_STYLE_CONTACT.png": "8a60ab1418e02aee7b7736f284a33131ad1daec8aae2c0aba75095adb84a3447",
+    "B3_RENDER_CONTACT.png": "ead151323703e8199966dedcd7db127ecac425a5c037ba8c70f38ec61a5e8052"
+  },
+  "visual_inspection": "Extracted frames 0,21,30 inspected: bottle, blended transition and closing line/exact UNFLAT type. No general creative quality claim.",
+  "prior_failures": [
+    "Product-obstructing closing copy correctly rejected; delayed copy beyond dissolve.",
+    "Intermediate composite lost one frame (35/36,71/72), QC rejected; timestamps fixed without padding or cloning.",
+    "Changed graphics originally shared audio-copy fingerprint; final fingerprint includes graphics/protection."
+  ],
+  "limitations": [
+    "Only bounded rectangle/glyph fades and explicit cut/dissolve (<=1s), no advanced motion design.",
+    "Automatic generated-subject whole-interval region evidence unavailable. Missing required boxes/usable video handles blocks; absent undeclared protection is not certified.",
+    "No intentional obstruction override, model-quality evidence, paid inference or uploads.",
+    "Exact solid-card RGB fidelity is unqualified: B-NEW-006.",
+    "Diagnostic authored product, not a finished advertisement; silent AAC, no sound-quality/listening claim."
+  ]
+}

@@ -335,7 +335,7 @@
       "status": "VERIFIED",
       "baseline_source": "`creative/planning.py`; `creative/production.py`",
       "current_file": "creative/planning.py",
-      "current_line": 304,
+      "current_line": 307,
       "observation": "Art direction not fully projected into production.",
       "required_change": "Compile explicit palette, framing, typography, audio and narrative timing into prompts/timeline.",
       "acceptance": "Two distinct art directions produce observably different intentional edit instructions.",
@@ -415,7 +415,7 @@
       "status": "PARTIAL",
       "baseline_source": "`creative/planning.py`; `creative/routes.py`",
       "current_file": "creative/route_selection.py",
-      "current_line": 100,
+      "current_line": 86,
       "observation": "Capability ID not bound to actual chosen route.",
       "required_change": "Validate model/operation/config against authoritative capability table.",
       "acceptance": "Unsupported required action/reference route rejected before spend.",
@@ -650,7 +650,7 @@
       "status": "PARTIAL",
       "baseline_source": "`creative/production.py`",
       "current_file": "creative/continuity.py",
-      "current_line": 44,
+      "current_line": 36,
       "observation": "No continuity assessment between adjoining shots.",
       "required_change": "Compare boundary frames and intended continuity; allow purposeful jumps.",
       "acceptance": "Same-action mismatch flagged; unrelated montage not penalized.",
@@ -671,20 +671,27 @@
     {
       "id": "CR-024",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`creative/production.py`",
-      "current_file": "creative/production.py",
-      "current_line": null,
+      "current_file": "rendering/production_intent.py",
+      "current_line": 9,
       "observation": "Graphics animation effectively limited to fade_in.",
       "required_change": "Add bounded deterministic motion/text primitives via renderer.",
       "acceptance": "Intentional graphic animation exported with exact timing.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "At d846cd2 compiler forced cuts, graphic generation was hardcoded and no source-bound subject/text obstruction gate existed.",
+        "Actual local media, hashes, decoded samples and intermediate rejected defects in agent_b_evidence/B3_RENDERING_QUALITY.json."
+      ],
+      "root_cause": "Hardcoded graphic generation was disconnected from selected bounded renderer primitives.",
+      "implementation": "Bounded exact geometry/palette rectangle fades and UTF-8 glyph fades through existing renderer; real Gateway planner receives canvas/control schema; graphic stages render and run QC; unchanged asset reuse retained.",
+      "regression_test_paths": [
+        "rendering/tests/test_production_intent.py",
+        "tests/test_production_rendering.py",
+        "tests/test_creative_production.py"
+      ],
+      "actual_test_result": "307 combined passed (135.31s) at f323eb8; subsequent preservation 16 passed/105 deselected (9.10s) at d57d5fa; planner 9 passed/146 deselected (3.74s) at c2f192b; final Gateway-to-graphic 1 passed (1.44s) at 4252887. Zero failures/skips in these final runs.",
+      "commit_sha": "42528870292bbda17c43f9941d8a4da66a8d1842",
+      "remaining_limitation": "Small explicit fade primitives only; unavailable instructions block, no default green-line substitution."
     },
     {
       "id": "CR-025",
@@ -813,7 +820,7 @@
       "status": "PARTIAL",
       "baseline_source": "`creative/routes.py`",
       "current_file": "creative/route_selection.py",
-      "current_line": 100,
+      "current_line": 86,
       "observation": "Static routes, no shot-aware route selection.",
       "required_change": "Minimal deterministic capability/cost/time routing with verified model configs.",
       "acceptance": "Motion/reference requirements select compatible route; unsupported returns blocked.",
@@ -981,20 +988,27 @@
     {
       "id": "REN-NEW-006",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`rendering/timeline.py`",
-      "current_file": "rendering/timeline.py",
-      "current_line": null,
+      "current_file": "rendering/production_intent.py",
+      "current_line": 39,
       "observation": "Only cuts supported.",
       "required_change": "Add intentional supported transitions with frame-accurate overlap; cuts remain default when appropriate.",
       "acceptance": "Dissolve requested and emitted; exact duration preserved.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "At d846cd2 compiler forced cuts, graphic generation was hardcoded and no source-bound subject/text obstruction gate existed.",
+        "Actual local media, hashes, decoded samples and intermediate rejected defects in agent_b_evidence/B3_RENDERING_QUALITY.json."
+      ],
+      "root_cause": "Compiler forced cuts without overlap semantics.",
+      "implementation": "Explicit cut/dissolve integer timing; real outgoing video handles require hash-bound usable intervals; nominal shot starts/text/audio/total frames preserved without cloning.",
+      "regression_test_paths": [
+        "rendering/tests/test_production_intent.py",
+        "tests/test_production_rendering.py",
+        "tests/test_creative_production.py"
+      ],
+      "actual_test_result": "307 combined passed (135.31s) at f323eb8; subsequent preservation 16 passed/105 deselected (9.10s) at d57d5fa; planner 9 passed/146 deselected (3.74s) at c2f192b; final Gateway-to-graphic 1 passed (1.44s) at 4252887. Zero failures/skips in these final runs.",
+      "commit_sha": "42528870292bbda17c43f9941d8a4da66a8d1842",
+      "remaining_limitation": "Cuts and <=1s dissolves only; verified usable source handles required. Artistic suitability remains unevaluated."
     },
     {
       "id": "REN-NEW-007",
@@ -1047,20 +1061,27 @@
     {
       "id": "REN-NEW-009",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "PARTIAL",
       "baseline_source": "`rendering/typography.py`",
-      "current_file": "rendering/typography.py",
-      "current_line": null,
+      "current_file": "rendering/production_intent.py",
+      "current_line": 69,
       "observation": "Text can obscure protected product.",
       "required_change": "Subject-aware safe regions using source-bound masks/boxes.",
       "acceptance": "Required logo/subject not obscured by captions unless intended.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "At d846cd2 compiler forced cuts, graphic generation was hardcoded and no source-bound subject/text obstruction gate existed.",
+        "Actual local media, hashes, decoded samples and intermediate rejected defects in agent_b_evidence/B3_RENDERING_QUALITY.json."
+      ],
+      "root_cause": "Typography fitting did not bind source subject/logo geometry or check obstruction.",
+      "implementation": "Source hash/decoded size/whole-interval boxes, contain/cover mapping and crop rejection; measured text/graphic intersection blocks before encoding and is checked in QC.",
+      "regression_test_paths": [
+        "rendering/tests/test_production_intent.py",
+        "tests/test_production_rendering.py",
+        "tests/test_creative_production.py"
+      ],
+      "actual_test_result": "307 combined passed (135.31s) at f323eb8; subsequent preservation 16 passed/105 deselected (9.10s) at d57d5fa; planner 9 passed/146 deselected (3.74s) at c2f192b; final Gateway-to-graphic 1 passed (1.44s) at 4252887. Zero failures/skips in these final runs.",
+      "commit_sha": "42528870292bbda17c43f9941d8a4da66a8d1842",
+      "remaining_limitation": "Automatic generated-subject localisation/whole-interval evidence requires A perception integration. Undeclared protection is not certified. Intentional obstruction override unavailable."
     },
     {
       "id": "REN-NEW-010",
@@ -2718,6 +2739,18 @@
         "Initial combined 205 passed/1 failed (Windows shared-source race), final combined 207 passed; final metadata guard targeted 28 passed.",
         "B1 local-media evidence remains applicable; offline flower pilot and production/rendering regressions passed."
       ]
+    },
+    {
+      "package": "B3 — graphics, intentional dissolves and source-bound protection",
+      "tested_sha": "42528870292bbda17c43f9941d8a4da66a8d1842",
+      "result": "307 combined passed (135.31s) at f323eb8; subsequent preservation 16 passed/105 deselected (9.10s) at d57d5fa; planner 9 passed/146 deselected (3.74s) at c2f192b; final Gateway-to-graphic 1 passed (1.44s) at 4252887. Zero failures/skips in these final runs.",
+      "evidence": [
+        "Base d846cd2; exact A1 dependency 5595466. Full suite f323eb8 and subsequent targeted sources/commands recorded separately.",
+        "CR-024/REN-NEW-006 VERIFIED; REN-NEW-009 PARTIAL for automatic evidence/integration.",
+        "Real decoded 36-frame 3s 320x180 12fps H.264 fixture passed technical QC; contacts committed, no MP4 binaries.",
+        "Existing renderer/Gateway preserved; no reserved CR-014/003/008 implementation or frontend redesign.",
+        "B-NEW-006 records nonblocking decoded solid-color discrepancy without expanding scope."
+      ]
     }
   ],
   "shared_contract_checkpoint": "600d5561107ace439e43338ea26bc13865b4dc7c",
@@ -2783,6 +2816,18 @@
       "regression_test_path": "tests/test_creative_production.py::test_b2_concurrent_reuse_of_identical_source_bytes_has_stage_owned_paths",
       "actual_result": "Combined 207 passed, 0 failed/skipped/deselected in 105.37s; final qualification metadata/scalar guard: 28 passed, 78 deselected in 34.72s.",
       "remaining_limitation": "No cross-process shared writable production directory guarantee; distinct runs should continue using their own workdir."
+    },
+    {
+      "id": "B-NEW-006",
+      "status": "LIMITATION",
+      "current_file": "rendering/render.py",
+      "current_line": 86,
+      "commit_sha": "42528870292bbda17c43f9941d8a4da66a8d1842",
+      "root_cause": "Decoded flat-background RGB differs from configured hex. Matrix/range/codec contribution has not been isolated.",
+      "implementation": "Measured evidence recorded; no unrelated grading architecture or acceptance tolerance invented.",
+      "regression_test_path": "rendering/tests/test_production_intent.py::test_actual_b3_edit_has_exact_frames_dissolve_graphic_and_exact_type",
+      "actual_result": "Frame 25 pixel (10,10): #F0CE26 target RGB [240,206,38], decoded [244,197,29]; signed differences [4,-9,-9]. No brand-color tolerance was supplied.",
+      "remaining_limitation": "Exact solid-card palette fidelity needs separate qualification. Verified SDR video conversion does not certify exact decoded RGB for generated cards."
     }
   ]
 }
