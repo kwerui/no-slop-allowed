@@ -181,6 +181,8 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
     for shot in shots:
         if not isinstance(shot,dict):raise ValueError('Shot must be a structured object')
         sid=shot.get('shot_id'); ids.append(sid)
+        if shot.get('depends_on'):
+            add('DEPENDENCY','Cross-shot generated-input dependencies require an explicit supported binding','NOT_VERIFIED',sid)
         for key in ('narrative_purpose','subject','brand_link','composition','lighting','camera_movement','end_state','keyframe'):
             if not isinstance(shot.get(key), str) or not shot[key].strip(): add('SHOT_STRUCTURE',f'Missing {key}',sid=sid)
         if shot.get('subject_identity')!=direction['advertised_identity']:
