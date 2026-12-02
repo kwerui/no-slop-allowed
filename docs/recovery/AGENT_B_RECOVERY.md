@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: LIMITATION=1, OPEN=58, PARTIAL=15, VERIFIED=36.
+Status totals: LIMITATION=1, OPEN=57, PARTIAL=15, VERIFIED=37.
 
 ## Checkpoints
 
@@ -204,6 +204,17 @@ Tested source SHA: `b0789db1a7d6b1039421f9e34f2aa0aae39f1be7`. Result: **PARTIAL
 - CR-020 VERIFIED for original independent-shot acceptance; CR-022 remains PARTIAL for restart reconciliation. Cross-shot produced-input binding remains blocked rather than guessed.
 - Next package: timed SFX/ambience through the existing renderer; remaining financial routing and native editor integration requirements remain outstanding.
 
+### Rendering timed SFX/ambience and audio timestamp correction
+
+Tested source SHA: `f7ac20c62f64933b470c1c769b81be8e68096124`. Result: **PARTIAL**.
+- Baseline 7e9077841fd20fb70c0a01f89060eb7b5df29e76; A dependency 600d5561107ace439e43338ea26bc13865b4dc7c. Implementation f7ac20c62f64933b470c1c769b81be8e68096124.
+- Changed rendering/{timeline,render,loudness}.py, README and existing command/recovery tests; creative/production.py refuses unsupported multi-track repair rather than dropping layers. Evidence agent_b_evidence/RENDER_TIMED_AUDIO.json and RENDER_AUDIO_CLOCK.json; no media committed.
+- Python 3.11.15 / FFmpeg 9.1 Windows venv. python -m pytest rendering/tests tests/test_production_rendering.py tests/test_creative_production.py -q: FINAL 206 passed in 150.64s; failed=0 skipped=0 deselected=0.
+- Intermediate run: 204 passed / 1 test failed because a bound assertion inspected the outer CompileError message rather than details; corrected. Targeted rerun exposed actual intermittent audio duration failure; diagnosed with bounded raw probes. Initial redundant frame-cap removal alone did not resolve invalid audio timestamps. Sample-count clock plus normalized sample bounds passed 42 targeted tests, then the final full 206.
+- Real 72-frame/3s mix: effect onset/end measured in 100ms frequency-band windows, ambience retained through explicit looping, source hashes preserved, delivered loudness/technical QC passed. Three corrected raw outputs have 3s zero-based audio. No listening or artistic rating claimed.
+- REN-NEW-007 VERIFIED; B-NEW-003 newly registered without renumbering original 110. Multi-track production repair remains unavailable, not silently approximated. Zero paid calls/uploads/spend/reserved/unresolved exposure.
+- Next independent work: exact final frame-count gate and frontend graph validation/attribute safety while native export and remaining W3 price/route requirements continue.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -249,7 +260,7 @@ Tested source SHA: `b0789db1a7d6b1039421f9e34f2aa0aae39f1be7`. Result: **PARTIAL
 | REN-NEW-004 | VERIFIED | `rendering/render.py:92` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-005 | VERIFIED | `rendering/color.py:7` | No HDR tone mapping, ICC verification or artistic grading. Untagged sources remain assumed SDR, explicitly warned. Tagged sRGB transfer currently unsupported. |
 | REN-NEW-006 | OPEN | `rendering/timeline.py` (line unverified) | Current source anchor and applicability require verification |
-| REN-NEW-007 | OPEN | `rendering/timeline.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-007 | VERIFIED | `rendering/timeline.py:381` | Renderer supports explicit tracks, not autonomous sound design. Creative soundtrack repair rejects a multi-track parent until exact source-layer repair binding exists. No listening/artistic sound-quality assessment. |
 | REN-NEW-008 | VERIFIED | `rendering/typography.py:246` | Checks renderer-created text boxes, not lettering baked into source footage or protected subject/logo visibility (REN-NEW-009). Does not measure aesthetic readability. |
 | REN-NEW-009 | OPEN | `rendering/typography.py` (line unverified) | Current source anchor and applicability require verification |
 | REN-NEW-010 | VERIFIED | `rendering/timeline.py:202` | No live-model quality claim. Other renderer observations retain separate statuses. |
@@ -641,6 +652,16 @@ Current source: `rendering/color.py:7`. Implementation commit: `0ac54b3d1ce7a2b2
 - Actual result: Final combined production/I-O/pilot/render suite: 210 passed in 207.94s; failed=0 skipped=0 deselected=0. Actual SDR 601 render has BT.709 output and explicit colorspace filter; tagged HDR stopped before encoding.
 - Remaining: No HDR tone mapping, ICC verification or artistic grading. Untagged sources remain assumed SDR, explicitly warned. Tagged sRGB transfer currently unsupported.
 
+### REN-NEW-007 — VERIFIED
+
+Current source: `rendering/timeline.py:381`. Implementation commit: `f7ac20c62f64933b470c1c769b81be8e68096124`.
+- Reproduction: Two failing-before cases at 7e90778: timed SFX/ambience tracks compiled to an empty list; actual three-second render had no audio stream despite explicit tracks.
+- Root cause: Renderer audio compiler accepted only music/voiceover and merely warned about other roles.
+- Implementation: Compile explicit timed SFX/ambience into existing mixer with exact source/timeline ticks, optional explicit loops/fades/gain, source availability checks and bounded track counts. Music ducking still derives only from voiceover. Actual mixed clock and normalization are sample-bounded.
+- Regression: `rendering/tests/test_recovery.py`, `rendering/tests/test_command.py`, `rendering/tests/test_integration.py`, `tests/test_production_rendering.py`
+- Actual result: Final full renderer/production suite 206 passed in 150.64s; failed=0 skipped=0 deselected=0. Actual 72-frame / 3s mix, effect timing measured in 100ms spectral windows, looped ambience measured, source hashes unchanged.
+- Remaining: Renderer supports explicit tracks, not autonomous sound design. Creative soundtrack repair rejects a multi-track parent until exact source-layer repair binding exists. No listening/artistic sound-quality assessment.
+
 ### REN-NEW-008 — VERIFIED
 
 Current source: `rendering/typography.py:246`. Implementation commit: `7a016b6b1985447dd300484337ef3fcc978bd61d`.
@@ -860,4 +881,13 @@ Current source: `creative/routes.py:38`. Commit: `79bbcc8b18f4bca2b8af6be2c26584
 - Regression: `tests/test_creative_pilot.py::test_stale_h3_price_cannot_authorize_production`
 - Actual result: Passed within the 251-test checkpoint. Source: https://fal.ai/learn/tools/how-to-generate-ai-videos-with-an-api (updated 2026-10-18, inspected 2026-12-01).
 - Remaining: Verified account-specific maximum charges including possible output overrun and evaluation remain unavailable.
+
+### B-NEW-003 — VERIFIED
+
+Current source: `rendering/render.py:155`. Commit: `f7ac20c62f64933b470c1c769b81be8e68096124`.
+- Root cause: Mixed output had no explicit sample-count timestamp clock. Bounded raw reproduction produced an overflow-scale audio start timestamp and 24ms audio despite 72 video frames. Final normalized duration also reached 3.10s for a 3s timeline; technical QC rejected it. Exact internal FFmpeg cause remains unverified.
+- Implementation: Anchor mixed audio to N/SR/TB; retain finite per-clip trims and remove redundant mux frame cap so both streams drain. Validate raw audio duration before normalization; resample/trim filtered output to exact timeline samples without padding truncated input.
+- Regression: `rendering/tests/test_recovery.py::test_b_new_003_normalization_cannot_conceal_truncated_input_audio`
+- Actual result: Three measured before/three after raw renders retained in RENDER_AUDIO_CLOCK.json; all three corrected outputs zero-based / 3s audio / 72 video frames. Final combined suite 206 passed in 150.64s.
+- Remaining: Not a measured live reliability rate or proof of FFmpeg internals. No incorrect final acceptance was established; QC rejected the observed bad duration.
 

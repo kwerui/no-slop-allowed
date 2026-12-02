@@ -47,3 +47,7 @@ Implementation a4f2367865f281c5b7769f8ec04ecb7c4f192adf consumes approved_source
 ## Concurrent production checkpoint
 
 Implementation b0789db1a7d6b1039421f9e34f2aa0aae39f1be7 bounds active independent shots (default 2, explicit max 4), retains each accepted-keyframe-to-motion dependency, and continues using A Gateway limits/admission/deadline. Cache publication is serialized/atomic; plan ordering deterministic; sibling requests cancelled and awaited on failure. Cross-shot produced-input binding explicitly blocked. 130 production/Core execution tests plus 110 final production/pilot/real-render tests passed. CR-020 verified; journal restart scope CR-022 remains partial.
+
+## Timed audio / clock checkpoint
+
+Implementation f7ac20c62f64933b470c1c769b81be8e68096124 extends only B's existing renderer audio spec with timed sfx/ambience arrays. No Core/editor graph schema changed. Exact source intervals, explicit loops/fades, bounded counts feed the existing mixer and QC. Mixed output uses sample-count PTS; normalization verifies raw duration and bounds final samples. 206 renderer/production tests passed in 150.64s; real source hashes and measurements in RENDER_TIMED_AUDIO.json / RENDER_AUDIO_CLOCK.json. REN-NEW-007 verified; new B-NEW-003 records the rejected bad-timestamp output. Production audio repair of a multi-track parent remains explicitly blocked until exact source-layer binding is implemented.
