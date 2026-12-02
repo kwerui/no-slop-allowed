@@ -925,20 +925,25 @@
     {
       "id": "REN-NEW-008",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`rendering/typography.py`",
       "current_file": "rendering/typography.py",
-      "current_line": null,
+      "current_line": 246,
       "observation": "No overlapping text-layer check.",
       "required_change": "Check concurrent text bounding boxes and intentional exceptions.",
       "acceptance": "Unintended collision detected; deliberate layered type allowed.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Actual local 320x180/12fps render at 8225913: simultaneous centered headings incorrectly returned technical_pass=True (1 failed / 2 controls passed)."
+      ],
+      "root_cause": "Only individual title-safe overflow was checked; concurrent text-box intersections were ignored.",
+      "implementation": "Intersect measured padded text boxes only over overlapping exact output ticks. QC fails unintended collisions. Both layers must explicitly allow overlap with recorded reasons; controls allow separate timing and touching boundaries.",
+      "regression_test_paths": [
+        "tests/test_production_rendering.py",
+        "rendering/tests/test_recovery.py"
+      ],
+      "actual_test_result": "105 passed in 162.63s; failed=0 skipped=0 deselected=0. Actual 12-frame collision/intentional/sequential renders measured and hashed.",
+      "commit_sha": "7a016b6b1985447dd300484337ef3fcc978bd61d",
+      "remaining_limitation": "Checks renderer-created text boxes, not lettering baked into source footage or protected subject/logo visibility (REN-NEW-009). Does not measure aesthetic readability."
     },
     {
       "id": "REN-NEW-009",
@@ -2420,6 +2425,19 @@
         "CR-017 VERIFIED for original approved-source-selection option. Other W3 capability/pricing/research findings stay outstanding. No listening, artistic suitability or live model-quality claim.",
         "The first sandbox test process stalled without result and was stopped. Established escalated offline test environment produced the recorded results; no stalled-run success is claimed.",
         "Next independent package: renderer text collision and explicit input color handling; CLI pilot live admission still blocked on verified route/exposure requirements."
+      ]
+    },
+    {
+      "package": "Rendering: measured concurrent typography collision QC",
+      "tested_sha": "7a016b6b1985447dd300484337ef3fcc978bd61d",
+      "result": "PARTIAL",
+      "evidence": [
+        "Baseline 8225913bcbbac6c75fe070954ce45cc690adabcb; A dependency 91f54db159ddaf5d0d0c6a414040fe190800c819. Implementation 7a016b6b1985447dd300484337ef3fcc978bd61d.",
+        "Changed rendering/{timeline,typography,qc}.py and README plus existing renderer/production tests. agent_b_evidence/RENDER_TEXT_COLLISION.json retains exact media hashes, measured geometry and tick intervals.",
+        "Python 3.11.15 / FFmpeg 9.1 isolated Windows environment. python -m pytest tests/test_production_rendering.py rendering/tests -q: 105 passed in 162.63s; failed=0 skipped=0 deselected=0.",
+        "Real local collision fixture technical QC fails; deliberate overlap with two explicit reasons and sequential caption controls pass; all outputs 12 frames. No provider/evaluator fake score was used to establish layout geometry.",
+        "REN-NEW-008 VERIFIED. Remaining color/transition/SFX/subject/probe/config observations unchanged; no global production readiness claimed. Zero paid calls/uploads/spend/reserved/unresolved exposure.",
+        "Next integration checkpoint: reject unsupported input color profiles and preserve existing exact source timing and scoped repair behavior."
       ]
     }
   ],

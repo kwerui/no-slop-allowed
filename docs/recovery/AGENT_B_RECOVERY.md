@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: LIMITATION=1, OPEN=66, PARTIAL=12, VERIFIED=31.
+Status totals: LIMITATION=1, OPEN=65, PARTIAL=12, VERIFIED=32.
 
 ## Checkpoints
 
@@ -141,6 +141,16 @@ Tested source SHA: `c166a3f9f3eae5ba600602b164eca49c10288b02`. Result: **PARTIAL
 - The first sandbox test process stalled without result and was stopped. Established escalated offline test environment produced the recorded results; no stalled-run success is claimed.
 - Next independent package: renderer text collision and explicit input color handling; CLI pilot live admission still blocked on verified route/exposure requirements.
 
+### Rendering: measured concurrent typography collision QC
+
+Tested source SHA: `7a016b6b1985447dd300484337ef3fcc978bd61d`. Result: **PARTIAL**.
+- Baseline 8225913bcbbac6c75fe070954ce45cc690adabcb; A dependency 91f54db159ddaf5d0d0c6a414040fe190800c819. Implementation 7a016b6b1985447dd300484337ef3fcc978bd61d.
+- Changed rendering/{timeline,typography,qc}.py and README plus existing renderer/production tests. agent_b_evidence/RENDER_TEXT_COLLISION.json retains exact media hashes, measured geometry and tick intervals.
+- Python 3.11.15 / FFmpeg 9.1 isolated Windows environment. python -m pytest tests/test_production_rendering.py rendering/tests -q: 105 passed in 162.63s; failed=0 skipped=0 deselected=0.
+- Real local collision fixture technical QC fails; deliberate overlap with two explicit reasons and sequential caption controls pass; all outputs 12 frames. No provider/evaluator fake score was used to establish layout geometry.
+- REN-NEW-008 VERIFIED. Remaining color/transition/SFX/subject/probe/config observations unchanged; no global production readiness claimed. Zero paid calls/uploads/spend/reserved/unresolved exposure.
+- Next integration checkpoint: reject unsupported input color profiles and preserve existing exact source timing and scoped repair behavior.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -187,7 +197,7 @@ Tested source SHA: `c166a3f9f3eae5ba600602b164eca49c10288b02`. Result: **PARTIAL
 | REN-NEW-005 | OPEN | `rendering/render.py` (line unverified) | Current source anchor and applicability require verification |
 | REN-NEW-006 | OPEN | `rendering/timeline.py` (line unverified) | Current source anchor and applicability require verification |
 | REN-NEW-007 | OPEN | `rendering/timeline.py` (line unverified) | Current source anchor and applicability require verification |
-| REN-NEW-008 | OPEN | `rendering/typography.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-008 | VERIFIED | `rendering/typography.py:246` | Checks renderer-created text boxes, not lettering baked into source footage or protected subject/logo visibility (REN-NEW-009). Does not measure aesthetic readability. |
 | REN-NEW-009 | OPEN | `rendering/typography.py` (line unverified) | Current source anchor and applicability require verification |
 | REN-NEW-010 | VERIFIED | `rendering/timeline.py:202` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-011 | VERIFIED | `rendering/qc.py:45` | No live-model quality claim. Other renderer observations retain separate statuses. |
@@ -517,6 +527,16 @@ Current source: `rendering/render.py:92`. Implementation commit: `7a60f8537ae9a8
 - Regression: `rendering/tests/test_recovery.py`
 - Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s
 - Remaining: No live-model quality claim. Other renderer observations retain separate statuses.
+
+### REN-NEW-008 — VERIFIED
+
+Current source: `rendering/typography.py:246`. Implementation commit: `7a016b6b1985447dd300484337ef3fcc978bd61d`.
+- Reproduction: Actual local 320x180/12fps render at 8225913: simultaneous centered headings incorrectly returned technical_pass=True (1 failed / 2 controls passed).
+- Root cause: Only individual title-safe overflow was checked; concurrent text-box intersections were ignored.
+- Implementation: Intersect measured padded text boxes only over overlapping exact output ticks. QC fails unintended collisions. Both layers must explicitly allow overlap with recorded reasons; controls allow separate timing and touching boundaries.
+- Regression: `tests/test_production_rendering.py`, `rendering/tests/test_recovery.py`
+- Actual result: 105 passed in 162.63s; failed=0 skipped=0 deselected=0. Actual 12-frame collision/intentional/sequential renders measured and hashed.
+- Remaining: Checks renderer-created text boxes, not lettering baked into source footage or protected subject/logo visibility (REN-NEW-009). Does not measure aesthetic readability.
 
 ### REN-NEW-010 — VERIFIED
 
