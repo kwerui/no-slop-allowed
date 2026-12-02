@@ -1,0 +1,17 @@
+{
+  "package": "B2",
+  "baseline": "f3be13ffb0910e723635abedd92babb2fc74f0d9",
+  "dependency": "5595466ddeeb8538657427a441118553278169dd",
+  "implementation_sha": "1dd88839ac23c97b4d4c69a07955e7d515d39997",
+  "result": "Combined 207 passed, 0 failed/skipped/deselected in 105.37s; final qualification metadata/scalar guard: 28 passed, 78 deselected in 34.72s.",
+  "command": "python -m pytest tests/test_creative_production.py tests/test_creative_planning.py tests/test_creative_pilot.py tests/test_creative_realization.py tests/test_production_rendering.py tests/test_a1_admission.py backend/tests/test_a1_config_admission.py -q",
+  "environment": "Windows; Python 3.11.15; pytest 9.2; FFmpeg 9.1",
+  "fake_provider_evidence": "Synthetic qualification and pricing records only. Declared-plan capability cannot authorize unqualified route; unknown evaluator graph blocks before submit. No provider jobs/transfers.",
+  "remaining": [
+    "Verified real-route action qualifications and account upper prices unavailable.",
+    "Per-asset analyzer request topology/maxima not published by A1.",
+    "Paid boundary-continuity evaluation remains blocked."
+  ],
+  "new_finding": "B-NEW-005: observed WinError 5 when identical source bytes shared a publication path; isolated per shot/stage.",
+  "media": "Real local rendering and offline flower pilot exercised in combined suite; B1 hashes remain in B1_CREATIVE_REALIZATION.json; no AI quality claim."
+}

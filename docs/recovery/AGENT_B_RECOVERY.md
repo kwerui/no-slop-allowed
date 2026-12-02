@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: LIMITATION=1, OPEN=46, PARTIAL=18, VERIFIED=45.
+Status totals: LIMITATION=1, OPEN=45, PARTIAL=18, VERIFIED=46.
 
 ## Checkpoints
 
@@ -253,6 +253,16 @@ Tested source SHA: `11ed141c2633100acfcf55985656a028ea2324dd`. Result: **229 pas
 - Two real 72-frame local style edits; source and output hashes in agent_b_evidence/B1_CREATIVE_REALIZATION.json.
 - New A1 checkpoint 5595466 discovered after B1 tests; next dependency for B2.
 
+### B2 — qualified routes and consumed A1 admission
+
+Tested source SHA: `1dd88839ac23c97b4d4c69a07955e7d515d39997`. Result: **Combined 207 passed, 0 failed/skipped/deselected in 105.37s; final qualification metadata/scalar guard: 28 passed, 78 deselected in 34.72s.**.
+- Exact dependency 5595466ddeeb8538657427a441118553278169dd merged at 8a2776dfe2b906128269cf4bbb4a12fa83413354; no A-owned implementation edits.
+- CR-013/030 PARTIAL; CR-019 VERIFIED within default evaluator contract; AG-006/CR-006/031 remain PARTIAL, no invented bounds.
+- B-NEW-005 reproduced and fixed; original 110 IDs retained.
+- Existing spending/download security assertions retained against the actual _generate stage; whole-plan admission now rejects unqualified mocks earlier.
+- Initial combined 205 passed/1 failed (Windows shared-source race), final combined 207 passed; final metadata guard targeted 28 passed.
+- B1 local-media evidence remains applicable; offline flower pilot and production/rendering regressions passed.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -273,13 +283,13 @@ Tested source SHA: `11ed141c2633100acfcf55985656a028ea2324dd`. Result: **229 pas
 | CR-010 | VERIFIED | `creative/planning.py:304` | Generated visual adherence and artistic quality require later authorized media evaluation. Free prose typography cannot confer font approval. Explicit scene camera/lighting govern motion. |
 | CR-011 | VERIFIED | `creative/concept_selection.py:1` | Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked. |
 | CR-012 | VERIFIED | `creative/concept_selection.py:1` | Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked. |
-| CR-013 | PARTIAL | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
+| CR-013 | PARTIAL | `creative/route_selection.py:100` | No real action/identity qualifications or account-specific upper price records supplied. A1 lacks per-asset analyzer request topology/maxima; complete evaluation exposure remains unknown and paid production blocks before spending. No live readiness claimed. |
 | CR-014 | PARTIAL | `creative/planning.py:136` | PARTIAL: entity/relation/unit entailment still requires implementation; a literal number from an unrelated product must not be treated as authorized commercial evidence. |
 | CR-015 | VERIFIED | `creative/planning.py:333` | Real generated visual quality remains unmeasured. |
 | CR-016 | VERIFIED | `creative/planning.py:47` | Stable IDs and source spans do not prove semantic entailment or source approval for an unrelated product. Historical fixture outputs are preserved, not rewritten into current results. |
 | CR-017 | VERIFIED | `creative/production.py:351` | Approved source-selection option implemented; no audio-generation provider. Metadata matching does not certify artistic suitability. Automatic voice/timed SFX and mixed silence/music remain unsupported and explicitly blocked. |
 | CR-018 | VERIFIED | `creative/production.py:350` | Artistic composition and intentional framing are separate checks. |
-| CR-019 | PARTIAL | `creative/production.py:182` | Plan/reference/evaluator-version binding and consumed checkpoint are verified. An authoritative analyzer configuration/mandatory inventory fingerprint is requested from Agent A; current EVALUATOR_VERSION does not identify every runtime model/policy change. |
+| CR-019 | VERIFIED | `creative/production.py:204` | A1 fingerprints enforcing default evaluators; external mock/custom callbacks must keep truthful evaluator versions. No empirical quality/calibration claim. |
 | CR-020 | VERIFIED | `creative/production.py:618` | Supports independent shots and per-shot keyframe/evaluation/motion dependencies; cross-shot generated-input binding is explicitly unavailable. Offline concurrency tests do not prove live provider performance or quality. |
 | CR-021 | VERIFIED | `creative/media.py:130` | HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed. |
 | CR-022 | PARTIAL | `creative/production.py:251` | PARTIAL: logical IDs remain Gateway-bound and generated filenames no longer depend on directory count (b0789db). Complete production restart/uncertain-outcome reconciliation still requires end-to-end verification with the persistent journal. |
@@ -290,7 +300,7 @@ Tested source SHA: `11ed141c2633100acfcf55985656a028ea2324dd`. Result: **229 pas
 | CR-027 | PARTIAL | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
 | CR-028 | PARTIAL | `creative/research.py:37` | PARTIAL: autonomous approved-catalog discovery implemented; broader approved-domain/current-web discovery not implemented. Unknown products remain explicitly unavailable. Literal provenance is not contextual entity entailment or reference-image rights approval. |
 | CR-029 | VERIFIED | `creative/research.py:22` | Approved source discovery is still bounded supplied-source collection, not autonomous discovery. |
-| CR-030 | OPEN | `creative/routes.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-030 | PARTIAL | `creative/route_selection.py:100` | No real action/identity qualifications or account-specific upper price records supplied. A1 lacks per-asset analyzer request topology/maxima; complete evaluation exposure remains unknown and paid production blocks before spending. No live readiness claimed. |
 | CR-031 | LIMITATION | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
 | REN-NEW-001 | VERIFIED | `rendering/probe_cache.py:1` | Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked. |
 | REN-NEW-002 | VERIFIED | `rendering/probe.py:113` | No live-model quality claim. Other renderer observations retain separate statuses. |
@@ -532,13 +542,13 @@ Current source: `creative/concept_selection.py:1`. Implementation commit: `399d0
 
 ### CR-013 — PARTIAL
 
-Current source: `creative/experiments/run_flower_pilot.py:111`. Implementation commit: `79bbcc8b18f4bca2b8af6be2c26584325e31584a`.
-- Reproduction: CR-005 reproduced before the fix: preparation wrote reference URIs for creative/fixtures despite writing the bytes into a different requested directory.; Actual CLI dry-run wrote six enumerated requests, requiring shared keyframes before four matched motion requests.; Offline fake transport submitted six requests through one W1 Gateway and produced two actual 336-frame, 14-second, 640x360 local cuts. Shared anchor hashes were preserved.; Public OpenAPI schemas retrieved without authentication/inference; full-response hashes recorded in creative/fixtures/provider-schema-snapshot.json.
-- Root cause: Experiment was a specification without an executable control-flow runner; reference paths assumed one machine layout; API support/pricing evidence was insufficiently bound to actual inputs.
-- Implementation: Executable dry-run/offline-only runner consumes the existing production executor, Core configuration/gateway/deadline/journal and renderer. Explicit path bases and source hashes. Paid generation arguments validated against recorded public schemas; unknown paid routes refused. Stale H3 cost removed.
-- Regression: `tests/test_creative_pilot.py`, `tests/test_creative_production.py`
-- Actual result: 251 production/planning/I-O/pilot/rendering and W1/W2 integration tests passed in 54.53s; pilot-specific 12 passed in 23.21s.
-- Remaining: No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0.
+Current source: `creative/route_selection.py:100`. Implementation commit: `1dd88839ac23c97b4d4c69a07955e7d515d39997`.
+- Reproduction: Existing paid fixtures reached generation without an approved capability table; new regression now proves zero submissions for a plan-only capability claim.; Synthetic conformance records prove action/reference/format/latency/cost selection, qualification tampering and configuration drift rejection. No real model qualification inferred.
+- Root cause: Planner capability labels and loose static routes were not tied to approved exact-route qualifications or conservative price configuration.
+- Implementation: Bounded approved source/hash-bound qualification catalog; deterministic per-shot/stage compatible-route selection; exact arguments/schema/identity/price checks before submission; A1 config admission/exposure and qualification hash in asset/cache identity.
+- Regression: `tests/test_creative_production.py`, `tests/test_a1_admission.py`, `backend/tests/test_a1_config_admission.py`
+- Actual result: Combined 207 passed, 0 failed/skipped/deselected in 105.37s; final qualification metadata/scalar guard: 28 passed, 78 deselected in 34.72s.
+- Remaining: No real action/identity qualifications or account-specific upper price records supplied. A1 lacks per-asset analyzer request topology/maxima; complete evaluation exposure remains unknown and paid production blocks before spending. No live readiness claimed.
 
 ### CR-014 — PARTIAL
 
@@ -590,15 +600,15 @@ Current source: `creative/production.py:350`. Implementation commit: `7a60f8537a
 - Actual result: 3 aspect cases passed in the 189-test owned suite
 - Remaining: Artistic composition and intentional framing are separate checks.
 
-### CR-019 — PARTIAL
+### CR-019 — VERIFIED
 
-Current source: `creative/production.py:182`. Implementation commit: `9bb293e8730af5c718a2de1e3d63c2e164fc5218`.
+Current source: `creative/production.py:204`. Implementation commit: `1dd88839ac23c97b4d4c69a07955e7d515d39997`.
 - Reproduction: Six deterministic regressions failed at 708d6c2 before the fix: requirement-cache collision, absent still evidence, sampled-range trim, lost parent metadata, mixed-target instruction leak and missing typed silence.; Real overlay repair: parent and child decoded with technical QC; 144 frames each; parent and child cut hashes differ; all approved photo/audio asset IDs and hashes unchanged.
 - Root cause: Target/global instruction ambiguity, incomplete cache requirement projection and direct Candidate construction bypassed published contracts.
-- Implementation: Scope instructions to exact stage; bind cache decisions to canonical plan hash plus W2 checkpoint; preserve keyframe and motion reports; use W1 derive_child with unchanged assets and cumulative provenance. Cache binding updated to exact consumed A checkpoint 91f54db after the latest Core policy changes.
-- Regression: `tests/test_creative_planning.py`, `tests/test_creative_production.py`, `tests/test_production_rendering.py`
-- Actual result: 237 planning/production/I-O/rendering and W1/W2 contract tests passed in 35.15s. Real repair alone passed in 11.43s.
-- Remaining: Plan/reference/evaluator-version binding and consumed checkpoint are verified. An authoritative analyzer configuration/mandatory inventory fingerprint is requested from Agent A; current EVALUATOR_VERSION does not identify every runtime model/policy change.
+- Implementation: Bind cache reuse to A1 mandatory_inventory inventory_fingerprint, canonical plan/shot, evaluator version, exact bytes and references. Policy/model/checker changes invalidate reuse.
+- Regression: `tests/test_creative_production.py`, `tests/test_a1_admission.py`, `backend/tests/test_a1_config_admission.py`
+- Actual result: Combined 207 passed, 0 failed/skipped/deselected in 105.37s; final qualification metadata/scalar guard: 28 passed, 78 deselected in 34.72s.
+- Remaining: A1 fingerprints enforcing default evaluators; external mock/custom callbacks must keep truthful evaluator versions. No empirical quality/calibration claim.
 
 ### CR-020 — VERIFIED
 
@@ -689,6 +699,16 @@ Current source: `creative/research.py:22`. Implementation commit: `03a551107ceba
 - Regression: `tests/test_creative_production.py`
 - Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
 - Remaining: Approved source discovery is still bounded supplied-source collection, not autonomous discovery.
+
+### CR-030 — PARTIAL
+
+Current source: `creative/route_selection.py:100`. Implementation commit: `1dd88839ac23c97b4d4c69a07955e7d515d39997`.
+- Reproduction: Existing paid fixtures reached generation without an approved capability table; new regression now proves zero submissions for a plan-only capability claim.; Synthetic conformance records prove action/reference/format/latency/cost selection, qualification tampering and configuration drift rejection. No real model qualification inferred.
+- Root cause: Planner capability labels and loose static routes were not tied to approved exact-route qualifications or conservative price configuration.
+- Implementation: Bounded approved source/hash-bound qualification catalog; deterministic per-shot/stage compatible-route selection; exact arguments/schema/identity/price checks before submission; A1 config admission/exposure and qualification hash in asset/cache identity.
+- Regression: `tests/test_creative_production.py`, `tests/test_a1_admission.py`, `backend/tests/test_a1_config_admission.py`
+- Actual result: Combined 207 passed, 0 failed/skipped/deselected in 105.37s; final qualification metadata/scalar guard: 28 passed, 78 deselected in 34.72s.
+- Remaining: No real action/identity qualifications or account-specific upper price records supplied. A1 lacks per-asset analyzer request topology/maxima; complete evaluation exposure remains unknown and paid production blocks before spending. No live readiness claimed.
 
 ### CR-031 — LIMITATION
 
@@ -1047,4 +1067,13 @@ Current source: `rendering/qc.py:81`. Commit: `718dfae10c743e99ff34fcb4aba832a7f
 - Regression: `rendering/tests/test_recovery.py::test_final_frame_gate_requires_the_exact_compiled_frame_count`
 - Actual result: Explicit mocked metadata: +/-1 frame cases failed before fix, exact-count control passed. After fix all 38 renderer recovery tests passed in 9.39s, including actual fractional-timing and audio renders.
 - Remaining: The incorrect technical gate was reproduced; no actual incorrect final Core acceptance was established.
+
+### B-NEW-005 — VERIFIED
+
+Current source: `creative/production.py:245`. Commit: `1dd88839ac23c97b4d4c69a07955e7d515d39997`.
+- Root cause: Concurrent source-photo shots with identical bytes published to the same destination; a Windows reader could lock another atomic replacement. Observed WinError 5 in B2 combined run (205 passed, 1 failed).
+- Implementation: Keep content hashes but isolate copy publication paths by shot and stage.
+- Regression: `tests/test_creative_production.py::test_b2_concurrent_reuse_of_identical_source_bytes_has_stage_owned_paths`
+- Actual result: Combined 207 passed, 0 failed/skipped/deselected in 105.37s; final qualification metadata/scalar guard: 28 passed, 78 deselected in 34.72s.
+- Remaining: No cross-process shared writable production directory guarantee; distinct runs should continue using their own workdir.
 
