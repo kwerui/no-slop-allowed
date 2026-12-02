@@ -79,8 +79,8 @@ def run_qc(path: Path, timeline: dict, *, loudness=None, text_layout: list | Non
     _check(checks, "pix_fmt", info.pix_fmt == "yuv420p", "yuv420p", info.pix_fmt)
     _check(checks, "resolution", (info.width, info.height) == (w, h), f"{w}x{h}", f"{info.width}x{info.height}")
     _check(checks, "fps", info.fps == fps, fps_str(fps), fps_str(info.fps) if info.fps else None)
-    _check(checks, "frame_count", info.nb_frames is not None and abs(info.nb_frames - total) <= 1,
-           f"{total} ±1", info.nb_frames)
+    _check(checks, "frame_count", info.nb_frames == total,
+           total, info.nb_frames)
     vdur = video_stream_duration(data) or info.duration
     _check(checks, "video_duration", vdur is not None and abs(vdur - expected_dur) <= frame,
            f"{fmt_decimal(expected_dur)}s ±1 frame", fmt_decimal(vdur) if vdur is not None else None)

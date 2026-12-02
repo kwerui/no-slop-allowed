@@ -308,3 +308,16 @@ def test_b_new_003_normalization_cannot_conceal_truncated_input_audio(tmp_path):
         normalize_loudness(source,{'duration_ticks':36,'fps':'12/1','audio':{'mode':'mix','sample_rate':48000}},
             LoudnessTarget(target_lufs=-16,true_peak_dbtp=-1.5))
     assert sha256_file(source)==before
+
+
+@pytest.mark.parametrize('offset',[-1,0,1])
+def test_final_frame_gate_requires_the_exact_compiled_frame_count(monkeypatch,offset):
+    import rendering.qc as qc
+    monkeypatch.setattr(qc,'ffprobe_json',lambda *a,**kw:{'format':{'format_name':'mov,mp4'},'streams':[
+        {'codec_type':'video','codec_name':'h264','pix_fmt':'yuv420p','width':160,'height':90,
+         'avg_frame_rate':'24/1','duration':'1','nb_read_frames':str(24+offset)}]})
+    monkeypatch.setattr(qc,'decode_errors',lambda *a,**kw:[])
+    monkeypatch.setattr(qc,'measure_signal',lambda *a,**kw:{'black_segments':[]})
+    result=qc.run_qc(Path('EXPLICIT_MOCK_METADATA.mp4'),{'fps':'24/1','duration_ticks':24,
+        'audio':{'mode':'none'},'canvas':{'width':160,'height':90}})
+    assert result['technical_pass']==(offset==0)
