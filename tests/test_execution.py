@@ -42,11 +42,14 @@ SLACK_V = 25.0          # virtual-second tolerance for scheduling jitter (25 ms 
 
 # ── fake clock ──────────────────────────────────────────────────────────────────────────────────
 class VClock:
+    # perf_counter, not time.monotonic: on Windows (CPython 3.11) monotonic() is GetTickCount64 with a 15.625 ms
+    # tick, i.e. +-15.6 VIRTUAL seconds per reading at SCALE=1000, so a run that ends at real 0.3125 s reads
+    # 328.1 or 312.5 depending on tick phase (A-NEW-009). The harness clock needs sub-ms resolution.
     def __init__(self):
-        self.t0 = time.monotonic()
+        self.t0 = time.perf_counter()
 
     def monotonic(self) -> float:
-        return (time.monotonic() - self.t0) * SCALE
+        return (time.perf_counter() - self.t0) * SCALE
 
 
 class AsyncioShim:
