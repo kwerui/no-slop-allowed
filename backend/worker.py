@@ -12,6 +12,9 @@ import subprocess
 import threading
 import time
 
+from core.fileops import sha256_file
+from core.trace import scrub
+
 from .adapters import invoke, media_info
 from .store import APIError, Store
 
@@ -19,6 +22,7 @@ from .store import APIError, Store
 class Context:
     def __init__(self, root, job_id, lease, settings):
         self.store = Store(root, initialize=False)
+        self.store.quota_bytes = settings.get('project_quota_bytes')     # generated assets share the quota (BE-022)
         self.job = self.store.job(job_id)
         self.project_id, self.job_id, self.lease = self.job['project_id'], job_id, lease
         self.settings = settings
@@ -32,10 +36,29 @@ class Context:
     def cancelled(self):
         return self.store.job(self.job_id)['state'] != 'running'
 
+    def verified_path(self, asset_id, expected_sha256=None):
+        """Path of a registered asset whose bytes still match its registered (and, if given, the admitted)
+        SHA-256 (BE-024); streamed, never read whole (BE-037)."""
+        asset = self.store.asset(self.project_id, asset_id)
+        path = self.store.asset_path(self.project_id, asset_id)
+        if expected_sha256 is not None and asset['sha256'] != expected_sha256:
+            raise APIError('asset_integrity', 'Registered asset differs from the one admitted with this job')
+        if sha256_file(path) != asset['sha256']:
+            raise APIError('asset_integrity', 'Registered asset no longer matches its SHA-256')
+        return asset, path
+
     def references(self):
-        return [{'asset_id': asset['id'], 'path': str(self.store.asset_path(self.project_id, asset['id'])),
-                 'sha256': asset['sha256'], 'mime': asset['mime'], 'name': asset['name']}
-                for asset in self.store.assets(self.project_id) if asset['metadata'].get('role') == 'reference']
+        """The references snapshotted when the job was admitted (BE-032), each re-verified (BE-024)."""
+        snapshot = self.job['request'].get('references')
+        if snapshot is None:                              # jobs admitted before the snapshot existed
+            snapshot = [{'asset_id': a['id'], 'sha256': a['sha256']} for a in self.store.assets(self.project_id)
+                        if a['metadata'].get('role') == 'reference']
+        out = []
+        for ref in snapshot:
+            asset, path = self.verified_path(ref['asset_id'], ref['sha256'])
+            out.append({'asset_id': asset['id'], 'path': str(path), 'sha256': asset['sha256'],
+                        'mime': asset['mime'], 'name': asset['name']})
+        return out
 
     def file(self, raw, *, base=None):
         if not isinstance(raw, (str, Path)) or str(raw).startswith(('http:', 'https:', 'file:')):
@@ -71,7 +94,7 @@ def generated(context):
         output = {'video_path': str(context.store.asset_path(context.project_id, source_id)),
                   'provenance': {'generator': 'existing_media_ingest', 'generation_performed': False}}
     else:
-        output = invoke(context.settings['generation_callable'], context=context)
+        output = invoke(context.settings['generation_callable'], kind='generation', context=context)
     video = context.file(output['video_path'])
     metadata = media_info(video)
     if not metadata.get('has_video') or not metadata.get('duration_s'):
@@ -101,34 +124,48 @@ def generated(context):
         entries = []
         for item in assets['assets']:
             path = context.file(item['uri'], base=base)
-            if hashlib.sha256(path.read_bytes()).hexdigest() != item['sha256']:
+            if sha256_file(path) != item['sha256']:
                 raise APIError('asset_integrity', 'Creative manifest hash mismatch')
             registered = context.register(path, metadata={'role': 'generation_asset', 'owner_asset_id': item['asset_id']})
             entries.append({**item, 'backend_asset_id': registered['id'], 'uri': registered['url']})
         manifest.update(storyboard=board, assets=entries)
+        manifest['provenance']['storyboard_source'] = 'creative'
+    else:
+        # no production storyboard: the cut is exposed as ONE flattened clip and labelled as such, so it is
+        # never mistaken for the creative's shot structure (BE-033)
+        manifest['provenance']['storyboard_source'] = ('ingested_media' if context.job['kind'] == 'ingest'
+                                                       else 'flattened_generated_cut')
     if output.get('trace_path'):
         trace = context.register(output['trace_path'], mime='application/json', metadata={'role': 'trace'})
         manifest['trace_asset_id'] = trace['id']
-    context.store.finish(context.job_id, context.lease, manifest=manifest,
-                         result={'source_asset_id': asset['id'], 'preview_url': asset['url']})
+    result = {'source_asset_id': asset['id'], 'preview_url': asset['url']}
+    core = output.get('core')
+    if isinstance(core, dict):
+        # the job completed (a video exists); whether Core accepted it is a separate, explicit fact (BE-029)
+        manifest['quality'] = core
+        result['core'] = {key: core.get(key) for key in ('state', 'success', 'accepted', 'verdict', 'evaluation_verdict')}
+    spend = core.get('estimated_cost_usd') if isinstance(core, dict) else None
+    context.store.finish(context.job_id, context.lease, manifest=manifest, result=result,
+                         spend_usd=spend if isinstance(spend, (int, float)) and not isinstance(spend, bool) else None)
 
 
 def decomposed(context):
-    source_id = context.job['request'].get('source_asset_id') or context.manifest.get('source_asset_id')
+    base_source = context.manifest.get('source_asset_id')
+    source_id = context.job['request'].get('source_asset_id') or base_source
     if not source_id:
         raise APIError('source_missing', 'No generated source video is available', 409)
-    source = context.store.asset(context.project_id, source_id)
-    path = context.store.asset_path(context.project_id, source_id)
-    if hashlib.sha256(path.read_bytes()).hexdigest() != source['sha256']:
-        raise APIError('asset_integrity', 'Source video no longer matches its registered SHA-256')
+    if source_id != base_source:
+        # masks attach to the base version, so they must be computed on exactly its source (BE-034)
+        raise APIError('source_version_mismatch', 'Decomposition source must be the base version source video', 409)
+    source, path = context.verified_path(source_id)
     metadata = media_info(path)
     context.progress('decomposition', 'running', fixture=context.settings['fixture'])
     if not context.settings['decomposition_callable']:
         raise APIError('decomposition_unavailable', 'Claude automatic decomposition callable/contract is not configured', 409)
-    output = invoke(context.settings['decomposition_callable'], source_video=path,
+    output = invoke(context.settings['decomposition_callable'], kind='decomposition', source_video=path,
         source_sha256=source['sha256'], workdir=context.workdir, metadata=metadata,
         progress=context.progress, cancelled=context.cancelled, context=context)
-    if hashlib.sha256(path.read_bytes()).hexdigest() != source['sha256']:
+    if sha256_file(path) != source['sha256']:
         raise APIError('source_modified', 'Decomposition owner adapter modified immutable source media')
     document, base = context.document(output.get('manifest', output))
     if document.get('source_sha256') != source['sha256'] or not isinstance(document.get('layers'), list):
@@ -146,12 +183,42 @@ def decomposed(context):
     ids = [layer.get('layer_id') for layer in document['layers'] if isinstance(layer, dict)]
     if len(ids) != len(document['layers']) or any(not isinstance(value, str) or not value for value in ids) or len(set(ids)) != len(ids):
         raise APIError('decomposition_contract', 'Layers must have unique explicit layer_id values')
-    manifest['assets'] += owner_assets
+    # the child version's active layer assets are exactly this decomposition's; earlier versions keep theirs
+    previous = set((context.manifest.get('semantic') or {}).get('layer_asset_ids') or [])
+    manifest['assets'] = [entry for entry in manifest.get('assets', [])
+                          if entry.get('asset_id') not in previous and 'owner_path' not in entry] + owner_assets
     manifest['layers'] = document['layers']
     manifest['semantic'] = {'status': 'ready', 'fixture': context.settings['fixture'],
-        'adapter': context.settings['decomposition_callable'], 'owner_manifest': document}
+        'adapter': context.settings['decomposition_callable'], 'owner_manifest': document,
+        'source_asset_id': source_id, 'source_sha256': source['sha256'],
+        'layer_asset_ids': [entry['asset_id'] for entry in owner_assets]}
     context.store.finish(context.job_id, context.lease, manifest=manifest,
                          result={'layers': len(ids), 'source_asset_id': source_id})
+
+
+QC_PROBE_KEYS = ('width', 'height', 'nb_frames', 'video_codec')
+
+
+def verify_external_qc(artifact, path):
+    """An externally produced QC certifies only the file it measured (BE-036): it must come from the
+    renderer artifact schema, name the checked file, carry its probe measurements, and those measurements
+    must equal a fresh probe of THIS file. Stale or borrowed QC is rejected."""
+    from rendering.api import ARTIFACT_SCHEMA
+    qc = artifact['qc']
+    probe = (qc.get('measurements') or {}).get('probe') if isinstance(qc.get('measurements'), dict) else None
+    if artifact.get('schema') != ARTIFACT_SCHEMA or not isinstance(probe, dict) or not qc.get('checked_file'):
+        raise APIError('compositor_contract', 'External QC needs the renderer artifact schema, checked_file and probe measurements')
+    if Path(qc['checked_file']).name != Path(path).name:
+        raise APIError('stale_qc', 'External QC was measured on a different file')
+    actual = media_info(path)
+    for key in QC_PROBE_KEYS:
+        if probe.get(key) != actual.get(key):
+            raise APIError('stale_qc', f'External QC measurement {key} does not match the delivered file')
+    try:
+        if abs(float(probe.get('duration_s')) - float(actual.get('duration_s'))) > 0.05:
+            raise APIError('stale_qc', 'External QC duration does not match the delivered file')
+    except (TypeError, ValueError):
+        raise APIError('stale_qc', 'External QC duration is missing') from None
 
 
 def exported(context):
@@ -164,16 +231,17 @@ def exported(context):
         if not context.settings['compositor_callable']:
             raise APIError('compositor_unavailable', 'Layer edits are saved but need the owner compositor adapter for export', 409)
         context.progress('compositing', 'running')
-        adapted = invoke(context.settings['compositor_callable'], context=context,
+        adapted = invoke(context.settings['compositor_callable'], kind='compositor', context=context,
                          manifest=deepcopy(manifest), workdir=context.workdir,
                          progress=context.progress, cancelled=context.cancelled)
         if adapted.get('artifact'):
             artifact = adapted['artifact']
             path = context.file(artifact.get('video_path'))
-            if hashlib.sha256(path.read_bytes()).hexdigest() != artifact.get('sha256'):
+            if sha256_file(path) != artifact.get('sha256'):
                 raise APIError('compositor_integrity', 'Owner renderer artifact SHA-256 does not match actual output')
             if not isinstance(artifact.get('qc'), dict) or not isinstance(artifact['qc'].get('technical_pass'), bool):
                 raise APIError('compositor_contract', 'Owner artifact must include actual renderer technical QC')
+            verify_external_qc(artifact, path)
         else:
             if not adapted.get('storyboard') or not adapted.get('assets'):
                 raise APIError('compositor_contract', 'Compositor adapter must return renderer storyboard/assets or RenderArtifact')
@@ -186,7 +254,7 @@ def exported(context):
         if board is None:
             raise APIError('source_missing', 'No storyboard is available for export', 409)
         assets = {'schema_version': '0.1', 'assets': [
-            {**item, 'uri': str(context.store.asset_path(context.project_id, item['backend_asset_id']))}
+            {**item, 'uri': str(context.verified_path(item['backend_asset_id'])[1])}
             for item in manifest['assets'] if item.get('kind') in ('image', 'video', 'audio')]}
     options = context.job['request'].get('options', {})
     typography = {'font_file': context.settings['font_file']} if context.settings['font_file'] else None
@@ -209,23 +277,68 @@ def exported(context):
         'acceptance': 'pending_core'})
 
 
-def watchdog(context, owner, done):
-    heartbeat = context.store.root / (owner + '.heartbeat')
-    while not done.wait(1):
+WATCHDOG_MAX_ERRORS = 30          # consecutive failed checks (~30 s) = supervision lost
+
+
+def should_stop(context, heartbeat, *, now=None):
+    """Why this worker must stop now, or None (BE-038): its lease is gone or replaced (cancel, timeout,
+    retry, recovery), or the supervisor heartbeat is stale."""
+    state, lease = context.store.lease(context.job_id)
+    if state in ('completed', 'failed', 'blocked'):
+        return 'finished'
+    if state != 'running' or lease != context.lease:
+        return 'lease_lost'
+    now = time.time() if now is None else now
+    if not heartbeat.exists() or now - heartbeat.stat().st_mtime > 15:
+        return 'supervisor_stale'
+    return None
+
+
+def _terminate_self():
+    if os.name == 'nt':
         try:
-            state = context.store.job(context.job_id)['state']
-            if state in ('completed', 'failed', 'blocked'):
-                return
-            stale = not heartbeat.exists() or time.time() - heartbeat.stat().st_mtime > 15
-            if state not in ('running', 'queued') or stale:
-                if os.name == 'nt':
-                    subprocess.run(['taskkill', '/PID', str(os.getpid()), '/T', '/F'],
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
-                else:
-                    os.killpg(os.getpgrp(), signal.SIGKILL)
-                os._exit(125)
-        except Exception:
-            continue
+            subprocess.run(['taskkill', '/PID', str(os.getpid()), '/T', '/F'], timeout=10,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+        except (subprocess.TimeoutExpired, OSError):
+            pass
+    else:
+        os.killpg(os.getpgrp(), signal.SIGKILL)
+    os._exit(125)
+
+
+def watchdog(context, owner, done, *, terminate=_terminate_self, interval=1):
+    heartbeat = context.store.root / (owner + '.heartbeat')
+    errors = 0
+    while not done.wait(interval):
+        try:
+            reason = should_stop(context, heartbeat)
+            errors = 0
+        except Exception as error:
+            errors += 1
+            reason = 'watchdog_unavailable' if errors >= WATCHDOG_MAX_ERRORS else None
+            if reason is None:
+                continue
+            print(json.dumps({'watchdog': reason, 'error_type': type(error).__name__}), flush=True)
+        if reason == 'finished':
+            return
+        if reason:
+            print(json.dumps({'watchdog': reason}), flush=True)
+            return terminate()
+
+
+SECRET_ENV = ('FAL_KEY', 'UNFLAT_BACKEND_TOKEN', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'OPENROUTER_API_KEY',
+              'GX10_TOKEN', 'GX10_URL')
+
+
+def redact_diagnostic(error, limit=4000):
+    """Worker log diagnostic through the shared Core scrub (BE-039): known secret values, bearer/key tokens
+    and signed-URL queries are removed, plus every credential variable the worker was given."""
+    text = str(error)
+    for key in SECRET_ENV:
+        value = os.environ.get(key)
+        if value and len(value) >= 4:
+            text = text.replace(value, '[REDACTED]')
+    return str(scrub(text))[:limit]
 
 
 def main():
@@ -250,11 +363,7 @@ def main():
             context.store.finish(args.job, args.lease, state='blocked', manifest=manifest,
                                  error={'code': error.code, 'message': error.message})
     except Exception as error:
-        diagnostic = str(error)
-        for key in ('FAL_KEY', 'UNFLAT_BACKEND_TOKEN', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY'):
-            if os.environ.get(key):
-                diagnostic = diagnostic.replace(os.environ[key], '[REDACTED]')
-        print(json.dumps({'error_type': type(error).__name__, 'detail': diagnostic[:4000]}), flush=True)
+        print(json.dumps({'error_type': type(error).__name__, 'detail': redact_diagnostic(error)}), flush=True)
         if not context.cancelled():
             manifest = None
             if context.job['kind'] == 'decompose':

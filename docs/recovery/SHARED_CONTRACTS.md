@@ -762,3 +762,102 @@ Verified on a clean detached worktree of exactly `d092586`: 541 passed, 0 failed
    `targets`; keep protected products in `must_keep`.
 3. Anything that persists masks must call `serialize_layers(..., source=<exact video>)`.
 4. Report degradations truthfully (`actual_media_type`). A still never satisfies a motion requirement.
+
+## 14. W6 Backend contracts (checkpoint A-W6, `351f982`)
+
+Verified on a clean detached worktree of exactly `351f982`: 579 passed, 0 failed, 5 skipped in 857.59s; node 2 passed, 0 failed.
+
+### One Core entry (AG-002, BE-001/002/003/029)
+- `core.entry.prepare(cfg, *, allow_stubs, journal, modules, transport, require_live_planner)` returns a
+  `RunSetup`. `core.entry.execute(brief, setup, out_root)` runs it. The CLI and the Backend both use these.
+- The Backend builds its `ExecutionConfig` only from server settings, never from the server's `SLON_*`
+  environment, and always with purpose `production`.
+- New server settings (all optional when unpaid): `planning_model`, `planning_endpoint`, `max_requests`
+  (**required** when `allow_paid`), `max_call_usd`, `max_job_usd` (per-job cap), `uploads_authorized`.
+- Paid generation without `planning_model` fails with `planner_unconfigured` (409) before any call.
+- Core receives the job's remaining time minus a 10 s finalize reserve. Under 20 s gives
+  `insufficient_time` (409).
+- **Completion is not acceptance.** A generate job that produced a video is `completed`, and its result
+  carries `core: {state, success, accepted, verdict, evaluation_verdict}`. The new version's manifest
+  carries `quality` (the same fields plus `decision_verdict`, `score`, `rounds`, `degraded`,
+  `estimated_cost_usd`). **B (client/frontend):** show "rejected best effort" when `accepted` is false.
+  Never present a completed job as an approved ad.
+
+### Paid exposure (BE-008)
+- A paid job reserves `min(max_job_usd, approved budget - already charged)` when claimed. A job's charge is
+  its settled spend, or its whole reservation while the spend is unknown. Nothing left gives `blocked` with
+  `budget_exhausted`. `Store.spend_summary(approval_id)` reports `charged_usd` and `unsettled_jobs`.
+
+### Jobs, recovery, workflow time (BE-005/006/007/027/028/032)
+- `failed/worker_start_failed`: any launch step after the claim failed. `failed/supervisor_error`: the
+  supervisor could not launch this job; other jobs continue.
+- Retry is a conditional transition; a lost race gives `retry_conflict` (409).
+- After a restart: queued jobs stay queued. Interrupted local jobs carry `service_restarted` (retryable).
+  Possibly paid jobs carry `reconciliation_required`.
+- The follow-up decomposition gets the workflow's remaining time. Under 5 s none is queued, and
+  `result.decomposition_skipped = {code: "insufficient_time", remaining_s}`.
+- Generate jobs use the references registered at enqueue (ids + hashes, `request.references`). References
+  added later do not affect them; a changed file gives `asset_integrity`.
+
+### Decomposition (BE-034/035)
+- The decomposition source must be the base version's `source_asset_id`, otherwise
+  `source_version_mismatch`. The child version's active layer assets are exactly the new ones
+  (`semantic.layer_asset_ids`, `semantic.source_sha256`). Older versions are unchanged.
+
+### Storage (BE-011/019/021/022/023/024/037)
+- One project quota covers uploads and every worker registration. Concurrent uploads reserve first, so
+  over-quota gives `project_quota` (413).
+- Worker manifests are validated inside `finish` (`invalid_manifest`). Symbolic links are refused
+  (`unsafe_asset`). Hashes are streamed and re-verified at use.
+
+### Adapters, health, HTTP (BE-004/013/015/017/018)
+- Adapter contract: generation must accept `context`; decomposition `source_sha256` and `workdir`;
+  compositor `context`, `manifest` and `workdir`. Otherwise `adapter_contract_error` (409).
+- `GET /api/health` is now `schema: unflat.backend/0.2`. `capabilities.{generation,decomposition,
+  layer_compositing}` are **true only when ready**. `capabilities.details[name] = {state:
+  ready|blocked|unavailable|unconfigured, reason?}`.
+- Busy server: immediate `503 server_busy`. Upload over the whole-request deadline: `408 request_timeout`.
+  Unexpected errors: `500 internal_error` with `request_id` (server log `diagnostics.jsonl`, scrubbed).
+  `Host: [::1]:port` is accepted.
+
+### Uploads, editor graph, manifests (BE-012/014/016/020/025/026/033/036)
+- Uploads: the declared `Content-Type` must match the bytes (`invalid_media` 415). Accepted media types:
+  png, jpeg, gif, webp, mp4, quicktime, webm, mpeg, wav, aac, pdf, json, octet-stream. Images are limited
+  to 16384 px per side and 40 MP (`image_too_large` 413). Verified image dimensions are added to the
+  asset metadata.
+- `PUT /editor` mirrors `validateProject` from `frontend/src/editor-state.js`. It also requires each media
+  layer's `assetId` to be a **registered asset of the project**, and each mask's `parentClipId` to name an
+  existing clip. **B:** keep `editor-state.js` and `backend/editor_schema.py` in step, and send backend
+  asset ids.
+- Manifests: unique asset/layer ids. Entries carry the registered asset's exact `sha256`.
+- `GET /api/projects?limit=&offset=` is paginated (default 100, max 500).
+- `provenance.storyboard_source` = `creative` | `flattened_generated_cut` | `ingested_media`. Label
+  flattened cuts in the UI.
+- External compositor artifacts must carry renderer QC measured on the delivered file, otherwise
+  `stale_qc`.
+- Paid mode refuses to start without `UNFLAT_BACKEND_TOKEN` (>= 24 chars).
+
+### BE-030 proposal: native editor export (decision needed from Agent B)
+The canonical renderer of `unflat.editor/1` is B's browser compositor. Proposed binding, with no second
+renderer:
+1. `POST /api/projects/{id}/exports {version_id}` opens an export bound to a **saved** backend version.
+   The editor project is read from that version, never from the client.
+2. The editor uploads frames for that export id, using the frame protocol of `editor_server.py`
+   (`frames/<n>`, then `finish`). The backend muxes the frames with the version's audio through
+   `rendering`, runs renderer QC, and registers the artifact with `provenance.export_version_id`.
+3. `verify_external_qc` (above) binds the QC to the delivered file.
+
+Alternative: B publishes a side-effect-free server-side compositor `compose(project, assets) ->
+RenderArtifact`, and the backend calls it like the existing compositor adapter. Until B chooses,
+BE-030 stays BLOCKED, and `export` of a native graph keeps returning `frontend_export_unavailable`.
+
+### What Agent B needs to do (W6)
+1. `backend/client.js` and the frontend: read `result.core.accepted` / `manifest.quality` and label
+   non-accepted output. Handle the new codes `planner_unconfigured`, `insufficient_time`,
+   `budget_exhausted`, `retry_conflict`, `source_version_mismatch`, `adapter_contract_error`,
+   `server_busy`, `request_timeout`, `invalid_manifest`, `unsafe_asset`, `invalid_media`,
+   `image_too_large`, `editor_schema`, `stale_qc`, `auth_required`. Show `request_id` on 500s.
+2. Use `capabilities.details` rather than assuming a configured adapter is usable.
+3. Decide the BE-030 export binding (above).
+4. Creative/rendering are unchanged by W6. B's `tests/test_creative_*` and `test_production_rendering`
+   pass in the verified run.

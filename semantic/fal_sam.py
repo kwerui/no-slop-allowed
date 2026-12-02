@@ -6,11 +6,12 @@ import json
 import os
 from pathlib import Path
 from typing import Any, Callable, Protocol
-from urllib.request import urlopen
 
 from .models import SemanticLayer
 
 SAM3_VIDEO_RLE_ENDPOINT = "fal-ai/sam-3/video-rle"
+RLE_MAX_BYTES = 64 * 1024 * 1024        # RLE text for a short clip is far smaller; anything bigger is refused
+RLE_DOWNLOAD_TIMEOUT_S = 60.0
 
 
 class FalClient(Protocol):
@@ -80,5 +81,13 @@ class FalSamVideoSegmenter:
 
     @staticmethod
     def _download_text(url: str) -> str:
-        with urlopen(url) as response:  # nosec B310: URL is the authenticated fal output URL
-            return response.read().decode("utf-8")
+        """Bounded download of the RLE output (SEM-007): HTTPS provider allowlist re-checked on every
+        redirect, one absolute allowance within the run deadline, a byte limit; the URL is never logged."""
+        import tempfile
+
+        from core.execution import current_deadline
+        from core.fetch import fetch
+        with tempfile.TemporaryDirectory(prefix="sam_rle_") as d:
+            got = fetch(url, Path(d) / "rle.json", deadline=current_deadline(), timeout_s=RLE_DOWNLOAD_TIMEOUT_S,
+                        max_bytes=RLE_MAX_BYTES)
+            return got.path.read_text(encoding="utf-8")

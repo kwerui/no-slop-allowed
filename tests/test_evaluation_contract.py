@@ -322,3 +322,126 @@ def test_missing_cut_is_not_verified(tmp_path):
     s = shot()
     cand = Candidate(candidate_id="c1", brief_id="b", plan_id="p1", asset_uri=str(tmp_path / "nope.mp4"))
     assert evaluate_advertisement(candidate=cand, plan=plan(s)).verdict == "NOT_VERIFIED"
+
+
+# ── CORE-003/007: an action PASS is localized, and only intervals containing it keep the PASS ─────
+def test_action_pass_carries_localized_range(media):
+    s = shot(camera="")
+    r = evaluate_clip(video_uri=str(media / "moving.mp4"), shot=s, plan=plan(s), analyzers=ALL_PASS, workdir=media)
+    act = next(c for c in r.checks if c.check_id == "action:s1")
+    assert act.state == "PASS"
+    a, b = act.observed["action_range_s"]
+    assert 0.0 <= a < b <= 2.0 + 1e-6 and list(act.time_s) == [a, b]
+    for iv in r.usable_intervals:
+        if iv.action_state == "PASS":
+            assert iv.start_s <= a and b <= iv.end_s
+
+
+def test_action_inside_holds_is_localized_to_the_motion(media):
+    """CORE-003/007/009: 1 s hold, 1.5 s action, 1.5 s hold. The holds must not hide the action (CORE-009), the
+    action PASS is localized to the moving span, and only an interval containing that span carries the PASS."""
+    mid = media / "mid.mp4"
+    ff("-i", str(media / "moving.mp4"), "-frames:v", "1", str(media / "mv_first.png"))
+    ff("-ss", "1.45", "-i", str(media / "moving.mp4"), "-frames:v", "1", str(media / "mv_last.png"))
+    ff("-loop", "1", "-i", str(media / "mv_first.png"), "-loop", "1", "-i", str(media / "mv_last.png"),
+       "-i", str(media / "moving.mp4"), "-filter_complex",
+       "[0:v]trim=0:1,fps=24,setpts=PTS-STARTPTS,format=yuv420p[a];"
+       "[2:v]trim=0:1.5,fps=24,setpts=PTS-STARTPTS,format=yuv420p[b];"
+       "[1:v]trim=0:1.5,fps=24,setpts=PTS-STARTPTS,format=yuv420p[c];[a][b][c]concat=n=3:v=1",
+       "-pix_fmt", "yuv420p", str(mid))
+    s = shot(camera="", duration_s=1.5)
+    r = evaluate_clip(video_uri=str(mid), shot=s, plan=plan(s), analyzers=ALL_PASS, workdir=media)
+    act = next(c for c in r.checks if c.check_id == "action:s1")
+    assert act.state == "PASS", (act.defects, act.reason)
+    a, b = act.observed["action_range_s"]
+    assert a == pytest.approx(1.0, abs=0.1) and b == pytest.approx(2.5, abs=0.1)
+    passing = [iv for iv in r.usable_intervals if iv.action_state == "PASS"]
+    assert passing and all(iv.start_s <= a and b <= iv.end_s for iv in passing)
+    holds = [iv for iv in r.usable_intervals if iv.end_s <= a + 1e-6 or iv.start_s >= b - 1e-6]
+    assert all(iv.action_state != "PASS" for iv in holds)                                   # holds never certify
+
+
+def _summary(**kw):
+    base = {"cuts": [], "flicker_idx": [], "frozen_idx": [], "residual_p90_median": 1.0, "moving_idx": []}
+    base.update(kw)
+    return base
+
+
+def test_usable_intervals_pass_only_where_the_action_fits():
+    from core.clip_checks import action_range, usable_intervals
+    s = _summary(cuts=[11], moving_idx=[2, 3, 4, 5])          # 24 frames @12fps, hard cut after frame 11
+    rng = action_range(s)
+    assert rng == (round(2 / 12, 3), 0.5)
+    iv = usable_intervals(s, 24, shot(), "PASS", True, "static", rng)
+    assert [(i.start_s, i.end_s, i.action_state) for i in iv] == [(0.0, round(11 / 12, 3), "PASS"),
+                                                                 (1.0, 2.0, "NOT_VERIFIED")]
+    assert "action range outside" in iv[1].action_evidence
+    # PASS with no localized action → no interval can certify it
+    iv2 = usable_intervals(s, 24, shot(), "PASS", True, "static", None)
+    assert {i.action_state for i in iv2} == {"NOT_VERIFIED"}
+    # a FAIL stays a FAIL everywhere; it is never upgraded
+    iv3 = usable_intervals(s, 24, shot(), "FAIL", True, "static", rng)
+    assert {i.action_state for i in iv3} == {"FAIL"}
+
+
+def test_unlocalized_action_pass_is_downgraded():
+    from core.clip_checks import localize_action
+    c = CheckResult(check_id="action:s1", family="action", state="PASS", mandatory=True)
+    got = localize_action(c, _summary())
+    assert got.state == "NOT_VERIFIED" and "not localized" in got.reason
+    ok = localize_action(c, _summary(moving_idx=[6, 7]))
+    assert ok.state == "PASS" and ok.observed["action_range_s"] == [0.5, round(8 / 12, 3)]
+    fail = CheckResult(check_id="action:s1", family="action", state="FAIL", mandatory=True)
+    assert localize_action(fail, _summary()) is fail
+
+
+def test_camera_move_pass_is_localized_for_interval_selection(media):
+    """CORE-003/007 with Agent B's select_interval: a camera-required shot's camera PASS carries
+    observed.action_range_s, and its usable intervals carry the required-motion state, not NOT_APPLICABLE."""
+    s = shot(camera="slow push in", motion_requirement="camera", action="")
+    r = evaluate_clip(video_uri=str(media / "push.mp4"), shot=s, plan=plan(s), analyzers=ALL_PASS, workdir=media)
+    cam = next(c for c in r.checks if c.check_id == "camera:s1")
+    assert cam.state == "PASS"
+    a, b = cam.observed["action_range_s"]
+    assert 0.0 <= a < b <= 2.0 + 1e-6
+    passing = [iv for iv in r.usable_intervals if iv.action_state == "PASS"]
+    assert passing and all(iv.start_s <= a and b <= iv.end_s for iv in passing)
+    # a wrong camera direction is never a usable PASS interval
+    s3 = shot(camera="pan left", motion_requirement="camera", action="")
+    r3 = evaluate_clip(video_uri=str(media / "push.mp4"), shot=s3, plan=plan(s3), analyzers=ALL_PASS, workdir=media)
+    assert all(iv.action_state != "PASS" for iv in r3.usable_intervals)
+
+
+# ── CORE-008: transient identity drift is detected, or the identity check says it cannot be ─────────
+def _blue_is_drift(p, refs, deadline=None, time_s=None):
+    img = cv2.imread(str(p))
+    drift = img is not None and img[..., 0].mean() > 150 and img[..., 2].mean() < 80
+    return Judgement("FAIL" if drift else "PASS", 0.8, defects=("product turned blue",) if drift else ())
+
+
+def test_transient_identity_drift_is_detected(media):
+    clip = media / "flash.mp4"
+    ff("-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=4", "-vf",
+       "drawbox=x=0:y=0:w=iw:h=ih:color=blue@1:t=fill:enable='between(t,2.4,2.6)'", "-pix_fmt", "yuv420p", str(clip))
+    ref = ReferenceAsset(reference_id="ref:hero", uri=str(media / "hero.png"), approved=True)
+    s = shot(reference_ids=["ref:hero"], duration_s=4.0, camera="")
+    an = Analyzers(inspect_frames=yes(), identity=_blue_is_drift)
+    r = evaluate_clip(video_uri=str(clip), shot=s, plan=plan(s, references=[ref]), analyzers=an, workdir=media)
+    c = next(c for c in r.checks if c.family == "identity")
+    assert c.state == "FAIL" and 2.3 <= c.time_s[0] <= 2.7, (c.state, c.time_s, c.reason)
+
+
+def test_identity_pass_needs_temporal_coverage(media):
+    long = media / "long.mp4"
+    ff("-f", "lavfi", "-i", "testsrc2=size=160x90:rate=24:duration=20", "-pix_fmt", "yuv420p", str(long))
+    ref = ReferenceAsset(reference_id="ref:hero", uri=str(media / "hero.png"), approved=True)
+    s = shot(reference_ids=["ref:hero"], duration_s=20.0, camera="")
+    an = Analyzers(inspect_frames=yes(), identity=_blue_is_drift)       # every checked frame matches
+    r = evaluate_clip(video_uri=str(long), shot=s, plan=plan(s, references=[ref]), analyzers=an, workdir=media)
+    c = next(c for c in r.checks if c.family == "identity")
+    assert c.state == "NOT_VERIFIED" and "no checked frame" in c.reason and c.observed["max_gap_s"] > 1.0
+    short = evaluate_clip(video_uri=str(media / "moving.mp4"), shot=shot(reference_ids=["ref:hero"], camera=""),
+                          plan=plan(shot(reference_ids=["ref:hero"], camera=""), references=[ref]), analyzers=an,
+                          workdir=media)
+    ok = next(c for c in short.checks if c.family == "identity")
+    assert ok.state == "PASS" and ok.observed["max_gap_s"] <= 1.0

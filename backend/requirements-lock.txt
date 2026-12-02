@@ -1,0 +1,35 @@
+# Exact environment of the Agent A verification runs (BE-045). Produced from the verification venv with
+# importlib.metadata (the venv has no pip). requirements-test.txt keeps the supported ranges; this file is the
+# reproducible lock. Note: requirements-test.txt says opencv-python-headless<5, but every verified run used
+# opencv-python 5.1.0.95 (A-NEW-008).
+#
+# Python 3.11.15 (CPython, Windows 11 10.0.26200, x86-64)
+# Tools: ffmpeg/ffprobe 9.1 (gyan.dev full_build), Node v24.18.0 (backend/tests/client.test.mjs)
+aiofiles==25.1.0
+annotated-types==0.8.0
+anyio==4.16.0
+asyncstdlib==3.14.0
+certifi==2026.11.20
+colorama==0.4.6
+fal_client==1.0.3
+h11==0.16.0
+httpcore==1.0.9
+httpx==0.29.0
+httpx-sse==0.4.3
+idna==3.20
+imageio-ffmpeg==0.8.2
+iniconfig==2.3.1
+msgpack==1.2.4
+numpy==2.4.6
+opencv-python==5.1.0.95
+packaging==26.4
+pillow==13.0.0
+pluggy==1.7.0
+pydantic==2.14.4
+pydantic_core==2.50.5
+Pygments==2.21.0
+pytest==9.2.0
+scipy==1.17.1
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+websockets==17.4

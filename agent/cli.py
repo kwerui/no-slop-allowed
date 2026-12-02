@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import functools
 import json
 import logging
 import os
@@ -22,12 +21,11 @@ from pathlib import Path
 
 from core.config import ConfigError, ExecutionConfig
 from core.deadline import Deadline
-from core.modules import ModuleUnavailable, load
-from core.pipeline import run_brief, run_env
-from core.policy import Policy
-from core.providers import FalTransport, ProviderGateway, SpendingPolicy
+from core.entry import execute, prepare
+from core.modules import ModuleUnavailable
+from core.pipeline import run_env
 
-from .planner import plan, read_brief, template_plan
+from .planner import read_brief
 
 
 def main(argv=None) -> int:
@@ -71,44 +69,19 @@ def main(argv=None) -> int:
     spending = cfg.spending()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 
-    try:                                              # no silent production stub (AG-002 / CORE-017)
-        mods = load(stub=set(cfg.stub), allow_fallback=a.allow_stubs)
+    # journal: submissions of this approval scope survive a restart and are never resubmitted (CORE-025)
+    journal = Path(a.out) / ".provider-journal.jsonl" if spending.paid_authorized else None
+    try:                                              # one Core entry point (AG-002): no silent production stub
+        setup = prepare(cfg, allow_stubs=a.allow_stubs, journal=journal)
     except ModuleUnavailable as e:
         print(json.dumps({"error": str(e), "hint": "install the module dependencies, or --allow-stubs for a "
                                                      "diagnostic run"}))
         return 1
-    pol = Policy(max_rounds=cfg.max_rounds) if cfg.max_rounds is not None else Policy()
-    # The planner receives the authorized live route explicitly (AG-001); without authorization or a model
-    # it uses its grounded offline template and says so in the trace.
-    planner = functools.partial(plan, offline=cfg.offline_planner, planning_model=cfg.planning_model,
-                                planning_endpoint=cfg.planning_endpoint)
-
-    def fallback_plan(*, brief, seed=0, **kw):        # deterministic, no provider call (EXE-001)
-        return template_plan(brief, seed)
+    mods = setup.modules
 
     async def go():
-        # One deadline for every brief of this invocation (SLON_DEADLINE_EPOCH can make it earlier), one
-        # gateway so provider concurrency is bounded process-wide. Adapters migrate to it in Round 2.
         run_env(mods)                                 # provenance probes (git) before the clock starts
-        deadline = cfg.deadline()
-        # journal: submissions of this approval scope survive a restart and are never resubmitted (CORE-025)
-        journal = Path(a.out) / ".provider-journal.jsonl" if spending.paid_authorized else None
-        gateway = ProviderGateway(FalTransport(), limits=cfg.provider_limits, default_limit=4, spending=spending,
-                                  journal=journal)
-        gate = asyncio.Semaphore(cfg.max_concurrent_runs)      # bounded run-level parallelism (AG-003)
-
-        async def one(b):
-            async with gate:
-                return await run_brief(read_brief(b), planner, mods, Path(a.out), pol, cfg.budget_s, cfg.seed,
-                                       deadline=deadline, fallback_plan_fn=fallback_plan, gateway=gateway,
-                                       config=cfg.manifest())
-        jobs = [asyncio.ensure_future(one(b)) for b in a.briefs]
-        try:
-            return await asyncio.gather(*jobs, return_exceptions=True)
-        finally:
-            for j in jobs:                            # on interruption: each run writes an INTERRUPTED trace
-                j.cancel()
-            await asyncio.gather(*jobs, return_exceptions=True)
+        return await run_briefs(a.briefs, setup, Path(a.out), deadline=cfg.deadline())
 
     # Not asyncio.run(): it waits for worker threads at shutdown, and a hung provider call in a thread
     # would hold the process past the deadline even though every result is already written. Abandoned
@@ -140,6 +113,24 @@ def main(argv=None) -> int:
     sys.stdout.flush()
     sys.stderr.flush()
     os._exit(code)
+
+
+async def run_briefs(briefs, setup, out: Path, *, deadline: Deadline, reader=read_brief, executor=execute):
+    """Run every brief with ONE setup (one gateway, ledger and request cap shared by all briefs) under ONE
+    deadline, at most `setup.config.max_concurrent_runs` at a time (AG-003). Results keep the input order;
+    a brief's exception is returned in its slot."""
+    gate = asyncio.Semaphore(setup.config.max_concurrent_runs)
+
+    async def one(b):
+        async with gate:
+            return await executor(reader(b), setup, out, deadline=deadline)
+    jobs = [asyncio.ensure_future(one(b)) for b in briefs]
+    try:
+        return await asyncio.gather(*jobs, return_exceptions=True)
+    finally:
+        for j in jobs:                                # on interruption: each run writes an INTERRUPTED trace
+            j.cancel()
+        await asyncio.gather(*jobs, return_exceptions=True)
 
 
 def exit_code(results) -> int:

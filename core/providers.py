@@ -261,6 +261,18 @@ def default_logical_id(run_id: str | None, operation: str, endpoint: str, argume
 
 
 # ── gateway ─────────────────────────────────────────────────────────────────────────────────────
+def _file_digest(path) -> str | None:
+    """Streaming SHA-256 of a local file, or None when it cannot be read (then nothing is cached)."""
+    try:
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        return h.hexdigest()
+    except OSError:
+        return None
+
+
 class ProviderGateway:
     def __init__(self, transport: ProviderTransport, *, limits: dict[str, int] | None = None,
                  default_limit: int = 4, cancel_timeout_s: float = 10.0, spending: SpendingPolicy | None = None,
@@ -283,6 +295,7 @@ class ProviderGateway:
         self.inflight: dict[str, int] = {}
         self.max_inflight: dict[str, int] = {}
         self.admitted_requests = 0                                # billable submissions + uploads (CORE-024)
+        self._uploaded: dict[str, str] = {}   # sha256 of uploaded bytes -> provider URL, this approval scope (CORE-002)
         self.journal = Path(journal) if journal else None         # restart-safe submission record (CORE-025)
         if self.journal is not None and self.journal.exists():
             self._load_journal()
@@ -416,6 +429,10 @@ class ProviderGateway:
             att = self._emit(ProviderAttempt(**base, state="skipped_unauthorized", ended_at=now_iso(),
                                              error="uploading assets to an external provider is not authorized"))
             return self._result(att, None, [att])
+        digest = _file_digest(path)
+        if digest is not None and digest in self._uploaded:   # same bytes already uploaded in this scope (CORE-002)
+            return ProviderResult(status="succeeded", output={"url": self._uploaded[digest], "reused": True,
+                                                              "sha256": digest}, attempts=[])
         if self.paid and self.spending.max_requests is not None \
                 and self.admitted_requests >= self.spending.max_requests:
             att = self._emit(ProviderAttempt(**base, state="skipped_budget", ended_at=now_iso(),
@@ -447,7 +464,9 @@ class ProviderGateway:
             att = ProviderAttempt(**base, state="succeeded", output_refs=[str(url).split("?", 1)[0]])
             att = att.model_copy(update={"duration_ms": int((self._clock() - t0) * 1000), "ended_at": now_iso()})
             self._emit(att)
-            return ProviderResult(status="succeeded", output={"url": str(url)}, attempts=[att])
+            if digest is not None and _file_digest(path) == digest:   # bytes unchanged while uploading
+                self._uploaded[digest] = str(url)
+            return ProviderResult(status="succeeded", output={"url": str(url), "sha256": digest}, attempts=[att])
         att = self._emit(att.model_copy(update={"duration_ms": int((self._clock() - t0) * 1000),
                                                 "ended_at": now_iso()}))
         return self._result(att, None, [att])

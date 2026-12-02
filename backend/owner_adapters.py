@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 
 from .store import APIError
+from core.fileops import sha256_file
 
 
 def _owner():
@@ -62,12 +63,12 @@ def decompose_export(*, context, manifest, workdir, progress, **kw):
         if not target.is_relative_to(directory.resolve()):
             raise APIError('unsafe_artifact', 'Owner media path escapes project directory')
         source = context.store.asset_path(context.project_id, asset['backend_asset_id'])
-        if hashlib.sha256(source.read_bytes()).hexdigest() != asset['sha256']:
+        if sha256_file(source) != asset['sha256']:
             raise APIError('asset_integrity', 'Stored decomposition asset changed')
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
     source = context.store.asset_path(context.project_id, manifest['source_asset_id'])
-    source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+    source_hash = sha256_file(source)
     if source_hash != native['source']['sha256']:
         raise APIError('asset_integrity', 'Owner source video changed')
     native['source']['video_uri'] = str(source)
@@ -87,6 +88,6 @@ def decompose_export(*, context, manifest, workdir, progress, **kw):
     summary = owner.export(directory, Path(workdir) / 'owner-export', project=native,
         font_file=context.settings['font_file'], loudness=context.job['request'].get('options', {}).get('loudness'),
         timeout_s=max(1, context.job['timeout_s'] - 2))
-    if hashlib.sha256(source.read_bytes()).hexdigest() != source_hash:
+    if sha256_file(source) != source_hash:
         raise APIError('source_modified', 'Owner export modified immutable source')
     return {'artifact': summary['artifact']}

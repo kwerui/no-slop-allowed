@@ -1,0 +1,69 @@
+"""One Core entry point for every caller (CLI and Backend): AG-002, BE-001, BE-002.
+
+`prepare(cfg)` turns one validated ExecutionConfig into everything a run needs - loaded modules (no silent
+stubs in production), the planner bound to the authorized route, the deterministic fallback planner, the
+acceptance policy and one ProviderGateway carrying the approved spending/request limits. `execute` runs one
+brief with that setup. The CLI and the Backend worker both call these, so an API run uses exactly the same
+approved limits, routes and modules as a command-line run.
+"""
+from __future__ import annotations
+
+import functools
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable
+
+from .config import ExecutionConfig
+from .deadline import Deadline
+from .modules import Modules, load
+from .policy import Policy
+from .providers import FalTransport, ProviderGateway
+
+
+class PlannerUnconfigured(RuntimeError):
+    """Live (paid) planning was required but no authorized planning model is configured."""
+
+
+@dataclass
+class RunSetup:
+    config: ExecutionConfig
+    modules: Modules
+    planner: Callable
+    fallback_plan: Callable
+    policy: Policy
+    gateway: ProviderGateway
+
+
+def prepare(cfg: ExecutionConfig, *, allow_stubs: bool = False, journal: str | Path | None = None,
+            modules: Modules | None = None, transport: Any = None,
+            require_live_planner: bool = False) -> RunSetup:
+    """Build the run setup from one configuration. `require_live_planner` (Backend paid generation) refuses
+    to fall back silently to the offline template when no planning model is configured (BE-002)."""
+    from agent.planner import plan, template_plan
+
+    if require_live_planner and cfg.paid_authorized and not cfg.offline_planner and not cfg.planning_model:
+        raise PlannerUnconfigured("paid generation needs an authorized planning model (planning_model / "
+                                  "SLON_PLANNING_MODEL); refusing to plan with the offline template silently")
+    mods = modules if modules is not None else load(stub=set(cfg.stub), allow_fallback=allow_stubs)
+    planner = functools.partial(plan, offline=cfg.offline_planner,
+                                planning_model=cfg.planning_model, planning_endpoint=cfg.planning_endpoint)
+
+    def fallback_plan(*, brief, seed=0, **kw):            # deterministic, no provider call (EXE-001)
+        return template_plan(brief, seed)
+
+    pol = Policy(max_rounds=cfg.max_rounds) if cfg.max_rounds is not None else Policy()
+    gateway = ProviderGateway(transport if transport is not None else FalTransport(), limits=cfg.provider_limits,
+                              default_limit=4, spending=cfg.spending(),
+                              journal=Path(journal) if journal is not None else None)
+    return RunSetup(config=cfg, modules=mods, planner=planner, fallback_plan=fallback_plan, policy=pol,
+                    gateway=gateway)
+
+
+async def execute(brief, setup: RunSetup, out_root: str | Path, *, deadline: Deadline | None = None,
+                  planner: Callable | None = None):
+    """Run one brief with `setup` (same pipeline, policy, gateway and recorded configuration everywhere)."""
+    from .pipeline import run_brief
+    cfg = setup.config
+    return await run_brief(brief, planner or setup.planner, setup.modules, Path(out_root), setup.policy,
+                           cfg.budget_s, cfg.seed, deadline=deadline or cfg.deadline(),
+                           fallback_plan_fn=setup.fallback_plan, gateway=setup.gateway, config=cfg.manifest())

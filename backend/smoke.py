@@ -4,7 +4,6 @@ Missing decomposition is reported, never replaced by synthetic masks on the sour
 """
 
 import argparse
-import hashlib
 import http.client
 import json
 from pathlib import Path
@@ -14,11 +13,12 @@ import time
 from .adapters import media_info
 from .http import Server
 from .service import Service, TERMINAL
+from core.fileops import sha256_file
 
 
 def run(source, root, *, mute=False, owner_local=False):
     source = Path(source).resolve()
-    original_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+    original_hash = sha256_file(source)
     service = Service(root, {'decomposition_callable': 'backend.owner_adapters:decompose_local',
                              'decomposition_requires_paid': False, 'compositor_callable': 'backend.owner_adapters:decompose_export',
                              'decomposition_resume_safe': True} if owner_local else None)
@@ -71,11 +71,11 @@ def run(source, root, *, mute=False, owner_local=False):
         if exported['state'] != 'completed':
             raise RuntimeError(exported)
         final = service.store.asset_path(project['id'], exported['result']['asset_id'])
-        assert hashlib.sha256(source.read_bytes()).hexdigest() == original_hash
+        assert sha256_file(source) == original_hash
         report = {'source_name': source.name, 'source_sha256': original_hash, 'source_unchanged': True,
             'project_id': project['id'], 'saved_version': saved['id'], 'generation_performed': False,
             'decomposition_state': decomposition['state'], 'decomposition_error': decomposition['error'],
-            'synthetic_masks_used': False, 'output': str(final), 'output_sha256': hashlib.sha256(final.read_bytes()).hexdigest(),
+            'synthetic_masks_used': False, 'output': str(final), 'output_sha256': sha256_file(final),
             'owner_local': owner_local, 'layers': len(version['manifest']['layers']),
             'audio_policy': 'explicit_silence' if mute else 'preserve_source_audio',
             'output_metadata': media_info(final), 'technical_qc': exported['result']['technical_qc'],
