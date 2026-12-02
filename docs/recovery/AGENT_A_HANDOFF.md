@@ -5,7 +5,36 @@ Authority: UNFLAT_Master_Recovery_Plan(2).md (245 original observations, W0–W8
 This is a continuation record, NOT a certificate of release readiness or independently executed tests.
 No product code changes, new features, paid inference, uploads, main merges or history rewrites are authorized by this document.
 
-## 1. Exact published checkpoint inventory
+## Latest checkpoint — publication confirmed (supersedes earlier snapshot below)
+
+Agent A has published the previously local VFR fix and verified integration. The current authoritative refs at this check are:
+
+| Branch | Exact SHA |
+|---|---|
+| codex/unflat-v2-intelligence / damir/unflat-v2-intelligence | 0d240219ccd47bfb273618fdce69d38cc7ca794c |
+| codex/unflat-v2-integration / damir/unflat-v2-integration | fa40cfc8af9c8de5c9d6ff5e8be8ca229ab12138 |
+| codex/unflat-v2-production / damir/unflat-v2-production | 7e9077841fd20fb70c0a01f89060eb7b5df29e76 |
+| main (unchanged) | 8af2b9faed9efc7d3626ee6f505db953b5022a79 |
+
+The intelligence alias and production alias were fast-forwarded, and the integration alias was created at the exact tested SHA. Old refs remain intact. No code changes or merges were made by this reviewer. These are snapshots and must be refreshed by verified fast-forward after migration coordination.
+
+Verified against the actual **published** A_W8_REPORT.md and both raw logs:
+- Immutable tested integration SHA fa40cfc8af9c8de5c9d6ff5e8be8ca229ab12138 (A 8054ec1 + B ca676d6).
+- Pytest 725 collected, 720 passed, 0 failed, 5 skipped, 677.41 seconds. Node 9 passed, 0 failed, exit 0.
+- Skips: unavailable GX10; live OCR opt-in; absent owner decompose package (two); Windows symlink privileges.
+- A ledger 132 VERIFIED / 3 BLOCKED, no OPEN. B at 7e90778: 36 VERIFIED / 15 PARTIAL / 58 OPEN / 1 LIMITATION. Combined 168/245 VERIFIED (68.57%); excluding frontend 158/187 (84.49%).
+- B 7e90778 and tested integration diverge: B has 4 commits not in tested integration, and integration has 5 not in B, common base ca676d6. **Do not label latest B as tested on fa40cfc.**
+- A's original report and logs live on 0d24021, not on the immutable tested integration itself. Keep them separate; no need to change the tested SHA.
+
+Sources: [A report](https://github.com/kwerui/no-slop-allowed/blob/0d240219ccd47bfb273618fdce69d38cc7ca794c/docs/recovery/A_W8_REPORT.md), [pytest raw log](https://github.com/kwerui/no-slop-allowed/blob/0d240219ccd47bfb273618fdce69d38cc7ca794c/docs/recovery/logs/fa40cfc_pytest.txt), [run and node raw log](https://github.com/kwerui/no-slop-allowed/blob/0d240219ccd47bfb273618fdce69d38cc7ca794c/docs/recovery/logs/fa40cfc_run.txt). Logs inspected, not independently rerun.
+
+**Next action:** conserve A's remaining token budget. Agent B continues its original 110-ID scope, including the BE-030 existing-engine server compositor and cross-owner requests. Once B reaches a stable final checkpoint, resume A for a single exact combined verification and outstanding dependencies. The three original A blockers remain BE-030, SEM-026, VIS-013. VFR residual legacy CFR paths, timing jitter and schema-version compatibility remain documented limitations. Local-only auth and unavailable decomposition remain limitations. No live authorization and no main merge. Product/release readiness not met. No new features or HAPE.
+
+The remainder below is retained as a historical pre-publication snapshot for traceability. Its old missing-commit statements and counts do not describe the current remote state.
+
+---
+
+## 1. Exact published checkpoint inventory (historical snapshot)
 
 | Ref at inspection | Commit | Meaning |
 |---|---|---|
