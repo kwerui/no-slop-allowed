@@ -203,6 +203,38 @@ def test_real_async_planner_uses_shared_gateway(setup):
     assert p.creative_planning['provider_integration']=='shared_gateway'
 
 
+def test_ag_008_planner_discovers_only_matching_approved_source_catalog(setup,monkeypatch):
+    from creative.research import source_text_hash
+    s=setup;text='Flower study source: the petals are red.'
+    config=s.tmp_path/'creative.json'
+    config.write_text(json.dumps({'approved_source_catalog':[{'id':'flower-study',
+        'identities':['Flower'],'approval':'approved','text':text,'sha256':source_text_hash(text),
+        'provenance':'Authored product fixture, not live research'}]}),encoding='utf-8')
+    monkeypatch.setenv('SLON_CREATIVE_CONFIG',str(config))
+    transport=FakeTransport(s.image,s.video,response={'concepts':[s.concept]})
+    p=run(async_plan(brief=s.brief,gateway=ProviderGateway(transport),deadline=Deadline.after(30),
+        provider_authorized=True,planning_model='mock/llm',critique=False))
+    assert any(f.value==text and f.source_id.startswith('flower-study:') for f in p.facts)
+    assert p.creative_planning['research_discovery']['state']=='PASS'
+    assert p.creative_planning['research_discovery']['selected_ids']==['flower-study']
+    assert p.creative_planning['research_state']=='approved_catalog_discovery'
+
+
+@pytest.mark.parametrize('matching',[False,True])
+def test_ag_008_unknown_or_unavailable_research_is_explicit(setup,matching,monkeypatch):
+    s=setup;catalog=[{'id':'not-evidence','identities':['Flower' if matching else 'Unrelated brand'],
+        'approval':'approved','provenance':'MOCK approved source entry','text':'Tampered snapshot',
+        'sha256':'0'*64}]
+    async def forbidden(*args,**kw):raise AssertionError('No remote discovery or provider upload permitted')
+    monkeypatch.setattr('creative.research.fetch_bytes',forbidden)
+    transport=FakeTransport(s.image,s.video,response={'concepts':[s.concept]})
+    p=run(async_plan(brief=s.brief,gateway=ProviderGateway(transport),deadline=Deadline.after(30),
+        provider_authorized=True,planning_model='mock/llm',critique=False,research_catalog=catalog))
+    assert p.creative_planning['research_state']=='NOT_VERIFIED'
+    assert p.creative_planning['research_limitations']
+    assert not any(f.source_id.startswith('not-evidence:') for f in p.facts)
+
+
 def test_planner_does_not_spend_from_credentials_or_missing_authorization(setup, monkeypatch):
     s=setup;monkeypatch.setenv('FAL_KEY','MOCK_NOT_A_CREDENTIAL')
     p=run(async_plan(brief=s.brief,gateway=ProviderGateway(s.transport),deadline=Deadline.after(30),planning_model='mock/llm'))

@@ -94,7 +94,7 @@ def ground_brief(brief, *, references=(), approved_sources=(), duration_s=None, 
             'sources': sources, 'facts': facts, 'mandatory_copy': mandatory,
             'references': deepcopy(list(references)), 'constraints': ['No unsupported commercial claims', 'Exact factual overlays'],
             'delivery': {'duration_s': duration_s, 'aspect_ratio': aspect_ratio},
-            'limitations': ['No website was fetched; URL alone is not factual or visual reference evidence',
+            'limitations': ['URL alone is not factual or visual reference evidence; collection state is recorded separately',
                             'Audience, objective and emotion require creative confirmation; no performance claim is inferred']}
 
 

@@ -5,19 +5,13 @@ SLON_CREATIVE_CONFIG is the existing CLI/Backend configuration channel. Only the
 approved_audio_sources section is consumed here; it cannot authorize provider spend.
 """
 from pathlib import Path
-import os
 import re
-from .media import read_json, digest
+from .media import digest
 
 
 def configured_sources():
-    location=os.environ.get('SLON_CREATIVE_CONFIG')
-    if not location:
-        return []
-    path=Path(location).resolve()
-    config=read_json(path,max_bytes=512*1024)
-    if not isinstance(config,dict):
-        raise ValueError('Creative configuration must be an object')
+    from .config import read_configuration
+    config,base=read_configuration()
     sources=config.get('approved_audio_sources',[])
     if not isinstance(sources,list) or len(sources)>32:
         raise ValueError('Audio catalog must contain at most 32 sources')
@@ -28,7 +22,7 @@ def configured_sources():
         item=dict(source)
         if isinstance(item.get('path'),str):
             candidate=Path(item['path']).expanduser()
-            item['path']=str((path.parent/candidate).resolve() if not candidate.is_absolute() else candidate.resolve())
+            item['path']=str((base/candidate).resolve() if not candidate.is_absolute() else candidate.resolve())
         result.append(item)
     return result
 
