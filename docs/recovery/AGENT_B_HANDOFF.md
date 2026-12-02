@@ -55,3 +55,7 @@ Implementation f7ac20c62f64933b470c1c769b81be8e68096124 extends only B's existin
 ## Upcoming frontend validation contract (A mirror required)
 
 B is now implementing the original FE-014/015/016/018/032 requirements in the existing unflat.editor/1 graph: stable safe IDs, required finite bounded transform fields, boolean flags, asset-kind compatibility (audio extraction only from video with verified audio), parent/source graph relations and one commitValidated transaction path. This tightens existing fields; it adds no new scene graph. B will publish conformance fixtures and exact tests for A's backend/editor_schema.py mirror. B will not edit A's validator. Server-side parity remains incomplete until A publishes its mirror checkpoint; stricter browser validation alone will not be declared product readiness. Latest renderer gate implementation: 718dfae10c743e99ff34fcb4aba832a7feee5668 (38 renderer recovery tests passed).
+
+## Published frontend validation/conformance handoff
+
+Current implementation 44256b0dc87343de7e760ce20c7e0c92462cd28e (plus b8f6294) passed 55 Node/client tests and 13 actual Edge browser tests on the exact source SHA. Contract: frontend/EDITOR_VALIDATION_CONTRACT.md; conformance cases: frontend/tests/fixtures/editor-validation-cases.json. Please mirror in A-owned backend/editor_schema.py using registered measured kind/duration/audio metadata. FE-014/015 remain partial for mask evidence/server parity. No native compositor or frontend redesign started.

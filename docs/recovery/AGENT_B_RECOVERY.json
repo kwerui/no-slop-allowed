@@ -1421,56 +1421,74 @@
     {
       "id": "FE-014",
       "priority": "P0",
-      "status": "OPEN",
+      "status": "PARTIAL",
       "baseline_source": "`frontend/src/editor-state.js:22–37`",
       "current_file": "frontend/src/editor-state.js",
-      "current_line": null,
+      "current_line": 21,
       "observation": "Missing mask/parent/source graph validation.",
       "required_change": "Full graph invariants and source hash binding.",
       "acceptance": "Orphan, wrong-source or stale mask rejected.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "At d289f40 eleven graph conformance cases failed: missing transform fields/IDs, malformed IDs, nonboolean flags, incompatible kind, oversized transform, absent source audio and orphan mask were accepted."
+      ],
+      "root_cause": "Partial object-value checks did not require typed fields or source-kind/parent invariants; not every history commit validated; raw identifiers were interpolated into HTML attributes.",
+      "implementation": "Strict existing-graph validation, safe integer/source interval bounds, explicit audio-from-video compatibility and parent/source relations; central commitValidated preserves history on rejection; HTML identifier attributes escaped.",
+      "regression_test_paths": [
+        "frontend/tests/editor-state.test.mjs",
+        "frontend/tests/browser/editor.spec.js",
+        "frontend/tests/fixtures/editor-validation-cases.json"
+      ],
+      "actual_test_result": "55 frontend/client Node tests passed, 0 failed/skipped. Exact 44256b0: 13 actual Edge browser tests passed in 1.0m, 0 failed/skipped. Earlier exact b8f6294 browser run: 13 passed in 45.9s.",
+      "commit_sha": "44256b0dc87343de7e760ce20c7e0c92462cd28e",
+      "remaining_limitation": "PARTIAL: complete stale-mask source-hash/coverage checks and A-owned Backend schema mirror remain outstanding."
     },
     {
       "id": "FE-015",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "PARTIAL",
       "baseline_source": "`frontend/src/editor-state.js:27–30`",
       "current_file": "frontend/src/editor-state.js",
-      "current_line": null,
+      "current_line": 21,
       "observation": "Required id/visible/locked/transform fields not strictly validated.",
       "required_change": "Shared typed schema and finite bounded coordinates.",
       "acceptance": "Missing x/rotation, invalid IDs and nonboolean flags fail.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "At d289f40 eleven graph conformance cases failed: missing transform fields/IDs, malformed IDs, nonboolean flags, incompatible kind, oversized transform, absent source audio and orphan mask were accepted."
+      ],
+      "root_cause": "Partial object-value checks did not require typed fields or source-kind/parent invariants; not every history commit validated; raw identifiers were interpolated into HTML attributes.",
+      "implementation": "Strict existing-graph validation, safe integer/source interval bounds, explicit audio-from-video compatibility and parent/source relations; central commitValidated preserves history on rejection; HTML identifier attributes escaped.",
+      "regression_test_paths": [
+        "frontend/tests/editor-state.test.mjs",
+        "frontend/tests/browser/editor.spec.js",
+        "frontend/tests/fixtures/editor-validation-cases.json"
+      ],
+      "actual_test_result": "55 frontend/client Node tests passed, 0 failed/skipped. Exact 44256b0: 13 actual Edge browser tests passed in 1.0m, 0 failed/skipped. Earlier exact b8f6294 browser run: 13 passed in 45.9s.",
+      "commit_sha": "44256b0dc87343de7e760ce20c7e0c92462cd28e",
+      "remaining_limitation": "PARTIAL: frontend validation and conformance fixtures published; Backend mirror is Agent A-owned and not yet consumed."
     },
     {
       "id": "FE-016",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`frontend/src/editor-state.js:27–28`",
       "current_file": "frontend/src/editor-state.js",
-      "current_line": null,
+      "current_line": 21,
       "observation": "Layer type not matched to asset kind.",
       "required_change": "Explicit compatibility incl. audio extraction from video.",
       "acceptance": "Audio-only asset cannot masquerade as video layer.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "At d289f40 eleven graph conformance cases failed: missing transform fields/IDs, malformed IDs, nonboolean flags, incompatible kind, oversized transform, absent source audio and orphan mask were accepted."
+      ],
+      "root_cause": "Partial object-value checks did not require typed fields or source-kind/parent invariants; not every history commit validated; raw identifiers were interpolated into HTML attributes.",
+      "implementation": "Strict existing-graph validation, safe integer/source interval bounds, explicit audio-from-video compatibility and parent/source relations; central commitValidated preserves history on rejection; HTML identifier attributes escaped.",
+      "regression_test_paths": [
+        "frontend/tests/editor-state.test.mjs",
+        "frontend/tests/browser/editor.spec.js",
+        "frontend/tests/fixtures/editor-validation-cases.json"
+      ],
+      "actual_test_result": "55 frontend/client Node tests passed, 0 failed/skipped. Exact 44256b0: 13 actual Edge browser tests passed in 1.0m, 0 failed/skipped. Earlier exact b8f6294 browser run: 13 passed in 45.9s.",
+      "commit_sha": "44256b0dc87343de7e760ce20c7e0c92462cd28e",
+      "remaining_limitation": "Frontend boundary verified; Backend mirror/integration and native compositor remain separate requirements. No full G7 readiness claim."
     },
     {
       "id": "FE-017",
@@ -1493,20 +1511,26 @@
     {
       "id": "FE-018",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`frontend/src/editor-state.js:15–20`",
       "current_file": "frontend/src/editor-state.js",
-      "current_line": null,
+      "current_line": 21,
       "observation": "commit/duplicate not mandatorily validated.",
       "required_change": "One transaction-style commitValidated for all edits.",
       "acceptance": "Invalid duplicate/transform not committed.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "At d289f40 eleven graph conformance cases failed: missing transform fields/IDs, malformed IDs, nonboolean flags, incompatible kind, oversized transform, absent source audio and orphan mask were accepted."
+      ],
+      "root_cause": "Partial object-value checks did not require typed fields or source-kind/parent invariants; not every history commit validated; raw identifiers were interpolated into HTML attributes.",
+      "implementation": "Strict existing-graph validation, safe integer/source interval bounds, explicit audio-from-video compatibility and parent/source relations; central commitValidated preserves history on rejection; HTML identifier attributes escaped.",
+      "regression_test_paths": [
+        "frontend/tests/editor-state.test.mjs",
+        "frontend/tests/browser/editor.spec.js",
+        "frontend/tests/fixtures/editor-validation-cases.json"
+      ],
+      "actual_test_result": "55 frontend/client Node tests passed, 0 failed/skipped. Exact 44256b0: 13 actual Edge browser tests passed in 1.0m, 0 failed/skipped. Earlier exact b8f6294 browser run: 13 passed in 45.9s.",
+      "commit_sha": "44256b0dc87343de7e760ce20c7e0c92462cd28e",
+      "remaining_limitation": "Frontend boundary verified; Backend mirror/integration and native compositor remain separate requirements. No full G7 readiness claim."
     },
     {
       "id": "FE-019",
@@ -1763,20 +1787,26 @@
     {
       "id": "FE-032",
       "priority": "P0",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`frontend/src/editor.js:46,51,83`",
       "current_file": "frontend/src/editor.js",
-      "current_line": null,
+      "current_line": 18,
       "observation": "Imported IDs interpolated into HTML attributes unsafely.",
       "required_change": "Strict identifier validation and safe DOM construction/escaping; keep CSP.",
       "acceptance": "Malformed attribute payload rejected or rendered inert in test.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "At d289f40 eleven graph conformance cases failed: missing transform fields/IDs, malformed IDs, nonboolean flags, incompatible kind, oversized transform, absent source audio and orphan mask were accepted."
+      ],
+      "root_cause": "Partial object-value checks did not require typed fields or source-kind/parent invariants; not every history commit validated; raw identifiers were interpolated into HTML attributes.",
+      "implementation": "Strict existing-graph validation, safe integer/source interval bounds, explicit audio-from-video compatibility and parent/source relations; central commitValidated preserves history on rejection; HTML identifier attributes escaped.",
+      "regression_test_paths": [
+        "frontend/tests/editor-state.test.mjs",
+        "frontend/tests/browser/editor.spec.js",
+        "frontend/tests/fixtures/editor-validation-cases.json"
+      ],
+      "actual_test_result": "55 frontend/client Node tests passed, 0 failed/skipped. Exact 44256b0: 13 actual Edge browser tests passed in 1.0m, 0 failed/skipped. Earlier exact b8f6294 browser run: 13 passed in 45.9s.",
+      "commit_sha": "44256b0dc87343de7e760ce20c7e0c92462cd28e",
+      "remaining_limitation": "Frontend boundary verified; Backend mirror/integration and native compositor remain separate requirements. No full G7 readiness claim."
     },
     {
       "id": "FE-033",
@@ -2578,6 +2608,20 @@
         "Python 3.11.15 / FFmpeg 9.1 Windows venv. python -m pytest rendering/tests/test_recovery.py -q: 38 passed in 9.39s; failed=0 skipped=0 deselected=0. Before: 2 failed / 1 passed / 35 deselected in exact-frame mock cases.",
         "Actual fractional/frame/audio recovery renders remain valid. Synthetic metadata is explicit and not evidence of a live model or an incorrectly accepted final Core candidate. Zero provider calls/uploads/spend/reserved/unresolved exposure.",
         "Next frontend package tightens existing editor graph invariants, compatible asset kinds and centralized validated commits. Backend mirror remains A-owned; B will publish shared conformance fixtures and exact constraints without editing backend/editor_schema.py."
+      ]
+    },
+    {
+      "package": "Preserved frontend validation and conformance contract",
+      "tested_sha": "44256b0dc87343de7e760ce20c7e0c92462cd28e",
+      "result": "PARTIAL",
+      "evidence": [
+        "Baseline d289f409fdaa29070c1111332faaa74e0c6c6988; dependency A 600d5561107ace439e43338ea26bc13865b4dc7c. Implementations b8f6294fd7c12175c723620a6db0843092d5229c and 44256b0dc87343de7e760ce20c7e0c92462cd28e.",
+        "Changed frontend/src/{editor-state,editor}.js, existing Node/browser tests and frontend/tests/fixtures/editor-validation-cases.json. Contract frontend/EDITOR_VALIDATION_CONTRACT.md is published for A backend/editor_schema.py mirror; no A-owned code edited.",
+        "Node 24.18: node --test frontend/tests/editor-state.test.mjs frontend/tests/editor-scene.test.mjs frontend/tests/contracts.test.mjs backend/tests/client.test.mjs: 55 passed, failed=0 skipped=0 cancelled=0.",
+        "Exact 44256b0 in isolated K verification worktree: npm --prefix frontend run test:browser, CI=1 TEST_PORT=4187 PYTHON=<3.11 venv> Edge executable. 13 passed in 1.0m, failed=0 skipped=0. Existing screenshots in verification worktree preserved; not committed.",
+        "A prior final browser rerun was not executed because automatic approval review hit a usage limit. The current execution cycle successfully reviewed and ran that exact verification; no bypass or result fabrication.",
+        "FE-016/018/032 VERIFIED at frontend boundary; FE-014/015 PARTIAL for full mask evidence and server parity. No complete product/Backend acceptance or native export claim. No paid requests/uploads.",
+        "Next: consume exact stable integration 5ac2da81992d779d6aedd462c46f76a379640f3c; reuse CR-002/011/012 and REN-NEW-001 assistance, then B1 creative realization. Native editor compositor deferred per current cycle scope."
       ]
     }
   ],

@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: LIMITATION=1, OPEN=57, PARTIAL=15, VERIFIED=37.
+Status totals: LIMITATION=1, OPEN=52, PARTIAL=17, VERIFIED=40.
 
 ## Checkpoints
 
@@ -224,6 +224,17 @@ Tested source SHA: `718dfae10c743e99ff34fcb4aba832a7feee5668`. Result: **PARTIAL
 - Actual fractional/frame/audio recovery renders remain valid. Synthetic metadata is explicit and not evidence of a live model or an incorrectly accepted final Core candidate. Zero provider calls/uploads/spend/reserved/unresolved exposure.
 - Next frontend package tightens existing editor graph invariants, compatible asset kinds and centralized validated commits. Backend mirror remains A-owned; B will publish shared conformance fixtures and exact constraints without editing backend/editor_schema.py.
 
+### Preserved frontend validation and conformance contract
+
+Tested source SHA: `44256b0dc87343de7e760ce20c7e0c92462cd28e`. Result: **PARTIAL**.
+- Baseline d289f409fdaa29070c1111332faaa74e0c6c6988; dependency A 600d5561107ace439e43338ea26bc13865b4dc7c. Implementations b8f6294fd7c12175c723620a6db0843092d5229c and 44256b0dc87343de7e760ce20c7e0c92462cd28e.
+- Changed frontend/src/{editor-state,editor}.js, existing Node/browser tests and frontend/tests/fixtures/editor-validation-cases.json. Contract frontend/EDITOR_VALIDATION_CONTRACT.md is published for A backend/editor_schema.py mirror; no A-owned code edited.
+- Node 24.18: node --test frontend/tests/editor-state.test.mjs frontend/tests/editor-scene.test.mjs frontend/tests/contracts.test.mjs backend/tests/client.test.mjs: 55 passed, failed=0 skipped=0 cancelled=0.
+- Exact 44256b0 in isolated K verification worktree: npm --prefix frontend run test:browser, CI=1 TEST_PORT=4187 PYTHON=<3.11 venv> Edge executable. 13 passed in 1.0m, failed=0 skipped=0. Existing screenshots in verification worktree preserved; not committed.
+- A prior final browser rerun was not executed because automatic approval review hit a usage limit. The current execution cycle successfully reviewed and ran that exact verification; no bypass or result fabrication.
+- FE-016/018/032 VERIFIED at frontend boundary; FE-014/015 PARTIAL for full mask evidence and server parity. No complete product/Backend acceptance or native export claim. No paid requests/uploads.
+- Next: consume exact stable integration 5ac2da81992d779d6aedd462c46f76a379640f3c; reuse CR-002/011/012 and REN-NEW-001 assistance, then B1 creative realization. Native editor compositor deferred per current cycle scope.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -293,11 +304,11 @@ Tested source SHA: `718dfae10c743e99ff34fcb4aba832a7feee5668`. Result: **PARTIAL
 | FE-011 | VERIFIED | `frontend/src/contracts.js:97` | Canonical Backend graph integration awaits Agent A W6. |
 | FE-012 | OPEN | `frontend/src/contracts.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-013 | VERIFIED | `frontend/src/contracts.js:13` | Legacy reports without explicit report IDs use candidate identity; revisions require new report IDs. |
-| FE-014 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-015 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-016 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-014 | PARTIAL | `frontend/src/editor-state.js:21` | PARTIAL: complete stale-mask source-hash/coverage checks and A-owned Backend schema mirror remain outstanding. |
+| FE-015 | PARTIAL | `frontend/src/editor-state.js:21` | PARTIAL: frontend validation and conformance fixtures published; Backend mirror is Agent A-owned and not yet consumed. |
+| FE-016 | VERIFIED | `frontend/src/editor-state.js:21` | Frontend boundary verified; Backend mirror/integration and native compositor remain separate requirements. No full G7 readiness claim. |
 | FE-017 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-018 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-018 | VERIFIED | `frontend/src/editor-state.js:21` | Frontend boundary verified; Backend mirror/integration and native compositor remain separate requirements. No full G7 readiness claim. |
 | FE-019 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-020 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-021 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
@@ -311,7 +322,7 @@ Tested source SHA: `718dfae10c743e99ff34fcb4aba832a7feee5668`. Result: **PARTIAL
 | FE-029 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-030 | VERIFIED | `frontend/src/editor-scene.js:83` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
 | FE-031 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-032 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-032 | VERIFIED | `frontend/src/editor.js:18` | Frontend boundary verified; Backend mirror/integration and native compositor remain separate requirements. No full G7 readiness claim. |
 | FE-033 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-034 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
 | FE-035 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
@@ -761,6 +772,46 @@ Current source: `frontend/src/contracts.js:13`. Implementation commit: `f60a0e72
 - Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
 - Remaining: Legacy reports without explicit report IDs use candidate identity; revisions require new report IDs.
 
+### FE-014 — PARTIAL
+
+Current source: `frontend/src/editor-state.js:21`. Implementation commit: `44256b0dc87343de7e760ce20c7e0c92462cd28e`.
+- Reproduction: At d289f40 eleven graph conformance cases failed: missing transform fields/IDs, malformed IDs, nonboolean flags, incompatible kind, oversized transform, absent source audio and orphan mask were accepted.
+- Root cause: Partial object-value checks did not require typed fields or source-kind/parent invariants; not every history commit validated; raw identifiers were interpolated into HTML attributes.
+- Implementation: Strict existing-graph validation, safe integer/source interval bounds, explicit audio-from-video compatibility and parent/source relations; central commitValidated preserves history on rejection; HTML identifier attributes escaped.
+- Regression: `frontend/tests/editor-state.test.mjs`, `frontend/tests/browser/editor.spec.js`, `frontend/tests/fixtures/editor-validation-cases.json`
+- Actual result: 55 frontend/client Node tests passed, 0 failed/skipped. Exact 44256b0: 13 actual Edge browser tests passed in 1.0m, 0 failed/skipped. Earlier exact b8f6294 browser run: 13 passed in 45.9s.
+- Remaining: PARTIAL: complete stale-mask source-hash/coverage checks and A-owned Backend schema mirror remain outstanding.
+
+### FE-015 — PARTIAL
+
+Current source: `frontend/src/editor-state.js:21`. Implementation commit: `44256b0dc87343de7e760ce20c7e0c92462cd28e`.
+- Reproduction: At d289f40 eleven graph conformance cases failed: missing transform fields/IDs, malformed IDs, nonboolean flags, incompatible kind, oversized transform, absent source audio and orphan mask were accepted.
+- Root cause: Partial object-value checks did not require typed fields or source-kind/parent invariants; not every history commit validated; raw identifiers were interpolated into HTML attributes.
+- Implementation: Strict existing-graph validation, safe integer/source interval bounds, explicit audio-from-video compatibility and parent/source relations; central commitValidated preserves history on rejection; HTML identifier attributes escaped.
+- Regression: `frontend/tests/editor-state.test.mjs`, `frontend/tests/browser/editor.spec.js`, `frontend/tests/fixtures/editor-validation-cases.json`
+- Actual result: 55 frontend/client Node tests passed, 0 failed/skipped. Exact 44256b0: 13 actual Edge browser tests passed in 1.0m, 0 failed/skipped. Earlier exact b8f6294 browser run: 13 passed in 45.9s.
+- Remaining: PARTIAL: frontend validation and conformance fixtures published; Backend mirror is Agent A-owned and not yet consumed.
+
+### FE-016 — VERIFIED
+
+Current source: `frontend/src/editor-state.js:21`. Implementation commit: `44256b0dc87343de7e760ce20c7e0c92462cd28e`.
+- Reproduction: At d289f40 eleven graph conformance cases failed: missing transform fields/IDs, malformed IDs, nonboolean flags, incompatible kind, oversized transform, absent source audio and orphan mask were accepted.
+- Root cause: Partial object-value checks did not require typed fields or source-kind/parent invariants; not every history commit validated; raw identifiers were interpolated into HTML attributes.
+- Implementation: Strict existing-graph validation, safe integer/source interval bounds, explicit audio-from-video compatibility and parent/source relations; central commitValidated preserves history on rejection; HTML identifier attributes escaped.
+- Regression: `frontend/tests/editor-state.test.mjs`, `frontend/tests/browser/editor.spec.js`, `frontend/tests/fixtures/editor-validation-cases.json`
+- Actual result: 55 frontend/client Node tests passed, 0 failed/skipped. Exact 44256b0: 13 actual Edge browser tests passed in 1.0m, 0 failed/skipped. Earlier exact b8f6294 browser run: 13 passed in 45.9s.
+- Remaining: Frontend boundary verified; Backend mirror/integration and native compositor remain separate requirements. No full G7 readiness claim.
+
+### FE-018 — VERIFIED
+
+Current source: `frontend/src/editor-state.js:21`. Implementation commit: `44256b0dc87343de7e760ce20c7e0c92462cd28e`.
+- Reproduction: At d289f40 eleven graph conformance cases failed: missing transform fields/IDs, malformed IDs, nonboolean flags, incompatible kind, oversized transform, absent source audio and orphan mask were accepted.
+- Root cause: Partial object-value checks did not require typed fields or source-kind/parent invariants; not every history commit validated; raw identifiers were interpolated into HTML attributes.
+- Implementation: Strict existing-graph validation, safe integer/source interval bounds, explicit audio-from-video compatibility and parent/source relations; central commitValidated preserves history on rejection; HTML identifier attributes escaped.
+- Regression: `frontend/tests/editor-state.test.mjs`, `frontend/tests/browser/editor.spec.js`, `frontend/tests/fixtures/editor-validation-cases.json`
+- Actual result: 55 frontend/client Node tests passed, 0 failed/skipped. Exact 44256b0: 13 actual Edge browser tests passed in 1.0m, 0 failed/skipped. Earlier exact b8f6294 browser run: 13 passed in 45.9s.
+- Remaining: Frontend boundary verified; Backend mirror/integration and native compositor remain separate requirements. No full G7 readiness claim.
+
 ### FE-024 — VERIFIED
 
 Current source: `frontend/src/editor-scene.js:101`. Implementation commit: `adac972e52e511a492fdf34f3d624ebd801c8e7e`.
@@ -790,6 +841,16 @@ Current source: `frontend/src/editor-scene.js:83`. Implementation commit: `adac9
 - Regression: `frontend/tests/editor-scene.test.mjs`, `frontend/tests/browser/editor.spec.js`
 - Actual result: 40 Node client/editor tests passed; exact adac972 browser suite 10 passed in 34.7s.
 - Remaining: Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008.
+
+### FE-032 — VERIFIED
+
+Current source: `frontend/src/editor.js:18`. Implementation commit: `44256b0dc87343de7e760ce20c7e0c92462cd28e`.
+- Reproduction: At d289f40 eleven graph conformance cases failed: missing transform fields/IDs, malformed IDs, nonboolean flags, incompatible kind, oversized transform, absent source audio and orphan mask were accepted.
+- Root cause: Partial object-value checks did not require typed fields or source-kind/parent invariants; not every history commit validated; raw identifiers were interpolated into HTML attributes.
+- Implementation: Strict existing-graph validation, safe integer/source interval bounds, explicit audio-from-video compatibility and parent/source relations; central commitValidated preserves history on rejection; HTML identifier attributes escaped.
+- Regression: `frontend/tests/editor-state.test.mjs`, `frontend/tests/browser/editor.spec.js`, `frontend/tests/fixtures/editor-validation-cases.json`
+- Actual result: 55 frontend/client Node tests passed, 0 failed/skipped. Exact 44256b0: 13 actual Edge browser tests passed in 1.0m, 0 failed/skipped. Earlier exact b8f6294 browser run: 13 passed in 45.9s.
+- Remaining: Frontend boundary verified; Backend mirror/integration and native compositor remain separate requirements. No full G7 readiness claim.
 
 ### FE-039 — PARTIAL
 
