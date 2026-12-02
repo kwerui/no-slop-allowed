@@ -65,7 +65,10 @@ def _parse(raw):
 def fallback_concept(direction):
     """Factual card fallback; never disguise generic generation as original art direction."""
     identity=direction['advertised_identity']; facts=direction['facts']
-    body=[f for f in facts if f['text']!=identity]; first=body[0] if body else facts[0]
+    message=direction['central_message']['value']
+    body=[f for f in facts if f['text']!=identity]
+    matching=[f for f in body if message in f['text']]
+    first=min(matching or body or facts,key=lambda f:(len(f['text']),f['id']))
     phrase=first['text'].split('. ')[0]
     if len(phrase)>105: phrase=phrase[:105].rsplit(' ',1)[0]
     copy=[identity,phrase,'From the supplied brief','\n'.join(direction['mandatory_copy'])]

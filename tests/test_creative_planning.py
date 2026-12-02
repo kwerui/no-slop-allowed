@@ -29,6 +29,43 @@ def test_supplied_facts_have_exact_spans_and_assumptions(inputs):
     assert d['desired_emotion']['status']=='CREATIVE_ASSUMPTION'
 
 
+def test_cr_016_fact_ids_survive_approved_source_order_changes(inputs):
+    from creative.research import source_text_hash
+    brief,_,_=inputs
+    sources=[{'id':key,'text':text,'sha256':source_text_hash(text),'approval':'approved'}
+        for key,text in [('a','An approved first source.'),('b','A second approved source.')]]
+    a=ground_brief(brief,approved_sources=sources);b=ground_brief(brief,approved_sources=list(reversed(sources)))
+    index=lambda d:{(f['source_id'],f['text']):f['id'] for f in d['facts']}
+    assert index(a)==index(b)
+
+
+def test_cr_016_fact_ids_are_brief_scoped_and_content_stable(inputs):
+    from core.schemas import Brief
+    brief,d,_=inputs
+    revised=brief.model_copy(update={'text':brief.text+'\nA separately supplied final sentence.'})
+    extended=ground_brief(revised)
+    index=lambda direction:{(f['source_id'],f['text']):f['id'] for f in direction['facts']}
+    assert all(index(extended)[key]==value for key,value in index(d).items())
+    other=Brief(brief_id='different-campaign',path=brief.path,title=brief.title,text=brief.text)
+    assert set(index(d).values()).isdisjoint(index(ground_brief(other)).values())
+
+
+def test_cr_016_event_fixture_uses_fact_identity_instead_of_array_position(inputs):
+    from creative.planning_examples import event_competition
+    brief,d,_=inputs;d['facts']=[d['facts'][-1],*d['facts'][:-1]]
+    response=event_competition(d)
+    assert validate_concept(response['concepts'][0],d)['state']=='PASS'
+
+
+def test_source_fact_ledger_cannot_override_its_original_span(inputs):
+    from creative.research import source_text_hash
+    brief,_,_=inputs;text='A separately approved contextual note.'
+    d=ground_brief(brief,approved_sources=[{'id':'context','text':text,
+        'sha256':source_text_hash(text),'approval':'approved'}]);c=fallback_concept(d)
+    next(f for f in d['facts'] if f['source_id']=='context')['text']='Text never supplied in that source.'
+    assert validate_concept(c,d)['state']=='FAIL'
+
+
 def test_w2_fallback_declares_intentional_silence_and_required_fact_coverage(inputs):
     brief,_,_=inputs
     p=template_plan(brief,seed=1)

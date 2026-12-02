@@ -48,24 +48,30 @@ def ground_brief(brief, *, references=(), approved_sources=(), duration_s=None, 
         from .research import approved_source_text
         sources.append({**source,'text':approved_source_text(source)})
     facts = []
+    def append_fact(source,value,start):
+        # Logical identity survives unrelated edits/order changes; exact source version
+        # and character range remain separate evidence, never inferred approval.
+        payload=json.dumps([brief.brief_id,source['id'],value],ensure_ascii=False,separators=(',',':'))
+        fid='fact_'+hashlib.sha256(payload.encode('utf-8')).hexdigest()[:32]
+        if any(f['id']==fid for f in facts):return
+        facts.append({'id':fid,'text':value,'source_id':source['id'],'source_sha256':source['sha256'],
+            'start':start,'end':start+len(value),'status':'SUPPLIED'})
     for source in sources:
         for match in re.finditer(r'[^\n]+', source['text']):
             value = match.group().strip().lstrip('# ').strip()
             if not value or value.startswith('URL:'):
                 continue
             start = source['text'].find(value, match.start(), match.end())
-            facts.append({'id': f'f{len(facts)+1}', 'text': value, 'source_id': source['id'],
-                          'start': start, 'end': start+len(value), 'status': 'SUPPLIED'})
+            append_fact(source,value,start)
     if brief.title not in brief.text:
         raise ValueError('Brief title must occur in supplied text')
     mandatory = [brief.title, *dict.fromkeys(MONEY.findall(brief.text))]
     for match in MONEY.finditer(brief.text):
-        facts.append({'id':f'f{len(facts)+1}','text':match.group(),'source_id':'brief',
-                      'start':match.start(),'end':match.end(),'status':'SUPPLIED'})
+        append_fact(sources[0],match.group(),match.start())
     for match in re.finditer(r'^(?:Mandatory text|Required text|Mandatory branding|Must include):\s*(.+)$',brief.text,re.M|re.I):
         value=match.group(1).strip();start=brief.text.index(value,match.start(1))
         mandatory.append(value)
-        facts.append({'id':f'f{len(facts)+1}','text':value,'source_id':'brief','start':start,'end':start+len(value),'status':'SUPPLIED'})
+        append_fact(sources[0],value,start)
     mandatory=list(dict.fromkeys(mandatory))
     body = [f for f in facts if f['text'] != brief.title]
     def field(names, fallback, status):
@@ -122,6 +128,16 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
     if not isinstance(concept,dict):raise ValueError('Concept must be a structured object')
     issues = []
     def add(code, message, state='FAIL', sid=None): issues.append(_issue(code,message,state,sid))
+    source_records={s['id']:s for s in direction['sources']}
+    if len(source_records)!=len(direction['sources']) or len({f['id'] for f in direction['facts']})!=len(direction['facts']):
+        add('FACT_PROVENANCE','Duplicate fact/source identity')
+    for fact in direction['facts']:
+        source=source_records.get(fact.get('source_id'));start= fact.get('start');end=fact.get('end')
+        if (not source or not isinstance(source.get('text'),str) or type(start) is not int or type(end) is not int or
+            not 0<=start<end<=len(source['text']) or source['text'][start:end]!=fact.get('text') or
+            hashlib.sha256(source['text'].encode('utf-8')).hexdigest()!=source.get('sha256') or
+            fact.get('source_sha256',source.get('sha256'))!=source.get('sha256')):
+            add('FACT_PROVENANCE','Fact text/span/version does not match the supplied source')
     if concept.get('advertised_identity') != direction['advertised_identity']:
         add('IDENTITY', 'Concept advertises a different entity')
     for key in ('name','central_idea','narrative_device','story_logic','message','emotional_intent'):
@@ -325,7 +341,8 @@ def to_plan(brief, concept, direction, selection, seed, *, capabilities=None, pu
                 objective=direction['campaign_objective']['value'],objective_inferred=direction['campaign_objective']['status']=='INFERRED',
                 audience_inferred=direction['audience']['status']=='INFERRED',planner='agent-b:bounded-preproduction',
                 facts=[BriefFact(fact_id=f['id'],value=f['text'],source_id=f"{f['source_id']}:{brief.brief_id}#chars={f['start']}:{f['end']}",
-                                 inferred=False,required=f['text'] in direction['mandatory_copy']) for f in direction['facts']],
+                                 inferred=False,required=f['text'] in direction['mandatory_copy'],
+                                 **({'source_sha256':f['source_sha256']} if 'source_sha256' in f else {})) for f in direction['facts']],
                 references=[ReferenceAsset(reference_id=r['id'],uri=r.get('path',r.get('uri','')),sha256=r.get('sha256'),
                                            kind=r.get('kind','other'),provenance=r.get('provenance','supplied'),
                                            approved=r.get('approval')=='approved' and 'production' in r.get('allowed_uses',[]),

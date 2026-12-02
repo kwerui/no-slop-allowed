@@ -23,7 +23,8 @@ def event_competition(direction):
               'State the stakes exactly','Identify the event without a synthetic interface']
     for shot,description,purpose in zip(graphic['shots'],descriptions,purposes):
         shot.update(keyframe=description,narrative_purpose=purpose,composition='A clear single visual focus and reserved type area')
-    graphic['shots'][1]['overlays']=[{'text':'36 Labs and fal','role':'factual','fact_id':direction['facts'][1]['id']}]
+    organizer=next(f for f in direction['facts'] if '36 Labs and fal' in f['text'])
+    graphic['shots'][1]['overlays']=[{'text':'36 Labs and fal','role':'factual','fact_id':organizer['id']}]
     graphic['shots'][2]['overlays']=[{'text':'$4,000','role':'factual','fact_id':next(f['id'] for f in direction['facts'] if f['text']=='$4,000')}]
     graphic['shots'][3]['overlays']=[{'text':direction['advertised_identity'],'role':'brand'}]
     graphic['assessment'].update(brand_specificity=4,message_clarity=4,technical_feasibility=5,visual_storytelling=4,emotional_potential=3,originality=3)
