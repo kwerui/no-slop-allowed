@@ -1,0 +1,114 @@
+"""Deterministic provider-specific compiler (HAPE-008/009/010). No network, no paid work, no truncation.
+
+Order (spec §8): validate version + verification binding, resolve profile, select components, build text in a
+documented order, choose control modes and permitted parameters, check length, validate the final argument shape
+with the pinned schema (creative.provider_schema.validate_arguments), check no preserved atom was lost, fingerprint.
+Reference/anchor URLs are added later by production after transfer authorization; they never enter this record.
+"""
+from __future__ import annotations
+
+from core.lineage import canonical_hash
+from core.schemas import Plan, Shot
+
+from creative.provider_schema import validate_arguments
+
+from .profiles import ModelProfile
+from .schemas import CompiledPrompt, IntentVerification, PromptVersion
+
+COMPILER_VERSION = "hape-compile/1"
+T2V_ORDER = ("subject", "materials", "environment", "composition", "lighting", "camera", "motion", "style", "palette",
+             "continuity")
+I2V_ORDER = ("motion", "camera", "continuity", "subject", "lighting", "environment", "style", "palette", "composition")
+ANCHOR_PLACEHOLDER = "https://anchor.invalid/placeholder.png"     # schema-shape check only; never stored
+
+
+class CompileBlocked(ValueError):
+    pass
+
+
+def _sentences(version: PromptVersion, order: tuple[str, ...]) -> list[str]:
+    out = []
+    comps = {c.name: c for c in version.global_components}
+    comps.update({c.name: c for c in version.components})          # local overrides global of same name
+    for name in order:
+        c = comps.get(name)
+        if c is None:
+            continue
+        out.append(c.text.strip().rstrip("."))
+        if name == "motion":
+            for seg in sorted(version.temporal_segments, key=lambda s: (s.start_s, s.end_s)):
+                out.append(f"{seg.event.strip().rstrip('.')}" + (f", ending with {seg.end_state.strip()}"
+                                                                 if seg.end_state else ""))
+    out += [s.relation.strip().rstrip(".") for s in version.spatial_constraints]
+    out += [c.strip().rstrip(".") for c in version.constraints]
+    seen, uniq = set(), []
+    for s in out:
+        if s and s.lower() not in seen:
+            seen.add(s.lower())
+            uniq.append(s)
+    return uniq
+
+
+def _duration(profile: ModelProfile, shot: Shot) -> dict:
+    if profile.stage != "motion" or not profile.duration_type:
+        return {}
+    if profile.duration_type == "string":
+        value = f"{shot.duration_s:g}"
+        if value not in profile.durations:
+            raise CompileBlocked(f"shot duration {shot.duration_s}s is not a supported value {profile.durations}; "
+                                 "changing shot structure needs planning authorization")
+        return {"duration": value}
+    lo, hi = profile.duration_range
+    if not lo <= shot.duration_s <= hi:
+        raise CompileBlocked(f"shot duration {shot.duration_s}s outside the documented range {lo}..{hi}")
+    return {"duration": float(shot.duration_s)}
+
+
+def compile_prompt(*, version: PromptVersion, verification: IntentVerification, plan: Plan, shot: Shot, stage: str,
+                   profile: ModelProfile, anchor_sha256: str | None = None) -> CompiledPrompt:
+    if verification.prompt_hash != version.content_hash() or verification.intent_sha256 != version.intent_sha256:
+        raise CompileBlocked("verification is not bound to this prompt version")
+    if verification.state != "PASS":
+        raise CompileBlocked(f"intent verification is {verification.state}; mandatory requirements not established")
+    if not (version.stage == stage == profile.stage) or version.shot_id != shot.shot_id or \
+            version.plan_sha256 != canonical_hash(plan):
+        raise CompileBlocked("version, stage, profile and shot do not match")
+    schema_sha = profile.schema_sha256()
+    if schema_sha is None:
+        raise CompileBlocked(f"no pinned schema for {profile.endpoint}")
+    if profile.conditioning == "image" and not anchor_sha256 and stage == "motion":
+        raise CompileBlocked("image-conditioned motion needs the approved anchor's sha256")
+    order = I2V_ORDER if (profile.conditioning == "image" and stage == "motion") else T2V_ORDER
+    text = ". ".join(_sentences(version, order)) + "."
+    if profile.max_prompt_chars is not None and len(text) > profile.max_prompt_chars:
+        raise CompileBlocked(f"compiled prompt {len(text)} chars exceeds documented limit {profile.max_prompt_chars};"
+                             " no silent truncation")
+    # no preserved requirement may be lost by assembly (e.g. subject dropped for I2V)
+    lost = [v.atom_id for v in verification.verdicts if v.verdict == "PRESERVED" and v.mechanism == "prompt"
+            and v.evidence and v.evidence.strip().rstrip(".") not in text]
+    if lost:
+        raise CompileBlocked(f"compilation would drop preserved requirements: {lost}")
+    params = {**profile.fixed, **profile.expansion_off, **_duration(profile, shot)}
+    probe = {**params, "prompt": text}
+    if profile.conditioning == "image":
+        probe["image_urls" if profile.endpoint.endswith("/edit") else "image_url"] = (
+            [ANCHOR_PLACEHOLDER] if profile.endpoint.endswith("/edit") else ANCHOR_PLACEHOLDER)
+    try:
+        validate_arguments(profile.endpoint, probe)
+    except (ValueError, KeyError, TypeError) as e:
+        raise CompileBlocked(f"compiled request does not match the pinned schema: {e}") from e
+    temporal = "soft" if version.temporal_segments else "unsupported"
+    spatial = "soft" if version.spatial_constraints else "unsupported"
+    limitations = list(profile.limitations)
+    if version.temporal_segments:
+        limitations.append("temporal segments compiled as ordered prose; no frame-level control")
+    if version.spatial_constraints:
+        limitations.append("spatial constraints compiled as prose; no mask/region control")
+    body = {"endpoint": profile.endpoint, "parameters": params, "prompt_text": text, "profile": profile.sha256(),
+            "schema": schema_sha, "source": version.content_hash(), "compiler": COMPILER_VERSION,
+            "anchor": anchor_sha256}
+    return CompiledPrompt(prompt_text=text, parameters=params, endpoint=profile.endpoint, profile_id=profile.profile_id,
+                          profile_sha256=profile.sha256(), schema_sha256=schema_sha,
+                          source_prompt_hash=version.content_hash(), verification_hash=verification.content_hash(),
+                          stage=stage, temporal_mode=temporal, spatial_mode=spatial, limitations=limitations,
+                          fingerprint=canonical_hash(body))

@@ -1,0 +1,10 @@
+{
+ "schema": "unflat.hape-checkpoints/1",
+ "branch": "damir/unflat-hape-intelligence",
+ "base": "b712cff",
+ "note": "Full suites run on detached immutable worktrees: pytest tests rendering/tests backend/tests + node --test backend/tests/client.test.mjs. Offline only; no paid inference, uploads or remote GPU. Not production-ready or live-ready.",
+ "checkpoints": [
+  {"sha": "45aae08", "scope": "H1/H2 foundation", "python": {"passed": 863, "skipped": 5, "failed": 0}, "node": {"passed": 9, "failed": 0}},
+  {"sha": "77333473df6b5f16e68252f6be0f7ed93ecdecac", "scope": "H3-H6 offline + upstream reuse (Wan2.2/LTX-Video verbatim extracts, VPO dominance)", "python": {"passed": 884, "skipped": 5, "failed": 0}, "node": {"passed": 9, "failed": 0}, "hape_tests": 89}
+ ]
+}
