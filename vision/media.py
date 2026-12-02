@@ -166,12 +166,57 @@ def probe_media(path: str | Path, kind: Literal["image", "video"] | None = None)
     )
 
 
+SPIKE_FACTOR = 3.0      # a frame change > 3x the clip's median change is suspicious (heuristic, uncalibrated)
+SPIKE_MIN_MAD = 4.0     # ... and at least this mean-abs luma step at 64x36
+MAX_SPIKES = 3          # bursts reserved for suspicious intervals (3 frames each)
+COVERAGE_GAP_S = 1.0    # longer stretches without a sampled frame are reported as unsampled
+
+
+def change_spikes(path: str, max_spikes: int = MAX_SPIKES) -> list[int]:
+    """VIS-016: frame indexes where the picture changes abruptly, from one cheap sequential pass over EVERY frame
+    (a short injected artefact is a spike in and out; a cut is a single step)."""
+    cap = cv2.VideoCapture(path)
+    if not cap.isOpened():
+        return []
+    mads, prev = [], None
+    try:
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
+            g = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (64, 36), interpolation=cv2.INTER_AREA)
+            g = g.astype(np.int16)
+            mads.append(float(np.abs(g - prev).mean()) if prev is not None else 0.0)
+            prev = g
+    finally:
+        cap.release()
+    if len(mads) < 3:
+        return []
+    med = float(np.median(mads[1:]))
+    cand = [i for i in range(1, len(mads)) if mads[i] > max(SPIKE_MIN_MAD, SPIKE_FACTOR * med)]
+    return sorted(sorted(cand, key=lambda i: -mads[i])[:max_spikes])
+
+
+def sampling_coverage(indices: list[int], fps: float, frame_count: int) -> dict:
+    fps = fps if fps > 0 else 24.0
+    end = max(0.0, (frame_count - 1) / fps)
+    edges = [0.0, *sorted(i / fps for i in indices), end]
+    gaps = [(a, b) for a, b in zip(edges, edges[1:]) if b - a > COVERAGE_GAP_S]
+    return {"max_gap_s": round(max((b - a for a, b in zip(edges, edges[1:])), default=end), 3),
+            "unsampled_intervals_s": [[round(a, 3), round(b, 3)] for a, b in gaps],
+            "complete": not gaps}
+
+
 def sample_media_frames(
     media_info: MediaInfo,
     max_frames: int = 24,
     analysis_max_dim: int = 640,
+    report: dict | None = None,
+    adaptive: bool = True,
 ) -> tuple[np.ndarray, list[float], list[int], float]:
-    """Decode up to ``max_frames`` uniformly spaced RGB frames resized for fast analysis.
+    """Decode up to ``max_frames`` RGB frames resized for fast analysis: contiguous 3-frame bursts at evenly
+    spaced anchors plus (VIS-016, ``adaptive``) bursts around abrupt changes found by a cheap full pass.
+    ``report`` (optional dict) receives the suspicious frames and the sampling coverage.
 
     Returns ``(frames_rgb [T,H,W,3] uint8, timestamps_s, source_frame_indices, scale_factor)``.
     """
@@ -195,15 +240,21 @@ def sample_media_frames(
 
     try:
         total = max(1, media_info.frame_count)
+        spikes: list[int] = []
         if total <= max_frames:
             target_indices = set(range(total))
         else:
             # Sample contiguous 3-frame micro-bursts across evenly spaced timeline anchors:
             # gives global timeline coverage AND true adjacent (f, f+1, f+2) pairs for optical flow!
             burst_len = 3 if max_frames >= 9 else 1
-            n_anchors = max(1, max_frames // burst_len)
-            anchors = np.linspace(0, max(0, total - burst_len), num=n_anchors, dtype=int).tolist()
             target_indices = set()
+            if adaptive and max_frames >= 9:
+                # VIS-016: up to a third of the budget goes to bursts AROUND abrupt changes the anchors may miss
+                spikes = change_spikes(p, max_spikes=min(MAX_SPIKES, max_frames // 9))
+                for sp in spikes:
+                    target_indices |= {k for k in (sp - 1, sp, sp + 1) if 0 <= k < total}
+            n_anchors = max(1, (max_frames - len(target_indices)) // burst_len)
+            anchors = np.linspace(0, max(0, total - burst_len), num=n_anchors, dtype=int).tolist()
             for a in anchors:
                 for k in range(burst_len):
                     if a + k < total and len(target_indices) < max_frames:
@@ -237,7 +288,9 @@ def sample_media_frames(
 
         if not frames:
             raise ValueError(f"Decoded 0 frames from video: {p}")
-
+        if report is not None:
+            report.update(suspicious_frames=spikes, adaptive=bool(adaptive and total > max_frames),
+                          **sampling_coverage(indices, fps, total))
         return np.stack(frames, axis=0), timestamps, indices, scale
     finally:
         cap.release()

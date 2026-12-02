@@ -289,6 +289,9 @@ def _analyze_hough_perspective(frames_rgb: np.ndarray) -> tuple[float, float, fl
     return round(tilt_deg, 3), horiz_conf, round(vert_plumb, 3), round(vp_cons, 4)
 
 
+PARALLAX_LAYER_MIN_INLIERS = 0.6   # share of residual tracks one second homography explains (heuristic)
+
+
 def analyze_geometry_and_motion(
     frames_rgb: np.ndarray,
     timestamps_s: list[float],
@@ -323,6 +326,7 @@ def analyze_geometry_and_motion(
     reproj_medians: list[float] = []
     reproj_p90s: list[float] = []
     warp_scores: list[float] = []
+    layered_pairs = 0
     drop_ratios: list[float] = []
     frame_luma_diffs: list[float] = []
     jump_spikes = 0
@@ -438,7 +442,17 @@ def analyze_geometry_and_motion(
             # Non-rigid warp ('AI melting') check: high spatially incoherent residual dispersion
             # when overall displacement isn't just a single compact moving foreground object
             outliers = bg0[~inlier_mask]
+            second_layer = None
             if len(outliers) >= 12 and inlier_ratio < 0.55:
+                # VIS-012: do the outliers move as ONE second rigid layer? Then the residual is depth parallax or
+                # an independent rigid object, not non-rigid deformation (heuristic: PARALLAX_LAYER_MIN_INLIERS).
+                h2, m2 = cv2.findHomography(outliers, bg1[~inlier_mask], method=cv2.RANSAC,
+                                            ransacReprojThreshold=max(2.5, 0.005 * diag))
+                second_layer = float(np.mean(np.asarray(m2).reshape(-1))) if h2 is not None and m2 is not None else 0.0
+            if second_layer is not None and second_layer >= PARALLAX_LAYER_MIN_INLIERS:
+                layered_pairs += 1
+                warp_val = float(np.clip((1.0 - second_layer) * min(1.5, p90_res / 18.0), 0.0, 1.0))
+            elif len(outliers) >= 12 and inlier_ratio < 0.55:
                 # Spatial spread of outliers across image quadrants -> global non-rigid deformation
                 ox_std = float(np.std(outliers[:, 0]) / max(w, 1))
                 oy_std = float(np.std(outliers[:, 1]) / max(h, 1))
@@ -448,7 +462,29 @@ def analyze_geometry_and_motion(
                 warp_val = float(np.clip((med_res - 3.0) / 25.0, 0.0, 1.0))
             warp_scores.append(warp_val)
 
-            if warp_val > 0.48 and len(bg0) >= 30:
+            if second_layer is not None and second_layer >= PARALLAX_LAYER_MIN_INLIERS and len(bg0) >= 30:
+                violations.append(
+                    ConstraintViolation(
+                        type="parallax_or_independent_rigid_motion",
+                        frame_range=(frame_indices[t - 1], frame_indices[t]),
+                        timestamps_s=(timestamps_s[t - 1], timestamps_s[t]),
+                        severity=round(float(np.clip(1.0 - inlier_ratio, 0.0, 1.0)), 4),
+                        confidence=HierarchicalConfidence(model=0.5, support=round(min(1.0, len(bg0) / 120.0), 4),
+                                                          agreement=round(second_layer, 4), applicability=1.0,
+                                                          combined=round(0.5 * min(1.0, len(bg0) / 120.0)
+                                                                         * second_layer, 4)),
+                        physical_class="geometric",
+                        status="ambiguous_or_stylised",
+                        evidence={
+                            "median_reprojection_px": round(med_res, 2),
+                            "static_inlier_ratio": round(inlier_ratio, 3),
+                            "second_rigid_layer_inlier_ratio": round(second_layer, 3),
+                            "interpretation": "two rigid motions: depth parallax or an independent object",
+                        },
+                        recommended_correction="none",
+                    )
+                )
+            elif warp_val > 0.48 and len(bg0) >= 30:
                 c_mod = 0.85
                 c_sup = min(1.0, len(bg0) / 120.0)
                 c_agr = min(1.0, p90_res / 25.0)
@@ -540,18 +576,21 @@ def analyze_geometry_and_motion(
     c_model = 0.86
     c_support = 0.85 if t_len == 1 else min(1.0, max(0.15, mean_tracks / 80.0))
     c_applicability = max(0.15, 1.0 - specular_fraction * 1.5)
-    distinct_classes = {v.physical_class for v in violations if v.confidence.combined >= 0.35}
+    hard = [v for v in violations if v.status != "ambiguous_or_stylised"]
+    distinct_classes = {v.physical_class for v in hard if v.confidence.combined >= 0.35}
     c_agreement = 0.9 if len(distinct_classes) != 1 else 0.72
     combined_conf = round(c_model * c_support * c_agreement * c_applicability, 4)
 
     if specular_fraction > 0.42 or (t_len > 1 and (mean_tracks < 10 or mean_inliers is None)):
         status: PhysicalStatus = "abstain"          # VIS-014: no inlier data = no geometry verdict
-    elif len(distinct_classes) >= 2 and any(v.severity >= 0.65 for v in violations):
+    elif len(distinct_classes) >= 2 and any(v.severity >= 0.65 for v in hard):
         status = "likely_impossible"
     elif max_warp >= 0.72 and mean_tracks >= 50:
         status = "likely_impossible"
-    elif len(violations) >= 1:
+    elif len(hard) >= 1:
         status = "inconsistent" if intent.lighting_mood != "stylised" else "ambiguous_or_stylised"
+    elif violations:
+        status = "ambiguous_or_stylised"        # only parallax-like evidence: flagged, never a defect verdict
     else:
         status = "consistent_under_model"
 

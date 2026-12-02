@@ -567,6 +567,9 @@ class Preservation(Frozen):
     status: Literal["kept", "drifted", "lost"]
     evidence: str = ""
     mask_uri: str | None = None
+    # SEM-023: "exact_pixels" (bit-identical) or "codec_tolerance" (re-encoding noise only); None = legacy
+    scope: Literal["exact_pixels", "codec_tolerance"] | None = None
+    exact_pixels_kept: bool | None = None
 
 
 class SemanticReport(Frozen):

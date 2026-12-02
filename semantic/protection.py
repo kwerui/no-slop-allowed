@@ -21,6 +21,8 @@ class PreservationMetrics:
     changed_protected_pixels: int
     max_channel_delta: int
     mean_channel_delta: float
+    over_tolerance_pixels: int | None = None     # changed by more than the tolerance (SEM-023); None = not asked
+    tolerance: int | None = None
 
     def as_dict(self) -> dict[str, int | float]:
         return asdict(self)
@@ -47,9 +49,9 @@ def feather_outside_protection(mask: np.ndarray, pixels: int) -> np.ndarray:
 class PreservationAccumulator:
     """Incremental preservation metrics, one frame at a time (SEM-010: no whole video in memory)."""
 
-    def __init__(self, layers: Sequence[SemanticLayer]):
-        self.layers = layers
-        self.frames = self.protected = self.changed = self.max_delta = self.delta_sum = 0
+    def __init__(self, layers: Sequence[SemanticLayer], tolerance: int | None = None):
+        self.layers, self.tolerance = layers, tolerance
+        self.frames = self.protected = self.changed = self.max_delta = self.delta_sum = self.over = 0
 
     def add(self, index: int, original: np.ndarray, candidate: np.ndarray) -> None:
         if original.shape != candidate.shape:
@@ -60,20 +62,24 @@ class PreservationAccumulator:
         self.frames += 1
         self.protected += values.size
         self.changed += int(np.count_nonzero(values))
+        if self.tolerance is not None:
+            self.over += int(np.count_nonzero(values > self.tolerance))
         self.max_delta = max(self.max_delta, int(values.max(initial=0)))
         self.delta_sum += int(values.sum())
 
     def result(self) -> PreservationMetrics:
         return PreservationMetrics(self.protected, self.changed, self.max_delta,
-                                   self.delta_sum / self.protected if self.protected else 0.0)
+                                   self.delta_sum / self.protected if self.protected else 0.0,
+                                   self.over if self.tolerance is not None else None, self.tolerance)
 
 
 def preservation_metrics(
     originals: Sequence[np.ndarray], candidates: Sequence[np.ndarray], layers: Sequence[SemanticLayer],
+    tolerance: int | None = None,
 ) -> PreservationMetrics:
     if len(originals) != len(candidates):
         raise ValueError("original and candidate frame counts must match")
-    acc = PreservationAccumulator(layers)
+    acc = PreservationAccumulator(layers, tolerance)
     for index, (original, candidate) in enumerate(zip(originals, candidates)):
         acc.add(index, original, candidate)
     return acc.result()

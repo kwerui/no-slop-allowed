@@ -861,3 +861,84 @@ BE-030 stays BLOCKED, and `export` of a native graph keeps returning `frontend_e
 3. Decide the BE-030 export binding (above).
 4. Creative/rendering are unchanged by W6. B's `tests/test_creative_*` and `test_production_rendering`
    pass in the verified run.
+
+## 15. W8 Core/semantic/vision contracts (checkpoints A-W8a `beba64d`, A-W8b `91f54db`, A-W8c `e52d5dc`)
+
+New fields are additive and optional. No existing field changed meaning, except where a check now
+refuses to certify something it could not see. Those cases are marked **behaviour**.
+
+### Action and camera intervals (CORE-003/007/009) - consumed by B's `creative.production.select_interval`
+- A PASS of a motion-required check (`action`, `camera_move`) carries `observed.action_range_s = [start_s, end_s]`:
+  the localized complete action, excluding held frames. **Behaviour:** an action PASS that cannot be localized is
+  downgraded (NOT_VERIFIED). A PASS alone never certifies a trim.
+- `clip_checks.usable_intervals(..., action=check)` returns only intervals that contain the whole range.
+- `temporal_checks` reports `motion_state` / `motion_range`, combining camera and subject motion. Frozen pairs
+  no longer depress the residual median.
+- Verified against B's own `select_interval` @`0d4f428`: only `action_state == "PASS"` intervals that contain
+  the range are eligible.
+
+### Comparison and review (CORE-004/005/006)
+- `ComparisonResult.artistic_basis = {source, dimensions, compared, reason}`. Artistic order is used only when
+  every eligible candidate was scored by one source on shared dimensions (human review first). Otherwise the
+  input order is kept, with the reason.
+- `audiovisual_cohesion` is never requested from, or accepted from, a stills model. `audio_observation`
+  records measured soundtrack facts with `score: None`.
+- Blind review keeps one rating per (candidate, reviewer, dimension). Evidence records
+  `duplicate_ratings_replaced=N` and `unattributed_rows_ignored=N`.
+
+### Identity coverage (CORE-008)
+- Identity is checked on a <= 1.0 s grid plus appearance-change spikes. **Behaviour:** a PASS needs complete
+  coverage; otherwise NOT_VERIFIED, with "no checked frame" in the reason.
+
+### Immutability (CORE-031)
+- Every `Frozen` model holds `FrozenList`/`FrozenDict` all the way down. Mutating one raises `TypeError`
+  mentioning CORE-031. Use `core.schemas.thaw(x)` for a mutable copy. `model_copy(update=...)` freezes the
+  updated values.
+
+### Billable work and admission (CORE-002/011, AG-003)
+- `ProviderGateway` keeps a content-addressed upload cache for its own lifetime. A reused upload returns
+  `ProviderResult(status="succeeded", output={"url", "reused": True, "sha256"}, attempts=[])` and costs
+  nothing. Changed bytes are a new upload.
+- `core.pipeline.admit_round(action, left_s, op_time, measure_s, b) -> (admitted, need_s)`: operation-specific
+  admission with the export/verification reserve.
+- `agent.cli.run_briefs(briefs, setup, out, *, deadline)`: at most `max_concurrent_runs` briefs at once, with
+  one setup, gateway and ledger.
+
+### Bounded streaming (SEM-010/011, `core/procs.py`)
+- `BoundedWriter(args, *, timeout_s, deadline, operation)`: `write(bytes)`, `close(check=True)`, `abort()`,
+  and context-manager support. The process tree is killed and reaped on expiry.
+- `semantic.apply` streams frame by frame. `params.media_verification.streamed = True`.
+
+### Rendered shot boundaries (SEM-019, VIS-017, `core/rendered.py`)
+- `rendered_spans(candidate=None, *, timeline=None)` reads `params.render.reports.timeline`
+  (`video_track[*].{shot_id, timeline_in, duration_ticks}`, `fps`) and returns
+  `[{shot_id, start_s, end_s, start_frame, end_frame, fps, source: "rendered_timeline"}]`, or None.
+- `approximate_spans(plan, media_duration_s)` is the fallback: `source: "plan_scaled_approximation"`.
+- **B:** keep writing the timeline into `params.render.reports.timeline`. Evaluators localize against it.
+
+### Semantic evidence (SEM-017/018/021/022/023/026)
+- Multimodal analysis adds `sampling_coverage = {max_gap_s, unsampled_intervals_s, complete}`, plus
+  `detail_frames` and `evaluated_resolution`. Sample phases include `suspicious`, `suspicious-before` and
+  `suspicious-after`.
+- `TrackingObservation.tracking_confidence` may be **None** (no model score). New fields:
+  `geometric_consistency` and `appearance_consistency`. State `identity-risk` now also covers an appearance
+  swap and an unconfirmed reappearance. `vision_subject_regions` skips identity-risk frames and adds
+  `identity_confidence`.
+- `Preservation.scope` is `exact_pixels` or `codec_tolerance`, and `Preservation.exact_pixels_kept` is a bool
+  (None on legacy reports).
+- The synthetic demo report has `evidence_class: "synthetic_unit"` and `real_world_quality_evidence: false`.
+
+### Vision report (VIS-010/011/012/013/016/019)
+- `VisualReport.intent_by_shot = [{shot_id, camera_motion_intent, start_s, end_s, localization}]`.
+  **Behaviour:** `vision.apply` never stabilizes a clip in which any shot is handheld or dynamic.
+- `CinematographyIntent.framing_intent` is `any`, `symmetric` or `off_center`. Composition evidence is
+  labelled advisory.
+- A new constraint type, `parallax_or_independent_rigid_motion`, with status `ambiguous_or_stylised`. It is
+  excluded from defect verdicts. `physical_status` may now be `ambiguous_or_stylised` when this is the only
+  evidence.
+- `HierarchicalConfidence.calibration = "heuristic_uncalibrated"`, and `VisualCheck.confidence_basis =
+  "heuristic_uncalibrated"`. **No vision confidence is a calibrated probability.**
+- `MediaInfo.sampling` and `VisualReport.sampling_coverage` hold
+  `{suspicious_frames, adaptive, max_gap_s, unsampled_intervals_s, complete}`.
+- `python -m vision analyze <clip> --gate` exits 0 (pass), 3 (mandatory failure) or 4 (not verified).
+  Without `--gate` it keeps exiting 0.
