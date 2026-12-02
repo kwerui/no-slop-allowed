@@ -225,3 +225,99 @@ def test_ren_new_013_portable_batch_resolves_font_from_jobs_base(tmp_path,monkey
     assert result['status']=='rendered',result
     assert result['artifact']['frames']==12
     assert Path(result['settings']['typography']['font_file'])==(folder/'fonts/explicit.ttf').resolve()
+
+
+def test_ren_new_007_timed_sfx_and_ambience_are_compiled_instead_of_ignored():
+    board={'output':{'width':160,'height':90,'fps':'24/1'},'shots':[{'shot_id':'s1','duration_s':3}],
+        'audio':{'on_missing':'none','sfx':[{'asset_id':'vo','start_s':1.25,'source_in_s':.25,'duration_s':.5}],
+                 'ambience':[{'asset_id':'music','start_s':0,'duration_s':3,'gain_db':-20}]}}
+    timeline=compile_timeline(board,report(*BASE_ASSETS))
+    assert [t['role'] for t in timeline['audio']['tracks']]==['sfx','ambience']
+    effect=timeline['audio']['tracks'][0]
+    assert (effect['timeline_in'],effect['source_in_ticks'],effect['duration_ticks'])==(30,6,12)
+
+
+@pytest.mark.parametrize('changes',[{'start_s':-1},{'start_s':3},{'source_in_s':2},
+    {'duration_s':2},{'loop':'yes'},{'fade_in_s':2},{'start_seconds':1}])
+def test_ren_new_007_invalid_effect_intervals_never_pad_or_default_silently(changes):
+    from rendering.errors import CompileError
+    effect={'asset_id':'vo','start_s':1,'source_in_s':.25,'duration_s':.5,**changes}
+    with pytest.raises(CompileError):
+        compile_timeline({'shots':[{'shot_id':'s1','duration_s':3}],
+            'audio':{'on_missing':'none','sfx':[effect]}},report(*BASE_ASSETS))
+
+
+def test_ren_new_007_effects_do_not_create_voiceover_ducking_and_tracks_are_bounded():
+    from rendering.errors import CompileError
+    audio={'music':{'asset_id':'music'},'sfx':[{'asset_id':'vo','start_s':1,'duration_s':.5}]}
+    timeline=compile_timeline({'shots':[{'shot_id':'s1','duration_s':3}],'audio':audio},report(*BASE_ASSETS))
+    assert timeline['audio']['ducking'] is None
+    audio['sfx']*=17
+    with pytest.raises(CompileError) as error:
+        compile_timeline({'shots':[{'shot_id':'s1','duration_s':3}],'audio':audio},report(*BASE_ASSETS))
+    assert any('at most 16' in problem for problem in error.value.details)
+
+
+def test_ren_new_007_real_effect_onset_and_looped_ambience(tmp_path):
+    import json
+    from PIL import Image
+    from rendering import render_storyboard
+    from rendering.tools import run,require_tool
+    from rendering.tests.test_integration import band_levels,mean_db,WINDOW
+    from rendering.assets import sha256_file
+    image=tmp_path/'intentional-still.png';Image.new('RGB',(160,90),'#446642').save(image)
+    effect=tmp_path/'effect.wav';bed=tmp_path/'ambience.wav'
+    for path,frequency,duration in [(effect,1000,1),(bed,200,.5)]:
+        result=run([require_tool('ffmpeg'),'-nostdin','-v','error','-y','-f','lavfi','-i',
+            f'sine=frequency={frequency}:sample_rate=48000:duration={duration}',str(path)],timeout=10)
+        assert result.returncode==0
+    source_hashes={p.name:sha256_file(p) for p in (image,effect,bed)}
+    art=render_storyboard(storyboard={'output':{'width':160,'height':90,'fps':'24/1'},
+        'shots':[{'shot_id':'s','duration_s':3,'asset_id':'still'}],
+        'audio':{'on_missing':'none','sfx':[{'asset_id':'effect','start_s':1.25,'source_in_s':.25,
+            'duration_s':.5,'fade_in_s':.05,'fade_out_s':.05,'gain_db':-3}],
+            'ambience':[{'asset_id':'bed','start_s':0,'duration_s':3,'gain_db':-20,'loop':True}]}},
+        assets={'schema':'0.1','assets':[{'asset_id':key,'kind':kind,'uri':str(path),'sha256':sha256_file(path)}
+            for key,kind,path in [('still','image',image),('effect','audio',effect),('bed','audio',bed)]]},
+        assets_base_dir=tmp_path,out_dir=tmp_path/'render',timeout_s=40,loudness={'target_lufs':-16,'true_peak_dbtp':-1.5})
+    assert art.audio_codec=='aac' and art.frames==72 and art.qc['technical_pass']
+    high=band_levels(Path(art.video_path),'highpass=f=800,highpass=f=800,lowpass=f=1400')
+    low=band_levels(Path(art.video_path),'lowpass=f=300,lowpass=f=300')
+    active=[i for i,v in enumerate(high) if v>-45]
+    assert active and abs(active[0]*WINDOW-1.25)<=.1 and abs((active[-1]+1)*WINDOW-1.75)<=.1
+    assert mean_db(high,1.3,1.6)>mean_db(high,.2,.8)+25
+    assert abs(mean_db(low,.2,.8)-mean_db(low,2.0,2.8))<3
+    assert all(sha256_file(path)==source_hashes[path.name] for path in (image,effect,bed))
+    (tmp_path/'sfx-proof.json').write_text(json.dumps({'kind':'REAL_LOCAL_RENDER_SYNTHETIC_AUDIO_NO_AI',
+        'sha256':art.sha256,'frames':art.frames,'source_hashes':source_hashes,'technical_pass':art.qc['technical_pass'],
+        'effect_active_range_s':[active[0]*WINDOW,(active[-1]+1)*WINDOW],
+        'effect_band_levels_dbfs':high,'ambience_band_levels_dbfs':low,'loudness':art.qc['loudness']},indent=2),encoding='utf-8')
+
+
+def test_b_new_003_normalization_cannot_conceal_truncated_input_audio(tmp_path):
+    from rendering.tools import run,require_tool
+    from rendering.loudness import normalize_loudness,LoudnessTarget
+    from rendering.assets import sha256_file
+    from rendering.errors import RenderFailed
+    source=tmp_path/'short-audio.mp4'
+    result=run([require_tool('ffmpeg'),'-nostdin','-v','error','-y','-f','lavfi','-i',
+        'color=c=green:s=32x32:r=12:d=3','-f','lavfi','-i','sine=frequency=400:sample_rate=48000:duration=1',
+        '-c:v','libx264','-threads','1','-c:a','aac',str(source)],timeout=15)
+    assert result.returncode==0;before=sha256_file(source)
+    with pytest.raises(RenderFailed,match='Pre-normalization audio duration'):
+        normalize_loudness(source,{'duration_ticks':36,'fps':'12/1','audio':{'mode':'mix','sample_rate':48000}},
+            LoudnessTarget(target_lufs=-16,true_peak_dbtp=-1.5))
+    assert sha256_file(source)==before
+
+
+@pytest.mark.parametrize('offset',[-1,0,1])
+def test_final_frame_gate_requires_the_exact_compiled_frame_count(monkeypatch,offset):
+    import rendering.qc as qc
+    monkeypatch.setattr(qc,'ffprobe_json',lambda *a,**kw:{'format':{'format_name':'mov,mp4'},'streams':[
+        {'codec_type':'video','codec_name':'h264','pix_fmt':'yuv420p','width':160,'height':90,
+         'avg_frame_rate':'24/1','duration':'1','nb_read_frames':str(24+offset)}]})
+    monkeypatch.setattr(qc,'decode_errors',lambda *a,**kw:[])
+    monkeypatch.setattr(qc,'measure_signal',lambda *a,**kw:{'black_segments':[]})
+    result=qc.run_qc(Path('EXPLICIT_MOCK_METADATA.mp4'),{'fps':'24/1','duration_ticks':24,
+        'audio':{'mode':'none'},'canvas':{'width':160,'height':90}})
+    assert result['technical_pass']==(offset==0)

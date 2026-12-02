@@ -6,6 +6,7 @@ Evaluation uses the published Core 2.1 EvaluationReport and usable-interval cont
 """
 from __future__ import annotations
 import base64
+import asyncio
 from dataclasses import asdict, dataclass, field
 import json
 import math
@@ -297,7 +298,7 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
     if not isinstance(uri, str):
         raise ValueError('Provider returned no media location')
     kind = 'video' if stage == 'motion' else 'image'
-    destination = root / (fingerprint([shot.shot_id, stage, result.request_id, len(list(root.iterdir()))]) + ('.mp4' if kind == 'video' else '.png'))
+    destination = root / (fingerprint([shot.shot_id,stage,route.endpoint,result.request_id]) + ('.mp4' if kind == 'video' else '.png'))
     await materialize(uri, destination, deadline=deadline, allowed_hosts=download_hosts,
         allowed_local_roots=local_result_roots if not gateway.paid else ())
     meta = await inspect_media(destination, kind, deadline=deadline)
@@ -375,6 +376,8 @@ async def _audio_only(plan,brief,parent,scope,root,deadline,render_fn=None):
     else:
         board=await offload(read_json,deadline=deadline,operation='creative.parent.storyboard',
             path=Path(parent.params['creative_dir'])/'storyboard.json')
+    if any((board.get('audio') or {}).get(role) for role in ('voiceover','sfx','ambience')):
+        raise ValueError('Multi-track parent audio repair requires explicit source-layer binding; parent retained')
     for asset in parent.assets:
         if await offload(digest,deadline=deadline,operation='creative.preserve.hash',path=asset.uri)!=asset.sha256:
             raise ValueError('Parent source asset hash changed')
@@ -410,7 +413,7 @@ async def _audio_only(plan,brief,parent,scope,root,deadline,render_fn=None):
 async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=None, gateway=None,
                  routes=None, provider_authorized=None, allow_reference_upload=None,
                  evaluate_asset=None, analyzers=None, download_hosts=(), render_fn=None,
-                 local_result_roots=(), approved_audio_sources=None, **kw):
+                 local_result_roots=(), approved_audio_sources=None, max_parallel_shots=None, **kw):
     from rendering import render_storyboard
     from . import _font, _shot_prompt, _motion_prompt
     deadline = deadline or current_deadline()
@@ -431,6 +434,14 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         raise ValueError('Unsafe shot ID')
     if any(not s.intent_declared for s in plan.shots):
         raise ValueError('Legacy intent is unknown; explicitly plan modalities before production')
+    if any(getattr(s,'depends_on',None) for s in plan.shots):
+        raise ValueError('Cross-shot generated-input dependencies lack a supported binding')
+    if max_parallel_shots is None:
+        from .config import read_configuration
+        configuration,_=await offload(read_configuration,deadline=deadline,operation='creative.config')
+        max_parallel_shots=configuration.get('max_parallel_shots',2)
+    if type(max_parallel_shots) is not int or not 1<=max_parallel_shots<=4:
+        raise ValueError('max_parallel_shots must be an integer in [1, 4]')
     scope = revision_scope(plan, feedback, parent)
     plan=await _resolve_audio_plan(plan,parent,scope,deadline,approved_audio_sources)
     verify_preservation(plan,parent,scope,allow_full_cut=bool(feedback and any(
@@ -491,7 +502,9 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     design = getattr(plan, 'production_design', {})
     from .routes import image_dimensions
     output = getattr(plan, 'production_output', {**image_dimensions(plan.aspect_ratio),'fps':'24/1'})
-    for shot in plan.shots:
+    cache_lock=asyncio.Lock()
+    async def produce_shot(shot):
+        own_assets,own_reports=[],[]
         refs = refs_by_shot[shot.shot_id]
         spec = {'shot_id': shot.shot_id, 'duration_s': shot.duration_s, 'fit': 'contain', 'strict_source_duration': True}
         # Preserve exact deterministic layers and their intended timing/hierarchy.
@@ -528,15 +541,13 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     asset = MediaAsset(shot_id=shot.shot_id, stage='motion', uri=str(path), sha256=meta['sha256'],
                         intended_media_type='video', actual_media_type='video', intended_modality='motion_graphic',
                         actual_model='deterministic:ffmpeg-fade-in-v1', validation='PASS', metadata=meta)
-                assets.append(asset)
+                own_assets.append(asset)
                 spec['asset_id'] = asset.asset_id
-                board_shots.append(spec)
-                continue
+                return own_assets,spec,own_reports
             spec.update(end_card=True, background=getattr(shot,'background',None) or design.get('background','#111111'))
             if not spec.get('on_screen_text'):
                 raise ValueError('Title card needs exact text')
-            board_shots.append(spec)
-            continue
+            return own_assets,spec,own_reports
         stage = 'motion' if shot.modality in {'generated_video', 'source_video'} else 'keyframe'
         kind = 'video' if stage == 'motion' else 'image'
         final = None
@@ -568,7 +579,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     raise ValueError('Missing explicit model route: ' + wanted)
                 own_feedback = stage_feedback(feedback,shot.shot_id,wanted)
                 prompt = _shot_prompt(plan, shot, own_feedback) if wanted == 'keyframe' else _motion_prompt(plan, shot, own_feedback)
-                source = next((a for a in reversed(assets) if a.shot_id == shot.shot_id and a.stage == 'keyframe'), None)
+                source = next((a for a in reversed(own_assets) if a.shot_id == shot.shot_id and a.stage == 'keyframe'), None)
                 key = fingerprint({'shot': shot.model_dump(mode='json'), 'stage': wanted,
                     'prompt': prompt, 'route': asdict(route), 'references': [r.sha256 for r in refs],
                     'anchor': source.sha256 if source else None, 'seed': plan.seed,
@@ -589,21 +600,38 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                         download_hosts=download_hosts, evaluate_asset=evaluate_asset, plan=plan,
                         local_result_roots=local_result_roots)
                     asset = asset.model_copy(update={'cache_key': key})
-            assets.append(asset)
+            own_assets.append(asset)
             if getattr(asset,'evaluation',None):
-                shot_reports.append(asset.evaluation)
+                own_reports.append(asset.evaluation)
             final = asset
-            await offload(write_json, deadline=deadline, operation='creative.cache.publish',
-                destination=cache_path, value={'assets': [a.model_dump(mode='json') for a in assets]})
+            async with cache_lock:
+                if getattr(asset,'cache_key',None):cached[asset.cache_key]=asset
+                await offload(write_json, deadline=deadline, operation='creative.cache.publish',
+                    destination=cache_path,value={'assets':[a.model_dump(mode='json') for _,a in sorted(cached.items())]})
         meta = await inspect_media(final.uri, kind, deadline=deadline)
         if kind == 'video':
             report = await evaluate(final, shot, plan, evaluate_asset, deadline)
-            shot_reports.append(report.model_dump(mode='json'))
+            own_reports.append(report.model_dump(mode='json'))
             spec['source_in_s'] = select_interval(shot, meta['duration_s'], report, fps=float(Fraction(output['fps']))) if shot.motion_requirement != 'none' else 0
             if spec['source_in_s'] + shot.duration_s > meta['duration_s'] + 1e-6:
                 raise ValueError('Source clip too short; freezing is prohibited')
         spec['asset_id'] = final.asset_id
-        board_shots.append(spec)
+        return own_assets,spec,own_reports
+
+    slots=asyncio.Semaphore(max_parallel_shots)
+    async def admitted_shot(shot):
+        async with slots:
+            deadline.admit('creative.shot:'+shot.shot_id,min_s=.05)
+            return await produce_shot(shot)
+    tasks=[asyncio.create_task(admitted_shot(shot)) for shot in plan.shots]
+    try:
+        produced=await asyncio.gather(*tasks)
+    except BaseException:
+        for task in tasks:task.cancel()
+        await asyncio.gather(*tasks,return_exceptions=True)
+        raise
+    for own_assets,spec,own_reports in produced:
+        assets.extend(own_assets);board_shots.append(spec);shot_reports.extend(own_reports)
     # Audio is an explicit approved local source. It is preserved on every visual repair.
     audio,audio_config=await _prepare_audio(plan,previous,root,deadline)
     if audio:assets.append(audio)
@@ -629,7 +657,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     degradations=['plan:diagnostic_grounded_fallback'] if plan.creative_planning.get('planner_mode')=='grounded_fallback' else []
     params={'creative_dir':str(root),'repair_scope':{k:sorted(v) for k,v in scope.items()},
         'plan_snapshot':plan.model_dump(mode='json'),'storyboard_snapshot':board,
-        'audio_selection':getattr(plan,'production_audio_selection',None),
+        'audio_selection':getattr(plan,'production_audio_selection',None),'configured_parallel_shots':max_parallel_shots,
         'clip_reports':list({r['report_id']:r for r in shot_reports}.values()),
         'render':result,'evaluation_contract':'2.1+W6','evaluation_checkpoint':EVALUATION_CHECKPOINT,
         'spend':gateway.spend_breakdown() if gateway else None,

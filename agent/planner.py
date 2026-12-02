@@ -194,14 +194,14 @@ def plan_sync(*, brief: Brief, seed: int | None=None, tracer_step=None, offline=
 async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
                offline=False, gateway=None, deadline=None, provider_authorized=None,
                planning_endpoint='openrouter/router', planning_model=None,
-               critique=True, research_sources=(), **kw):
+               critique=True, research_sources=(), research_catalog=None, **kw):
     """Core entry point: one admitted proposal and at most one critique.
 
     Caller authorization and an explicit route are required. Credentials alone
     never authorize spending. Pure callbacks remain in plan_sync for fixtures.
     """
     from core.execution import current_gateway, current_deadline
-    from creative.research import collect_sources
+    from creative.research import research_for
     gateway = gateway or current_gateway()
     deadline = deadline or current_deadline()
     if provider_authorized is None:
@@ -213,8 +213,10 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
         if tracer_step:
             tracer_step.set(planner='grounded_fallback', reason='offline_or_no_authorized_route', plan=result)
         return result
-    sources, limitations = await collect_sources(research_sources, deadline=deadline)
-    kw['approved_sources'] = [*kw.get('approved_sources', ()), *sources]
+    sources,limitations,discovery=await research_for(brief,sources=[*research_sources,*kw.get('approved_sources',())],
+        catalog=research_catalog,deadline=deadline)
+    kw['approved_sources'] = sources
+    research_state='approved_catalog_discovery' if discovery['verified_ids'] else 'supplied_sources_only' if sources else 'NOT_VERIFIED'
     direction = _direction(brief, kw)
     async def request(system, payload, operation):
         from core.providers import default_logical_id
@@ -240,6 +242,7 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
         from core.providers import redact
         fallback=template_plan(brief,seed,**kw)
         return fallback.model_copy(update={'creative_planning':{**fallback.creative_planning,
+            'research_limitations':limitations,'research_discovery':discovery,'research_state':research_state,
             'planner_failure':{'state':'NOT_VERIFIED','reason':redact(str(exc),limit=300),
                 'attempt_ids':[a.attempt_id for a in gateway.attempts if a.operation.startswith('plan.')]}}})
     review = None
@@ -252,7 +255,7 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
         critic_request=(lambda **_: review) if review else None, **kw)
     result = result.model_copy(update={'planner': 'gateway:' + planning_endpoint,
         'creative_planning': {**result.creative_planning, 'research_limitations': limitations,
-                             'research_state': 'supplied_sources_only' if sources else 'NOT_VERIFIED',
+                             'research_state':research_state,'research_discovery':discovery,
                              'provider_integration': 'shared_gateway'}})
     if tracer_step:
         tracer_step.set(planner=result.planner, plan=result)

@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: LIMITATION=1, OPEN=61, PARTIAL=13, VERIFIED=35.
+Status totals: LIMITATION=1, OPEN=57, PARTIAL=15, VERIFIED=37.
 
 ## Checkpoints
 
@@ -183,6 +183,47 @@ Tested source SHA: `b87119c6e17152ead22ebe49364519621182abeb`. Result: **PARTIAL
 - Historical planning_event_plan.json remains unchanged; direct preflight reports old typed overlay divergence. This was not counted as a newly reproduced baseline defect or success.
 - Next package: bounded approved source discovery via existing configuration channel; unavailable research stays explicitly unverified.
 
+### W3 bounded approved research discovery and unavailable evidence
+
+Tested source SHA: `a4f2367865f281c5b7769f8ec04ecb7c4f192adf`. Result: **PARTIAL**.
+- Baseline ca676d69b1be6c74c214945df32fc8fc44b4960a; A dependency 600d5561107ace439e43338ea26bc13865b4dc7c. Implementation a4f2367865f281c5b7769f8ec04ecb7c4f192adf.
+- Changed agent/planner.py, creative/{config,audio,research,planning}.py, creative/RESEARCH_SOURCES.md and existing planner/production tests. No Core/API schema or paid research service added.
+- Python 3.11.15 / FFmpeg 9.1 Windows venv. python -m pytest tests/test_creative_planning.py tests/test_creative_production.py tests/test_production_rendering.py -q: 154 passed in 57.35s. After final wording/state fix: python -m pytest tests/test_creative_planning.py tests/test_creative_production.py -q: 136 passed in 6.19s. Each run failed=0 skipped=0 deselected=0.
+- Offline fake planning provider only; synthetic inline catalog snapshots. Actual rendering included approved audio source selection and scoped repair regressions. No web fetch, inference or upload was executed by research tests. URL query/userinfo are absent from persisted provenance; opaque URL identity hash retained.
+- AG-008/CR-028 remain PARTIAL under original broader discovery requirements. Shared child deadline and supplied-source priority tested; failed catalog content cannot be presented as verified discovery.
+- Known spend/reserved/unresolved exposure zero. Next package: dependency-aware production overlap, remaining renderer audio/transition/protection and native editor integration work; verified pricing still blocks paid pilot admission.
+
+### W3 bounded independent shot overlap and cancellation
+
+Tested source SHA: `b0789db1a7d6b1039421f9e34f2aa0aae39f1be7`. Result: **PARTIAL**.
+- Baseline bb3f7d5aa7fb05c266d816d6f5c7381195ce09b9; A dependency 600d5561107ace439e43338ea26bc13865b4dc7c. Implementation b0789db1a7d6b1039421f9e34f2aa0aae39f1be7.
+- Changed creative/production.py, creative/planning.py, existing production tests and creative/PRODUCTION_CONCURRENCY.md. Control-flow evidence agent_b_evidence/W3_PARALLEL_CONTROL.json; no new Gateway/budget/scheduler.
+- Python 3.11.15 / FFmpeg 9.1 Windows venv. python -m pytest tests/test_creative_production.py tests/test_execution.py tests/test_execution_r2.py -q: 130 passed in 15.54s. Final: python -m pytest tests/test_creative_production.py tests/test_creative_pilot.py tests/test_production_rendering.py -q: 110 passed in 106.46s. Each run failed=0 skipped=0 deselected=0.
+- Fake provider barrier records max image in-flight=2 and video=1; per-shot approved keyframe dependency verified; sibling failure cancels and awaits pending provider work. Four cache entries survive concurrent publication; output order remains plan order.
+- Real local renderer/pilot/repair tests pass through concurrent production; no generated footage or live inference. No paid requests/uploads/spend/reserved/unresolved exposure.
+- CR-020 VERIFIED for original independent-shot acceptance; CR-022 remains PARTIAL for restart reconciliation. Cross-shot produced-input binding remains blocked rather than guessed.
+- Next package: timed SFX/ambience through the existing renderer; remaining financial routing and native editor integration requirements remain outstanding.
+
+### Rendering timed SFX/ambience and audio timestamp correction
+
+Tested source SHA: `f7ac20c62f64933b470c1c769b81be8e68096124`. Result: **PARTIAL**.
+- Baseline 7e9077841fd20fb70c0a01f89060eb7b5df29e76; A dependency 600d5561107ace439e43338ea26bc13865b4dc7c. Implementation f7ac20c62f64933b470c1c769b81be8e68096124.
+- Changed rendering/{timeline,render,loudness}.py, README and existing command/recovery tests; creative/production.py refuses unsupported multi-track repair rather than dropping layers. Evidence agent_b_evidence/RENDER_TIMED_AUDIO.json and RENDER_AUDIO_CLOCK.json; no media committed.
+- Python 3.11.15 / FFmpeg 9.1 Windows venv. python -m pytest rendering/tests tests/test_production_rendering.py tests/test_creative_production.py -q: FINAL 206 passed in 150.64s; failed=0 skipped=0 deselected=0.
+- Intermediate run: 204 passed / 1 test failed because a bound assertion inspected the outer CompileError message rather than details; corrected. Targeted rerun exposed actual intermittent audio duration failure; diagnosed with bounded raw probes. Initial redundant frame-cap removal alone did not resolve invalid audio timestamps. Sample-count clock plus normalized sample bounds passed 42 targeted tests, then the final full 206.
+- Real 72-frame/3s mix: effect onset/end measured in 100ms frequency-band windows, ambience retained through explicit looping, source hashes preserved, delivered loudness/technical QC passed. Three corrected raw outputs have 3s zero-based audio. No listening or artistic rating claimed.
+- REN-NEW-007 VERIFIED; B-NEW-003 newly registered without renumbering original 110. Multi-track production repair remains unavailable, not silently approximated. Zero paid calls/uploads/spend/reserved/unresolved exposure.
+- Next independent work: exact final frame-count gate and frontend graph validation/attribute safety while native export and remaining W3 price/route requirements continue.
+
+### Rendering exact final frame-count gate
+
+Tested source SHA: `718dfae10c743e99ff34fcb4aba832a7feee5668`. Result: **PARTIAL**.
+- Baseline 08edf9112790cb1bb94b3b4693869062096e97ff; dependency A 600d5561107ace439e43338ea26bc13865b4dc7c. Implementation 718dfae10c743e99ff34fcb4aba832a7feee5668.
+- Changed rendering/qc.py and existing recovery tests. B-NEW-004 records overly permissive technical gate; original registry IDs retained.
+- Python 3.11.15 / FFmpeg 9.1 Windows venv. python -m pytest rendering/tests/test_recovery.py -q: 38 passed in 9.39s; failed=0 skipped=0 deselected=0. Before: 2 failed / 1 passed / 35 deselected in exact-frame mock cases.
+- Actual fractional/frame/audio recovery renders remain valid. Synthetic metadata is explicit and not evidence of a live model or an incorrectly accepted final Core candidate. Zero provider calls/uploads/spend/reserved/unresolved exposure.
+- Next frontend package tightens existing editor graph invariants, compatible asset kinds and centralized validated commits. Backend mirror remains A-owned; B will publish shared conformance fixtures and exact constraints without editing backend/editor_schema.py.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -190,7 +231,7 @@ Tested source SHA: `b87119c6e17152ead22ebe49364519621182abeb`. Result: **PARTIAL
 | AG-005 | VERIFIED | `agent/planner.py:106` | Advisory comparison is not empirical artistic-quality evidence. |
 | AG-006 | PARTIAL | `agent/planner.py:227` | Verified planner pricing/maximum token cost and configuration interface are still required before real planning admission. |
 | AG-007 | VERIFIED | `agent/planner.py:105` | Fallback remains available for diagnostic previsualization; no automatic new paid recovery attempts added. |
-| AG-008 | OPEN | `agent/planner.py` (line unverified) | Current source anchor and applicability require verification |
+| AG-008 | PARTIAL | `creative/research.py:37` | PARTIAL: autonomous approved-catalog discovery implemented; broader approved-domain/current-web discovery not implemented. Unknown products remain explicitly unavailable. Literal provenance is not contextual entity entailment or reference-image rights approval. |
 | CR-001 | VERIFIED | `creative/production.py:124` | No paid model capability or artistic improvement claimed. Cache invalidation is conservative when any plan requirement changes. |
 | CR-002 | OPEN | `creative/animatic.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-003 | PARTIAL | `creative/media.py:24` | Production and renderer now use W1 helpers. Cancellation cannot terminate Python threads; residual work is tracked by Core. Offline reference-edit fixture preparation still performs local authored audio synthesis synchronously. |
@@ -210,15 +251,15 @@ Tested source SHA: `b87119c6e17152ead22ebe49364519621182abeb`. Result: **PARTIAL
 | CR-017 | VERIFIED | `creative/production.py:351` | Approved source-selection option implemented; no audio-generation provider. Metadata matching does not certify artistic suitability. Automatic voice/timed SFX and mixed silence/music remain unsupported and explicitly blocked. |
 | CR-018 | VERIFIED | `creative/production.py:350` | Artistic composition and intentional framing are separate checks. |
 | CR-019 | PARTIAL | `creative/production.py:182` | Plan/reference/evaluator-version binding and consumed checkpoint are verified. An authoritative analyzer configuration/mandatory inventory fingerprint is requested from Agent A; current EVALUATOR_VERSION does not identify every runtime model/policy change. |
-| CR-020 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-020 | VERIFIED | `creative/production.py:618` | Supports independent shots and per-shot keyframe/evaluation/motion dependencies; cross-shot generated-input binding is explicitly unavailable. Offline concurrency tests do not prove live provider performance or quality. |
 | CR-021 | VERIFIED | `creative/media.py:130` | HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed. |
-| CR-022 | PARTIAL | `creative/production.py:251` | Stable in-process IDs and unknown-outcome nonresubmission are tested; persisted restart journal depends on W1. |
+| CR-022 | PARTIAL | `creative/production.py:251` | PARTIAL: logical IDs remain Gateway-bound and generated filenames no longer depend on directory count (b0789db). Complete production restart/uncertain-outcome reconciliation still requires end-to-end verification with the persistent journal. |
 | CR-023 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-024 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-025 | VERIFIED | `creative/production.py:349` | Supports approved local soundtrack replacement/remix/removal. Local SFX-only repair and autonomous authorized audio selection remain separate work. Audio artistic quality not evaluated. |
 | CR-026 | PARTIAL | `creative/production.py:78` | PARTIAL: no implicit full-cut expansion; complete operation-level financial quote/admission and additional protection-region validation remain outstanding. |
 | CR-027 | PARTIAL | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
-| CR-028 | OPEN | `creative/research.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-028 | PARTIAL | `creative/research.py:37` | PARTIAL: autonomous approved-catalog discovery implemented; broader approved-domain/current-web discovery not implemented. Unknown products remain explicitly unavailable. Literal provenance is not contextual entity entailment or reference-image rights approval. |
 | CR-029 | VERIFIED | `creative/research.py:22` | Approved source discovery is still bounded supplied-source collection, not autonomous discovery. |
 | CR-030 | OPEN | `creative/routes.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-031 | LIMITATION | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
@@ -228,7 +269,7 @@ Tested source SHA: `b87119c6e17152ead22ebe49364519621182abeb`. Result: **PARTIAL
 | REN-NEW-004 | VERIFIED | `rendering/render.py:92` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-005 | VERIFIED | `rendering/color.py:7` | No HDR tone mapping, ICC verification or artistic grading. Untagged sources remain assumed SDR, explicitly warned. Tagged sRGB transfer currently unsupported. |
 | REN-NEW-006 | OPEN | `rendering/timeline.py` (line unverified) | Current source anchor and applicability require verification |
-| REN-NEW-007 | OPEN | `rendering/timeline.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-007 | VERIFIED | `rendering/timeline.py:381` | Renderer supports explicit tracks, not autonomous sound design. Creative soundtrack repair rejects a multi-track parent until exact source-layer repair binding exists. No listening/artistic sound-quality assessment. |
 | REN-NEW-008 | VERIFIED | `rendering/typography.py:246` | Checks renderer-created text boxes, not lettering baked into source footage or protected subject/logo visibility (REN-NEW-009). Does not measure aesthetic readability. |
 | REN-NEW-009 | OPEN | `rendering/typography.py` (line unverified) | Current source anchor and applicability require verification |
 | REN-NEW-010 | VERIFIED | `rendering/timeline.py:202` | No live-model quality claim. Other renderer observations retain separate statuses. |
@@ -329,6 +370,16 @@ Current source: `agent/planner.py:105`. Implementation commit: `2e3349ffd7327e2c
 - Regression: `tests/test_creative_production.py`, `tests/test_creative_planning.py`
 - Actual result: 115 offline planning/production tests passed in 7.94s.
 - Remaining: Fallback remains available for diagnostic previsualization; no automatic new paid recovery attempts added.
+
+### AG-008 — PARTIAL
+
+Current source: `creative/research.py:37`. Implementation commit: `a4f2367865f281c5b7769f8ec04ecb7c4f192adf`.
+- Reproduction: Three deterministic async planner regressions failed at ca676d6: configured approved catalog was ignored; unmatched and unavailable catalog content produced no explicit research limitations.
+- Root cause: Planner only collected the research_sources callback argument; existing CLI/Backend creative configuration was disconnected from source discovery.
+- Implementation: Bounded entity-scoped approved snapshot discovery through existing creative configuration; 64 catalog entries, at most three total sources, shared 12-second child deadline. Source hashes/provenance and selected versus verified IDs recorded; unavailable content stays NOT_VERIFIED. No open-ended paid search or approval inference.
+- Regression: `tests/test_creative_planning.py`, `tests/test_creative_production.py`, `tests/test_production_rendering.py`
+- Actual result: 154 planning/production/real renderer tests passed in 57.35s; final state/wording adjustment followed by 136 planner/production tests passed in 6.19s. Zero failures/skips/deselections in both runs.
+- Remaining: PARTIAL: autonomous approved-catalog discovery implemented; broader approved-domain/current-web discovery not implemented. Unknown products remain explicitly unavailable. Literal provenance is not contextual entity entailment or reference-image rights approval.
 
 ### CR-001 — VERIFIED
 
@@ -480,6 +531,16 @@ Current source: `creative/production.py:182`. Implementation commit: `9bb293e873
 - Actual result: 237 planning/production/I-O/rendering and W1/W2 contract tests passed in 35.15s. Real repair alone passed in 11.43s.
 - Remaining: Plan/reference/evaluator-version binding and consumed checkpoint are verified. An authoritative analyzer configuration/mandatory inventory fingerprint is requested from Agent A; current EVALUATOR_VERSION does not identify every runtime model/policy change.
 
+### CR-020 — VERIFIED
+
+Current source: `creative/production.py:618`. Implementation commit: `b0789db1a7d6b1039421f9e34f2aa0aae39f1be7`.
+- Reproduction: At bb3f7d5, two independent fake keyframe requests could not meet a bounded two-request barrier: the first timed out because shots executed sequentially (one failed-before regression).
+- Root cause: One serial shot loop prevented independent provider work from overlapping despite the shared Gateway having available bounded slots.
+- Implementation: Bound active shot tasks at configured 1–4 (default 2), retain per-shot accepted-keyframe-before-motion sequence, reuse authoritative Gateway caps/deadline/admission. Gather in plan order; serialize atomic cache publication; cancel/await siblings on failure. Unsupported cross-shot produced-input dependencies explicitly blocked.
+- Regression: `tests/test_creative_production.py`, `tests/test_creative_pilot.py`, `tests/test_production_rendering.py`, `tests/test_execution.py`, `tests/test_execution_r2.py`
+- Actual result: 130 production/Core execution tests passed in 15.54s. Final production/pilot/real render suite: 110 passed in 106.46s. Each run failed=0 skipped=0 deselected=0. Fake overlap image=2/video=1; all four cache assets retained; pending sibling cancellation confirmed.
+- Remaining: Supports independent shots and per-shot keyframe/evaluation/motion dependencies; cross-shot generated-input binding is explicitly unavailable. Offline concurrency tests do not prove live provider performance or quality.
+
 ### CR-021 — VERIFIED
 
 Current source: `creative/media.py:130`. Implementation commit: `c09da776f7e5a9aa81fa2bcbf82ad704051ffb90`.
@@ -498,7 +559,7 @@ Current source: `creative/production.py:251`. Implementation commit: `ac69a8f7ce
 - Implementation: Existing ac69a8f behavior retained; no closure claimed.
 - Regression: `tests/test_creative_production.py`
 - Actual result: 50 production tests passed within the 175-test W0 suite
-- Remaining: Stable in-process IDs and unknown-outcome nonresubmission are tested; persisted restart journal depends on W1.
+- Remaining: PARTIAL: logical IDs remain Gateway-bound and generated filenames no longer depend on directory count (b0789db). Complete production restart/uncertain-outcome reconciliation still requires end-to-end verification with the persistent journal.
 
 ### CR-025 — VERIFIED
 
@@ -529,6 +590,16 @@ Current source: `creative/experiments/run_flower_pilot.py:111`. Implementation c
 - Regression: `tests/test_creative_pilot.py`, `tests/test_creative_production.py`
 - Actual result: 251 production/planning/I-O/pilot/rendering and W1/W2 integration tests passed in 54.53s; pilot-specific 12 passed in 23.21s.
 - Remaining: No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0.
+
+### CR-028 — PARTIAL
+
+Current source: `creative/research.py:37`. Implementation commit: `a4f2367865f281c5b7769f8ec04ecb7c4f192adf`.
+- Reproduction: Three deterministic async planner regressions failed at ca676d6: configured approved catalog was ignored; unmatched and unavailable catalog content produced no explicit research limitations.
+- Root cause: Planner only collected the research_sources callback argument; existing CLI/Backend creative configuration was disconnected from source discovery.
+- Implementation: Bounded entity-scoped approved snapshot discovery through existing creative configuration; 64 catalog entries, at most three total sources, shared 12-second child deadline. Source hashes/provenance and selected versus verified IDs recorded; unavailable content stays NOT_VERIFIED. No open-ended paid search or approval inference.
+- Regression: `tests/test_creative_planning.py`, `tests/test_creative_production.py`, `tests/test_production_rendering.py`
+- Actual result: 154 planning/production/real renderer tests passed in 57.35s; final state/wording adjustment followed by 136 planner/production tests passed in 6.19s. Zero failures/skips/deselections in both runs.
+- Remaining: PARTIAL: autonomous approved-catalog discovery implemented; broader approved-domain/current-web discovery not implemented. Unknown products remain explicitly unavailable. Literal provenance is not contextual entity entailment or reference-image rights approval.
 
 ### CR-029 — VERIFIED
 
@@ -589,6 +660,16 @@ Current source: `rendering/color.py:7`. Implementation commit: `0ac54b3d1ce7a2b2
 - Regression: `rendering/tests/test_recovery.py`, `tests/test_creative_pilot.py`
 - Actual result: Final combined production/I-O/pilot/render suite: 210 passed in 207.94s; failed=0 skipped=0 deselected=0. Actual SDR 601 render has BT.709 output and explicit colorspace filter; tagged HDR stopped before encoding.
 - Remaining: No HDR tone mapping, ICC verification or artistic grading. Untagged sources remain assumed SDR, explicitly warned. Tagged sRGB transfer currently unsupported.
+
+### REN-NEW-007 — VERIFIED
+
+Current source: `rendering/timeline.py:381`. Implementation commit: `f7ac20c62f64933b470c1c769b81be8e68096124`.
+- Reproduction: Two failing-before cases at 7e90778: timed SFX/ambience tracks compiled to an empty list; actual three-second render had no audio stream despite explicit tracks.
+- Root cause: Renderer audio compiler accepted only music/voiceover and merely warned about other roles.
+- Implementation: Compile explicit timed SFX/ambience into existing mixer with exact source/timeline ticks, optional explicit loops/fades/gain, source availability checks and bounded track counts. Music ducking still derives only from voiceover. Actual mixed clock and normalization are sample-bounded.
+- Regression: `rendering/tests/test_recovery.py`, `rendering/tests/test_command.py`, `rendering/tests/test_integration.py`, `tests/test_production_rendering.py`
+- Actual result: Final full renderer/production suite 206 passed in 150.64s; failed=0 skipped=0 deselected=0. Actual 72-frame / 3s mix, effect timing measured in 100ms spectral windows, looped ambience measured, source hashes unchanged.
+- Remaining: Renderer supports explicit tracks, not autonomous sound design. Creative soundtrack repair rejects a multi-track parent until exact source-layer repair binding exists. No listening/artistic sound-quality assessment.
 
 ### REN-NEW-008 — VERIFIED
 
@@ -809,4 +890,22 @@ Current source: `creative/routes.py:38`. Commit: `79bbcc8b18f4bca2b8af6be2c26584
 - Regression: `tests/test_creative_pilot.py::test_stale_h3_price_cannot_authorize_production`
 - Actual result: Passed within the 251-test checkpoint. Source: https://fal.ai/learn/tools/how-to-generate-ai-videos-with-an-api (updated 2026-10-18, inspected 2026-12-01).
 - Remaining: Verified account-specific maximum charges including possible output overrun and evaluation remain unavailable.
+
+### B-NEW-003 — VERIFIED
+
+Current source: `rendering/render.py:155`. Commit: `f7ac20c62f64933b470c1c769b81be8e68096124`.
+- Root cause: Mixed output had no explicit sample-count timestamp clock. Bounded raw reproduction produced an overflow-scale audio start timestamp and 24ms audio despite 72 video frames. Final normalized duration also reached 3.10s for a 3s timeline; technical QC rejected it. Exact internal FFmpeg cause remains unverified.
+- Implementation: Anchor mixed audio to N/SR/TB; retain finite per-clip trims and remove redundant mux frame cap so both streams drain. Validate raw audio duration before normalization; resample/trim filtered output to exact timeline samples without padding truncated input.
+- Regression: `rendering/tests/test_recovery.py::test_b_new_003_normalization_cannot_conceal_truncated_input_audio`
+- Actual result: Three measured before/three after raw renders retained in RENDER_AUDIO_CLOCK.json; all three corrected outputs zero-based / 3s audio / 72 video frames. Final combined suite 206 passed in 150.64s.
+- Remaining: Not a measured live reliability rate or proof of FFmpeg internals. No incorrect final acceptance was established; QC rejected the observed bad duration.
+
+### B-NEW-004 — VERIFIED
+
+Current source: `rendering/qc.py:81`. Commit: `718dfae10c743e99ff34fcb4aba832a7feee5668`.
+- Root cause: Final technical QC allowed a decoded frame surplus/deficit of one even though the renderer compiles an exact integer frame count.
+- Implementation: Require measured nb_frames to equal duration_ticks exactly. Keep video/audio duration and decode checks independent; no gate was lowered.
+- Regression: `rendering/tests/test_recovery.py::test_final_frame_gate_requires_the_exact_compiled_frame_count`
+- Actual result: Explicit mocked metadata: +/-1 frame cases failed before fix, exact-count control passed. After fix all 38 renderer recovery tests passed in 9.39s, including actual fractional-timing and audio renders.
+- Remaining: The incorrect technical gate was reproduced; no actual incorrect final Core acceptance was established.
 

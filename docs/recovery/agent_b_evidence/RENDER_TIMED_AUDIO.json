@@ -1,0 +1,117 @@
+{
+  "kind": "REAL_LOCAL_RENDER_SYNTHETIC_AUDIO_NO_AI",
+  "sha256": "a36c79777d03cb31e2a00795b151cacf22ff1a44f28922d7b9a2b63d9e8053a7",
+  "frames": 72,
+  "source_hashes": {
+    "intentional-still.png": "99334633af8e37faf50bbadd7c1c77c12ad963f516b6bf52fd0d9d60499af703",
+    "effect.wav": "aeea7e3f72e759444603ef5bb0fd53cb1f3d88032760700df083dfeaa274df51",
+    "ambience.wav": "0cd05dc6c39f845ea3b9179fdbd96c5c45776fc85ad6ee578e609b3d41d12929"
+  },
+  "technical_pass": true,
+  "effect_active_range_s": [
+    1.2000000000000002,
+    1.8
+  ],
+  "effect_band_levels_dbfs": [
+    -77.098103,
+    -81.159025,
+    -81.164531,
+    -81.160786,
+    -81.161116,
+    -81.161116,
+    -81.160456,
+    -81.160456,
+    -81.160456,
+    -81.161006,
+    -81.160566,
+    -81.160786,
+    -26.714485,
+    -20.05119,
+    -20.051117,
+    -20.050793,
+    -20.050566,
+    -26.456464,
+    -81.160676,
+    -81.161336,
+    -81.161006,
+    -81.160896,
+    -81.161667,
+    -81.160896,
+    -81.160676,
+    -81.161667,
+    -81.161006,
+    -81.161006,
+    -81.161116,
+    -81.160896
+  ],
+  "ambience_band_levels_dbfs": [
+    -34.677737,
+    -34.637372,
+    -34.639249,
+    -34.640718,
+    -34.637595,
+    -34.640498,
+    -34.637288,
+    -34.637843,
+    -34.637522,
+    -34.639021,
+    -34.637898,
+    -34.637484,
+    -34.634034,
+    -34.617631,
+    -34.61851,
+    -34.618147,
+    -34.61856,
+    -34.635901,
+    -34.63835,
+    -34.638413,
+    -34.638041,
+    -34.63834,
+    -34.638459,
+    -34.638005,
+    -34.638279,
+    -34.638426,
+    -34.638084,
+    -34.638273,
+    -34.638303,
+    -34.638223
+  ],
+  "loudness": {
+    "integrated_lufs": -16.0,
+    "true_peak_dbtp": -11.9,
+    "loudness_range_lu": 20.0,
+    "target": {
+      "target_lufs": -16.0,
+      "true_peak_dbtp": -1.5,
+      "lra": null,
+      "tolerance_lu": 1.0,
+      "true_peak_tolerance_db": 0.5
+    },
+    "normalization": {
+      "applied": true,
+      "normalization_type": "dynamic",
+      "target": {
+        "target_lufs": -16.0,
+        "true_peak_dbtp": -1.5,
+        "lra": null,
+        "tolerance_lu": 1.0,
+        "true_peak_tolerance_db": 0.5
+      },
+      "lra_target": 1.0,
+      "target_samples": 144000,
+      "pass1": {
+        "input_i": "-27.04",
+        "input_tp": "-22.92",
+        "input_lra": "0.00",
+        "input_thresh": "-41.69",
+        "target_offset": "-4.93"
+      },
+      "pass2": {
+        "output_i": "-16.04",
+        "output_tp": "-11.91",
+        "output_lra": "0.00",
+        "normalization_type": "dynamic"
+      }
+    }
+  }
+}

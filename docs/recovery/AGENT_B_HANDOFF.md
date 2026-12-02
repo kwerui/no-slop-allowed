@@ -39,3 +39,19 @@ Exact A 600d5561107ace439e43338ea26bc13865b4dc7c merged at 34b43ee0ea1d093043a63
 ## Stable fact checkpoint
 
 Implementation b87119c6e17152ead22ebe49364519621182abeb: logical IDs hash brief/source/text and remain stable under source order changes; exact source SHA/range remain separate version evidence. Every fact is checked against original source spans/hashes. New BriefFact instances carry optional extra source_sha256; no Core schema changed. 130 planner/production tests passed (7.16s). CR-016 verified; contextual entity/relation entailment CR-014 remains partial. Historical fixture outputs are preserved.
+
+## Bounded approved research checkpoint
+
+Implementation a4f2367865f281c5b7769f8ec04ecb7c4f192adf consumes approved_source_catalog via existing SLON_CREATIVE_CONFIG. Bounded local catalog discovery and approved snapshot collection record selected/verified IDs, source hashes and missing evidence. No Core/API changes; no paid search or brand approval inferred. AG-008/CR-028 remain PARTIAL for broader approved-domain discovery. Existing audio catalog reads the same bounded config helper; actual local rendering regressions pass. See creative/RESEARCH_SOURCES.md. 154 combined tests passed (57.35s), then 136 final planner/production tests (6.19s).
+
+## Concurrent production checkpoint
+
+Implementation b0789db1a7d6b1039421f9e34f2aa0aae39f1be7 bounds active independent shots (default 2, explicit max 4), retains each accepted-keyframe-to-motion dependency, and continues using A Gateway limits/admission/deadline. Cache publication is serialized/atomic; plan ordering deterministic; sibling requests cancelled and awaited on failure. Cross-shot produced-input binding explicitly blocked. 130 production/Core execution tests plus 110 final production/pilot/real-render tests passed. CR-020 verified; journal restart scope CR-022 remains partial.
+
+## Timed audio / clock checkpoint
+
+Implementation f7ac20c62f64933b470c1c769b81be8e68096124 extends only B's existing renderer audio spec with timed sfx/ambience arrays. No Core/editor graph schema changed. Exact source intervals, explicit loops/fades, bounded counts feed the existing mixer and QC. Mixed output uses sample-count PTS; normalization verifies raw duration and bounds final samples. 206 renderer/production tests passed in 150.64s; real source hashes and measurements in RENDER_TIMED_AUDIO.json / RENDER_AUDIO_CLOCK.json. REN-NEW-007 verified; new B-NEW-003 records the rejected bad-timestamp output. Production audio repair of a multi-track parent remains explicitly blocked until exact source-layer binding is implemented.
+
+## Upcoming frontend validation contract (A mirror required)
+
+B is now implementing the original FE-014/015/016/018/032 requirements in the existing unflat.editor/1 graph: stable safe IDs, required finite bounded transform fields, boolean flags, asset-kind compatibility (audio extraction only from video with verified audio), parent/source graph relations and one commitValidated transaction path. This tightens existing fields; it adds no new scene graph. B will publish conformance fixtures and exact tests for A's backend/editor_schema.py mirror. B will not edit A's validator. Server-side parity remains incomplete until A publishes its mirror checkpoint; stricter browser validation alone will not be declared product readiness. Latest renderer gate implementation: 718dfae10c743e99ff34fcb4aba832a7feee5668 (38 renderer recovery tests passed).

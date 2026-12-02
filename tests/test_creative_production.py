@@ -167,7 +167,7 @@ def setup(tmp_path, monkeypatch):
         final = target/'final.mp4'; final.write_bytes(b'MOCK_RENDER_ONLY')
         return SimpleNamespace(to_dict=lambda: {'video_path': str(final), 'sha256': digest(final),
             'duration_s': 12, 'qc': {'technical_pass': True}})
-    def make(modality='generated_video', identity=True, music=False):
+    def make(modality='generated_video', identity=True, music=False, motion_shots=1):
         c = deepcopy(concept); s = c['shots'][0]
         if music:
             for shot in c['shots']:shot.update(audio_mode='music',audio_intent='quiet flower study')
@@ -179,6 +179,10 @@ def setup(tmp_path, monkeypatch):
                 ['petals sway'] if modality in {'generated_video','source_video'} else [],
             permitted_fallback='fail' if modality in {'generated_video','source_video','motion_graphic'} else 'hold_as_designed')
         if modality == 'source_photo': s['use_source_reference'] = True
+        for index in range(1,motion_shots):
+            original=c['shots'][index]
+            c['shots'][index]={**deepcopy(s),'shot_id':original['shot_id'],
+                'narrative_purpose':original['narrative_purpose'],'overlays':original['overlays']}
         chosen, selected = select_concept([c], direction, capabilities=caps)
         return to_plan(brief, chosen, direction, selected, 4, capabilities=caps)
     transport = FakeTransport(image, video)
@@ -201,6 +205,124 @@ def test_real_async_planner_uses_shared_gateway(setup):
     assert len(transport.calls)==1 and p.planner=='gateway:openrouter/router'
     assert transport.calls[0][1]['enable_web_search'] is False
     assert p.creative_planning['provider_integration']=='shared_gateway'
+
+
+def test_cr_020_independent_shots_overlap_but_motion_waits_for_its_keyframe(setup,monkeypatch):
+    s=setup
+    import creative.production as production
+    original=production._generate;approved=set()
+    async def generate(**kw):
+        if kw['stage']=='motion':
+            assert kw['shot'].shot_id in approved and kw['source'].shot_id==kw['shot'].shot_id
+        return await original(**kw)
+    monkeypatch.setattr(production,'_generate',generate)
+    class ConcurrentFixture(FakeTransport):
+        async def submit(self,endpoint,arguments):
+            rid=await super().submit(endpoint,arguments)
+            if endpoint=='mock/image':
+                self.images+=1
+                if self.images==2:self.ready.set()
+            else:
+                assert self.evaluated>=1,'Motion must follow accepted keyframe evaluation'
+            return rid
+        async def result(self,endpoint,request_id):
+            if endpoint=='mock/image':await asyncio.wait_for(self.ready.wait(),5)
+            return await super().result(endpoint,request_id)
+    async def execute():
+        transport=ConcurrentFixture(s.image,s.video);transport.images=0;transport.evaluated=0;transport.ready=asyncio.Event()
+        gateway=ProviderGateway(transport,limits={'image':2,'video':1},spending=SpendingPolicy(uploads_authorized=True))
+        async def evaluator(**kw):
+            if kw['asset'].stage=='keyframe':
+                transport.evaluated+=1;approved.add(kw['shot'].shot_id)
+            return await fake_evaluator(**kw)
+        candidate=await render(plan=s.make(motion_shots=2),brief=s.brief,workdir=s.tmp_path/'parallel',
+            deadline=Deadline.after(30),gateway=gateway,routes=s.routes,render_fn=s.renderer,
+            local_result_roots=(s.tmp_path,),provider_authorized=True,allow_reference_upload=True,evaluate_asset=evaluator)
+        return candidate,gateway,transport
+    candidate,gateway,transport=run(execute())
+    assert gateway.max_inflight['image']==2 and gateway.max_inflight['video']==1
+    assert len(transport.calls)==4 and [a.shot_id for a in candidate.assets]==['s1','s1','s2','s2']
+    cached=json.loads((Path(candidate.params['creative_dir'])/'production.json').read_text(encoding='utf-8'))
+    assert len(cached['assets'])==4
+    (s.tmp_path/'parallel-proof.json').write_text(json.dumps({'kind':'OFFLINE_FAKE_PROVIDER_AND_RENDERER',
+        'max_inflight':gateway.max_inflight,'configured_parallel_shots':candidate.params['configured_parallel_shots'],
+        'cached_asset_count':len(cached['assets']),'attempts':[
+            {'operation':a.operation,'state':a.state,'logical_id':a.logical_id} for a in gateway.attempts],
+        'spend':gateway.spend_breakdown(),'limitations':['Control-flow only; no real model action/identity or rendered-media quality evidence']},indent=2),encoding='utf-8')
+
+
+def test_cr_020_failure_cancels_and_awaits_sibling_gateway_requests(setup):
+    s=setup
+    class FailingFixture(FakeTransport):
+        async def result(self,endpoint,request_id):
+            if endpoint!='mock/motion':return await super().result(endpoint,request_id)
+            self.motions+=1;order=self.motions
+            if order==2:self.ready.set()
+            await asyncio.wait_for(self.ready.wait(),5)
+            if order==1:raise ValueError('MOCK deliberate rejected motion')
+            await asyncio.Event().wait()
+        async def cancel(self,endpoint,request_id):
+            self.cancellations.append(request_id);return True
+    async def execute():
+        transport=FailingFixture(s.image,s.video);transport.motions=0;transport.ready=asyncio.Event();transport.cancellations=[]
+        gateway=ProviderGateway(transport,limits={'video':2},spending=SpendingPolicy(uploads_authorized=True))
+        with pytest.raises(ValueError,match='no automatic retry'):
+            await render(plan=s.make(motion_shots=2),brief=s.brief,workdir=s.tmp_path/'failed-parallel',
+                deadline=Deadline.after(20),gateway=gateway,routes=s.routes,render_fn=s.renderer,
+                local_result_roots=(s.tmp_path,),provider_authorized=True,allow_reference_upload=True,evaluate_asset=fake_evaluator)
+        assert transport.cancellations and len(transport.calls)==4 and not s.boards
+        assert not gateway.open_requests and all(count==0 for count in gateway.inflight.values())
+    run(execute())
+
+
+@pytest.mark.parametrize('limit',[0,True,5,float('nan')])
+def test_cr_020_invalid_parallelism_blocks_before_provider(setup,limit):
+    s=setup
+    with pytest.raises(ValueError,match='max_parallel_shots'):
+        run(s.execute(s.make(),max_parallel_shots=limit))
+    assert not s.transport.calls
+
+
+def test_cr_020_cross_shot_input_dependencies_are_not_silently_ignored(setup):
+    from creative.planning import validate_concept
+    s=setup;concept=deepcopy(s.concept);concept['shots'][1]['depends_on']=['s1']
+    assert any(issue['code']=='DEPENDENCY' for issue in validate_concept(concept,s.direction)['issues'])
+    plan=s.make();plan=plan.model_copy(update={'shots':[plan.shots[0].model_copy(update={'depends_on':['s2']}),*plan.shots[1:]]})
+    with pytest.raises(ValueError,match='dependencies'):
+        run(s.execute(plan))
+    assert not s.transport.calls
+
+
+def test_ag_008_planner_discovers_only_matching_approved_source_catalog(setup,monkeypatch):
+    from creative.research import source_text_hash
+    s=setup;text='Flower study source: the petals are red.'
+    config=s.tmp_path/'creative.json'
+    config.write_text(json.dumps({'approved_source_catalog':[{'id':'flower-study',
+        'identities':['Flower'],'approval':'approved','text':text,'sha256':source_text_hash(text),
+        'provenance':'Authored product fixture, not live research'}]}),encoding='utf-8')
+    monkeypatch.setenv('SLON_CREATIVE_CONFIG',str(config))
+    transport=FakeTransport(s.image,s.video,response={'concepts':[s.concept]})
+    p=run(async_plan(brief=s.brief,gateway=ProviderGateway(transport),deadline=Deadline.after(30),
+        provider_authorized=True,planning_model='mock/llm',critique=False))
+    assert any(f.value==text and f.source_id.startswith('flower-study:') for f in p.facts)
+    assert p.creative_planning['research_discovery']['state']=='PASS'
+    assert p.creative_planning['research_discovery']['selected_ids']==['flower-study']
+    assert p.creative_planning['research_state']=='approved_catalog_discovery'
+
+
+@pytest.mark.parametrize('matching',[False,True])
+def test_ag_008_unknown_or_unavailable_research_is_explicit(setup,matching,monkeypatch):
+    s=setup;catalog=[{'id':'not-evidence','identities':['Flower' if matching else 'Unrelated brand'],
+        'approval':'approved','provenance':'MOCK approved source entry','text':'Tampered snapshot',
+        'sha256':'0'*64}]
+    async def forbidden(*args,**kw):raise AssertionError('No remote discovery or provider upload permitted')
+    monkeypatch.setattr('creative.research.fetch_bytes',forbidden)
+    transport=FakeTransport(s.image,s.video,response={'concepts':[s.concept]})
+    p=run(async_plan(brief=s.brief,gateway=ProviderGateway(transport),deadline=Deadline.after(30),
+        provider_authorized=True,planning_model='mock/llm',critique=False,research_catalog=catalog))
+    assert p.creative_planning['research_state']=='NOT_VERIFIED'
+    assert p.creative_planning['research_limitations']
+    assert not any(f.source_id.startswith('not-evidence:') for f in p.facts)
 
 
 def test_planner_does_not_spend_from_credentials_or_missing_authorization(setup, monkeypatch):

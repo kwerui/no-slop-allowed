@@ -1,0 +1,122 @@
+{
+  "kind": "REAL_LOCAL_SYNTHETIC_AUDIO_NO_AI",
+  "baseline": "7e9077841fd20fb70c0a01f89060eb7b5df29e76",
+  "expected_video_frames": 72,
+  "expected_duration_s": 3,
+  "observations": [
+    {
+      "phase": "before",
+      "sha256": "c556b3db5fae8e6dec810a40e9034e33694df9dc3794b8b5aa474b84e3b90647",
+      "streams": [
+        {
+          "codec_type": "video",
+          "duration": "3.000000",
+          "start_time": "0.000000",
+          "nb_read_frames": "72"
+        },
+        {
+          "codec_type": "audio",
+          "duration": "3.000000",
+          "start_time": "0.000000",
+          "nb_read_frames": "141"
+        }
+      ]
+    },
+    {
+      "phase": "before",
+      "sha256": "5906ec56299a1868afcbe6ea251c13d50b200b70da0c8b999f41aca1a7ea10bd",
+      "streams": [
+        {
+          "codec_type": "video",
+          "duration": "3.000000",
+          "start_time": "0.000000",
+          "nb_read_frames": "72"
+        },
+        {
+          "codec_type": "audio",
+          "duration": "0.024271",
+          "start_time": "192153584101141.125000",
+          "nb_read_frames": "142"
+        }
+      ]
+    },
+    {
+      "phase": "before",
+      "sha256": "c556b3db5fae8e6dec810a40e9034e33694df9dc3794b8b5aa474b84e3b90647",
+      "streams": [
+        {
+          "codec_type": "video",
+          "duration": "3.000000",
+          "start_time": "0.000000",
+          "nb_read_frames": "72"
+        },
+        {
+          "codec_type": "audio",
+          "duration": "3.000000",
+          "start_time": "0.000000",
+          "nb_read_frames": "141"
+        }
+      ]
+    },
+    {
+      "phase": "after",
+      "sha256": "c556b3db5fae8e6dec810a40e9034e33694df9dc3794b8b5aa474b84e3b90647",
+      "streams": [
+        {
+          "codec_type": "video",
+          "duration": "3.000000",
+          "start_time": "0.000000",
+          "nb_read_frames": "72"
+        },
+        {
+          "codec_type": "audio",
+          "duration": "3.000000",
+          "start_time": "0.000000",
+          "nb_read_frames": "141"
+        }
+      ]
+    },
+    {
+      "phase": "after",
+      "sha256": "c556b3db5fae8e6dec810a40e9034e33694df9dc3794b8b5aa474b84e3b90647",
+      "streams": [
+        {
+          "codec_type": "video",
+          "duration": "3.000000",
+          "start_time": "0.000000",
+          "nb_read_frames": "72"
+        },
+        {
+          "codec_type": "audio",
+          "duration": "3.000000",
+          "start_time": "0.000000",
+          "nb_read_frames": "141"
+        }
+      ]
+    },
+    {
+      "phase": "after",
+      "sha256": "c556b3db5fae8e6dec810a40e9034e33694df9dc3794b8b5aa474b84e3b90647",
+      "streams": [
+        {
+          "codec_type": "video",
+          "duration": "3.000000",
+          "start_time": "0.000000",
+          "nb_read_frames": "72"
+        },
+        {
+          "codec_type": "audio",
+          "duration": "3.000000",
+          "start_time": "0.000000",
+          "nb_read_frames": "141"
+        }
+      ]
+    }
+  ],
+  "root_cause": "Mixed audio output lacked an explicit sample-count timestamp clock; one raw render had an overflow-scale audio start timestamp and a truncated duration. Final clock now resets to N/SR/TB. Redundant mux frame cap removed so finite per-clip video trims and audio sample trims can drain independently.",
+  "limits": [
+    "Three before/three after measurements are bounded reproductions, not a reliability rate",
+    "No defect acceptance was fabricated; final QC rejected observed bad duration",
+    "Dynamic-normalization duration is separately sample-bounded; exact internal FFmpeg origin of the invalid upstream timestamp remains unverified"
+  ]
+}

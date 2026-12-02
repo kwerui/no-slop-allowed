@@ -1,0 +1,44 @@
+{
+  "kind": "OFFLINE_FAKE_PROVIDER_AND_RENDERER",
+  "max_inflight": {
+    "image": 2,
+    "video": 1
+  },
+  "configured_parallel_shots": 2,
+  "cached_asset_count": 4,
+  "attempts": [
+    {
+      "operation": "creative.keyframe:s1",
+      "state": "succeeded",
+      "logical_id": "creative:d2bcc94b676f7daf7c4d8aaf5c701257b883a01fd173bb664b624e2a33f0a787"
+    },
+    {
+      "operation": "creative.keyframe:s2",
+      "state": "succeeded",
+      "logical_id": "creative:523b68f0c74455089955604e5f109cf38d03548429ef5cd273a4f80e0ce3c9de"
+    },
+    {
+      "operation": "creative.motion:s1",
+      "state": "succeeded",
+      "logical_id": "creative:f55dd15462fbc3c40d30c640e6a0e8120b937c29ce1fd7efa43cd8eb4153dcf2"
+    },
+    {
+      "operation": "creative.motion:s2",
+      "state": "succeeded",
+      "logical_id": "creative:5ef3ec7fad92e8b4e42e9e82e37417d05aa3d22e026023aaf6f04e2eb5f01a47"
+    }
+  ],
+  "spend": {
+    "confirmed_usd": 0.0,
+    "estimated_usd": 0.0,
+    "unknown_outcome_usd": 0.0,
+    "reserved_usd": 0.0,
+    "blocked_requests": 0,
+    "admitted_requests": 0,
+    "paid_transport": false,
+    "total_conservative_usd": 0.0
+  },
+  "limitations": [
+    "Control-flow only; no real model action/identity or rendered-media quality evidence"
+  ]
+}

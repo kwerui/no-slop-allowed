@@ -60,7 +60,13 @@ class CommandTests(unittest.TestCase):
         args = render.build_command(tl, render.Path("C:/o/final.mp4"))
         self.assertIn("libx264", args)
         self.assertIn("aac", args)
-        self.assertEqual(args[args.index("-frames:v") + 1], str(tl["duration_ticks"]))
+        # Per-clip trim bounds video. A mux-level frame cap can stop audio early.
+        self.assertNotIn('-frames:v',args)
+        graph=args[args.index('-filter_complex')+1]
+        for clip in tl['video_track']:
+            self.assertIn(f"trim=end_frame={clip['duration_ticks']}",graph)
+        self.assertNotIn('-shortest',args)
+        self.assertIn('asetpts=N/SR/TB[aout]',graph)
 
     def test_no_audio_disables_audio(self):
         sb = copy.deepcopy(BASE_SB)

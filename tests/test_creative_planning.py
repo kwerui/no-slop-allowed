@@ -66,6 +66,46 @@ def test_source_fact_ledger_cannot_override_its_original_span(inputs):
     assert validate_concept(c,d)['state']=='FAIL'
 
 
+def test_approved_discovery_is_bounded_relevant_and_does_not_infer_approval(inputs):
+    from creative.research import discover_sources
+    brief,_,_=inputs
+    catalog=[{'id':str(i),'identities':[brief.title],'approval':'approved','provenance':'Authored catalog fixture'} for i in range(5)]
+    catalog += [{'id':'unauthorized','identities':[brief.title],'approval':'unapproved','provenance':'MOCK'},
+        {'id':'irrelevant','identities':['A different product'],'approval':'approved','provenance':'MOCK'}]
+    selected,record=discover_sources(brief,list(reversed(catalog)))
+    assert [s['id'] for s in selected]==['0','1','2'] and record['maximum_sources']==3
+    assert discover_sources(brief,catalog,exclude_ids=['0'],limit=1)[1]['selected_ids']==['1']
+    with pytest.raises(ValueError,match='64'):
+        discover_sources(brief,catalog*10)
+
+
+def test_research_uses_shared_child_deadline_and_distinguishes_failed_catalog(inputs,monkeypatch):
+    import asyncio
+    import creative.research as research
+    from core.deadline import Deadline
+    brief,_,_=inputs;observed=[]
+    async def collect(sources,*,deadline):
+        observed.append(deadline)
+        return [sources[0]],[{'state':'NOT_VERIFIED','source_id':sources[1]['id'],'reason':'MOCK unavailable'}]
+    monkeypatch.setattr(research,'collect_sources',collect)
+    catalog=[{'id':'catalog','identities':[brief.title],'approval':'approved','provenance':'MOCK'}]
+    deadline=Deadline.after(20)
+    sources,_,discovery=asyncio.run(research.research_for(brief,sources=[{'id':'supplied','approval':'approved'}],catalog=catalog,deadline=deadline))
+    assert sources[0]['id']=='supplied' and discovery['verified_ids']==[] and discovery['state']=='NOT_VERIFIED'
+    assert observed[0].end_monotonic<=deadline.end_monotonic and observed[0].budget_s==12
+
+
+def test_research_never_records_url_credentials_or_signed_queries(inputs):
+    import asyncio
+    from creative.research import collect_sources,source_text_hash
+    from core.deadline import Deadline
+    text='Approved inline context.';secret_url='https://user:secret@example.invalid/article?token=private#section'
+    sources,_=asyncio.run(collect_sources([{'id':'source','approval':'approved','text':text,
+        'sha256':source_text_hash(text),'url':secret_url}],deadline=Deadline.after(2)))
+    assert sources[0]['url']=='https://example.invalid/article'
+    assert 'secret' not in json.dumps(sources) and 'private' not in json.dumps(sources)
+
+
 def test_w2_fallback_declares_intentional_silence_and_required_fact_coverage(inputs):
     brief,_,_=inputs
     p=template_plan(brief,seed=1)
