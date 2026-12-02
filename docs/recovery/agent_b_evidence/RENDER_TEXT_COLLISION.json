@@ -1,0 +1,204 @@
+{
+  "kind": "REAL_LOCAL_RENDER_MEASURED_TEXT_BOXES",
+  "baseline": "8225913bcbbac6c75fe070954ce45cc690adabcb",
+  "modes_in_order": [
+    "collision",
+    "intentional",
+    "different_times"
+  ],
+  "rows": [
+    {
+      "sha256": "85d2efaa4e038016183a4fda2f6886bb58f0b7dc9638248ad9b00e25dea74bb1",
+      "frames": 12,
+      "technical_pass": false,
+      "collision_check": {
+        "name": "text_no_unintended_collisions",
+        "passed": false,
+        "severity": "error",
+        "expected": "no concurrent intersecting text boxes without explicit exceptions",
+        "actual": [
+          {
+            "ids": [
+              "t000",
+              "t001"
+            ],
+            "start_tick": 0,
+            "end_tick": 12,
+            "intersection_px": [
+              104,
+              76,
+              111,
+              28
+            ],
+            "intentional": false,
+            "reasons": []
+          }
+        ]
+      },
+      "layouts": [
+        {
+          "id": "t000",
+          "lines": [
+            "First heading"
+          ],
+          "font_size": 16,
+          "x": 104,
+          "y": 76,
+          "width": 111,
+          "height": 28,
+          "safe_box": [
+            16,
+            9,
+            304,
+            171
+          ],
+          "overflow": false,
+          "reason": ""
+        },
+        {
+          "id": "t001",
+          "lines": [
+            "Second heading"
+          ],
+          "font_size": 16,
+          "x": 92,
+          "y": 76,
+          "width": 135,
+          "height": 28,
+          "safe_box": [
+            16,
+            9,
+            304,
+            171
+          ],
+          "overflow": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "sha256": "85d2efaa4e038016183a4fda2f6886bb58f0b7dc9638248ad9b00e25dea74bb1",
+      "frames": 12,
+      "technical_pass": true,
+      "collision_check": {
+        "name": "text_no_unintended_collisions",
+        "passed": true,
+        "severity": "error",
+        "expected": "no concurrent intersecting text boxes without explicit exceptions",
+        "actual": [
+          {
+            "ids": [
+              "t000",
+              "t001"
+            ],
+            "start_tick": 0,
+            "end_tick": 12,
+            "intersection_px": [
+              104,
+              76,
+              111,
+              28
+            ],
+            "intentional": true,
+            "reasons": [
+              "Deliberate layered type study",
+              "Deliberate layered type study"
+            ]
+          }
+        ]
+      },
+      "layouts": [
+        {
+          "id": "t000",
+          "lines": [
+            "First heading"
+          ],
+          "font_size": 16,
+          "x": 104,
+          "y": 76,
+          "width": 111,
+          "height": 28,
+          "safe_box": [
+            16,
+            9,
+            304,
+            171
+          ],
+          "overflow": false,
+          "reason": ""
+        },
+        {
+          "id": "t001",
+          "lines": [
+            "Second heading"
+          ],
+          "font_size": 16,
+          "x": 92,
+          "y": 76,
+          "width": 135,
+          "height": 28,
+          "safe_box": [
+            16,
+            9,
+            304,
+            171
+          ],
+          "overflow": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "sha256": "0be141bc43b4e7c85d7ac9ff5b993aa12e0cc2ebc438e5624fcc7896404063a5",
+      "frames": 12,
+      "technical_pass": true,
+      "collision_check": {
+        "name": "text_no_unintended_collisions",
+        "passed": true,
+        "severity": "error",
+        "expected": "no concurrent intersecting text boxes without explicit exceptions",
+        "actual": []
+      },
+      "layouts": [
+        {
+          "id": "t000",
+          "lines": [
+            "First heading"
+          ],
+          "font_size": 16,
+          "x": 104,
+          "y": 76,
+          "width": 111,
+          "height": 28,
+          "safe_box": [
+            16,
+            9,
+            304,
+            171
+          ],
+          "overflow": false,
+          "reason": ""
+        },
+        {
+          "id": "t001",
+          "lines": [
+            "Second heading"
+          ],
+          "font_size": 16,
+          "x": 92,
+          "y": 76,
+          "width": 135,
+          "height": 28,
+          "safe_box": [
+            16,
+            9,
+            304,
+            171
+          ],
+          "overflow": false,
+          "reason": ""
+        }
+      ]
+    }
+  ]
+}

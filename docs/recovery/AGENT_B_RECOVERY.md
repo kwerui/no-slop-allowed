@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: LIMITATION=1, OPEN=66, PARTIAL=12, VERIFIED=31.
+Status totals: LIMITATION=1, OPEN=61, PARTIAL=13, VERIFIED=35.
 
 ## Checkpoints
 
@@ -141,6 +141,48 @@ Tested source SHA: `c166a3f9f3eae5ba600602b164eca49c10288b02`. Result: **PARTIAL
 - The first sandbox test process stalled without result and was stopped. Established escalated offline test environment produced the recorded results; no stalled-run success is claimed.
 - Next independent package: renderer text collision and explicit input color handling; CLI pilot live admission still blocked on verified route/exposure requirements.
 
+### Rendering: measured concurrent typography collision QC
+
+Tested source SHA: `7a016b6b1985447dd300484337ef3fcc978bd61d`. Result: **PARTIAL**.
+- Baseline 8225913bcbbac6c75fe070954ce45cc690adabcb; A dependency 91f54db159ddaf5d0d0c6a414040fe190800c819. Implementation 7a016b6b1985447dd300484337ef3fcc978bd61d.
+- Changed rendering/{timeline,typography,qc}.py and README plus existing renderer/production tests. agent_b_evidence/RENDER_TEXT_COLLISION.json retains exact media hashes, measured geometry and tick intervals.
+- Python 3.11.15 / FFmpeg 9.1 isolated Windows environment. python -m pytest tests/test_production_rendering.py rendering/tests -q: 105 passed in 162.63s; failed=0 skipped=0 deselected=0.
+- Real local collision fixture technical QC fails; deliberate overlap with two explicit reasons and sequential caption controls pass; all outputs 12 frames. No provider/evaluator fake score was used to establish layout geometry.
+- REN-NEW-008 VERIFIED. Remaining color/transition/SFX/subject/probe/config observations unchanged; no global production readiness claimed. Zero paid calls/uploads/spend/reserved/unresolved exposure.
+- Next integration checkpoint: reject unsupported input color profiles and preserve existing exact source timing and scoped repair behavior.
+
+### Rendering supported SDR conversion, HDR rejection and portable batch
+
+Tested source SHA: `0ac54b3d1ce7a2b2a8d66d0de69d80c161856065`. Result: **PARTIAL**.
+- Baseline 535abbaa877a726a3f7a79e2685224ae6ffee421; A dependency 91f54db159ddaf5d0d0c6a414040fe190800c819. Implementation 0ac54b3d1ce7a2b2a8d66d0de69d80c161856065.
+- Changed creative/media.py, rendering/{color,probe,assets,timeline,render,batch}.py, starter jobs, README and existing recovery tests. agent_b_evidence/RENDER_COLOR_PORTABLE.json records real hashes/metadata and blocked profile.
+- Python 3.11.15 / FFmpeg 9.1 Windows venv. python -m pytest tests/test_creative_production.py tests/test_creative_io.py tests/test_creative_pilot.py tests/test_production_rendering.py rendering/tests -q: 210 passed in 207.94s, failed=0 skipped=0 deselected=0.
+- An intermediate combined run had 208 passed / 1 failed because strict color policy rejected the tagged SDR 601 flower source. Added actual primaries/transfer conversion instead of bypassing policy; corrected focused run 36 passed, then clean combined 210 passed.
+- Real local HDR-tag policy fixture blocked; supported SDR converted; portable batch font fixtures rendered 12 frames. Current mock-provider pilot cut hashes (not AI generation): {"h3-max": "be30c0373a2640c9f3be3874c2c948339287a3c5d71f4349d33668e32d65c864", "kling-2.5-turbo": "be30c0373a2640c9f3be3874c2c948339287a3c5d71f4349d33668e32d65c864"}.
+- REN-NEW-005 and REN-NEW-013 VERIFIED. Untagged SDR assumptions, absent ICC/HDR processing and unavailable historical starter assets remain explicit. Zero paid calls/uploads/spend/reserved/unresolved exposure.
+- Next package: stable content/source-bound fact IDs and approved bounded research discovery; no new architecture or research project.
+
+### Consume published A W8 contracts without ownership changes
+
+Tested source SHA: `7a142051a19cb296b5f2513687eba009eb586748`. Result: **PARTIAL**.
+- Baseline a031c367349b176cfa86919ac5eaa4170ee6399b; clean merge 34b43ee0ea1d093043a634086e4d5b0a232172a0 of exact A 600d5561107ace439e43338ea26bc13865b4dc7c. SHARED_CONTRACTS section 15 inspected; no B edits to A-owned implementation.
+- Production evaluation-intent cache now binds consumed checkpoint 600d556; rendered timeline path remains authoritative for A rendered_spans. Existing localized complete-action, immutable child and Gateway contracts retained.
+- Python 3.11.15 isolated environment. python -m pytest tests/test_creative_planning.py tests/test_creative_production.py tests/test_w8_semantic.py tests/test_w8_vision.py tests/test_w4_repair.py frontend/tests/test_editor_server.py -q: 170 passed in 23.50s; failed=0 skipped=0 deselected=0.
+- Synthetic media/mocks establish contract compatibility, not calibrated physical/identity confidence or live creative quality. Zero paid inference, uploads or GX10 transfers.
+- B export binding decision remains rendering.editor_adapter:compose using existing server renderer (AGENT_B_HANDOFF.md); not PNG-per-frame as primary path. Implementation outstanding; branch publication does not claim A receipt.
+- Next independent work: grounded stable fact IDs and approved bounded research; native editor adapter remains B implementation dependency for BE-030.
+
+### W3 stable facts and complete source-ledger binding
+
+Tested source SHA: `b87119c6e17152ead22ebe49364519621182abeb`. Result: **PARTIAL**.
+- Baseline 50b0e34662f3233b6ca24bf4fb1e3f7c5c5433a3; consumed A 600d5561107ace439e43338ea26bc13865b4dc7c. Implementation b87119c6e17152ead22ebe49364519621182abeb.
+- Changed agent/planner.py, creative/planning.py, creative/planning_examples.py, tests/test_creative_planning.py. Existing Core BriefFact schema reused; source_sha256 is optional extra provenance, not a competing schema.
+- Python 3.11.15 Windows isolated venv. python -m pytest tests/test_creative_planning.py tests/test_creative_production.py -q: 130 passed in 7.16s; failed=0 skipped=0 deselected=0.
+- Four deterministic failing-before cases now pass. CR-016 VERIFIED; CR-014 PARTIAL pending contextual entity/relation/unit checks. Exact $4,000 and critic preservation retained. No model or artistic-quality claim.
+- Offline deterministic fixtures only; no new media produced in this package; zero provider requests/uploads/spend/reserved/unresolved exposure.
+- Historical planning_event_plan.json remains unchanged; direct preflight reports old typed overlay divergence. This was not counted as a newly reproduced baseline defect or success.
+- Next package: bounded approved source discovery via existing configuration channel; unavailable research stays explicitly unverified.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -162,9 +204,9 @@ Tested source SHA: `c166a3f9f3eae5ba600602b164eca49c10288b02`. Result: **PARTIAL
 | CR-011 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-012 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-013 | PARTIAL | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
-| CR-014 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-014 | PARTIAL | `creative/planning.py:136` | PARTIAL: entity/relation/unit entailment still requires implementation; a literal number from an unrelated product must not be treated as authorized commercial evidence. |
 | CR-015 | VERIFIED | `creative/planning.py:333` | Real generated visual quality remains unmeasured. |
-| CR-016 | OPEN | `creative/planning_examples.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-016 | VERIFIED | `creative/planning.py:47` | Stable IDs and source spans do not prove semantic entailment or source approval for an unrelated product. Historical fixture outputs are preserved, not rewritten into current results. |
 | CR-017 | VERIFIED | `creative/production.py:351` | Approved source-selection option implemented; no audio-generation provider. Metadata matching does not certify artistic suitability. Automatic voice/timed SFX and mixed silence/music remain unsupported and explicitly blocked. |
 | CR-018 | VERIFIED | `creative/production.py:350` | Artistic composition and intentional framing are separate checks. |
 | CR-019 | PARTIAL | `creative/production.py:182` | Plan/reference/evaluator-version binding and consumed checkpoint are verified. An authoritative analyzer configuration/mandatory inventory fingerprint is requested from Agent A; current EVALUATOR_VERSION does not identify every runtime model/policy change. |
@@ -184,15 +226,15 @@ Tested source SHA: `c166a3f9f3eae5ba600602b164eca49c10288b02`. Result: **PARTIAL
 | REN-NEW-002 | VERIFIED | `rendering/probe.py:113` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-003 | VERIFIED | `rendering/probe.py:102` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-004 | VERIFIED | `rendering/render.py:92` | No live-model quality claim. Other renderer observations retain separate statuses. |
-| REN-NEW-005 | OPEN | `rendering/render.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-005 | VERIFIED | `rendering/color.py:7` | No HDR tone mapping, ICC verification or artistic grading. Untagged sources remain assumed SDR, explicitly warned. Tagged sRGB transfer currently unsupported. |
 | REN-NEW-006 | OPEN | `rendering/timeline.py` (line unverified) | Current source anchor and applicability require verification |
 | REN-NEW-007 | OPEN | `rendering/timeline.py` (line unverified) | Current source anchor and applicability require verification |
-| REN-NEW-008 | OPEN | `rendering/typography.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-008 | VERIFIED | `rendering/typography.py:246` | Checks renderer-created text boxes, not lettering baked into source footage or protected subject/logo visibility (REN-NEW-009). Does not measure aesthetic readability. |
 | REN-NEW-009 | OPEN | `rendering/typography.py` (line unverified) | Current source anchor and applicability require verification |
 | REN-NEW-010 | VERIFIED | `rendering/timeline.py:202` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-011 | VERIFIED | `rendering/qc.py:45` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-012 | VERIFIED | `rendering/trace.py:44` | No live-model quality claim. Other renderer observations retain separate statuses. |
-| REN-NEW-013 | OPEN | `rendering/batches/starter_briefs.jobs.json` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-013 | VERIFIED | `rendering/batch.py:90` | Historical starter assets must be supplied; no regeneration or relocation assumed. Actual execution tested on Windows, not claimed on Linux/macOS. |
 | BE-040 | VERIFIED | `backend/client.js:43` | Caller/UI must retain jobId and cursor to resume. This package does not provide durable server sessions or W6 production streaming. |
 | BE-041 | VERIFIED | `backend/client.js:50` | Caller/UI must retain jobId and cursor to resume. This package does not provide durable server sessions or W6 production streaming. |
 | BE-042 | OPEN | `backend/client.js` (line unverified) | Current source anchor and applicability require verification |
@@ -378,6 +420,16 @@ Current source: `creative/experiments/run_flower_pilot.py:111`. Implementation c
 - Actual result: 251 production/planning/I-O/pilot/rendering and W1/W2 integration tests passed in 54.53s; pilot-specific 12 passed in 23.21s.
 - Remaining: No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0.
 
+### CR-014 — PARTIAL
+
+Current source: `creative/planning.py:136`. Implementation commit: `b87119c6e17152ead22ebe49364519621182abeb`.
+- Reproduction: An unused approved-source fact could be changed to text never present in that source while concept validation returned PASS; deterministic regression failed before the source-ledger guard.
+- Root cause: Validation checked claims against the fact dictionary but did not independently recheck every fact against original source bytes/spans.
+- Implementation: Check source SHA, exact character span, duplicate source/fact identities and bound source version for every fact, including unused entries. Existing literal claims and currency guards retained.
+- Regression: `tests/test_creative_planning.py`
+- Actual result: 130 combined planner/production tests passed in 7.16s, including mutated-source fact rejection.
+- Remaining: PARTIAL: entity/relation/unit entailment still requires implementation; a literal number from an unrelated product must not be treated as authorized commercial evidence.
+
 ### CR-015 — VERIFIED
 
 Current source: `creative/planning.py:333`. Implementation commit: `03a551107ceba002cae72e624a1698eb4c0146ab`.
@@ -387,6 +439,16 @@ Current source: `creative/planning.py:333`. Implementation commit: `03a551107ceb
 - Regression: `tests/test_creative_planning.py`
 - Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
 - Remaining: Real generated visual quality remains unmeasured.
+
+### CR-016 — VERIFIED
+
+Current source: `creative/planning.py:47`. Implementation commit: `b87119c6e17152ead22ebe49364519621182abeb`.
+- Reproduction: Four corrected regressions failed at 50b0e34: approved source order changed IDs; appending unrelated source text shifted monetary IDs; event example used array position; unused fact text could override its original span. Initial fixture controls were tightened before counting these failures.
+- Root cause: Fact identity was a global list index and an authored example addressed facts[1]; no full ledger source-span/version validation.
+- Implementation: Logical fact ID hashes brief ID, source ID and exact fact text independently of position. Source hash/range remain separate version evidence. Deduplicate identical source facts, validate all source spans/hashes, retain source_sha256 as an optional BriefFact extra. Example and fallback resolve facts by meaning/identity rather than array index.
+- Regression: `tests/test_creative_planning.py`, `tests/test_creative_production.py`
+- Actual result: 130 passed in 7.16s; failed=0 skipped=0 deselected=0. Includes all supplied-brief legacy adapter tests, exact currency/critic invariants and source-order/tamper cases.
+- Remaining: Stable IDs and source spans do not prove semantic entailment or source approval for an unrelated product. Historical fixture outputs are preserved, not rewritten into current results.
 
 ### CR-017 — VERIFIED
 
@@ -518,6 +580,26 @@ Current source: `rendering/render.py:92`. Implementation commit: `7a60f8537ae9a8
 - Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s
 - Remaining: No live-model quality claim. Other renderer observations retain separate statuses.
 
+### REN-NEW-005 — VERIFIED
+
+Current source: `rendering/color.py:7`. Implementation commit: `0ac54b3d1ce7a2b2a8d66d0de69d80c161856065`.
+- Reproduction: At 535abba, tagged BT.2020/PQ policy fixture rendered without error (expected block regression failed). Fixture is synthetic pixels with HDR tags, not a true HDR content benchmark.
+- Root cause: Input primaries/transfer/range were discarded; output BT.709 tags/scaler matrix did not establish compatible input handling.
+- Implementation: Retain actual ffprobe color tags; explicit source matrix/range and full primaries/transfer conversion for supported tagged SDR. Unsupported HDR/wide-gamut/transfer profiles blocked in media inspection and renderer. Untagged SDR assumptions recorded as warnings.
+- Regression: `rendering/tests/test_recovery.py`, `tests/test_creative_pilot.py`
+- Actual result: Final combined production/I-O/pilot/render suite: 210 passed in 207.94s; failed=0 skipped=0 deselected=0. Actual SDR 601 render has BT.709 output and explicit colorspace filter; tagged HDR stopped before encoding.
+- Remaining: No HDR tone mapping, ICC verification or artistic grading. Untagged sources remain assumed SDR, explicitly warned. Tagged sRGB transfer currently unsupported.
+
+### REN-NEW-008 — VERIFIED
+
+Current source: `rendering/typography.py:246`. Implementation commit: `7a016b6b1985447dd300484337ef3fcc978bd61d`.
+- Reproduction: Actual local 320x180/12fps render at 8225913: simultaneous centered headings incorrectly returned technical_pass=True (1 failed / 2 controls passed).
+- Root cause: Only individual title-safe overflow was checked; concurrent text-box intersections were ignored.
+- Implementation: Intersect measured padded text boxes only over overlapping exact output ticks. QC fails unintended collisions. Both layers must explicitly allow overlap with recorded reasons; controls allow separate timing and touching boundaries.
+- Regression: `tests/test_production_rendering.py`, `rendering/tests/test_recovery.py`
+- Actual result: 105 passed in 162.63s; failed=0 skipped=0 deselected=0. Actual 12-frame collision/intentional/sequential renders measured and hashed.
+- Remaining: Checks renderer-created text boxes, not lettering baked into source footage or protected subject/logo visibility (REN-NEW-009). Does not measure aesthetic readability.
+
 ### REN-NEW-010 — VERIFIED
 
 Current source: `rendering/timeline.py:202`. Implementation commit: `7a60f8537ae9a8ae8ff5dc120844d6c1e4629082`.
@@ -547,6 +629,16 @@ Current source: `rendering/trace.py:44`. Implementation commit: `7a60f8537ae9a8a
 - Regression: `rendering/tests/test_recovery.py`
 - Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s Shared Core deadline/process-tree integration: 98 passed in 131.08s.
 - Remaining: No live-model quality claim. Other renderer observations retain separate statuses.
+
+### REN-NEW-013 — VERIFIED
+
+Current source: `rendering/batch.py:90`. Implementation commit: `0ac54b3d1ce7a2b2a8d66d0de69d80c161856065`.
+- Reproduction: Two real batch fixtures failed at 535abba: relative and environment-bound font paths were passed unchanged to profile resolution. Starter jobs also hardcoded K: and Windows font paths.
+- Root cause: Only storyboard/assets/output paths were rebased; typography font was treated as a host-cwd path.
+- Implementation: Rebase font against jobs directory and expand explicit env variables without mutating supplied jobs. Unset variable yields clear configuration error. Starter jobs use UNFLAT_STARTER_ROOT and UNFLAT_RENDER_FONT.
+- Regression: `rendering/tests/test_recovery.py`, `rendering/tests/test_batch.py`
+- Actual result: Final combined 210 passed in 207.94s, including actual 12-frame renders through relative and env font settings and unset-variable rejection.
+- Remaining: Historical starter assets must be supplied; no regeneration or relocation assumed. Actual execution tested on Windows, not claimed on Linux/macOS.
 
 ### BE-040 — VERIFIED
 

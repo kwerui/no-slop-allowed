@@ -27,3 +27,15 @@ Implementation 67ec17a5af9a2c9356ee0ddcc9d51b3d3559a96c: existing renderer accep
 ## W3 approved-source audio selection
 
 Implementation c166a3f9f3eae5ba600602b164eca49c10288b02 consumes approved_audio_sources through the existing SLON_CREATIVE_CONFIG channel. No Core or Backend schema changed. Entries require rights/provenance/use approval and exact local hashes; relative paths bind to config directory. Required unavailable/short music fails before visual generation. Visual repair retains parent selection. See creative/AUDIO_SOURCES.md and agent_b_evidence/W3_APPROVED_AUDIO.json. CR-017 source-selection option verified offline (84 production/render tests; 8 focused boundary tests). No provider audio generation, external transfer, listening or artistic-quality claim.
+
+## Renderer color and portable batch checkpoint
+
+Implementation 0ac54b3d1ce7a2b2a8d66d0de69d80c161856065 retains source color properties in renderer asset/timeline evidence, explicitly converts known SDR 601 primaries/transfer to BT.709, and blocks unsupported tagged HDR/wide-gamut. Untagged assumptions are warnings. Relative batch font paths now bind to jobs base; starter roots/fonts are explicit env config. 210 combined production/I-O/pilot/render tests passed. REN-NEW-005/013 verified within documented limits. Existing parent timelines predating the color policy may require remeasurement; audio-copy mode will not bypass a changed visual-timeline fingerprint. No shared Core/API schema changed.
+
+## Consumed A W8 checkpoint
+
+Exact A 600d5561107ace439e43338ea26bc13865b4dc7c merged at 34b43ee0ea1d093043a634086e4d5b0a232172a0; production evaluation binding updated at 7a142051a19cb296b5f2513687eba009eb586748. 170 combined planning/production/W8 semantic+vision/scoped-repair/legacy-adapter tests passed in 23.50s. B still writes authoritative params.render.reports.timeline. BE-030 decision remains the existing-engine server compositor interface specified above; its implementation is still outstanding. Please retain frontend_export_unavailable until the actual adapter checkpoint is published.
+
+## Stable fact checkpoint
+
+Implementation b87119c6e17152ead22ebe49364519621182abeb: logical IDs hash brief/source/text and remain stable under source order changes; exact source SHA/range remain separate version evidence. Every fact is checked against original source spans/hashes. New BriefFact instances carry optional extra source_sha256; no Core schema changed. 130 planner/production tests passed (7.16s). CR-016 verified; contextual entity/relation entailment CR-014 remains partial. Historical fixture outputs are preserved.

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 import traceback
 from datetime import datetime, timezone
@@ -87,7 +88,10 @@ def _now() -> str:
 
 
 def _resolve(base: Path, p) -> Path:
-    q = Path(os.path.expandvars(str(p))).expanduser()
+    expanded=os.path.expandvars(str(p))
+    if re.search(r'\$\{[A-Za-z_][A-Za-z0-9_]*\}|\$[A-Za-z_][A-Za-z0-9_]*|%[A-Za-z_][A-Za-z0-9_]*%',expanded):
+        raise ProfileError('Unconfigured environment variable in batch path: '+str(p))
+    q = Path(expanded).expanduser()
     return (q if q.is_absolute() else base / q).resolve()
 
 
@@ -193,7 +197,10 @@ def run_job(job: dict, *, base_dir: Path, out_base: Path | None = None, render=r
         assets = _resolve(base_dir, job["assets_path"])
         out_dir = _resolve(out_base or base_dir, job["out_dir"])
         res["inputs"] = {"storyboard_path": str(sb), "assets_path": str(assets), "out_dir": str(out_dir)}
-        res["settings"] = settings = _settings(job, _storyboard_aspect(sb) if sb.is_file() else None)
+        effective=dict(job)
+        if isinstance(job.get('typography'),dict) and job['typography'].get('font_file'):
+            effective['typography']={**job['typography'],'font_file':str(_resolve(base_dir,job['typography']['font_file']))}
+        res["settings"] = settings = _settings(effective, _storyboard_aspect(sb) if sb.is_file() else None)
 
         # 1. inputs present? (exact paths, so the producer knows what to deliver)
         missing = [str(p) for p in (sb, assets) if not p.is_file()]
