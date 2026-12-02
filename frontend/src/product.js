@@ -2,6 +2,7 @@ import {emptyRun, ingest, viewRun, resolveFile} from './contracts.js';
 import {openEditor} from './editor.js';
 import {BackendClient,createCreator,validateReferences} from '/api/client.js';
 import {saveReferences,restoreReferences} from './reference-draft.js';
+import {failureMessage} from './backend-session.js';
 
 const $ = selector => document.querySelector(selector);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -42,7 +43,7 @@ async function submit(event) {
     const output = await creator({brief:{...draft}, references:[...attachments],signal:controller.signal,operationId});
     try{await showResult(output);}finally{output.dispose?.();}
     sessionStorage.removeItem('unflat.active.operation');operationId=null;
-  } catch(error){working = false;message=error.cancelOutcome?'Cancellation requested; remote completion is not verified.':`${error.code||'generation_failed'}: ${error.message}${error.jobId?' — job '+error.jobId+' can be resumed.':''}`;render();announce(message);}
+  } catch(error){working = false;message=failureMessage(error);render();announce(message);}
   finally{controller=null;}
 }
 function bind() {

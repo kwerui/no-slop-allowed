@@ -36,7 +36,7 @@ export class BackendClient {
     const response=await fetch(this.baseUrl+path,{method,body,headers,signal:scope.signal});
     const result=await response.json();
     scope.signal.throwIfAborted();
-    if(!response.ok){const error=new Error(result.error?.message||'Backend request failed');error.code=result.error?.code;error.status=response.status;throw error;}
+    if(!response.ok){const error=new Error(result.error?.message||'Backend request failed');error.code=result.error?.code;error.requestId=result.error?.request_id||result.request_id;error.status=response.status;throw error;}
     return result;
     } catch(error){throw scope.signal.aborted?scope.signal.reason:error;}
     finally {scope.close();}

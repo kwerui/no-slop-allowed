@@ -3,6 +3,29 @@ import {projectFromTimeline} from './editor-import.js';
 import {fpsValue} from './contracts.js';
 
 const fail=(code,message)=>Object.assign(new Error(message),{code});
+export function failureMessage(error){
+  const messages={
+    budget_exhausted:'The execution budget is unavailable. Review the recorded job before retrying.',
+    paid_not_authorized:'Generation is blocked by the server authorization policy.',
+    planner_unconfigured:'A creative planning route is unavailable.',
+    reference_limits:'Use up to eight PNG/JPEG/WebP/MP4/PDF references, 50 MB each and 100 MB total.',
+    version_conflict:'A newer server version exists. Local edits are retained; reload before saving.',
+    native_export_unavailable:'Native export is unavailable. Your edits can still be saved.',
+    timeline_hash_mismatch:'The editable timeline does not match the delivered video.',
+    timeline_unavailable:'The complete editable timeline is unavailable; source tracks were not replaced.',
+    client_wait_timeout:'The local wait expired. Reconnect to this job to check its actual status.',
+    client_request_timeout:'The request timed out. Resume the same operation; do not start another run.',
+    upload_reconciliation_required:'A reference upload has an unknown outcome and must be reconciled before resuming.',
+    adapter_failed:'The media adapter failed. Review this job’s recorded diagnostics.',
+    deadline_exceeded:'The job exceeded its execution deadline.',
+    cancelled:'The Backend job was cancelled. Provider termination remains unverified.'};
+  let text=messages[error?.code]||'The operation could not be completed. Your current project is retained.';
+  if(error?.cancelOutcome)text='Cancellation requested; remote completion is not verified.';
+  for(const [key,label] of [['jobId','Job'],['operationId','Operation'],['requestId','Request']]){
+    const value=error?.[key];if(typeof value==='string'&&/^[A-Za-z0-9_.:-]{1,128}$/.test(value))text+=` ${label}: ${value}.`;
+  }
+  return text;
+}
 export function qualityState(manifest){
   const q=manifest.quality||{};
   if(manifest.provenance?.fixture)return 'Offline fixture — quality not verified';

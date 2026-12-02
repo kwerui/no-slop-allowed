@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loadBackendSession,qualityState} from '../src/backend-session.js';
+import {loadBackendSession,qualityState,failureMessage} from '../src/backend-session.js';
 import {newProject,mediaLayer,sourceTime,validateProject} from '../src/editor-state.js';
 import {projectFromTimeline} from '../src/editor-import.js';
 
@@ -78,4 +78,12 @@ test('renderer graphic timing is imported as explicit bounded canonical layers',
  const project=projectFromTimeline(timeline,{}),graphic=project.layers.find(l=>l.name==='Graphic');
  assert.equal(graphic.start,6);assert.equal(graphic.duration,12);assert.equal(graphic.opacityFadeIn,6);assert.equal(graphic.transform.x,40);
  graphic.opacityFadeIn=100;assert.throws(()=>validateProject(project,{}));
+});
+
+test('failure UI uses safe actionable codes and opaque IDs without internal messages or signed URLs',()=>{
+ const internal=Object.assign(new Error('Internal failure Bearer PRIVATE_TOKEN /media?media_token=PRIVATE'),{code:'unknown',jobId:'j_fixture'});
+ assert.ok(!failureMessage(internal).includes('PRIVATE'));assert.ok(!failureMessage(internal).includes('Internal failure'));
+ assert.match(failureMessage(internal),/j_fixture/);
+ assert.match(failureMessage({code:'budget_exhausted',message:'PRIVATE'}),/budget/);
+ assert.match(qualityState({quality:{accepted:true,evaluation_verdict:'NOT_VERIFIED'}}),/not verified/);
 });

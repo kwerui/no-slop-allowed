@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {spawn} from 'node:child_process';
-import {mkdtemp} from 'node:fs/promises';
+import {mkdtemp,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -11,7 +11,8 @@ test.beforeAll(async()=>{
  const port=process.env.BACKEND_TEST_PORT;
  if(!port)throw new Error('BACKEND_TEST_PORT and matching UNFLAT_BACKEND_URL are required for isolated Backend browser tests.');
  const localTemp=process.platform==='win32'?join(process.env.LOCALAPPDATA,'Temp'):tmpdir();
- const root=await mkdtemp(join(localTemp,'unflat-browser-api-'));
+ const parent=fileURLToPath(new URL('../../test-results/backend-api/',import.meta.url));
+ await mkdir(parent,{recursive:true});const root=await mkdtemp(join(parent,'api-'));
  const script=`import sys,json,threading
 from backend.service import Service
 from backend.http import Server

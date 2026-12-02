@@ -1,7 +1,7 @@
 import {History,newProject,mediaLayer,uid,clone,duration,duplicate,trim,validateProject,active,resolvedLayer,commitValidated} from './editor-state.js';
 import {Scene} from './editor-scene.js';
 import {projectFromTimeline} from './editor-import.js';
-import {loadBackendSession} from './backend-session.js';
+import {loadBackendSession,failureMessage} from './backend-session.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=s=>document.querySelector(s);
@@ -262,7 +262,7 @@ async function exportVideo(){
       status(`Exporting ${index+1} of ${session.frames} frames…`);
     }
     status('Finishing your MP4…');const output=await request(`/api/exports/${session.id}/finish`,{});const link=document.createElement('a');link.href=output.url;link.download=`${project.name}.mp4`;link.click();status('MP4 exported. Your source files are unchanged.');
-  }catch(error){status(`${error.code||'export_failed'}: ${error.message}${error.jobId?' — job '+error.jobId+' can be resumed.':''}`);}finally{exportController=null;exporting=false;frame=before;document.querySelectorAll('.editor button,.editor input,.editor select,.editor textarea').forEach(element=>element.disabled=false);renderPanels();draw();}
+  }catch(error){status(failureMessage(error));}finally{exportController=null;exporting=false;frame=before;document.querySelectorAll('.editor button,.editor input,.editor select,.editor textarea').forEach(element=>element.disabled=false);renderPanels();draw();}
 }
 function downloadJSON(data,name){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 
