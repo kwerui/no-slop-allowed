@@ -1,6 +1,8 @@
 """Small JSON/streaming HTTP service with project-scoped immutable media URLs."""
 
+import hashlib
 import hmac
+import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import uuid
@@ -41,6 +43,8 @@ def reject_constant(value):
 
 
 MIN_TOKEN_CHARS = 24
+MEDIA_TOKEN_TTL_S = 300.0         # BE-043: default life of a scoped media token
+MEDIA_TOKEN_MAX_TTL_S = 900.0
 MAX_HANDLERS = 32                 # concurrent request threads (BE-013)
 UPLOAD_DEADLINE_S = 300.0         # whole-body deadline for one upload, on top of the per-read socket timeout
 
@@ -55,6 +59,8 @@ class Server(ThreadingHTTPServer):
             raise APIError('auth_required', f'Paid mode requires UNFLAT_BACKEND_TOKEN of at least {MIN_TOKEN_CHARS} '
                            'characters', 409)
         self.service, self.token = service, token
+        # BE-043: per-process secret; media tokens never outlive the process and are never persisted.
+        self.media_secret = secrets.token_bytes(32)
         self.slots = threading.BoundedSemaphore(max_handlers)
         super().__init__(address, Handler)
 
@@ -136,8 +142,40 @@ class Handler(BaseHTTPRequestHandler):
             raise APIError('host_denied', 'Use the configured loopback host', 403)
         if self.command != 'OPTIONS' and self.server.token:
             supplied = self.headers.get('Authorization', '')
-            if not hmac.compare_digest(supplied, 'Bearer ' + self.server.token):
+            if not hmac.compare_digest(supplied, 'Bearer ' + self.server.token) and not self._media_token_ok():
                 raise APIError('unauthorized', 'A valid bearer token is required', 401)
+
+    def _media_signature(self, project_id, asset_id, sha256, expires):
+        message = f'{project_id}|{asset_id}|{sha256}|{expires}'.encode()
+        return hmac.new(self.server.media_secret, message, hashlib.sha256).hexdigest()
+
+    def _media_token_ok(self):
+        """BE-043: a GET/HEAD of exactly one asset's media route with an unexpired token bound to its bytes."""
+        if self.command not in ('GET', 'HEAD'):
+            return False
+        parsed = urlsplit(self.path)
+        parts = [unquote(part) for part in parsed.path.strip('/').split('/')]
+        tokens = parse_qs(parsed.query).get('media_token', [])
+        if len(parts) != 6 or parts[:2] != ['api', 'projects'] or parts[3] != 'assets' or parts[5] != 'media'                 or len(tokens) != 1:
+            return False
+        expires, _, signature = tokens[0].partition('.')
+        if not expires.isdigit() or not time.time() <= int(expires) <= time.time() + MEDIA_TOKEN_MAX_TTL_S:
+            return False
+        try:
+            asset = self.server.service.store.asset(parts[2], parts[4])
+        except APIError:
+            return False
+        return hmac.compare_digest(signature, self._media_signature(parts[2], parts[4], asset['sha256'], expires))
+
+    def _issue_media_token(self, project_id, asset_id, body):
+        asset = self.server.service.store.asset(project_id, asset_id)
+        ttl = body.get('ttl_s', MEDIA_TOKEN_TTL_S)
+        if isinstance(ttl, bool) or not isinstance(ttl, (int, float)) or not 1 <= ttl <= MEDIA_TOKEN_MAX_TTL_S:
+            raise APIError('invalid_ttl', f'ttl_s must be within 1..{int(MEDIA_TOKEN_MAX_TTL_S)} seconds')
+        expires = str(int(time.time() + ttl))
+        token = expires + '.' + self._media_signature(project_id, asset_id, asset['sha256'], expires)
+        return {'url': f'/api/projects/{project_id}/assets/{asset_id}/media?media_token={token}',
+                'expires_at': int(expires), 'sha256': asset['sha256'], 'scope': 'asset_media_read'}
 
     def _body_length(self, limit):
         if self.headers.get('Transfer-Encoding'):
@@ -272,8 +310,9 @@ class Handler(BaseHTTPRequestHandler):
                                  'generation_configured': bool(service.settings['generation_callable']),
                                  'details': readiness}})
         if parts == ['api', 'projects']:
-            if method == 'POST':
-                return self._json(201, store.create_project(self._body().get('brief')))
+            if method == 'POST':                        # BE-042: Idempotency-Key makes creation replayable
+                created = store.create_project(self._body().get('brief'), key=self.headers.get('Idempotency-Key'))
+                return self._json(200 if created.get('replayed') else 201, created)
             if method == 'GET':
                 try:
                     limit = int(query.get('limit', ['100'])[0])
@@ -282,6 +321,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise APIError('invalid_query', 'limit and offset must be integers') from None
                 return self._json(200, {'projects': store.projects(limit=limit, offset=offset),
                                         'limit': max(1, min(limit, 500)), 'offset': max(0, offset)})
+        if len(parts) == 3 and parts[:2] == ['api', 'project-creations'] and method == 'GET':
+            return self._json(200, store.creation(parts[2]))           # BE-042 lost-response reconciliation
         if len(parts) >= 3 and parts[:2] == ['api', 'projects']:
             project_id = parts[2]
             store.project(project_id)
@@ -316,6 +357,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(200, {'assets': store.assets(project_id)})
                 if method == 'POST':
                     return self._json(201, self._upload(project_id, query))
+            if len(tail) == 3 and tail[0] == 'assets' and tail[2] == 'media-token' and method == 'POST':
+                return self._json(201, self._issue_media_token(project_id, tail[1], self._body()))
             if len(tail) == 3 and tail[0] == 'assets' and tail[2] == 'media' and method == 'GET':
                 return self._media(project_id, tail[1])
             if tail == ['layers'] and method == 'GET':

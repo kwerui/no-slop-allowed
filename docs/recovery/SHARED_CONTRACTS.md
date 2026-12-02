@@ -973,3 +973,27 @@ Module `core/admission.py` (contract `unflat-admission/1`). It is additive, and 
 - If any item lacks a verified price, `usd_bound` is `None` and the item is listed in `unknown_price_routes`.
 - `admit_live(exposure, ExecutionConfig)` blocks when paid execution is not authorized, the exposure is unknown, `usd_bound > max_spend_usd`, `max_requests` is missing, or `requests_bound > max_requests`.
 - `ProviderGateway` still enforces the same caps at call time; this is a pre-run admission check, not a replacement.
+
+## 17. Backend server contracts for B (A2: BE-042, BE-043, BE-030)
+
+**BE-042: project creation identity.**
+- `POST /api/projects` accepts `Idempotency-Key: [A-Za-z0-9_.-]{8,128}`.
+  - The first commit returns 201.
+  - The same key with the same brief returns 200, the same project, and `replayed: true`.
+  - The same key with a different brief returns 409 `idempotency_conflict`.
+  - A malformed key returns 400 `invalid_idempotency_key`.
+- The creation row, the project and its first version commit in one `BEGIN IMMEDIATE` transaction, so concurrent requests with one key create exactly one project.
+- After a lost response, call `GET /api/project-creations/<key>`. It returns `{key, project_id, created}`, or 404 `creation_not_found` when nothing was committed; only then may the client safely resubmit with the same key.
+
+**BE-043: scoped media authorization.**
+- `POST /api/projects/<p>/assets/<a>/media-token` takes body `{ttl_s?: 1..900}` (default 300) and requires the bearer token.
+- It returns `{url, expires_at, sha256, scope: "asset_media_read"}`. The `url` is the existing `/media` route with `?media_token=<expires>.<hmac>`.
+- The token authorizes only GET/HEAD of that one asset's media route, Range included. It is bound to the project, the asset and the asset's sha256.
+- The HMAC secret is per server process and is never persisted, so tokens die at expiry or on restart.
+- Clients must not store the URL in editor versions.
+
+**BE-030: native export lifecycle.**
+- The worker export job already runs the configured `compositor_callable(*, context, manifest, workdir, progress, cancelled)`. `manifest` comes from the job's immutable `base_version`, and sources resolve through `context.verified_path`.
+- The returned artifact's sha256 and renderer QC are verified.
+- New capability `native_export`: it is `unavailable` with reason `compositor_unconfigured` or `compositor_not_verified` until the adapter's exact reference is added to `backend.service.VERIFIED_NATIVE_COMPOSITORS`, which happens only after the integrated adapter is verified.
+- Submitting an export of a version whose `editor.project` is set fails early with 409 `native_export_unavailable` while that capability is not `ready`.
