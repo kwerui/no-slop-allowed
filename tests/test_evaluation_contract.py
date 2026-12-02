@@ -410,3 +410,38 @@ def test_camera_move_pass_is_localized_for_interval_selection(media):
     s3 = shot(camera="pan left", motion_requirement="camera", action="")
     r3 = evaluate_clip(video_uri=str(media / "push.mp4"), shot=s3, plan=plan(s3), analyzers=ALL_PASS, workdir=media)
     assert all(iv.action_state != "PASS" for iv in r3.usable_intervals)
+
+
+# ── CORE-008: transient identity drift is detected, or the identity check says it cannot be ─────────
+def _blue_is_drift(p, refs, deadline=None, time_s=None):
+    img = cv2.imread(str(p))
+    drift = img is not None and img[..., 0].mean() > 150 and img[..., 2].mean() < 80
+    return Judgement("FAIL" if drift else "PASS", 0.8, defects=("product turned blue",) if drift else ())
+
+
+def test_transient_identity_drift_is_detected(media):
+    clip = media / "flash.mp4"
+    ff("-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=4", "-vf",
+       "drawbox=x=0:y=0:w=iw:h=ih:color=blue@1:t=fill:enable='between(t,2.4,2.6)'", "-pix_fmt", "yuv420p", str(clip))
+    ref = ReferenceAsset(reference_id="ref:hero", uri=str(media / "hero.png"), approved=True)
+    s = shot(reference_ids=["ref:hero"], duration_s=4.0, camera="")
+    an = Analyzers(inspect_frames=yes(), identity=_blue_is_drift)
+    r = evaluate_clip(video_uri=str(clip), shot=s, plan=plan(s, references=[ref]), analyzers=an, workdir=media)
+    c = next(c for c in r.checks if c.family == "identity")
+    assert c.state == "FAIL" and 2.3 <= c.time_s[0] <= 2.7, (c.state, c.time_s, c.reason)
+
+
+def test_identity_pass_needs_temporal_coverage(media):
+    long = media / "long.mp4"
+    ff("-f", "lavfi", "-i", "testsrc2=size=160x90:rate=24:duration=20", "-pix_fmt", "yuv420p", str(long))
+    ref = ReferenceAsset(reference_id="ref:hero", uri=str(media / "hero.png"), approved=True)
+    s = shot(reference_ids=["ref:hero"], duration_s=20.0, camera="")
+    an = Analyzers(inspect_frames=yes(), identity=_blue_is_drift)       # every checked frame matches
+    r = evaluate_clip(video_uri=str(long), shot=s, plan=plan(s, references=[ref]), analyzers=an, workdir=media)
+    c = next(c for c in r.checks if c.family == "identity")
+    assert c.state == "NOT_VERIFIED" and "no checked frame" in c.reason and c.observed["max_gap_s"] > 1.0
+    short = evaluate_clip(video_uri=str(media / "moving.mp4"), shot=shot(reference_ids=["ref:hero"], camera=""),
+                          plan=plan(shot(reference_ids=["ref:hero"], camera=""), references=[ref]), analyzers=an,
+                          workdir=media)
+    ok = next(c for c in short.checks if c.family == "identity")
+    assert ok.state == "PASS" and ok.observed["max_gap_s"] <= 1.0

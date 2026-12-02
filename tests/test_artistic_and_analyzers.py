@@ -185,3 +185,65 @@ def test_repeated_blind_submissions_do_not_inflate_reviewers(tmp_path):
     o = ingest_blind_review(resp, tmp_path / "k.json")["c1"][0]
     assert o.score == 3.0 and "(2 reviewers)" in o.rationale and "mean of 2 blind ratings" in o.rationale
     assert "duplicate_ratings_replaced=2" in o.evidence and "unattributed_rows_ignored=1" in o.evidence
+
+
+# ── CORE-005: stills cannot verify audiovisual cohesion; the soundtrack is measured, not scored ─────
+@pytest.mark.skipif(FFMPEG is None, reason="ffmpeg")
+def test_audio_cohesion_is_measured_never_scored_from_stills(tmp_path):
+    from core.artistic import model_observations
+    silent, music = tmp_path / "silent.mp4", tmp_path / "music.mp4"
+    subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=320x180:d=1:r=24",
+                    "-pix_fmt", "yuv420p", str(silent)], check=True, timeout=60)
+    subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=320x180:d=1:r=24", "-f",
+                    "lavfi", "-i", "sine=frequency=440:duration=1", "-shortest", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                    str(music)], check=True, timeout=60)
+    p = _plan().model_copy(update={"shots": [s.model_copy(update={"audio_intent": "music"}) for s in _plan().shots]})
+    a = {o.dimension: o for o in heuristic_observations(silent, p)}["audiovisual_cohesion"]
+    b = {o.dimension: o for o in heuristic_observations(music, p)}["audiovisual_cohesion"]
+    assert a.score is None and b.score is None                     # a listener is needed for a score
+    assert "declared audio intent: required" in a.evidence and "no audio stream" in a.evidence
+    assert any(e.startswith("audio stream: mean") for e in b.evidence)
+
+    class VLM:                                                     # a stills model that "rates" everything
+        timeout_s, cost = 5, 0.0
+        asked = ""
+
+        def _upload(self, path):
+            return "https://cdn/f.png"
+
+        class gw:
+            @staticmethod
+            def call(endpoint, args, **kw):
+                VLM.asked = args["prompt"]
+                out = {"scores": [{"dimension": "audiovisual_cohesion", "score": 5},
+                                  {"dimension": "visual_composition", "score": 4}]}
+                return types.SimpleNamespace(ok=True, output={"output": json.dumps(out)})
+    got = {o.dimension: o for o in model_observations([tmp_path / "f.png"], p, VLM())}
+    assert "audiovisual_cohesion" not in VLM.asked and "audiovisual_cohesion" not in got
+    assert got["visual_composition"].score == 4 and got["visual_composition"].source == "model_prediction"
+
+
+# ── CORE-004: advisory ordering only on a common, traceable rubric basis ──────────────────────────
+def test_artistic_order_needs_same_source_and_dimensions():
+    ok = CheckResult(check_id="t", family="technical", mandatory=True, state="PASS")
+
+    def rep(cid, *obs):
+        return EvaluationReport(kind="advertisement", subject_uri=cid, candidate_id=cid, checks=[ok],
+                                subject_sha256=cid[0] * 64, plan_hash="p", artistic=list(obs))
+    human = lambda d, s: ArtisticObservation(dimension=d, score=s, source="human_review")
+    model = lambda d, s: ArtisticObservation(dimension=d, score=s, source="model_prediction")
+    # a high model opinion on one candidate vs a human rating on the other is not a comparable basis
+    r = compare_candidates([rep("a", human("originality", 2)), rep("b", model("originality", 5))])
+    assert r.ranking == ["a", "b"] and r.artistic_basis == {} and "input order" in r.basis
+    # only the dimensions EVERY eligible candidate was rated on count; human review is preferred
+    r = compare_candidates([rep("a", human("originality", 3), human("typography", 1), model("originality", 1)),
+                            rep("b", human("originality", 4), model("originality", 5))])
+    assert r.winner_id == "b" and r.artistic_basis["source"] == "human_review"
+    assert r.artistic_basis["dimensions"] == ["originality"]
+    assert r.artistic_basis["observations"]["a"] == {"originality": [3.0]}
+    # technical eligibility stays first: a better rubric score cannot rescue an ineligible candidate
+    bad = CheckResult(check_id="fact:x", family="fact", mandatory=True, state="FAIL")
+    c = EvaluationReport(kind="advertisement", subject_uri="c", candidate_id="c", checks=[ok, bad],
+                         subject_sha256="c" * 64, plan_hash="p", artistic=[human("originality", 5)])
+    r = compare_candidates([c, rep("a", human("originality", 1))])
+    assert r.winner_id == "a" and "c" in r.ineligible

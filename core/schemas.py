@@ -368,6 +368,7 @@ class ComparisonResult(Frozen):
     ineligible: dict[str, list[str]] = {}   # id -> blocking check ids
     basis: str = ""
     comparable: bool = True                 # False when evaluator versions / check inventories differ
+    artistic_basis: dict[str, Any] = {}     # advisory rubric used for ordering: source, dimensions, scores
 
 
 # ── agent/ ────────────────────────────────────────────────────────────────────────────────────

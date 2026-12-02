@@ -256,12 +256,12 @@ def usable_intervals(s: dict, n_frames: int, shot: Shot, action_state: str, subj
 
 
 # ── frame sampling for analyzers ───────────────────────────────────────────────────────────────
-def sample_frames(path: Path, duration_s: float, workdir: Path, n: int, *, timeout_s: float) -> list[tuple[float, Path]]:
+def sample_frames(path: Path, duration_s: float, workdir: Path, n: int, *, timeout_s: float,
+                  times: list[float] | None = None) -> list[tuple[float, Path]]:
     from rendering.tools import media_arg, require_tool
     workdir.mkdir(parents=True, exist_ok=True)
     out = []
-    for k in range(n):
-        t = duration_s * (k + 0.5) / n
+    for t in (times if times is not None else [duration_s * (k + 0.5) / n for k in range(n)]):
         p = workdir / f"{path.stem}_t{t:06.2f}.png"
         subprocess.run([require_tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-ss", f"{t:.3f}",
                         "-i", media_arg(path), "-frames:v", "1", "-vf", "scale=768:-2", str(p)],
@@ -269,6 +269,39 @@ def sample_frames(path: Path, duration_s: float, workdir: Path, n: int, *, timeo
         if p.exists():
             out.append((round(t, 3), p))
     return out
+
+
+IDENTITY_MAX_GAP_S = 1.0      # an identity PASS needs a checked frame at least this often (CORE-008; heuristic)
+IDENTITY_MAX_SAMPLES = 16     # bound on identity analyzer calls per clip
+IDENTITY_SPIKE_FACTOR = 2.0   # a pair whose mean-abs-diff exceeds this x the median is a suspicious change
+
+
+def identity_times(duration_s: float, pairs: list[dict], cuts=()) -> tuple[list[float], bool]:
+    """Adaptive identity sampling (CORE-008): a uniform grid dense enough for IDENTITY_MAX_GAP_S, plus the
+    moments of the largest appearance changes (pair MAD spikes, cuts excluded), where a transient drift shows.
+    Returns (times, complete) - complete=False when the bound on samples cannot cover the clip."""
+    import math as _m
+    n = max(1, _m.ceil(duration_s / IDENTITY_MAX_GAP_S))
+    complete = n <= IDENTITY_MAX_SAMPLES - 3
+    n = min(n, IDENTITY_MAX_SAMPLES - 3)
+    grid = [duration_s * (k + 0.5) / n for k in range(n)]
+    real = [p for p in pairs if not p.get("last") and p["i"] not in set(cuts)]
+    mads = sorted(p["mad"] for p in real)
+    med = mads[len(mads) // 2] if mads else 0.0
+    spikes = sorted((p for p in real if p["mad"] > max(IDENTITY_SPIKE_FACTOR * med, BANDS.identical_mad)),
+                    key=lambda p: -p["mad"])[:3]
+    dt = 1.0 / PROXY_FPS
+    extra = [min(duration_s - 1e-3, (p["i"] + 1) * dt) for p in spikes]
+    times = sorted({round(t, 2) for t in grid + extra})
+    return times, complete
+
+
+def coverage_gap(times: list[float], duration_s: float) -> float:
+    """Largest stretch of the clip with no checked frame (from 0, between frames, to the end)."""
+    if not times:
+        return duration_s
+    ts = sorted(times)
+    return max([ts[0], duration_s - ts[-1], *[b - a for a, b in zip(ts, ts[1:])]])
 
 
 # ── checks ─────────────────────────────────────────────────────────────────────────────────────
@@ -414,13 +447,22 @@ def temporal_checks(path: Path, shot: Shot, plan, *, analyzers, ref_paths: dict,
             checks.append(_c(cid, "identity", "NOT_VERIFIED", shot_ids=[sid], requirement_ids=list(shot.identity_ids),
                              reason="identity required but no approved local reference",
                              suggestion=CorrectionSuggestion(operation="provide_reference")))
-        elif analyzers.identity is None or not frames_s:
+        id_frames: list = []
+        id_times, complete = identity_times(dur, pairs, s["cuts"])
+        if ref_paths and analyzers.identity is not None and frames_s:
+            try:
+                id_frames = sample_frames(path, dur, wd, 0, timeout_s=min(20.0, budget), times=id_times)
+            except Exception:                  # noqa: BLE001
+                id_frames = []
+        if not ref_paths:
+            pass
+        elif analyzers.identity is None or not id_frames:
             checks.append(_c(cid, "identity", "NOT_VERIFIED", shot_ids=[sid], requirement_ids=list(ref_paths),
                              reason="no identity analyzer" if analyzers.identity is None else "frames not sampled",
                              suggestion=CorrectionSuggestion(operation="remeasure")))
         else:
             js = []
-            for t, fp in frames_s[:: max(1, len(frames_s) // 3)]:
+            for t, fp in id_frames:
                 try:
                     js.append((t, analyzers.identity(fp, ref_paths, deadline=deadline, time_s=t)))
                 except Exception as e:         # noqa: BLE001
@@ -436,11 +478,22 @@ def temporal_checks(path: Path, shot: Shot, plan, *, analyzers, ref_paths: dict,
                                      operation="regenerate_motion", target=RepairTarget(shot_ids=[sid], stage="motion",
                                                                                         instructions="keep the referenced identity"),
                                      must_remain_unchanged=["other shots"])))
-            elif js and len(passes) == len(js):
+            elif js and len(passes) == len(js) and complete and coverage_gap([t for t, _ in js], dur) <=                     IDENTITY_MAX_GAP_S + 1e-6:
                 checks.append(_c(cid, "identity", "PASS", shot_ids=[sid], requirement_ids=list(ref_paths),
                                  time_s=(js[0][0], js[-1][0]), method=passes[0].method or "identity",
                                  confidence=min((j.confidence for j in passes if j.confidence is not None), default=None),
-                                 evidence=[f"{len(passes)} sampled frames match"]))
+                                 observed={"sample_times_s": [t for t, _ in js],
+                                           "max_gap_s": round(coverage_gap([t for t, _ in js], dur), 3)},
+                                 evidence=[f"{len(passes)} sampled frames match (adaptive: grid <= "
+                                           f"{IDENTITY_MAX_GAP_S}s plus appearance-change spikes)"]))
+            elif js and len(passes) == len(js):
+                gap = coverage_gap([t for t, _ in js], dur)
+                checks.append(_c(cid, "identity", "NOT_VERIFIED", shot_ids=[sid], requirement_ids=list(ref_paths),
+                                 observed={"sample_times_s": [t for t, _ in js], "max_gap_s": round(gap, 3)},
+                                 reason=f"identity matched on every checked frame but {gap:.2f}s of the clip had "
+                                        f"no checked frame (bound {IDENTITY_MAX_GAP_S}s): a transient drift could "
+                                        "be missed",
+                                 suggestion=CorrectionSuggestion(operation="remeasure")))
             else:
                 checks.append(_c(cid, "identity", "NOT_VERIFIED", shot_ids=[sid], requirement_ids=list(ref_paths),
                                  reason="identity analyzer undecided on some sampled frames",

@@ -557,7 +557,12 @@ def compare_candidates(reports: Iterable[EvaluationReport]) -> ComparisonResult:
         s = [o.score for o in r.artistic if o.score is not None]
         return sum(s) / len(s) if s else 0.0
 
-    ranked = sorted(eligible, key=lambda r: -art(r))
+    art_basis = artistic_basis(eligible)
+    if art_basis:                                       # CORE-004: one source, the same dimensions for all
+        src, dims = art_basis["source"], set(art_basis["dimensions"])
+        ranked = sorted(eligible, key=lambda r: -_rubric_mean(r, src, dims))
+    else:
+        ranked = list(eligible)
     # CORE-013: the candidates that can win must have been judged by the same evaluator against the same
     # plan and mandatory inventory, on hash-identified bytes. Ineligible candidates never win, so their
     # (possibly partial) reports do not block a choice among eligible ones.
@@ -572,14 +577,46 @@ def compare_candidates(reports: Iterable[EvaluationReport]) -> ComparisonResult:
         worst = sorted(reports, key=lambda r: (sum(c.state == "FAIL" for c in r.blocking),
                                                sum(c.state == "NOT_VERIFIED" for c in r.blocking), -art(r)))
         best_effort = key[worst[0].report_id]
-    have_art = any(r.artistic for r in eligible)
     basis = ("no candidate passed every mandatory check" if not eligible else
-             "eligible by mandatory checks; ordered by mean artistic score" if have_art else
-             "eligible by mandatory checks; no artistic observations, order is input order")
+             f"eligible by mandatory checks; ordered by mean {art_basis['source']} score over "
+             f"{', '.join(art_basis['dimensions'])} (advisory)" if art_basis else
+             "eligible by mandatory checks; no artistic scores comparable across every eligible candidate "
+             "(same source and dimensions), order is input order")
     if not comparable:                                  # CORE-013: no winner from incomparable evidence
         basis = ("reports are not comparable (evaluator version, plan, mandatory inventory or subject hash "
                  "differ/missing): remeasure every candidate with the same evaluator before choosing")
         ranked = []
     return ComparisonResult(ranking=[key[r.report_id] for r in ranked],
                             winner_id=key[ranked[0].report_id] if ranked else None,
-                            best_effort_id=best_effort, ineligible=inel, basis=basis, comparable=comparable)
+                            best_effort_id=best_effort, ineligible=inel, basis=basis, comparable=comparable,
+                            artistic_basis=art_basis if ranked else {})
+
+
+ARTISTIC_SOURCE_PREFERENCE = ("human_review", "model_prediction")    # measured craft notes carry no score
+
+
+def artistic_basis(reports: list[EvaluationReport]) -> dict:
+    """The advisory rubric basis shared by EVERY report (CORE-004): the most trusted scored source that all of
+    them have, and the dimensions all of them were scored on by that source. {} when there is none, so a
+    candidate is never ranked on a model opinion against another's human rating, or on different dimensions."""
+    if len(reports) < 2:
+        return {}
+    for src in ARTISTIC_SOURCE_PREFERENCE:
+        dims = None
+        for r in reports:
+            mine = {o.dimension for o in r.artistic if o.source == src and o.score is not None}
+            dims = mine if dims is None else dims & mine
+        if dims:
+            return {"source": src, "dimensions": sorted(dims),
+                    "observations": {r.candidate_id or r.report_id: {
+                        d: [o.score for o in r.artistic if o.source == src and o.dimension == d and o.score is not None]
+                        for d in sorted(dims)} for r in reports}}
+    return {}
+
+
+def _rubric_mean(r: EvaluationReport, src: str, dims: set) -> float:
+    per_dim = []
+    for d in dims:
+        v = [o.score for o in r.artistic if o.source == src and o.dimension == d and o.score is not None]
+        per_dim.append(sum(v) / len(v))
+    return sum(per_dim) / len(per_dim)

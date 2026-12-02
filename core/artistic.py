@@ -33,6 +33,8 @@ RUBRIC = {
     "audiovisual_cohesion": "Do sound and picture work together? 1 = disconnected, 5 = inseparable.",
 }
 READING_REFERENCE_CPS = 17.0     # common subtitle guideline, reported as a reference only (not a gate)
+# Dimensions that depend on sound: frames cannot carry evidence for them (CORE-005).
+AUDIO_DIMENSIONS = frozenset({"audiovisual_cohesion"})
 
 
 def heuristic_observations(video: str | Path, plan: Plan, *, deadline=None) -> list[ArtisticObservation]:
@@ -68,12 +70,50 @@ def heuristic_observations(video: str | Path, plan: Plan, *, deadline=None) -> l
         out.append(ArtisticObservation(dimension="typography", score=None, source="deterministic_heuristic",
                                        rationale="reading speed per text card; legibility/design needs a judge",
                                        evidence=ev, shot_ids=[t[0] for t in texts]))
+    out.append(audio_observation(video, plan, deadline=deadline))
     return out
+
+
+def audio_observation(video: str | Path, plan: Plan, *, deadline=None) -> ArtisticObservation:
+    """Audio-aware, scoreless evidence for audiovisual_cohesion (CORE-005): the declared audio intent and what
+    the soundtrack measurably is (absent, near-silent, levels). Whether sound and picture WORK together needs a
+    listener; the score stays None, so stills-only judgements never count as verified cohesion."""
+    from .evaluation import audio_intent
+    intent = audio_intent(plan)
+    ev = [f"declared audio intent: {intent}"]
+    try:
+        from rendering.probe import ffprobe_json, summarize
+        from rendering.tools import find_tool
+
+        from .procs import run_bounded
+        info = summarize(ffprobe_json(Path(video), timeout=30))
+        if not info.has_audio:
+            ev.append("no audio stream")
+        else:
+            r = run_bounded([find_tool("ffmpeg"), "-hide_banner", "-nostats", "-i", str(video), "-map", "0:a:0",
+                             "-af", "volumedetect", "-f", "null", "-"], timeout_s=60, deadline=deadline,
+                            operation="artistic.volumedetect")
+            import re
+            text = r.text(limit=20000)
+            mean = re.search(r"mean_volume:\s*(-?[\d.]+|-inf) dB", text)
+            peak = re.search(r"max_volume:\s*(-?[\d.]+|-inf) dB", text)
+            if r.ok and mean and peak:
+                ev.append(f"audio stream: mean {mean.group(1)} dB, peak {peak.group(1)} dBFS"
+                          + (" (near-silent)" if peak.group(1) == "-inf" or float(peak.group(1)) <= -50 else ""))
+            else:
+                ev.append("audio level measurement unavailable")
+    except Exception as e:                            # noqa: BLE001
+        ev.append(f"audio measurement unavailable: {type(e).__name__}")
+    return ArtisticObservation(dimension="audiovisual_cohesion", score=None, source="deterministic_heuristic",
+                               rationale="measured soundtrack facts only; cohesion needs a listener (full playback)",
+                               evidence=ev)
 
 
 def model_observations(frames: list[Path], plan: Plan, vlm, *, deadline=None) -> list[ArtisticObservation]:
     """Rubric scores predicted by a VLM (core.analyzers.GatewayVLM). Labelled model_prediction."""
-    statements = [(d, f"Rate {d} from 1 to 5. {RUBRIC[d]} Brand/concept: {plan.concept}") for d in ARTISTIC_DIMENSIONS]
+    # Frames carry no sound: never ask a stills model about audio-dependent dimensions (CORE-005).
+    statements = [(d, f"Rate {d} from 1 to 5. {RUBRIC[d]} Brand/concept: {plan.concept}")
+                  for d in ARTISTIC_DIMENSIONS if d not in AUDIO_DIMENSIONS]
     prompt = ("Rate the advertisement from these frames. Reply JSON only: {\"scores\": [{\"dimension\": <name>, "
               "\"score\": 1..5 or null, \"rationale\": <one sentence>, \"confidence\": 0..1}]}.\n" +
               "\n".join(f"- {d}: {text}" for d, text in statements))
@@ -91,7 +131,7 @@ def model_observations(frames: list[Path], plan: Plan, vlm, *, deadline=None) ->
     out = []
     for item in data.get("scores", []) if isinstance(data, dict) else []:
         d = item.get("dimension")
-        if d not in ARTISTIC_DIMENSIONS:
+        if d not in ARTISTIC_DIMENSIONS or d in AUDIO_DIMENSIONS:   # unsupported by stills (CORE-005)
             continue
         sc = item.get("score")
         conf = item.get("confidence")
