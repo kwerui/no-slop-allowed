@@ -341,6 +341,14 @@ def redact_diagnostic(error, limit=4000):
     return str(scrub(text))[:limit]
 
 
+def check_admitted_config(settings):
+    """AG-006: the worker uses only the creative configuration bytes the service admitted."""
+    from core.admission import AdmissionError, verify_admitted
+    if not settings.get('creative_config_sha256'):
+        raise AdmissionError('creative configuration was not admitted by the service')
+    verify_admitted(settings['creative_config'], settings['creative_config_sha256'])
+
+
 def main():
     parser = argparse.ArgumentParser()
     for name in ('root', 'job', 'lease', 'owner', 'settings'):
@@ -349,6 +357,13 @@ def main():
     settings = json.loads(Path(args.settings).read_text(encoding='utf-8'))
     context = Context(args.root, args.job, args.lease, settings)
     if settings.get('creative_config'):
+        from core.admission import AdmissionError
+        try:
+            check_admitted_config(settings)
+        except (AdmissionError, OSError) as error:
+            context.store.finish(args.job, args.lease, state='blocked', manifest=None,
+                                 error={'code': 'config_not_admitted', 'message': str(error)[:300]})
+            return
         os.environ['SLON_CREATIVE_CONFIG'] = str(Path(settings['creative_config']).resolve())
     done = threading.Event()
     threading.Thread(target=watchdog, args=(context, args.owner, done), daemon=True).start()

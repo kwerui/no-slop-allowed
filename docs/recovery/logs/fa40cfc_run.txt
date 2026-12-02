@@ -1,0 +1,25 @@
+fa40cfc8af9c8de5c9d6ff5e8be8ca229ab12138
+K:\no-slop-wt\g-verify\core\__init__.py K:\no-slop-wt\g-verify\creative\__init__.py
+Python 3.11.15
+725 tests collected in 4.07s
+........................................................................ [ 89%]
+....................................ss........................s......... [ 99%]
+.....                                                                    [100%]
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_textcheck.py:49: GX10 not reachable from here
+SKIPPED [1] tests\test_textcheck.py:49: set SLON_LIVE_FAL=1 with FAL_KEY to spend a few cents on live fal OCR
+SKIPPED [1] backend\tests\test_owner_decompose.py:22: Provide the owner decompose package on PYTHONPATH
+SKIPPED [1] backend\tests\test_owner_decompose.py:44: Provide the owner decompose package on PYTHONPATH
+SKIPPED [1] backend\tests\test_w6_backend.py:502: symbolic links need privileges on this host
+720 passed, 5 skipped in 677.41s (0:11:17)
+v24.18.0
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 419.7991
+
+[exited with code 0]

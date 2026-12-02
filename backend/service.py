@@ -34,6 +34,12 @@ KILL_TIMEOUT_S = 10
 TERMINAL = {'completed', 'failed', 'blocked', 'cancelled', 'timed_out', 'interrupted'}
 
 
+
+# BE-030: native unflat.editor/1 export composes the job's immutable base version through B's renderer adapter
+# (`rendering.editor_adapter:compose(*, context, manifest, workdir, progress, cancelled)`). It stays unavailable
+# until an adapter is integrated AND verified; add its exact reference here only with that verification.
+VERIFIED_NATIVE_COMPOSITORS: tuple[str, ...] = ()
+
 class Service:
     def __init__(self, root, settings=None):
         supplied = settings or {}
@@ -68,6 +74,14 @@ class Service:
             value = self.settings[name]
             if value is not None and (not isinstance(value, str) or ':' not in value):
                 raise APIError('invalid_settings', 'Callables are server-configured module:function references')
+        # AG-006/CR-006/CR-031: admit the approved creative configuration once; workers refuse other bytes.
+        self.creative_admission = None
+        if self.settings['creative_config'] is not None:
+            from core.admission import AdmissionError, admit_creative_config
+            try:
+                self.creative_admission = admit_creative_config(self.settings['creative_config'])
+            except AdmissionError as error:
+                raise APIError('invalid_settings', f'creative_config: {error}') from error
         self.store = Store(root)
         self.store.quota_bytes = self.settings['project_quota_bytes']
         self.root = self.store.root
@@ -130,6 +144,12 @@ class Service:
             self.store.asset(project_id, request['source_asset_id'])
         if not isinstance(request.get('options', {}), dict) or set(request.get('options', {})) - {'output', 'loudness'}:
             raise APIError('invalid_options', 'Only renderer output/loudness overrides are accepted; no client callables or fonts')
+        if request['kind'] == 'export':
+            editor = self.store.version(project_id, base)['manifest'].get('editor') or {}
+            native = self.capabilities()['native_export']
+            if editor.get('project') is not None and native['state'] != 'ready':
+                raise APIError('native_export_unavailable',
+                               'Native editor export needs the verified server compositor: ' + native['reason'], 409)
         fingerprint = hashlib.sha256(encode(request).encode()).hexdigest()
         request = {**request, 'base_version': base, 'timeout_s': timeout}
         return self.store.job(self.store.enqueue(project_id, request, key=key, fingerprint=fingerprint))
@@ -275,11 +295,19 @@ class Service:
         def compositor_owner():
             uses_owner = (s['compositor_callable'] or '').startswith('backend.owner_adapters:')
             return 'decompose_package_missing' if uses_owner and importlib.util.find_spec('decompose') is None else None
+        def native_export():
+            reference = s['compositor_callable']
+            if not reference:
+                return {'state': 'unavailable', 'reason': 'compositor_unconfigured'}
+            if reference not in VERIFIED_NATIVE_COMPOSITORS:
+                return {'state': 'unavailable', 'reason': 'compositor_not_verified'}
+            return state(reference, None)
         return {
             'generation': state(s['generation_callable'], 'generate' if s['generation_requires_paid'] else None),
             'decomposition': state(s['decomposition_callable'], 'decompose' if s['decomposition_requires_paid'] else None,
                                    owner_package),
             'layer_compositing': state(s['compositor_callable'], None, compositor_owner),
+            'native_export': native_export(),
         }
 
     def worker_env(self, source=None):
@@ -312,7 +340,8 @@ class Service:
             directory = self.root / 'jobs' / job_id
             directory.mkdir(parents=True, exist_ok=True)
             settings_path = directory / f"settings-{job['attempt']}.json"
-            per_job = {**self.settings, 'job_budget_usd': reservation['reserved'] if reservation else None}
+            per_job = {**self.settings, 'job_budget_usd': reservation['reserved'] if reservation else None,
+                       'creative_config_sha256': (self.creative_admission or {}).get('sha256')}
             settings_path.write_text(encode(per_job), encoding='utf-8')
             log = (directory / f"worker-{job['attempt']}.log").open('wb')
             args = [sys.executable, '-m', 'backend.worker', '--root', str(self.root), '--job', job_id,
