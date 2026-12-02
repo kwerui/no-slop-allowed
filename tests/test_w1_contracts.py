@@ -136,7 +136,9 @@ def test_request_cap_blocks_n_plus_one_including_uploads(tmp_path):
     assert go(gw.call("fal-ai/x", {"a": 1}, operation="a", timeout_s=1, cost_estimate_usd=0.1)).ok
     r = go(gw.call("fal-ai/x", {"a": 2}, operation="b", timeout_s=1, cost_estimate_usd=0.1))
     assert r.status == "skipped_budget" and "request limit" in r.error and t.submits == 1
-    assert go(gw.upload(f, operation="up2")).status == "skipped_budget"
+    g = tmp_path / "b.png"                     # a NEW artifact (an identical one is reused, CORE-002)
+    g.write_bytes(b"y")
+    assert go(gw.upload(g, operation="up2")).status == "skipped_budget"
 
 
 # ── CORE-025: stable logical ids and restart journal ─────────────────────────────────────────────
@@ -414,3 +416,100 @@ def test_frozen_models_are_immutable_all_the_way_down():
     editable = thaw(parent.params)
     editable["grade"]["lut"] = "cold"
     assert parent.params["grade"]["lut"] == "warm" and type(editable["grade"]) is dict
+
+
+# ── AG-001 / AG-003: the CLI's planner route and bounded, shared run-level execution ──────────────
+class _RecordingLLM:
+    paid = False                       # genuinely offline mock: records the request, never reaches a provider
+    supports_cancel = False
+
+    def __init__(self):
+        self.calls = []
+
+    async def submit(self, endpoint, arguments):
+        self.calls.append((endpoint, dict(arguments)))
+        return str(len(self.calls))
+
+    async def result(self, endpoint, request_id):
+        from core.providers import TransportResult
+        return TransportResult({"output": "not a plan"}, actual_model="fake/planner")
+
+
+def _brief():
+    from core.schemas import Brief
+    return Brief(brief_id="b1", path="b1.md", title="Flower", text="# Flower\nA flower opens.")
+
+
+def test_planner_receives_the_authorized_live_route_and_offline_never_calls():
+    """AG-001: the configured planning model reaches the planner through the shared gateway; the offline
+    configuration never calls a provider."""
+    from core.entry import prepare
+    live = ExecutionConfig.resolve(env={}, paid_authorized=True, max_spend_usd=1, max_requests=3,
+                                   planning_model="fake/planner")
+    t = _RecordingLLM()
+    setup = prepare(live, modules=object(), transport=t)
+    go(setup.planner(brief=_brief(), gateway=setup.gateway, deadline=Deadline.after(30)))
+    assert t.calls and t.calls[0][1].get("model") == "fake/planner"
+    assert any(a.requested_model == "fake/planner" for a in setup.gateway.attempts)
+    off = ExecutionConfig.resolve(env={}, offline_planner=True, planning_model="fake/planner")
+    t2 = _RecordingLLM()
+    setup2 = prepare(off, modules=object(), transport=t2)
+    result = go(setup2.planner(brief=_brief(), gateway=setup2.gateway, deadline=Deadline.after(30)))
+    assert t2.calls == [] and setup2.gateway.attempts == [] and result.shots
+
+
+def test_many_briefs_never_exceed_concurrency_and_share_one_setup(tmp_path):
+    """AG-003: 9 briefs with max_concurrent_runs=2 never run more than 2 at once, all under one setup
+    (one gateway and spending ledger, so one total exposure) and one deadline."""
+    from agent.cli import run_briefs
+    from core.entry import prepare
+    cfg = ExecutionConfig.resolve(env={}, max_concurrent_runs=2, offline_planner=True)
+    setup = prepare(cfg, modules=object(), transport=_RecordingLLM())
+    seen, state = [], {"now": 0, "max": 0}
+    dl = Deadline.after(30)
+
+    async def fake_execute(brief, s, out, *, deadline):
+        seen.append((s, deadline))
+        state["now"] += 1
+        state["max"] = max(state["max"], state["now"])
+        await asyncio.sleep(0.01)
+        state["now"] -= 1
+        if brief == "b4":
+            raise RuntimeError("one brief fails")
+        return brief
+    res = go(run_briefs([f"b{i}" for i in range(9)], setup, tmp_path, deadline=dl, reader=lambda b: b,
+                        executor=fake_execute))
+    assert state["max"] == 2 and len(seen) == 9
+    assert all(s is setup and d is dl for s, d in seen)
+    assert res[:4] == ["b0", "b1", "b2", "b3"] and isinstance(res[4], RuntimeError) and res[8] == "b8"
+
+
+# ── CORE-002: an unchanged artifact is not uploaded or analysed twice in one approval scope ─────────
+def test_unchanged_artifact_does_not_repeat_billable_operations(tmp_path):
+    class Counting(Paid):
+        uploads = 0
+
+        async def upload(self, path):
+            Counting.uploads += 1
+            return f"https://cdn/{Counting.uploads}"
+    t = Counting()
+    gw = ProviderGateway(t, spending=SpendingPolicy(**AUTH, uploads_authorized=True, max_requests=4))
+    a, b = tmp_path / "a.png", tmp_path / "b.png"
+    a.write_bytes(b"same")
+    b.write_bytes(b"other")
+
+    def evaluate(path):                          # the GatewayVLM shape: upload, then analyse the URL
+        up = go(gw.upload(path, operation="eval.upload"))
+        if not up.ok:
+            return up
+        url = up.output["url"]
+        return go(gw.call("fal-ai/vlm", {"image_urls": [url], "prompt": "q"}, operation="eval.vlm",
+                          timeout_s=5, cost_estimate_usd=0.01))
+    first, again = evaluate(a), evaluate(a)
+    assert first.ok and again.ok and again.output == first.output
+    assert Counting.uploads == 1 and t.submits == 1 and gw.admitted_requests == 2      # 1 upload + 1 call
+    a.write_bytes(b"changed")                    # changed bytes are a new artifact: uploaded and analysed again
+    assert evaluate(a).ok and Counting.uploads == 2 and t.submits == 2
+    assert gw.admitted_requests == 4
+    assert not evaluate(b).ok                    # the 5th billable operation exceeds max_requests=4
+    assert Counting.uploads == 2 and t.submits == 2

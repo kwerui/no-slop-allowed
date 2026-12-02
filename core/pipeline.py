@@ -387,6 +387,14 @@ def round_estimate(action: NextAction | None, op_time: dict[str, float], measure
     return prod + max(measure_s, b.measure_min)
 
 
+def admit_round(action: NextAction | None, left_s: float, op_time: dict[str, float], measure_s: float,
+                b: StageBudgets) -> tuple[bool, float]:
+    """Operation-specific admission (CORE-011/CORE-020): the next round starts only if ITS operation plus
+    verification, with margin, fits before the export/trace reserve. Returns (admitted, seconds needed)."""
+    need = round_estimate(action, op_time, measure_s, b) * b.round_margin + b.package_reserve
+    return left_s > need, need
+
+
 async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.Policy, seed, deadline: Deadline,
                 b: StageBudgets, tracer: Tracer, work: Path, out_dir: Path, lineage: list[Entry],
                 final: list, out: _Outcome):
@@ -512,9 +520,9 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
                            evaluation=entry.evaluation, can_remeasure=entry.remeasures < policy.max_remeasure)
             if d.verdict == "revise":
                 # CORE-020: admit the round by what THIS operation needs, not by the slowest past round
-                need = round_estimate(d.next_action, op_time, measure_s, b) * b.round_margin + b.package_reserve
+                admitted, need = admit_round(d.next_action, left, op_time, measure_s, b)
                 s.set(next_op=op_key(d.next_action, 1), next_round_need_s=round(need, 1))
-                if left <= need:
+                if not admitted:
                     d = d.model_copy(update={"verdict": "reject", "next_action": None, "reasons": d.reasons + [
                         f"next {op_key(d.next_action, 1)} needs ~{need:.0f}s, {left:.0f}s left: keeping the "
                         "current candidate"]})

@@ -80,22 +80,8 @@ def main(argv=None) -> int:
     mods = setup.modules
 
     async def go():
-        # One deadline for every brief of this invocation (SLON_DEADLINE_EPOCH can make it earlier), one
-        # gateway so provider concurrency is bounded process-wide. Adapters migrate to it in Round 2.
         run_env(mods)                                 # provenance probes (git) before the clock starts
-        deadline = cfg.deadline()
-        gate = asyncio.Semaphore(cfg.max_concurrent_runs)      # bounded run-level parallelism (AG-003)
-
-        async def one(b):
-            async with gate:
-                return await execute(read_brief(b), setup, Path(a.out), deadline=deadline)
-        jobs = [asyncio.ensure_future(one(b)) for b in a.briefs]
-        try:
-            return await asyncio.gather(*jobs, return_exceptions=True)
-        finally:
-            for j in jobs:                            # on interruption: each run writes an INTERRUPTED trace
-                j.cancel()
-            await asyncio.gather(*jobs, return_exceptions=True)
+        return await run_briefs(a.briefs, setup, Path(a.out), deadline=cfg.deadline())
 
     # Not asyncio.run(): it waits for worker threads at shutdown, and a hung provider call in a thread
     # would hold the process past the deadline even though every result is already written. Abandoned
@@ -127,6 +113,24 @@ def main(argv=None) -> int:
     sys.stdout.flush()
     sys.stderr.flush()
     os._exit(code)
+
+
+async def run_briefs(briefs, setup, out: Path, *, deadline: Deadline, reader=read_brief, executor=execute):
+    """Run every brief with ONE setup (one gateway, ledger and request cap shared by all briefs) under ONE
+    deadline, at most `setup.config.max_concurrent_runs` at a time (AG-003). Results keep the input order;
+    a brief's exception is returned in its slot."""
+    gate = asyncio.Semaphore(setup.config.max_concurrent_runs)
+
+    async def one(b):
+        async with gate:
+            return await executor(reader(b), setup, out, deadline=deadline)
+    jobs = [asyncio.ensure_future(one(b)) for b in briefs]
+    try:
+        return await asyncio.gather(*jobs, return_exceptions=True)
+    finally:
+        for j in jobs:                                # on interruption: each run writes an INTERRUPTED trace
+            j.cancel()
+        await asyncio.gather(*jobs, return_exceptions=True)
 
 
 def exit_code(results) -> int:

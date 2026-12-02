@@ -106,3 +106,20 @@ def test_full_cut_scope_is_never_a_light_edit():
     a = NextAction(route_to="creative", instructions="x",
                    repair_targets=[RepairTarget(stage="overlay", full_cut=True)])
     assert op_key(a, 1) == "creative.render"
+
+
+def test_cheap_local_fix_is_admitted_when_full_regeneration_is_not():
+    """CORE-011 (same work item as CORE-020): with the same time left, a text fix is admitted and a full
+    regeneration is not, and both keep the export/trace reserve."""
+    from core.pipeline import admit_round
+    b = StageBudgets()
+    overlay_fix = NextAction(route_to="creative", instructions="fix text",
+                             repair_targets=[RepairTarget(shot_ids=["s1"], stage="overlay")])
+    regen = NextAction(route_to="creative", instructions="regen",
+                       repair_targets=[RepairTarget(shot_ids=["s1"], stage="motion")])
+    op_time = {"creative.render": 600.0}
+    ok, need_edit = admit_round(overlay_fix, 300.0, op_time, 20.0, b)
+    no, need_full = admit_round(regen, 300.0, op_time, 20.0, b)
+    assert ok and not no and need_edit < 300.0 < need_full
+    assert need_edit >= b.package_reserve and need_full >= b.package_reserve
+    assert not admit_round(overlay_fix, need_edit, op_time, 20.0, b)[0]     # no admission into the reserve
