@@ -13,7 +13,15 @@ from core.schemas import Brief
 from core.deadline import DeadlineExceeded
 from creative.planning import ground_brief, select_concept, to_plan, validate_concept
 
-SYSTEM = """Return JSON {concepts:[...]} with 1..3 distinct advertising ideas.
+SYSTEM = """Return JSON {concepts:[...],pair_reviews:[...]} with 1..3 distinct advertising ideas.
+Within this same bounded response, compare each unordered concept pair (at most three):
+{left_index,right_index,verdict: duplicate|distinct|uncertain,reason,left_mechanism,right_mechanism,
+left_visual:[{shot_index,quote},{shot_index,quote}],right_visual:[{shot_index,quote},{shot_index,quote}]}.
+Use zero-based indices. Mechanism quotes must be literal spans of each concept's central_idea,
+narrative_device or story_logic. Visual quotes must be literal keyframe spans from two ordered
+shots per concept. Quotes 8..400 characters; reason <=500 characters. Compare actual narrative
+mechanisms and visual progression, not wording, colour or palette alone. If uncertain, say so.
+Never treat these advisory comparisons as measured originality or audience preference.
 Use the supplied fact ledger; never invent prices, currency, specifications, awards or endorsements.
 Each concept: name, advertised_identity, central_idea, narrative_device, story_logic, message,
 emotional_intent, brand_fact_ids, claims [{text,fact_id}], production_complexity,
@@ -30,7 +38,7 @@ Facts and factual overlays must be literal source spans. Keep every mandatory co
 Keyframes describe START images; motion describes change to a visible end state.
 Never request generated readable interfaces/text. Required lettering is deterministic.
 Reference/capability gaps stay unverified. No forced hook/reveal/CTA or universal photographic style.
-Prioritize coherent, feasible brand-specific storytelling over novelty. References guide, not copy, ads.
+Hard feasibility and grounded facts are non-negotiable. Among eligible concepts compare originality, brand specificity, clarity and storytelling; do not always choose the easiest or force novelty. References guide, not copy, ads.
 """
 SLOP = """Review brand specificity, originality, clarity, emotional potential, storytelling,
 feasibility, references and complexity. Return JSON {concept: revised_concept,reason: str},
@@ -150,7 +158,7 @@ def plan_sync(*, brief: Brief, seed: int | None=None, tracer_step=None, offline=
     try:
         if deadline is not None: deadline.admit('plan.concepts',min_s=1)
         response=_parse(planning_request(prompt=json.dumps(request,ensure_ascii=False),system=SYSTEM,deadline=deadline))
-        selected,selection=select_concept(response.get('concepts'),direction,capabilities=capabilities,purpose=purpose)
+        selected,selection=select_concept(response.get('concepts'),direction,capabilities=capabilities,purpose=purpose,pair_reviews=response.get('pair_reviews'))
     except (ValueError,TypeError,KeyError,DeadlineExceeded,TimeoutError) as error:
         if tracer_step: tracer_step.set(planner='grounded_fallback',reason=f'invalid_concept_response: {type(error).__name__}')
         return template_plan(brief,seed,**kw)
@@ -228,7 +236,8 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
         response = await request(SYSTEM, {'direction': direction, 'capabilities': kw.get('capabilities', {}),
                                          'variation_seed': seed}, 'plan.concepts')
         selected, _ = select_concept(response.get('concepts'), direction,
-            capabilities=kw.get('capabilities'), purpose=kw.get('purpose', 'production'))
+            capabilities=kw.get('capabilities'), purpose=kw.get('purpose', 'production'),
+            pair_reviews=response.get('pair_reviews'))
     except (ValueError, TypeError, KeyError, DeadlineExceeded, TimeoutError) as exc:
         from core.providers import redact
         fallback=template_plan(brief,seed,**kw)
