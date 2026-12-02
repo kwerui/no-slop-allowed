@@ -19,6 +19,7 @@ from urllib.request import url2pathname
 from . import SCHEMA_VERSION
 from .errors import ManifestError, ProbeError
 from .probe import MediaInfo, decode_errors, probe
+from .probe_cache import AssetChangedDuringProbe, probe_source
 from .rational import fmt_decimal, fps_str, to_fraction
 from .tools import have_ffmpeg
 
@@ -58,6 +59,7 @@ class ResolvedAsset:
             "has_video": self.has_video,
             "has_audio": self.has_audio,
             "probed": self.probed,
+            "probe_reused": self.extra.get('probe_reused', False),
             "color_policy": self.extra.get('color_policy'),
         }
 
@@ -155,6 +157,8 @@ def validate_assets(
 
     assets: dict[str, ResolvedAsset] = {}
     order: list[str] = []
+    # One validation invocation only: same checker implementation and measured source bytes.
+    probe_cache = {}
     for idx, raw in enumerate(entries):
         if not isinstance(raw, dict):
             _issue(issues, "error", "invalid_entry", f"assets[{idx}] is not an object")
@@ -215,11 +219,17 @@ def validate_assets(
         if not use_probe:
             continue
         try:
-            info: MediaInfo = probe(path)
+            info, errs, reused = probe_source(
+                path, actual_sha, cache=probe_cache, probe=probe, decode_errors=decode_errors,
+                hash_file=sha256_file, decode=decode)
+        except AssetChangedDuringProbe as exc:
+            _issue(issues, "error", "asset_changed_during_verification", str(exc), aid)
+            continue
         except ProbeError as exc:
             _issue(issues, "error", "probe_failed", str(exc), aid)
             continue
         asset.probed = True
+        asset.extra['probe_reused'] = reused
         if info.has_video:
             from .color import input_policy
             try:
@@ -230,10 +240,8 @@ def validate_assets(
                 _issue(issues,'error','unsupported_color_profile',str(exc),aid)
         _check_kind(info, asset, issues)
         _merge_actual(info, asset, declared, issues)
-        if decode:
-            errs = decode_errors(path)
-            if errs:
-                _issue(issues, "error", "decode_failed", "file does not decode cleanly", aid, ffmpeg=errs[:10])
+        if errs:
+            _issue(issues, "error", "decode_failed", "file does not decode cleanly", aid, ffmpeg=errs[:10])
 
     return AssetReport(manifest_path=manifest_path, brief_id=manifest.get("brief_id"),
                        assets=assets, order=order, issues=issues)
