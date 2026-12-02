@@ -217,6 +217,11 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
                 problems.append(f'shot {sid!r}: text layer must be an object')
                 continue
             copy = clean_text(layer.get('text'), f'shot {sid!r} text layer', problems)
+            overlap=layer.get('allow_overlap',False)
+            reason=layer.get('overlap_reason','')
+            if type(overlap) is not bool or not isinstance(reason,str) or len(reason)>200 or overlap and not reason.strip():
+                problems.append(f'shot {sid!r}: intentional overlay overlap requires a boolean and explicit reason')
+                continue
             begin = _num(layer.get('start_s'), 'overlay start', problems, default=Fraction(0))
             end = _num(layer.get('end_s'), 'overlay end', problems, default=dur_s)
             scale = _num(layer.get('size_scale'), 'overlay size_scale', problems, default=Fraction(1))
@@ -233,6 +238,8 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
                 'role': 'end_card' if shot.get('end_card') else 'caption', 'text': copy, 'position': 'center',
                 'size_scale': float(scale), 'y_fraction': float(y),
                 'start_tick': layer_start, 'end_tick': layer_end})
+            if overlap:
+                text_items[-1].update(allow_overlap=True,overlap_reason=reason.strip())
         if shot.get("end_card"):
             bg = shot.get("background", background)
             if typography is None:

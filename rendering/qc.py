@@ -108,6 +108,10 @@ def run_qc(path: Path, timeline: dict, *, loudness=None, text_layout: list | Non
         over = [t for t in text_layout if t["overflow"]]
         _check(checks, "text_fits_safe_area", not over, "all text inside the title-safe area",
                [{"id": t["id"], "reason": t["reason"]} for t in over] or "ok")
+        from .typography import text_collisions
+        collisions=text_collisions((timeline.get('text') or {}).get('items',[]),text_layout)
+        _check(checks,'text_no_unintended_collisions',not any(not c['intentional'] for c in collisions),
+               'no concurrent intersecting text boxes without explicit exceptions',collisions)
 
     signal = measure_signal(path, has_audio=info.has_audio)
     warnings = []

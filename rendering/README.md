@@ -264,6 +264,15 @@ is marked `overflow` and QC `text_fits_safe_area` fails (text is never cut silen
 white on black@0.45 box, captions at the bottom. Text is only drawn by the renderer, never asked
 from the AI video model.
 
+Concurrent text boxes are checked in output pixels and exact frame intervals.
+QC `text_no_unintended_collisions` fails when measured boxes intersect while
+visible together. An intentional layered-type exception must set
+`allow_overlap: true` and a nonempty `overlap_reason` on **both** text layers.
+Exceptions are retained in the timeline and QC with the pair of IDs, overlap
+ticks and intersecting pixel rectangle. A missing exception on either layer fails.
+Boxes that only touch, or captions shown at different times, do not collide.
+This check covers renderer-created typography, not text baked into source media.
+
 ## Shared offline fixture
 
 `python -m rendering.fixtures.make_fixtures` writes, in creative/'s handoff shape: a 1280×720 PNG,

@@ -237,6 +237,32 @@ def layout_items(items: list[dict], typo: dict, canvas: tuple[int, int], work: P
     return out
 
 
+def text_collisions(items: list[dict], layouts: list[dict]) -> list[dict]:
+    """Exact tick overlap and measured box intersection; both layers must approve an exception.
+
+    Boxes include ink and backing-box padding. Boundary-touching boxes/intervals do
+    not collide. Results localize the conflict; no inferred readability score.
+    """
+    by_id={layout['id']:layout for layout in layouts}
+    collisions=[]
+    for i,left in enumerate(items):
+        a=by_id.get(left['id'])
+        if a is None:continue
+        for right in items[i+1:]:
+            b=by_id.get(right['id'])
+            if b is None:continue
+            start=max(left['start_tick'],right['start_tick']);end=min(left['end_tick'],right['end_tick'])
+            x=max(a['x'],b['x']);y=max(a['y'],b['y'])
+            width=min(a['x']+a['width'],b['x']+b['width'])-x
+            height=min(a['y']+a['height'],b['y']+b['height'])-y
+            if start>=end or width<=0 or height<=0:continue
+            allowed=all(item.get('allow_overlap') is True and item.get('overlap_reason','').strip() for item in (left,right))
+            collisions.append({'ids':[left['id'],right['id']],'start_tick':start,'end_tick':end,
+                'intersection_px':[x,y,width,height],'intentional':allowed,
+                'reasons':[left['overlap_reason'],right['overlap_reason']] if allowed else []})
+    return collisions
+
+
 def drawtext_filters(items: list[dict], layouts: list[Layout], typo: dict, font: str) -> list[str]:
     color = "0x" + typo["color"][1:]
     filters = []

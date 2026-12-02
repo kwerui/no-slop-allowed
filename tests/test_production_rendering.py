@@ -203,3 +203,19 @@ def test_cr_025_renderer_audio_repair_preserves_coded_video_and_rejects_visual_c
         render_storyboard(storyboard=revised,assets=manifest,assets_base_dir=tmp_path,
             out_dir=tmp_path/'blocked-visual',timeout_s=30,typography={'font_file':_font()},preserve_video_from=preserve)
     assert digest(parent.video_path)==parent.sha256
+
+
+@pytest.mark.parametrize('mode',['collision','intentional','different_times'])
+def test_ren_new_008_real_text_collision_is_not_a_passing_layout(tmp_path,mode):
+    layers=[{'text':'First heading','y_fraction':.5},{'text':'Second heading','y_fraction':.5}]
+    if mode=='intentional':
+        for layer in layers:layer.update(allow_overlap=True,overlap_reason='Deliberate layered type study')
+    if mode=='different_times':
+        layers[0].update(start_s=0,end_s=.5);layers[1].update(start_s=.5,end_s=1)
+    result=render_storyboard(storyboard={'output':{'width':320,'height':180,'fps':'12/1'},
+        'shots':[{'shot_id':'s1','duration_s':1,'end_card':True,'text_layers':layers}],
+        'audio':{'on_missing':'none'}},assets={'schema':'0.1','assets':[]},assets_base_dir=tmp_path,
+        out_dir=tmp_path/'render',timeout_s=30,typography={'font_file':_font(),'box_opacity':0})
+    assert result.qc['technical_pass']==(mode!='collision')
+    assert result.frames==12
+    (tmp_path/'collision-qc.json').write_text(json.dumps(result.to_dict(),indent=2),encoding='utf-8')

@@ -16,6 +16,21 @@ def test_ren_new_012_zero_deadline_never_means_unlimited():
         Trace(0).effective_timeout(10)
 
 
+def test_ren_new_008_collision_requires_both_temporal_and_spatial_overlap():
+    from rendering.typography import text_collisions
+    items=[{'id':'a','start_tick':0,'end_tick':10},{'id':'b','start_tick':5,'end_tick':12}]
+    boxes=[{'id':'a','x':0,'y':0,'width':20,'height':20},{'id':'b','x':10,'y':10,'width':20,'height':20}]
+    result=text_collisions(items,boxes)
+    assert result==[{'ids':['a','b'],'start_tick':5,'end_tick':10,'intersection_px':[10,10,10,10],
+        'intentional':False,'reasons':[]}]
+    assert text_collisions([{**items[0],'end_tick':5},items[1]],boxes)==[]
+    assert text_collisions(items,[boxes[0],{**boxes[1],'x':20}])==[]
+    items[0].update(allow_overlap=True,overlap_reason='Deliberate')
+    assert text_collisions(items,boxes)[0]['intentional'] is False
+    items[1].update(allow_overlap=True,overlap_reason='Deliberate')
+    assert text_collisions(items,boxes)[0]['intentional'] is True
+
+
 @pytest.mark.parametrize('value', [-1, float('nan'), float('inf')])
 def test_ren_new_012_invalid_deadline_rejected(value):
     with pytest.raises(ValueError):
