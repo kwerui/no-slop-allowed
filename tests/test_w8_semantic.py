@@ -288,3 +288,51 @@ def test_synthetic_demo_declares_it_is_not_real_world_evidence(tmp_path):
     from semantic.demo import run_demo
     report = run_demo(tmp_path / "demo")
     assert report["evidence_class"] == "synthetic_unit" and report["real_world_quality_evidence"] is False
+
+
+# ── SEM-024 / SEM-025 ─────────────────────────────────────────────────────────────────────────────
+def test_failed_encoder_is_an_explicit_error_and_leaves_nothing(tmp_path):
+    from semantic.video_io import EncoderUnavailable, composite_video
+
+    class Capture:
+        def isOpened(self): return True
+        def get(self, prop): return {1: 2, 2: 2, 3: 24}[prop]
+        def read(self): return True, np.zeros((2, 2, 3), np.uint8)
+        def release(self): pass
+
+    class Closed:
+        def isOpened(self): return False
+        def write(self, frame): raise AssertionError("wrote into an encoder that never opened")
+        def release(self): pass
+
+    class FakeCV2:
+        CAP_PROP_FRAME_WIDTH, CAP_PROP_FRAME_HEIGHT, CAP_PROP_FPS = 1, 2, 3
+        def VideoCapture(self, path): return Capture()
+        def VideoWriter_fourcc(self, *code): return 0
+        def VideoWriter(self, *args): return Closed()
+
+    layer = SemanticLayer.from_rles("item", "item", ["0 1 3"], 2, 2, locked=True)
+    out = tmp_path / "render.mp4"
+    with pytest.raises(EncoderUnavailable):
+        composite_video(tmp_path / "o.mp4", tmp_path / "b.mp4", out, [layer], cv2_module=FakeCV2())
+    assert list(tmp_path.iterdir()) == []            # no output, no partial temp file
+
+
+def test_composite_keeps_the_original_approved_audio(tmp_path):
+    import json
+
+    from semantic.video_io import composite_video
+    ff = _ffmpeg()
+    src, bg, out = tmp_path / "src.mp4", tmp_path / "bg.mp4", tmp_path / "out.mp4"
+    subprocess.run([ff, "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=96x64:r=12", "-f", "lavfi",
+                    "-i", "sine=frequency=440:duration=2", "-frames:v", "24", "-c:v", "libx264", "-pix_fmt",
+                    "yuv420p", "-c:a", "aac", "-shortest", str(src)], check=True, timeout=60)
+    _clip(bg, "blue", 24)
+    composite_video(src, bg, out, [_layer(24)])
+    from rendering.tools import find_tool
+    info = json.loads(subprocess.run([find_tool("ffprobe"), "-v", "error", "-show_streams", "-of", "json", str(out)],
+                                     capture_output=True, check=True, timeout=60).stdout)
+    kinds = {s["codec_type"] for s in info["streams"]}
+    assert kinds == {"video", "audio"}, kinds         # OpenCV alone would drop the audio
+    audio = next(s for s in info["streams"] if s["codec_type"] == "audio")
+    assert abs(float(audio["duration"]) - 2.0) < 0.15
