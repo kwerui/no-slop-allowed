@@ -157,7 +157,7 @@ def setup(tmp_path, monkeypatch):
         data = Path(path).read_bytes()
         if not data or data.startswith(b'CORRUPT'):
             raise ValueError('MOCK invalid media')
-        return {'sha256': digest(path), 'duration_s': 5 if kind != 'image' else None,
+        return {'sha256': digest(path), 'duration_s': 12 if kind=='audio' else 5 if kind != 'image' else None,
                 'width': 32, 'height': 32, 'fps': '24/1'}
     monkeypatch.setattr('creative.production.inspect_media', inspect)
     boards = []
@@ -167,8 +167,10 @@ def setup(tmp_path, monkeypatch):
         final = target/'final.mp4'; final.write_bytes(b'MOCK_RENDER_ONLY')
         return SimpleNamespace(to_dict=lambda: {'video_path': str(final), 'sha256': digest(final),
             'duration_s': 12, 'qc': {'technical_pass': True}})
-    def make(modality='generated_video', identity=True):
+    def make(modality='generated_video', identity=True, music=False):
         c = deepcopy(concept); s = c['shots'][0]
+        if music:
+            for shot in c['shots']:shot.update(audio_mode='music',audio_intent='quiet flower study')
         s.update(modality={'generated_video':'generative_motion', 'generated_still':'still_photography',
             'source_photo':'still_photography', 'source_video':'source_footage', 'motion_graphic':'deterministic_graphics',
             'title_card':'deterministic_graphics'}[modality],
@@ -299,6 +301,59 @@ def test_exact_overlay_and_audio_normalization_settings(setup):
     assert board['shots'][0]['on_screen_text']==p.shots[0].overlays[0].text
     assert s.boards[0]['loudness']=={'target_lufs':-16,'true_peak_dbtp':-1.5}
     assert sum(x['duration_s'] for x in board['shots'])==p.duration_s
+
+
+def test_cr_017_required_music_uses_approved_catalog_and_visual_repair_preserves_it(setup):
+    s=setup;p=s.make('source_photo',music=True)
+    catalog=[{'id':'quiet-score','path':str(s.audio),'sha256':digest(s.audio),'kind':'music',
+        'approval':'approved','allowed_uses':['production'],'provenance':'Authored MOCK fixture',
+        'license':'Test-only authored fixture','tags':['quiet','flower'] }]
+    parent=run(s.execute(p,approved_audio_sources=catalog))
+    assert any(a.stage=='audio' for a in parent.assets)
+    assert parent.params['audio_selection']['id']=='quiet-score'
+    assert parent.params['audio_selection']['artistic_suitability']=='NOT_VERIFIED'
+    assert s.boards[0]['storyboard']['audio']['music']
+    child=run(s.execute(p,parent=parent,feedback=NextAction(route_to='creative',instructions='Only copy',
+        repair_targets=[RepairTarget(stage='overlay',shot_ids=['s3'])])))
+    assert next(a for a in parent.assets if a.stage=='audio')==next(a for a in child.assets if a.stage=='audio')
+    assert child.params['audio_selection']==parent.params['audio_selection']
+
+
+@pytest.mark.parametrize('change',[None,{'approval':'unapproved'},{'allowed_uses':['preview']},{'sha256':'0'*64}])
+def test_cr_017_missing_or_unauthorized_music_blocks_before_generation(setup,change):
+    s=setup;p=s.make(music=True)
+    catalog=[] if change is None else [{'id':'score','kind':'music','path':str(s.audio),'sha256':digest(s.audio),
+        'approval':'approved','allowed_uses':['production'],'provenance':'MOCK','license':'Authored',**change}]
+    with pytest.raises(ValueError,match='music'):
+        run(s.execute(p,approved_audio_sources=catalog))
+    assert not s.transport.calls
+
+
+def test_cr_017_catalog_does_not_override_intentional_silence(setup):
+    s=setup;p=s.make('source_photo');assert all(x.audio_intent=='silence' for x in p.shots)
+    c=run(s.execute(p,approved_audio_sources=[{'invalid':'must not be consulted'}]))
+    assert not any(a.stage=='audio' for a in c.assets) and c.params['audio_selection'] is None
+
+
+def test_cr_017_catalog_matches_declared_tags_with_stable_tie_break(setup):
+    from creative.audio import select_music
+    s=setup;p=s.make(music=True)
+    base={'path':str(s.audio),'sha256':digest(s.audio),'approval':'approved','kind':'music',
+        'allowed_uses':['production'],'provenance':'MOCK','license':'Authored test fixture'}
+    tracks=[{**base,'id':'a-unrelated','tags':['aggressive','fast']},
+        {**base,'id':'z-quiet','tags':['quiet','flower']},{**base,'id':'b-quiet','tags':['quiet','flower']}]
+    assert select_music(p,tracks)[1]['id']==select_music(p,list(reversed(tracks)))[1]['id']=='b-quiet'
+
+
+def test_cr_017_short_catalog_music_cannot_be_silently_padded(setup,monkeypatch):
+    s=setup
+    async def short(*args,**kw):return {'duration_s':1}
+    monkeypatch.setattr('creative.production.inspect_media',short)
+    catalog=[{'id':'short','path':str(s.audio),'sha256':digest(s.audio),'kind':'music',
+        'approval':'approved','allowed_uses':['production'],'provenance':'MOCK','license':'Authored'}]
+    with pytest.raises(ValueError,match='too short'):
+        run(s.execute(s.make(music=True),approved_audio_sources=catalog))
+    assert not s.transport.calls
 
 
 def test_targeted_motion_repair_preserves_anchor_and_audio(setup):

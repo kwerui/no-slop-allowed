@@ -341,6 +341,29 @@ async def _prepare_audio(plan,previous,root,deadline,*,replace=False):
     return asset,config
 
 
+async def _resolve_audio_plan(plan,parent,scope,deadline,sources):
+    if getattr(plan,'production_audio',None):
+        return plan  # explicit approved source remains supported; _prepare_audio verifies its bytes
+    audio_repair=any('audio' in own for own in scope.values())
+    if parent and not audio_repair and parent.params.get('audio_selection'):
+        # Do not reselect on a visual repair, even if the catalog or ranking changed.
+        return plan.model_copy(update={'production_audio':thaw(parent.params['plan_snapshot']['production_audio']),
+            'production_audio_selection':thaw(parent.params['audio_selection'])})
+    if not any(s.audio_intent=='music' for s in plan.shots):
+        return plan
+    if any(s.audio_intent in {'voice','sound','silence'} for s in plan.shots):
+        raise ValueError('Full-length music catalog cannot satisfy mixed voice/sound/silence timing')
+    from .audio import configured_sources,select_music
+    if sources is None:
+        sources=await offload(configured_sources,deadline=deadline,operation='creative.audio.catalog')
+    audio,selection=await offload(select_music,deadline=deadline,operation='creative.audio.select',plan=plan,sources=sources)
+    measured=await inspect_media(audio['path'],'audio',deadline=deadline)
+    if not measured.get('duration_s') or measured['duration_s']+1e-6<plan.duration_s:
+        raise ValueError('Approved music is too short; silence padding/implicit looping is not permitted')
+    selection['measured_duration_s']=measured['duration_s']
+    return plan.model_copy(update={'production_audio':audio,'production_audio_selection':selection})
+
+
 async def _audio_only(plan,brief,parent,scope,root,deadline,render_fn=None):
     from rendering import render_storyboard
     old=parent.params.get('render',{})
@@ -387,7 +410,7 @@ async def _audio_only(plan,brief,parent,scope,root,deadline,render_fn=None):
 async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=None, gateway=None,
                  routes=None, provider_authorized=None, allow_reference_upload=None,
                  evaluate_asset=None, analyzers=None, download_hosts=(), render_fn=None,
-                 local_result_roots=(), **kw):
+                 local_result_roots=(), approved_audio_sources=None, **kw):
     from rendering import render_storyboard
     from . import _font, _shot_prompt, _motion_prompt
     deadline = deadline or current_deadline()
@@ -409,6 +432,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     if any(not s.intent_declared for s in plan.shots):
         raise ValueError('Legacy intent is unknown; explicitly plan modalities before production')
     scope = revision_scope(plan, feedback, parent)
+    plan=await _resolve_audio_plan(plan,parent,scope,deadline,approved_audio_sources)
     verify_preservation(plan,parent,scope,allow_full_cut=bool(feedback and any(
         t.stage=='full_cut' and t.full_cut for t in feedback.repair_targets)))
     if parent is not None and scope and all(stages=={'audio'} for stages in scope.values()):
@@ -605,6 +629,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     degradations=['plan:diagnostic_grounded_fallback'] if plan.creative_planning.get('planner_mode')=='grounded_fallback' else []
     params={'creative_dir':str(root),'repair_scope':{k:sorted(v) for k,v in scope.items()},
         'plan_snapshot':plan.model_dump(mode='json'),'storyboard_snapshot':board,
+        'audio_selection':getattr(plan,'production_audio_selection',None),
         'clip_reports':list({r['report_id']:r for r in shot_reports}.values()),
         'render':result,'evaluation_contract':'2.1+W6','evaluation_checkpoint':EVALUATION_CHECKPOINT,
         'spend':gateway.spend_breakdown() if gateway else None,

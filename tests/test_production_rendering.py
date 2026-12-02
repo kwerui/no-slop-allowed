@@ -77,7 +77,7 @@ def test_cr_018_default_production_format_is_verified_on_real_media(tmp_path,asp
 
 
 @pytest.mark.parametrize('repair',['overlay','audio','audio-remix'])
-def test_w4_real_overlay_child_preserves_source_and_audio_bytes(tmp_path,repair):
+def test_w4_real_overlay_child_preserves_source_and_audio_bytes(tmp_path,repair,monkeypatch):
     """Real decoding/rendering evidence only; no perception model or artistic gate is simulated."""
     from core.schemas import Brief,NextAction,RepairTarget
     from core.deadline import Deadline
@@ -88,6 +88,12 @@ def test_w4_real_overlay_child_preserves_source_and_audio_bytes(tmp_path,repair)
     from creative.reference_edit import compose_audio
     source=Path(__file__).resolve().parents[1]/'creative/fixtures/flower-reference-start.jpg'
     audio=tmp_path/'authored-score.wav';compose_audio(audio)
+    catalog_config=tmp_path/'creative-config.json'
+    catalog_config.write_text(json.dumps({'approved_audio_sources':[{'id':'authored-study',
+        'path':audio.name,'sha256':digest(audio),'kind':'music','approval':'approved',
+        'allowed_uses':['production'],'provenance':'Locally authored via creative.reference_edit.compose_audio',
+        'license':'Repository-authored test score','tags':['flower','instrumental','study']}]}),encoding='utf-8')
+    if repair=='overlay':monkeypatch.setenv('SLON_CREATIVE_CONFIG',str(catalog_config))
     brief=Brief(brief_id='local-repair',path='authored-offline-fixture',title='Flower Study',
         text='# Flower Study\nPromote a local flower study.\nDelivery: 6 seconds, 16:9.')
     ref={'id':'flower','path':str(source),'sha256':digest(source),'kind':'product',
@@ -98,7 +104,7 @@ def test_w4_real_overlay_child_preserves_source_and_audio_bytes(tmp_path,repair)
     def make(c,plan_id=None):
         chosen,selection=select_concept([c],direction)
         p=to_plan(brief,chosen,direction,selection,1).model_copy(update={
-            'production_audio':{'path':str(audio),'sha256':digest(audio),'approval':'approved'},
+            'production_audio':None if repair=='overlay' else {'path':str(audio),'sha256':digest(audio),'approval':'approved'},
             'production_output':{'width':320,'height':180,'fps':'24/1'}})
         return p.model_copy(update={'plan_id':plan_id}) if plan_id else p
     async def execute():
@@ -129,6 +135,8 @@ def test_w4_real_overlay_child_preserves_source_and_audio_bytes(tmp_path,repair)
     assert child.params['render']['frames']==144 and child.params['render']['qc']['technical_pass']
     assert not child.params['derivation']['spatial_evidence_stale']
     if repair=='overlay':
+        assert parent.params['audio_selection']['id']=='authored-study'
+        assert parent.params['audio_selection']==child.params['audio_selection']
         assert child.params['derivation']['operation']=='correct_overlay'
         assert child.params['derivation']['changed_asset_ids']==[]
         assert [(a.asset_id,a.sha256) for a in child.assets]==[(a.asset_id,a.sha256) for a in parent.assets]

@@ -1,0 +1,75 @@
+{
+  "kind": "REAL_LOCAL_RENDER_APPROVED_AUDIO_CATALOG_NOT_AI_GENERATION",
+  "baseline": "461969171666a7867677fe3177fd537744f415b1",
+  "selection": {
+    "id": "authored-study",
+    "sha256": "44ac8d43e7b4adf1fb5ffc981a1732ee3e7e664235a6c7076e9f4ae34aebb80c",
+    "license": "Repository-authored test score",
+    "provenance": "Locally authored via creative.reference_edit.compose_audio",
+    "allowed_uses": [
+      "production"
+    ],
+    "method": "deterministic_approved_catalog_metadata",
+    "matched_tags": [
+      "flower",
+      "instrumental",
+      "study"
+    ],
+    "artistic_suitability": "NOT_VERIFIED",
+    "measured_duration_s": 14.0
+  },
+  "parent_sha256": "5f08149e250289b68c243e7e72a54e81f867f25e56951c547da9a4c37aefa628",
+  "child_sha256": "c825f1081aa6f3e50458f1140d4cc9fb1d763286abb23c932cd90f35dc106ce7",
+  "audio_assets": [
+    {
+      "asset_id": "asset_c883c102bd36",
+      "sha256": "44ac8d43e7b4adf1fb5ffc981a1732ee3e7e664235a6c7076e9f4ae34aebb80c",
+      "stage": "audio"
+    }
+  ],
+  "selection_preserved": true,
+  "frames": 144,
+  "technical_pass": true,
+  "loudness": {
+    "integrated_lufs": -15.7,
+    "true_peak_dbtp": -5.9,
+    "loudness_range_lu": 2.0,
+    "target": {
+      "target_lufs": -16.0,
+      "true_peak_dbtp": -1.5,
+      "lra": null,
+      "tolerance_lu": 1.0,
+      "true_peak_tolerance_db": 0.5
+    },
+    "normalization": {
+      "applied": true,
+      "normalization_type": "linear",
+      "target": {
+        "target_lufs": -16.0,
+        "true_peak_dbtp": -1.5,
+        "lra": null,
+        "tolerance_lu": 1.0,
+        "true_peak_tolerance_db": 0.5
+      },
+      "lra_target": 2.1,
+      "pass1": {
+        "input_i": "-32.00",
+        "input_tp": "-21.87",
+        "input_lra": "2.10",
+        "input_thresh": "-42.40",
+        "target_offset": "0.64"
+      },
+      "pass2": {
+        "output_i": "-15.64",
+        "output_tp": "-5.87",
+        "output_lra": "2.10",
+        "normalization_type": "linear"
+      }
+    }
+  },
+  "provider_requests": 0,
+  "limitations": [
+    "Authored test score, no listening or artistic quality assessment",
+    "No audio-generation provider or external transfer"
+  ]
+}
