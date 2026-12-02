@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: LIMITATION=1, OPEN=67, PARTIAL=12, VERIFIED=30.
+Status totals: LIMITATION=1, OPEN=66, PARTIAL=12, VERIFIED=31.
 
 ## Checkpoints
 
@@ -130,6 +130,17 @@ Tested source SHA: `67ec17a5af9a2c9356ee0ddcc9d51b3d3559a96c`. Result: **PARTIAL
 - CR-025 VERIFIED; CR-026 PARTIAL. Global soundtrack scope only; mixed visual/audio repair refused. No inference, listening or artistic-quality claim.
 - Next gate: approved autonomous audio source selection and remaining W3 route/price/research blockers. Native Backend export and scoped browser media authorization still require published A integration contracts.
 
+### W3 approved autonomous audio-source selection
+
+Tested source SHA: `c166a3f9f3eae5ba600602b164eca49c10288b02`. Result: **PARTIAL**.
+- Baseline 461969171666a7867677fe3177fd537744f415b1; A dependency 91f54db159ddaf5d0d0c6a414040fe190800c819. Implementation c166a3f9f3eae5ba600602b164eca49c10288b02.
+- Changed creative/audio.py, creative/production.py, creative/AUDIO_SOURCES.md and existing production/render tests. Evidence agent_b_evidence/W3_APPROVED_AUDIO.json.
+- Python 3.11.15 / FFmpeg 9.1 isolated Windows verification environment. python -m pytest tests/test_creative_production.py tests/test_production_rendering.py -q: 84 passed in 42.84s, failed=0 skipped=0 deselected=0. Added short-source test: python -m pytest tests/test_creative_production.py -q -k cr_017: 8 passed, 62 deselected in 0.84s.
+- Real local six-second / 144-frame render selected an authored score via relative config path and preserved its source during overlay repair; technical QC passed. Offline fixture transport only. Zero paid requests/uploads/spend/reserved/unresolved exposure.
+- CR-017 VERIFIED for original approved-source-selection option. Other W3 capability/pricing/research findings stay outstanding. No listening, artistic suitability or live model-quality claim.
+- The first sandbox test process stalled without result and was stopped. Established escalated offline test environment produced the recorded results; no stalled-run success is claimed.
+- Next independent package: renderer text collision and explicit input color handling; CLI pilot live admission still blocked on verified route/exposure requirements.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -154,7 +165,7 @@ Tested source SHA: `67ec17a5af9a2c9356ee0ddcc9d51b3d3559a96c`. Result: **PARTIAL
 | CR-014 | OPEN | `creative/planning.py` (line unverified) | Current source anchor and applicability require verification |
 | CR-015 | VERIFIED | `creative/planning.py:333` | Real generated visual quality remains unmeasured. |
 | CR-016 | OPEN | `creative/planning_examples.py` (line unverified) | Current source anchor and applicability require verification |
-| CR-017 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
+| CR-017 | VERIFIED | `creative/production.py:351` | Approved source-selection option implemented; no audio-generation provider. Metadata matching does not certify artistic suitability. Automatic voice/timed SFX and mixed silence/music remain unsupported and explicitly blocked. |
 | CR-018 | VERIFIED | `creative/production.py:350` | Artistic composition and intentional framing are separate checks. |
 | CR-019 | PARTIAL | `creative/production.py:182` | Plan/reference/evaluator-version binding and consumed checkpoint are verified. An authoritative analyzer configuration/mandatory inventory fingerprint is requested from Agent A; current EVALUATOR_VERSION does not identify every runtime model/policy change. |
 | CR-020 | OPEN | `creative/production.py` (line unverified) | Current source anchor and applicability require verification |
@@ -376,6 +387,16 @@ Current source: `creative/planning.py:333`. Implementation commit: `03a551107ceb
 - Regression: `tests/test_creative_planning.py`
 - Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
 - Remaining: Real generated visual quality remains unmeasured.
+
+### CR-017 — VERIFIED
+
+Current source: `creative/production.py:351`. Implementation commit: `c166a3f9f3eae5ba600602b164eca49c10288b02`.
+- Reproduction: Five corrected deterministic regressions failed before integration: catalog ignored and missing/unapproved/restricted/changed music did not block generation. An earlier inconsistent fixture failed preflight and was corrected before counting reproduction evidence.
+- Root cause: Production only consumed plan.production_audio; no approved source selection ran for declared music intent.
+- Implementation: Bounded provenance/rights/hash-backed local music catalog through existing SLON_CREATIVE_CONFIG. Deterministic intent-tag selection with stable IDs, pre-generation decode/duration check, recorded source choice; visual repair reuses parent selection. Required unavailable music blocks; intentional silence remains intentional.
+- Regression: `tests/test_creative_production.py`, `tests/test_production_rendering.py`
+- Actual result: 84 passed in 42.84s (production and real renderer); added short-source guard then 8 focused passed / 62 deselected in 0.84s. Zero failures/skips.
+- Remaining: Approved source-selection option implemented; no audio-generation provider. Metadata matching does not certify artistic suitability. Automatic voice/timed SFX and mixed silence/music remain unsupported and explicitly blocked.
 
 ### CR-018 — VERIFIED
 

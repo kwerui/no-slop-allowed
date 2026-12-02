@@ -23,3 +23,7 @@ Coordination is published on B's branch because no direct Agent A chat transport
 ## W4 audio checkpoint
 
 Implementation 67ec17a5af9a2c9356ee0ddcc9d51b3d3559a96c: existing renderer accepts preserve_video_from with exact parent URI/hash/timeline/timeline_id; visual intent must match and H.264 packets are copied. Typed all-shot audio repair creates an immutable child, retains clip evidence and unchanged visual assets, and reruns audio normalization and technical QC. 241 offline tests passed (188.84s), including actual replacement/remix stream-hash preservation. CR-025 verified; CR-026 remains partial pending whole-operation exposure/protection requirements. No paid requests or uploads. See agent_b_evidence/W4_AUDIO_REPAIR.json. This branch handoff does not claim Agent A receipt.
+
+## W3 approved-source audio selection
+
+Implementation c166a3f9f3eae5ba600602b164eca49c10288b02 consumes approved_audio_sources through the existing SLON_CREATIVE_CONFIG channel. No Core or Backend schema changed. Entries require rights/provenance/use approval and exact local hashes; relative paths bind to config directory. Required unavailable/short music fails before visual generation. Visual repair retains parent selection. See creative/AUDIO_SOURCES.md and agent_b_evidence/W3_APPROVED_AUDIO.json. CR-017 source-selection option verified offline (84 production/render tests; 8 focused boundary tests). No provider audio generation, external transfer, listening or artistic-quality claim.

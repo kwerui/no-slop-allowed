@@ -454,20 +454,25 @@
     {
       "id": "CR-017",
       "priority": "P0",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`creative/production.py`",
       "current_file": "creative/production.py",
-      "current_line": null,
+      "current_line": 351,
       "observation": "New path only consumes local production_audio, loses autonomous music.",
       "required_change": "Restore authorized audio generation/selection via Gateway, or explicit approved source; use audio intent.",
       "acceptance": "Required music produced in mock pipeline; silence intentional only.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Five corrected deterministic regressions failed before integration: catalog ignored and missing/unapproved/restricted/changed music did not block generation. An earlier inconsistent fixture failed preflight and was corrected before counting reproduction evidence."
+      ],
+      "root_cause": "Production only consumed plan.production_audio; no approved source selection ran for declared music intent.",
+      "implementation": "Bounded provenance/rights/hash-backed local music catalog through existing SLON_CREATIVE_CONFIG. Deterministic intent-tag selection with stable IDs, pre-generation decode/duration check, recorded source choice; visual repair reuses parent selection. Required unavailable music blocks; intentional silence remains intentional.",
+      "regression_test_paths": [
+        "tests/test_creative_production.py",
+        "tests/test_production_rendering.py"
+      ],
+      "actual_test_result": "84 passed in 42.84s (production and real renderer); added short-source guard then 8 focused passed / 62 deselected in 0.84s. Zero failures/skips.",
+      "commit_sha": "c166a3f9f3eae5ba600602b164eca49c10288b02",
+      "remaining_limitation": "Approved source-selection option implemented; no audio-generation provider. Metadata matching does not certify artistic suitability. Automatic voice/timed SFX and mixed silence/music remain unsupported and explicitly blocked."
     },
     {
       "id": "CR-018",
@@ -2401,6 +2406,20 @@
         "Real local 144-frame / 6s replacement and remix retained encoded video hashes; delivered loudness -15.8 and -15.9 LUFS. Parent immutable; all unrelated asset hashes preserved. Zero provider requests, uploads, spend/reserved/unresolved exposure.",
         "CR-025 VERIFIED; CR-026 PARTIAL. Global soundtrack scope only; mixed visual/audio repair refused. No inference, listening or artistic-quality claim.",
         "Next gate: approved autonomous audio source selection and remaining W3 route/price/research blockers. Native Backend export and scoped browser media authorization still require published A integration contracts."
+      ]
+    },
+    {
+      "package": "W3 approved autonomous audio-source selection",
+      "tested_sha": "c166a3f9f3eae5ba600602b164eca49c10288b02",
+      "result": "PARTIAL",
+      "evidence": [
+        "Baseline 461969171666a7867677fe3177fd537744f415b1; A dependency 91f54db159ddaf5d0d0c6a414040fe190800c819. Implementation c166a3f9f3eae5ba600602b164eca49c10288b02.",
+        "Changed creative/audio.py, creative/production.py, creative/AUDIO_SOURCES.md and existing production/render tests. Evidence agent_b_evidence/W3_APPROVED_AUDIO.json.",
+        "Python 3.11.15 / FFmpeg 9.1 isolated Windows verification environment. python -m pytest tests/test_creative_production.py tests/test_production_rendering.py -q: 84 passed in 42.84s, failed=0 skipped=0 deselected=0. Added short-source test: python -m pytest tests/test_creative_production.py -q -k cr_017: 8 passed, 62 deselected in 0.84s.",
+        "Real local six-second / 144-frame render selected an authored score via relative config path and preserved its source during overlay repair; technical QC passed. Offline fixture transport only. Zero paid requests/uploads/spend/reserved/unresolved exposure.",
+        "CR-017 VERIFIED for original approved-source-selection option. Other W3 capability/pricing/research findings stay outstanding. No listening, artistic suitability or live model-quality claim.",
+        "The first sandbox test process stalled without result and was stopped. Established escalated offline test environment produced the recorded results; no stalled-run success is claimed.",
+        "Next independent package: renderer text collision and explicit input color handling; CLI pilot live admission still blocked on verified route/exposure requirements."
       ]
     }
   ],
