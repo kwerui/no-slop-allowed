@@ -1,46 +1,79 @@
 {
-  "integration_base": "f39fdc5c7d352f47f36aeb762919b87391c62b8e",
-  "scope": "backend/ only",
-  "python_tests": {
-    "passed": 21,
-    "failed": 0,
-    "skipped": 0
+  "current": {
+    "tested_commit": "351f9828434c1158d2ec3594881cdba299cba164",
+    "checkout": "clean detached git worktree of exactly tested_commit; modules imported from that worktree",
+    "commands": [
+      "python -m pytest -q -p no:cacheprovider -rfs tests rendering/tests backend/tests",
+      "node --test backend/tests/client.test.mjs"
+    ],
+    "environment": "backend/requirements-lock.txt",
+    "python_tests": {
+      "passed": 579,
+      "failed": 0,
+      "skipped": 5,
+      "failures": [],
+      "skips": [
+        "tests\\test_textcheck.py:49: GX10 not reachable from here",
+        "tests\\test_textcheck.py:49: set SLON_LIVE_FAL=1 with FAL_KEY to spend a few cents on live fal OCR",
+        "backend\\tests\\test_owner_decompose.py:22: Provide the owner decompose package on PYTHONPATH",
+        "backend\\tests\\test_owner_decompose.py:44: Provide the owner decompose package on PYTHONPATH",
+        "backend\\tests\\test_w6_backend.py:502: symbolic links need privileges on this host"
+      ],
+      "summary_line": "579 passed, 5 skipped in 857.59s (0:14:17)"
+    },
+    "node_tests": {
+      "passed": 2,
+      "failed": 0
+    },
+    "scope": "offline: every provider call is faked or refused; live fal/GX10 OCR and the owner decompose package are skipped (see skips)",
+    "paid_model_calls": 0,
+    "live_generation_tested": false
   },
-  "node_tests": {
-    "passed": 2,
-    "failed": 0
+  "historical": {
+    "integration_base": "f39fdc5c7d352f47f36aeb762919b87391c62b8e",
+    "scope": "backend/ only",
+    "python_tests": {
+      "passed": 21,
+      "failed": 0,
+      "skipped": 0
+    },
+    "node_tests": {
+      "passed": 2,
+      "failed": 0
+    },
+    "existing_modules_exercised": [
+      "core.pipeline.run_brief",
+      "semantic.apply",
+      "rendering.render_storyboard"
+    ],
+    "fixture_provenance": "Existing synthetic semantic-demo assets at semantic commit 2b6efc7; fake generation/known masks are explicitly labelled",
+    "real_media_smoke": {
+      "source_name": "flower.mp4",
+      "source_sha256": "0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451",
+      "source_unchanged": true,
+      "audio_policy": "explicit_silence",
+      "technical_pass": true,
+      "output_sha256": "92aed114f5c440a38c2a6c4223fb923ededa418e0f606cc87d6ef398692ee49d",
+      "decomposition": "blocked: decomposition_unavailable",
+      "synthetic_masks_used": false
+    },
+    "live_generation_tested": false,
+    "paid_model_calls": 0,
+    "frontend_ui_modified": false,
+    "algorithms_duplicated": false,
+    "remaining_owner_bindings": [
+      "Publish/install actual owner decompose package",
+      "Frontend native Canvas graph side-effect-free export binding"
+    ],
+    "owner_focused_tests": {
+      "passed": 2,
+      "failed": 0,
+      "snapshot_sha256": "a4dd6693f45b67b887fe4ecb063fcfebc54e1f44a7eb5dd5c38d442718b38492",
+      "owner_branch": "damir/automatic-decomposition",
+      "published": false
+    },
+    "combined_suite_after_owner_binding": "Not rerun: user requested immediate freeze",
+    "extra_real_media_owner_smoke": "Not run: user stop instruction revoked authorization"
   },
-  "existing_modules_exercised": [
-    "core.pipeline.run_brief",
-    "semantic.apply",
-    "rendering.render_storyboard"
-  ],
-  "fixture_provenance": "Existing synthetic semantic-demo assets at semantic commit 2b6efc7; fake generation/known masks are explicitly labelled",
-  "real_media_smoke": {
-    "source_name": "flower.mp4",
-    "source_sha256": "0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451",
-    "source_unchanged": true,
-    "audio_policy": "explicit_silence",
-    "technical_pass": true,
-    "output_sha256": "92aed114f5c440a38c2a6c4223fb923ededa418e0f606cc87d6ef398692ee49d",
-    "decomposition": "blocked: decomposition_unavailable",
-    "synthetic_masks_used": false
-  },
-  "live_generation_tested": false,
-  "paid_model_calls": 0,
-  "frontend_ui_modified": false,
-  "algorithms_duplicated": false,
-  "remaining_owner_bindings": [
-    "Publish/install actual owner decompose package",
-    "Frontend native Canvas graph side-effect-free export binding"
-  ],
-  "owner_focused_tests": {
-    "passed": 2,
-    "failed": 0,
-    "snapshot_sha256": "a4dd6693f45b67b887fe4ecb063fcfebc54e1f44a7eb5dd5c38d442718b38492",
-    "owner_branch": "damir/automatic-decomposition",
-    "published": false
-  },
-  "combined_suite_after_owner_binding": "Not rerun: user requested immediate freeze",
-  "extra_real_media_owner_smoke": "Not run: user stop instruction revoked authorization"
+  "note": "'historical' is the earlier backend-only report at its own integration_base; it does not describe tested_commit (BE-044)."
 }

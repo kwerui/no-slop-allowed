@@ -6,10 +6,10 @@
   "commit": "7d9ea67"
  },
  "AG-002": {
-  "status": "PARTIAL",
-  "note": "load(allow_fallback=False): missing production modules raise ModuleUnavailable (no silent stub); analyzers/routes are not yet bound by one factory.",
-  "test": "tests/test_w1_contracts.py::test_production_load_refuses_missing_module",
-  "commit": "7d9ea67"
+  "status": "VERIFIED",
+  "note": "core/entry.py prepare/execute is the one Core entry; agent/cli.py and backend.adapters.core_generation both use it (same config, gateway, modules, policy).",
+  "test": "backend/tests/test_w6_backend.py::test_core_generation_uses_shared_entry_and_forwards_outcome, tests/test_w1_contracts.py (CLI main through prepare/execute)",
+  "commit": "351202d"
  },
  "AG-003": {
   "status": "FIXED",
@@ -175,10 +175,10 @@
   "limitation": "No dedicated hung-ffmpeg regression test for semantic.apply; run_bounded itself is covered by W1 tests."
  },
  "BE-044": {
-  "status": "CONFIRMED",
-  "note": "backend/VERIFICATION.json is historical; current combined results are in AGENT_A_RECOVERY.md W0/W1 sections.",
+  "status": "VERIFIED",
+  "note": "backend/VERIFICATION.json 'current' is generated from the verification output of the exact tested commit (commands, counts, every skip with reason, offline scope); the old report is kept under 'historical'.",
   "test": "",
-  "commit": ""
+  "commit": "351f982"
  },
  "CORE-001": {
   "status": "VERIFIED",
@@ -403,5 +403,257 @@
   "note": "No -shortest; -t frame_count/fps: short audio keeps every video frame.",
   "test": "tests/test_w4_vision.py::test_short_audio_keeps_every_video_frame",
   "commit": "a2f1642"
+ },
+ "BE-001": {
+  "status": "VERIFIED",
+  "note": "execution_config(settings): ExecutionConfig only from validated server settings, never server SLON_* env; purpose production; Core runs via core.entry.",
+  "test": "backend/tests/test_w6_backend.py::test_execution_config_ignores_server_environment_and_is_production, backend/tests/test_w6_backend.py::test_core_generation_uses_shared_entry_and_forwards_outcome",
+  "commit": "351202d"
+ },
+ "BE-002": {
+  "status": "VERIFIED",
+  "note": "Paid generation without planning_model -> planner_unconfigured before any call; configured route reaches the planner (offline=False).",
+  "test": "backend/tests/test_w6_backend.py::test_paid_generation_without_planning_model_is_refused_before_any_call, backend/tests/test_w6_backend.py::test_paid_generation_calls_the_configured_planner_route",
+  "commit": "351202d"
+ },
+ "BE-003": {
+  "status": "VERIFIED",
+  "note": "remaining_budget: timeout - elapsed - 10 s finalize reserve; < 20 s -> insufficient_time (no max(10, ...) padding).",
+  "test": "backend/tests/test_w6_backend.py::test_core_budget_is_remaining_job_time_minus_reserve",
+  "commit": "351202d"
+ },
+ "BE-004": {
+  "status": "VERIFIED",
+  "note": "invoke(kind=): adapters lacking an essential argument or requiring an unsupplied one -> adapter_contract_error.",
+  "test": "backend/tests/test_w6_backend.py::test_adapter_missing_an_essential_argument_is_a_contract_error",
+  "commit": "ff80c93"
+ },
+ "BE-005": {
+  "status": "VERIFIED",
+  "note": "Every post-claim launch step is in one try; any failure -> failed/worker_start_failed, lease cleared.",
+  "test": "backend/tests/test_w6_backend.py::test_launch_failure_after_claim_never_leaves_a_running_job",
+  "commit": "351202d"
+ },
+ "BE-006": {
+  "status": "VERIFIED",
+  "note": "supervise_once: per-job isolation for reap/timeout/launch; failures recorded as code+type events (no message text); loop never dies.",
+  "test": "backend/tests/test_w6_backend.py::test_one_failing_launch_does_not_block_other_jobs",
+  "commit": "351202d",
+  "limitation": "A job whose launch raises is terminalized (supervisor_error); there is no automatic launch retry."
+ },
+ "BE-007": {
+  "status": "VERIFIED",
+  "note": "retry: UPDATE ... WHERE id AND state AND attempt, rowcount checked -> retry_conflict; paid jobs still need reconciliation.",
+  "test": "backend/tests/test_w6_backend.py::test_retry_is_conditional_on_the_state_it_read",
+  "commit": "351202d"
+ },
+ "BE-008": {
+  "status": "VERIFIED",
+  "note": "spend ledger: claim reserves min(max_job_usd, approved - charged) per attempt in the claim transaction; known spend settles, unknown stays charged; exhausted -> blocked/budget_exhausted; per-job cap reaches Core as max_spend_usd.",
+  "test": "backend/tests/test_w6_backend.py::test_approval_ledger_reserves_settles_and_exhausts, backend/tests/test_w6_backend.py::test_supervisor_blocks_a_paid_job_when_the_approval_is_spent",
+  "commit": "351202d",
+  "limitation": "Settled 'actual' is Core's estimated cost from verified prices (trace costs), not provider billing records."
+ },
+ "BE-009": {
+  "status": "VERIFIED",
+  "note": "Service.worker_env: allowlisted runtime variables; provider credentials only when allow_paid; SLON_* and unrelated secrets dropped.",
+  "test": "backend/tests/test_w6_backend.py::test_worker_environment_is_allowlisted",
+  "commit": "351202d"
+ },
+ "BE-010": {
+  "status": "VERIFIED",
+  "note": "_kill: taskkill bounded by KILL_TIMEOUT_S, then kill + bounded reap; returns False if unresolved.",
+  "test": "backend/tests/test_w6_backend.py::test_kill_is_bounded_when_taskkill_hangs",
+  "commit": "351202d",
+  "limitation": "Windows path tested with a stub process; POSIX killpg path not exercised on this host."
+ },
+ "BE-011": {
+  "status": "VERIFIED",
+  "note": "Uploads reserve their declared length atomically before receiving bytes; released in finally.",
+  "test": "backend/tests/test_w6_backend.py::test_byte_reservations_are_atomic_and_released",
+  "commit": "fb81921"
+ },
+ "BE-013": {
+  "status": "VERIFIED",
+  "note": "Server: BoundedSemaphore(MAX_HANDLERS) with immediate 503; whole-upload deadline UPLOAD_DEADLINE_S on top of the 30 s socket timeout.",
+  "test": "backend/tests/test_w6_backend.py::test_server_caps_concurrency_and_diagnoses_500s",
+  "commit": "ff80c93",
+  "limitation": "Deadline enforced for upload bodies; JSON bodies rely on the 30 s per-read timeout and size limit."
+ },
+ "BE-015": {
+  "status": "VERIFIED",
+  "note": "Service.capabilities(): ready/blocked/unavailable/unconfigured from imports, owner package, paid authorization and planning route; health booleans true only when ready.",
+  "test": "backend/tests/test_w6_backend.py::test_capabilities_report_readiness_not_configuration",
+  "commit": "ff80c93"
+ },
+ "BE-017": {
+  "status": "VERIFIED",
+  "note": "host_name(): ports and bracketed IPv6 parsed; malformed hosts denied.",
+  "test": "backend/tests/test_w6_backend.py::test_host_header_parser",
+  "commit": "ff80c93"
+ },
+ "BE-018": {
+  "status": "VERIFIED",
+  "note": "Unexpected exceptions -> internal_error with request_id; scrubbed diagnostic in <root>/diagnostics.jsonl.",
+  "test": "backend/tests/test_w6_backend.py::test_server_caps_concurrency_and_diagnoses_500s",
+  "commit": "ff80c93"
+ },
+ "BE-019": {
+  "status": "VERIFIED",
+  "note": "finish() calls the one Store.validate_manifest inside its transaction (envelope, finite JSON, relations); invalid -> invalid_manifest, nothing committed.",
+  "test": "backend/tests/test_w6_backend.py::test_invalid_manifest_is_rejected_in_the_finish_transaction",
+  "commit": "351202d, 351f982"
+ },
+ "BE-020": {
+  "status": "VERIFIED",
+  "note": "validate_manifest: unique manifest asset ids and layer ids, entries bound to this project's registered assets with exact SHA-256, registered source/preview/trace.",
+  "test": "backend/tests/test_w6_backend.py::test_manifest_relations_are_validated",
+  "commit": "351f982"
+ },
+ "BE-012": {
+  "status": "VERIFIED",
+  "note": "backend/sniff.verify_upload: declared MIME must match the file signature; images bounded (16384 px side, 40 MP) from the header before decode and verified; JSON must parse; unknown types refused.",
+  "test": "backend/tests/test_w6_backend.py::test_upload_content_must_match_declared_type",
+  "commit": "351f982",
+  "limitation": "Video/audio containers are signature-checked; their full decode is left to the media probes downstream."
+ },
+ "BE-014": {
+  "status": "PARTIAL",
+  "note": "Server refuses to start in paid mode without a bearer token of >= 24 chars; unpaid local mode keeps the optional token.",
+  "test": "backend/tests/test_w6_backend.py::test_paid_server_requires_a_strong_token",
+  "commit": "351f982",
+  "limitation": "Per-project scoped permissions are not implemented (single-user local API)."
+ },
+ "BE-016": {
+  "status": "VERIFIED",
+  "note": "backend/editor_schema.validate_editor_project mirrors B's validateProject (editor-state.js) and adds registered-asset and mask->clip graph checks on PUT /editor.",
+  "test": "backend/tests/test_w6_backend.py::test_editor_project_validation_mirrors_frontend_and_checks_relations",
+  "commit": "351f982",
+  "limitation": "Must be kept in step with frontend/src/editor-state.js (B-owned schema)."
+ },
+ "BE-025": {
+  "status": "VERIFIED",
+  "note": "Integrity triggers (orphan inserts rejected, parent deletion restricted) created IF NOT EXISTS on every open, so existing databases are migrated.",
+  "test": "backend/tests/test_w6_backend.py::test_referential_integrity_on_new_and_migrated_databases",
+  "commit": "351f982",
+  "limitation": "Triggers instead of declared FOREIGN KEY clauses (SQLite cannot add them without a table rebuild)."
+ },
+ "BE-026": {
+  "status": "VERIFIED",
+  "note": "assets() one query; projects(limit, offset) paginated (max 500); indices on assets/jobs/events/projects.",
+  "test": "backend/tests/test_w6_backend.py::test_list_queries_do_not_scale_with_rows",
+  "commit": "351f982"
+ },
+ "BE-033": {
+  "status": "VERIFIED",
+  "note": "provenance.storyboard_source = creative | flattened_generated_cut | ingested_media.",
+  "test": "backend/tests/test_w6_backend.py::test_missing_storyboard_is_labelled_flattened",
+  "commit": "351f982"
+ },
+ "BE-036": {
+  "status": "VERIFIED",
+  "note": "verify_external_qc: renderer artifact schema, checked_file = delivered file, probe measurements equal a fresh probe; otherwise stale_qc/compositor_contract.",
+  "test": "backend/tests/test_w6_backend.py::test_external_qc_must_match_the_delivered_file",
+  "commit": "351f982"
+ },
+ "BE-045": {
+  "status": "FIXED",
+  "note": "backend/requirements-lock.txt: exact package versions plus Python/ffmpeg/Node versions of the verification environment.",
+  "test": "",
+  "commit": "351f982",
+  "limitation": "requirements-test.txt range (opencv-python-headless<5) contradicts the verified env (opencv-python 5.1.0.95): A-NEW-008."
+ },
+ "BE-021": {
+  "status": "VERIFIED",
+  "note": "register_file removes its copy on any failure after copying; reconcile_storage() at start clears stale reservations and orphan files.",
+  "test": "backend/tests/test_w6_backend.py::test_db_failure_after_copy_removes_the_copy_and_restart_reconciles",
+  "commit": "fb81921"
+ },
+ "BE-022": {
+  "status": "VERIFIED",
+  "note": "Store.quota_bytes applies to every registration (worker Context sets it from settings).",
+  "test": "backend/tests/test_w6_backend.py::test_internal_registration_counts_against_the_quota",
+  "commit": "fb81921"
+ },
+ "BE-023": {
+  "status": "VERIFIED",
+  "note": "Original source path and stored asset path checked with is_symlink() before resolve().",
+  "test": "backend/tests/test_w6_backend.py::test_symlinked_sources_and_stored_assets_are_refused, backend/tests/test_w6_backend.py::test_symlink_check_precedes_resolution_without_link_privileges",
+  "commit": "fb81921",
+  "limitation": "The real-link test skips on hosts without symlink privilege (this one); the privilege-free variant runs."
+ },
+ "BE-024": {
+  "status": "VERIFIED",
+  "note": "Context.verified_path re-hashes at use: references, decompose source, export inputs.",
+  "test": "backend/tests/test_w6_backend.py::test_references_are_snapshotted_at_enqueue_and_verified",
+  "commit": "351202d"
+ },
+ "BE-027": {
+  "status": "VERIFIED",
+  "note": "Child decomposition timeout = parent timeout - elapsed; < 5 s -> not enqueued, decomposition_skipped recorded.",
+  "test": "backend/tests/test_w6_backend.py::test_child_decomposition_gets_remaining_time_or_is_skipped",
+  "commit": "351202d"
+ },
+ "BE-028": {
+  "status": "VERIFIED",
+  "note": "recover(ambiguous=): queued stay queued; running local -> service_restarted; possibly paid -> reconciliation_required.",
+  "test": "backend/tests/test_w6_backend.py::test_recovery_distinguishes_queued_local_and_ambiguous_paid",
+  "commit": "351202d"
+ },
+ "BE-029": {
+  "status": "VERIFIED",
+  "note": "core_outcome: state/success/accepted/verdict/evaluation_verdict/estimated_cost forwarded; job result.core and manifest.quality; completion != acceptance.",
+  "test": "backend/tests/test_w6_backend.py::test_core_generation_uses_shared_entry_and_forwards_outcome",
+  "commit": "351202d"
+ },
+ "BE-031": {
+  "status": "PARTIAL",
+  "note": "No pinned decompose dependency in this tree; capability reports decomposition unavailable/decompose_package_missing instead of advertising it (no fake masks).",
+  "test": "backend/tests/test_w6_backend.py::test_capabilities_report_readiness_not_configuration",
+  "commit": "ff80c93",
+  "limitation": "Integrating a pinned, verified decompose package needs the owner package/version decision."
+ },
+ "BE-032": {
+  "status": "VERIFIED",
+  "note": "enqueue snapshots reference ids+hashes for generate jobs; Context.references uses the snapshot and re-verifies.",
+  "test": "backend/tests/test_w6_backend.py::test_references_are_snapshotted_at_enqueue_and_verified",
+  "commit": "351202d"
+ },
+ "BE-034": {
+  "status": "VERIFIED",
+  "note": "Decompose source must equal the base version source -> else source_version_mismatch.",
+  "test": "backend/tests/test_w6_backend.py::test_decompose_source_must_be_the_base_version_source",
+  "commit": "351202d"
+ },
+ "BE-035": {
+  "status": "VERIFIED",
+  "note": "Child manifest keeps only this decomposition's layer assets (semantic.layer_asset_ids); history untouched.",
+  "test": "backend/tests/test_w6_backend.py::test_redecomposition_replaces_active_layer_assets",
+  "commit": "351202d"
+ },
+ "BE-037": {
+  "status": "VERIFIED",
+  "note": "All backend integrity hashes use streaming core.fileops.sha256_file (worker, owner_adapters, smoke).",
+  "test": "backend/tests/test_w6_backend.py::test_integrity_hash_streams_large_files",
+  "commit": "4acb9cb"
+ },
+ "BE-038": {
+  "status": "VERIFIED",
+  "note": "watchdog: should_stop checks lease identity, state and heartbeat; bounded self-kill; 30 consecutive check failures = supervision lost.",
+  "test": "backend/tests/test_w6_backend.py::test_watchdog_stops_a_worker_whose_lease_was_replaced",
+  "commit": "351202d"
+ },
+ "BE-039": {
+  "status": "VERIFIED",
+  "note": "Worker diagnostics through core.trace.scrub plus every provided credential variable.",
+  "test": "backend/tests/test_w6_backend.py::test_worker_diagnostic_redacts_secrets_and_signed_urls",
+  "commit": "351202d"
+ },
+ "BE-030": {
+  "status": "BLOCKED",
+  "note": "Native unflat.editor/1 export renders in B's browser compositor (frames uploaded to frontend/scripts/editor_server.py, finish_export muxes and runs renderer QC). A Backend export must bind to that canonical renderer, not duplicate it.",
+  "test": "",
+  "commit": "351f982",
+  "limitation": "Needs Agent B's decision (SHARED_CONTRACTS §14 'BE-030 proposal'): bind the frame-upload export protocol to a saved backend version, or publish a server-side compositor entry point."
  }
 }
