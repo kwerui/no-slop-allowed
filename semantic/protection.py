@@ -44,24 +44,39 @@ def feather_outside_protection(mask: np.ndarray, pixels: int) -> np.ndarray:
     return alpha
 
 
+class PreservationAccumulator:
+    """Incremental preservation metrics, one frame at a time (SEM-010: no whole video in memory)."""
+
+    def __init__(self, layers: Sequence[SemanticLayer]):
+        self.layers = layers
+        self.frames = self.protected = self.changed = self.max_delta = self.delta_sum = 0
+
+    def add(self, index: int, original: np.ndarray, candidate: np.ndarray) -> None:
+        if original.shape != candidate.shape:
+            raise ValueError("original and candidate frame dimensions must match")
+        mask = protected_mask(self.layers, index, original.shape[:2])
+        deltas = np.abs(original.astype(np.int16) - candidate.astype(np.int16)).max(axis=2)
+        values = deltas[mask]
+        self.frames += 1
+        self.protected += values.size
+        self.changed += int(np.count_nonzero(values))
+        self.max_delta = max(self.max_delta, int(values.max(initial=0)))
+        self.delta_sum += int(values.sum())
+
+    def result(self) -> PreservationMetrics:
+        return PreservationMetrics(self.protected, self.changed, self.max_delta,
+                                   self.delta_sum / self.protected if self.protected else 0.0)
+
+
 def preservation_metrics(
     originals: Sequence[np.ndarray], candidates: Sequence[np.ndarray], layers: Sequence[SemanticLayer],
 ) -> PreservationMetrics:
     if len(originals) != len(candidates):
         raise ValueError("original and candidate frame counts must match")
-    protected = changed = max_delta = 0
-    delta_sum = 0
+    acc = PreservationAccumulator(layers)
     for index, (original, candidate) in enumerate(zip(originals, candidates)):
-        if original.shape != candidate.shape:
-            raise ValueError("original and candidate frame dimensions must match")
-        mask = protected_mask(layers, index, original.shape[:2])
-        deltas = np.abs(original.astype(np.int16) - candidate.astype(np.int16)).max(axis=2)
-        values = deltas[mask]
-        protected += values.size
-        changed += int(np.count_nonzero(values))
-        max_delta = max(max_delta, int(values.max(initial=0)))
-        delta_sum += int(values.sum())
-    return PreservationMetrics(protected, changed, max_delta, delta_sum / protected if protected else 0.0)
+        acc.add(index, original, candidate)
+    return acc.result()
 
 
 def require_preservation(metrics: PreservationMetrics, max_channel_delta: int = 0) -> None:

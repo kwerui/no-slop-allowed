@@ -122,4 +122,99 @@ def run_bounded(args: list[str], *, timeout_s: float | None = None, deadline: De
     return res
 
 
+class BoundedWriter:
+    """Stream bytes into a child's stdin under the same guarantees as `run_bounded` (SEM-010): one absolute
+    allowance for the whole stream, stderr drained concurrently and capped, the process tree killed and
+    reaped on expiry or error. Use as a context manager; `close()` returns the ProcResult."""
+
+    def __init__(self, args: list[str], *, timeout_s: float | None = None, deadline: Deadline | None = None,
+                 operation: str = "process", max_capture: int = MAX_CAPTURE):
+        import threading
+        import time as _time
+        left = allowance(timeout_s, deadline, operation)
+        self._time = _time
+        self.end = _time.monotonic() + left
+        self.operation = operation
+        kw: dict = {}
+        if os.name == "nt":
+            kw["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        else:
+            kw["start_new_session"] = True
+        self.p = subprocess.Popen([str(a) for a in args], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.PIPE, **kw)
+        self.res = ProcResult(args=[str(a) for a in args], returncode=None)
+        self._err = bytearray()
+        self._cap = max_capture
+
+        def drain():
+            for chunk in iter(lambda: self.p.stderr.read(65536), b""):
+                self._err += chunk
+                if len(self._err) > self._cap:
+                    del self._err[:-self._cap]
+        self._drain = threading.Thread(target=drain, daemon=True)
+        self._drain.start()
+        self._timer = threading.Timer(left, self._expire)
+        self._timer.daemon = True
+        self._timer.start()
+
+    def _expire(self):
+        if self.p.poll() is None:
+            self.res.timed_out = True
+            _kill_tree(self.p, self.res.notes)
+
+    def write(self, data: bytes) -> None:
+        if self.res.timed_out or self._time.monotonic() >= self.end:
+            self._expire()
+            raise ProcessFailed(self._finish(), self.operation + " (allowance exceeded)")
+        try:
+            self.p.stdin.write(data)
+        except (BrokenPipeError, OSError):
+            raise ProcessFailed(self._finish(), self.operation) from None
+
+    def _finish(self) -> ProcResult:
+        self._timer.cancel()
+        try:
+            self.p.wait(timeout=KILL_GRACE_S)
+        except subprocess.TimeoutExpired:
+            _kill_tree(self.p, self.res.notes)
+            try:
+                self.p.wait(timeout=KILL_GRACE_S)
+            except subprocess.TimeoutExpired:
+                self.res.reaped = False
+        self._drain.join(timeout=KILL_GRACE_S)
+        self.res.returncode = self.p.returncode
+        self.res.stderr = bytes(self._err)
+        return self.res
+
+    def close(self, *, check: bool = True) -> ProcResult:
+        try:
+            self.p.stdin.close()
+        except OSError:
+            pass
+        try:
+            self.p.wait(timeout=max(0.0, self.end - self._time.monotonic()))
+        except subprocess.TimeoutExpired:
+            self._expire()
+        res = self._finish()
+        if check and not res.ok:
+            raise ProcessFailed(res, self.operation)
+        return res
+
+    def abort(self) -> ProcResult:
+        _kill_tree(self.p, self.res.notes)
+        try:
+            self.p.stdin.close()
+        except OSError:
+            pass
+        return self._finish()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        if exc_type is not None and self.p.poll() is None:
+            self.abort()
+        return False
+
+
 PYTHON = sys.executable
