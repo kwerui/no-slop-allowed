@@ -323,8 +323,12 @@ def test_derive_child_preserves_lineage_and_never_mutates_parent(tmp_path):
                       parent_asset_id="mo2")
     child = derive_child(parent, asset_uri=cv, operation="regenerate_motion", producer="creative",
                          scope={"shot_id": "s2"}, replaced_assets=[new2], attempt_ids=["att2"], cost_usd=0.2)
-    child.params["production"]["shots"].append("MUTATED")
+    with pytest.raises(TypeError, match="CORE-031"):              # nested data is read-only (CORE-031) ...
+        child.params["production"]["shots"].append("MUTATED")
+    from core.schemas import thaw
+    thaw(child.params)["production"]["shots"].append("MUTATED")    # ... and an editable copy never aliases it
     assert canonical_hash(parent) == before                         # parent untouched
+    assert child.params["production"]["shots"] == ["s1", "s2"]
     assert child.parent_id == parent.candidate_id and child.sha256 == sha256_file(cv)
     assert [a.asset_id for a in child.assets] == ["kf1", "mo2b"]
     assert child.attempt_ids == ["att1", "att2"] and child.fal_request_ids == ["req1"]
@@ -376,3 +380,37 @@ def test_production_load_refuses_missing_module(monkeypatch):
     with pytest.raises(m.ModuleUnavailable):
         m.load(allow_fallback=False)
     assert m.load().sources["vision.measure"] == "stub.measure"      # diagnostic/test default unchanged
+
+
+def test_frozen_models_are_immutable_all_the_way_down():
+    """CORE-031: mutating nested data of a frozen model (or of a child built from it) is refused, so neither the
+    parent's data nor its canonical hash can change behind its back."""
+    import copy as _copy
+    import json as _json
+    import pickle
+
+    import pytest as _pytest
+
+    from core.lineage import canonical_hash
+    from core.schemas import Candidate, FrozenDict, FrozenList, thaw
+    parent = Candidate(brief_id="b", plan_id="p", kind="video", asset_uri="a.mp4",
+                       params={"shots": [{"id": "s1", "tags": ["x"]}], "grade": {"lut": "warm"}})
+    h = canonical_hash(parent)
+    child = parent.model_copy(update={"params": {**parent.params, "extra": [1]}})
+    for mutate in (lambda: child.params["shots"][0]["tags"].append("y"),
+                   lambda: child.params["grade"].update(lut="cold"),
+                   lambda: child.params.__setitem__("grade", {}),
+                   lambda: child.params["extra"].append(2),
+                   lambda: parent.degraded.append("x")):
+        with _pytest.raises(TypeError, match="CORE-031"):
+            mutate()
+    assert canonical_hash(parent) == h
+    assert isinstance(child.params, FrozenDict) and isinstance(child.params["shots"], FrozenList)
+    # still ordinary JSON data for equality, serialisation, deepcopy and pickling
+    assert parent.params["shots"] == [{"id": "s1", "tags": ["x"]}]
+    assert _json.loads(_json.dumps(parent.params)) == parent.params
+    assert _copy.deepcopy(parent) == parent and pickle.loads(pickle.dumps(parent)) == parent
+    assert Candidate.model_validate_json(parent.model_dump_json()) == parent
+    editable = thaw(parent.params)
+    editable["grade"]["lut"] = "cold"
+    assert parent.params["grade"]["lut"] == "warm" and type(editable["grade"]) is dict

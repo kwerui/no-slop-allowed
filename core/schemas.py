@@ -14,6 +14,7 @@ Measurement modules return scores and evidence, never verdicts.
 """
 from __future__ import annotations
 
+import copy
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Literal
@@ -32,9 +33,91 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _read_only(self, *a, **k):
+    raise TypeError(f"{type(self).__name__} is immutable (a frozen model's nested data); build a new model "
+                    "with model_copy(update=...) or derive_child instead (CORE-031)")
+
+
+class FrozenList(list):
+    """A list that refuses mutation. Still a list for equality, isinstance, json and pydantic serialisation."""
+    __slots__ = ()
+    append = extend = insert = pop = remove = clear = sort = reverse = _read_only
+    __setitem__ = __delitem__ = __iadd__ = __imul__ = _read_only
+
+    def __reduce__(self):
+        return (type(self), (list(self),))
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return type(self)(freeze(copy.deepcopy(list(self), memo)))
+
+
+class FrozenDict(dict):
+    """A dict that refuses mutation (see FrozenList)."""
+    __slots__ = ()
+    __setitem__ = __delitem__ = __ior__ = pop = popitem = clear = update = setdefault = _read_only
+
+    def __reduce__(self):
+        return (type(self), (dict(self),))
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return type(self)(freeze(copy.deepcopy(dict(self), memo)))
+
+
+def freeze(value: Any) -> Any:
+    """Deep read-only view of nested JSON-like data: lists/dicts become FrozenList/FrozenDict (CORE-031).
+    Models are already frozen themselves; anything else is returned as is."""
+    if isinstance(value, (FrozenList, FrozenDict)):
+        return value
+    if isinstance(value, dict):
+        return FrozenDict({k: freeze(v) for k, v in value.items()})
+    if isinstance(value, list):
+        return FrozenList(freeze(v) for v in value)
+    return value
+
+
+def thaw(value: Any) -> Any:
+    """Plain mutable deep copy of frozen nested data, for callers that want to edit a copy."""
+    if isinstance(value, dict):
+        return {k: thaw(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)) and not isinstance(value, str):
+        return [thaw(v) for v in value] if isinstance(value, list) else tuple(thaw(v) for v in value)
+    return copy.deepcopy(value) if isinstance(value, BaseModel) else value
+
+
 class Frozen(BaseModel):
+    """Frozen all the way down (CORE-031): after validation every nested list/dict is a read-only
+    FrozenList/FrozenDict, so a child built from a parent (or a caller holding a reference to a field) can never
+    change the parent's data or its canonical hash. model_copy(update=...) freezes the updated values too."""
     model_config = ConfigDict(frozen=True, extra="allow")   # extra fields welcome, kept in traces
     schema_version: str = SCHEMA_VERSION
+
+    @model_validator(mode="after")
+    def _deep_freeze(self):
+        _freeze_fields(self)
+        return self
+
+    def model_copy(self, *, update=None, deep: bool = False):
+        out = super().model_copy(update=update, deep=deep)
+        if update:
+            _freeze_fields(out)
+        return out
+
+
+def _freeze_fields(model: BaseModel) -> None:
+    for name, v in list(model.__dict__.items()):
+        if isinstance(v, (list, dict)) and not isinstance(v, (FrozenList, FrozenDict)):
+            object.__setattr__(model, name, freeze(v))
+    extra = model.__pydantic_extra__
+    if extra:
+        for name, v in list(extra.items()):
+            if isinstance(v, (list, dict)) and not isinstance(v, (FrozenList, FrozenDict)):
+                extra[name] = freeze(v)
 
 
 class ToolCall(Frozen):
