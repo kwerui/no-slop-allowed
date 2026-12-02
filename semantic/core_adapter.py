@@ -77,6 +77,11 @@ def _matching_layer(element: str, layers: Sequence[SemanticLayer]) -> SemanticLa
     return None
 
 
+# Same bound as semantic.apply's post-encode gate. Heuristic, not calibrated per codec/bitrate: a change within
+# it is reported as "kept within codec tolerance", never as exact.
+CODEC_TOLERANCE = 12
+
+
 def _preservation_evidence(
     *, candidate: Candidate, parent: Candidate | None, plan: Plan, layers: Sequence[SemanticLayer],
 ) -> tuple[list[Preservation], list[dict[str, str]], list[ToolCall]]:
@@ -103,14 +108,22 @@ def _preservation_evidence(
         if layer.masks.frame_count != len(old):
             unavailable.append({"element": element, "reason": "locked mask track does not align to video frames"})
             continue
-        metrics = preservation_metrics(old, new, [layer])
+        metrics = preservation_metrics(old, new, [layer], tolerance=CODEC_TOLERANCE)
         if metrics.protected_pixels == 0:
             unavailable.append({"element": element, "reason": "locked mask contains no protected pixels"})
             continue
-        score = round(1 - metrics.changed_protected_pixels / metrics.protected_pixels, 6)
-        status = "kept" if metrics.changed_protected_pixels == 0 else ("lost" if score == 0 else "drifted")
-        evidence = f"pixel comparison on {metrics.protected_pixels} masked pixels; {metrics.changed_protected_pixels} changed; max channel delta {metrics.max_channel_delta}"
-        preserved.append(Preservation(element=element, score=score, status=status, evidence=evidence))
+        # SEM-023: exact pixel identity and visual preservation within codec tolerance are separate scopes.
+        # Re-encoding noise (every delta <= CODEC_TOLERANCE) is not identity drift; real change beyond it is.
+        exact = metrics.changed_protected_pixels == 0
+        over = metrics.over_tolerance_pixels or 0
+        score = round(1 - over / metrics.protected_pixels, 6)
+        status = "kept" if over == 0 else ("lost" if score == 0 else "drifted")
+        scope = "exact_pixels" if exact else "codec_tolerance"
+        evidence = (f"pixel comparison on {metrics.protected_pixels} masked pixels; {metrics.changed_protected_pixels} "
+                    f"changed at all (max channel delta {metrics.max_channel_delta}); {over} beyond the codec "
+                    f"tolerance {CODEC_TOLERANCE}; preservation scope: {scope}")
+        preserved.append(Preservation(element=element, score=score, status=status, evidence=evidence,
+                                      scope=scope, exact_pixels_kept=exact))
         calls.append(ToolCall(tool="semantic.preservation_pixels", arguments={"element": element, "tracking_id": layer.tracking_id},
                               result={"status": status, "score": score, **metrics.as_dict()}))
     return preserved, unavailable, calls

@@ -92,6 +92,10 @@ def run_demo(output_directory: Path | str = "outputs/semantic-demo") -> dict[str
         "tracking_id": layer.tracking_id, "fps": fps, "frames": count,
         "pre_encode": pre_encode.as_dict(), "post_encode": post_encode.as_dict(),
         "execution_seconds": round(time.perf_counter() - started, 3), "mode": "deterministic-local",
+        # SEM-026: a synthetic unit fixture (flat colours, exact masks). It proves the mechanics, never real-world
+        # quality on motion, occlusion, lighting or soft edges; that needs a separate real-media report.
+        "evidence_class": "synthetic_unit",
+        "real_world_quality_evidence": False,
     }
     (directory / "metrics.json").write_text(json.dumps(report, indent=2) + "\n")
     return report

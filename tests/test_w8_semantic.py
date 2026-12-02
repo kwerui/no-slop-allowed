@@ -148,3 +148,143 @@ def test_feathered_edge_is_soft_outside_and_exact_inside():
     step_soft = np.abs(np.diff(soft[:, 40, 0].astype(int))).max()
     assert step_soft < step_hard
     assert soft[0, 0, 0] == 0 and soft[19 - 3, 40, 0] == 0            # beyond the feather: pure background
+
+
+# ── SEM-021 / SEM-022: overlap is not identity; no model score is not 100% confidence ─────────────
+from semantic.tracking import tracking_manifest, vision_subject_regions  # noqa: E402
+
+
+def _track(n=4):
+    m = np.zeros((8, 8), bool)
+    m[2:6, 2:6] = True
+    return SemanticLayer("bottle", "bottle", MaskSequence("bottle", [m.copy() for _ in range(n)]), locked=True)
+
+
+def test_missing_model_score_never_yields_identity_confidence():
+    obs = tracking_manifest(_track(), fps=10)
+    assert all(o.model_score is None and o.tracking_confidence is None for o in obs)
+    assert all(o.geometric_consistency == 1.0 for o in obs)              # geometry reported separately
+    regions = vision_subject_regions(_track(), fps=10)
+    assert regions and all(r["identity_confidence"] is None for r in regions)
+    scored = tracking_manifest(_track(), fps=10, model_scores=[0.9] * 4)
+    assert scored[1].tracking_confidence == pytest.approx(0.9)
+
+
+def test_overlapping_swapped_lookalike_is_not_certified_by_iou():
+    red = np.zeros((8, 8, 3), np.uint8)
+    red[..., 2] = 220
+    green = np.zeros((8, 8, 3), np.uint8)
+    green[..., 1] = 220
+    frames = [red, red, green, green]                     # same mask, perfect IoU, different object
+    obs = tracking_manifest(_track(), fps=10, model_scores=[0.9] * 4, frames=frames)
+    assert [o.state for o in obs] == ["tracked", "tracked", "identity-risk", "identity-risk"]
+    assert obs[2].geometric_consistency == 1.0 and obs[2].appearance_consistency < obs[1].appearance_consistency
+    # without a model score the identity is unknown, never certified, whatever the overlap
+    assert all(o.tracking_confidence is None for o in tracking_manifest(_track(), fps=10, frames=frames))
+
+
+def test_reappearance_after_occlusion_is_an_identity_risk_without_appearance():
+    m = np.zeros((8, 8), bool)
+    m[2:6, 2:6] = True
+    layer = SemanticLayer("b", "b", MaskSequence("b", [m, np.zeros_like(m), m.copy()]), locked=True)
+    obs = tracking_manifest(layer, fps=10, model_scores=[0.9, 0.9, 0.9])
+    assert [o.state for o in obs] == ["tracked", "occluded", "identity-risk"]
+    same = np.full((8, 8, 3), 120, np.uint8)
+    confirmed = tracking_manifest(layer, fps=10, model_scores=[0.9] * 3, frames=[same, same, same])
+    assert confirmed[2].state == "tracked"                # appearance confirms the same object came back
+
+
+# ── SEM-017/018/019: multimodal sampling on the rendered timeline, bursts and detail frames ────────
+from core.rendered import spans_from_timeline  # noqa: E402
+from core.schemas import Brief, Plan, Shot  # noqa: E402
+from semantic.multimodal import _shot_aware_contact_sheet, analyze_video  # noqa: E402
+
+
+def _testsrc(path, seconds, size="320x180", extra_vf=None):
+    vf = ["-vf", extra_vf] if extra_vf else []
+    subprocess.run([_ffmpeg(), "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc2=size={size}:rate=24:duration={seconds}",
+                    *vf, "-pix_fmt", "yuv420p", str(path)], check=True, timeout=60)
+
+
+def _plan2():
+    return Plan(plan_id="p", brief_id="b", concept="c", format="ad", duration_s=4.0, must_keep=["logo"],
+                shots=[Shot(shot_id="s1", duration_s=2.0, description="a"),
+                       Shot(shot_id="s2", duration_s=2.0, description="b")])
+
+
+def test_shots_are_sampled_on_rendered_tick_boundaries(tmp_path):
+    v = tmp_path / "v.mp4"
+    _testsrc(v, 4)
+    timeline = {"fps": "24", "video_track": [{"shot_id": "s1", "timeline_in": 0, "duration_ticks": 24},
+                                             {"shot_id": "s2", "timeline_in": 24, "duration_ticks": 72}]}
+    spans = spans_from_timeline(timeline)
+    assert [(s["shot_id"], s["start_s"], s["end_s"]) for s in spans] == [("s1", 0.0, 1.0), ("s2", 1.0, 4.0)]
+    got = _shot_aware_contact_sheet(v, tmp_path / "sheet.jpg", _plan2(), spans)
+    mid2 = next(s for s in got if s["shot_id"] == "s2" and s["phase"] == "mid")
+    assert mid2["timestamp_seconds"] == pytest.approx(2.5, abs=0.05) and mid2["localization"] == "rendered_timeline"
+    approx = _shot_aware_contact_sheet(v, tmp_path / "sheet2.jpg", _plan2())
+    assert {s["localization"] for s in approx} == {"approximate"}   # plan scaling is labelled, never silent
+
+
+def test_short_artifact_gets_a_neighbouring_burst(tmp_path):
+    v = tmp_path / "flash.mp4"
+    _testsrc(v, 4, extra_vf="drawbox=x=0:y=0:w=iw:h=ih:color=white@1:t=fill:enable='between(t,1.25,1.3)'")
+    got = _shot_aware_contact_sheet(v, tmp_path / "sheet.jpg", _plan2())
+    sus = [s for s in got if s["phase"].startswith("suspicious")]
+    assert sus and any(1.2 <= s["timestamp_seconds"] <= 1.35 for s in sus)
+
+
+def test_small_logo_is_given_detail_frames_and_coverage_is_explicit(tmp_path):
+    v = tmp_path / "hd.mp4"
+    _testsrc(v, 4, size="1280x720")
+
+    class Client:
+        urls = []
+
+        def upload_file(self, path):
+            Client.urls.append(path)
+            return f"https://cdn/{Path(path).name}"
+
+        def subscribe(self, endpoint, arguments):
+            Client.images = arguments["image_urls"]
+            return {"output": "{}"}
+    cand = Candidate(brief_id="b", plan_id="p", asset_uri=str(v))
+    analysis, _ = analyze_video(candidate=cand, plan=_plan2(), brief=Brief(brief_id="b", path="b", title="t", text="x"),
+                                client=Client())
+    assert len(Client.images) >= 3 and analysis["evaluated_resolution"]["detail_frames"] == 2
+    assert analysis["evaluated_resolution"]["tile_scale"] < 0.5
+    cov = analysis["sampling_coverage"]
+    assert set(cov) == {"max_gap_s", "unsampled_intervals_s", "complete"}
+
+
+# ── SEM-023: codec noise is not identity drift; exact and tolerant preservation are distinct ──────
+def test_codec_noise_is_kept_within_tolerance_and_real_change_drifts(tmp_path):
+    from semantic.apply import _frames, _write_video
+    from semantic.core_adapter import CODEC_TOLERANCE, _preservation_evidence
+    from semantic.demo import run_demo
+    demo = run_demo(tmp_path / "demo")
+    frames, fps = _frames(Path(demo["original_video"]))
+    masks = np.load(demo["masks"])
+    layer = SemanticLayer("product", "product", MaskSequence("product", masks), locked=True)
+    plan = Plan(plan_id="p", brief_id="b", concept="c", format="ad", duration_s=1, must_keep=["product"], shots=[])
+    parent = Candidate(candidate_id="par", brief_id="b", plan_id="p", asset_uri=demo["original_video"])
+    rng = np.random.default_rng(0)
+
+    def child(name, mutate):
+        out = tmp_path / name
+        _write_video(out, [mutate(f.copy()) for f in frames], fps)
+        cand = Candidate(candidate_id=name, brief_id="b", plan_id="p", asset_uri=str(out))
+        return _preservation_evidence(candidate=cand, parent=parent, plan=plan, layers=[layer])[0][0]
+    same = child("same.mp4", lambda f: f)
+    noisy = child("noisy.mp4", lambda f: np.clip(f.astype(int) + rng.integers(-3, 4, f.shape), 0, 255).astype(np.uint8))
+    changed = child("changed.mp4", lambda f: np.clip(f.astype(int) + 80, 0, 255).astype(np.uint8))
+    assert same.status == "kept" and same.scope == "exact_pixels" and same.exact_pixels_kept
+    assert noisy.status == "kept" and noisy.scope == "codec_tolerance" and noisy.exact_pixels_kept is False
+    assert changed.status in {"drifted", "lost"} and changed.score < 1
+    assert CODEC_TOLERANCE == 12
+
+
+def test_synthetic_demo_declares_it_is_not_real_world_evidence(tmp_path):
+    from semantic.demo import run_demo
+    report = run_demo(tmp_path / "demo")
+    assert report["evidence_class"] == "synthetic_unit" and report["real_world_quality_evidence"] is False
