@@ -871,20 +871,25 @@
     {
       "id": "REN-NEW-005",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`rendering/render.py`",
-      "current_file": "rendering/render.py",
-      "current_line": null,
+      "current_file": "rendering/color.py",
+      "current_line": 7,
       "observation": "BT.709 metadata is not color conversion.",
       "required_change": "Explicit input color handling, tone mapping or reject unsupported profiles.",
       "acceptance": "Known HDR/BT.2020 fixture converted or clearly blocked.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "At 535abba, tagged BT.2020/PQ policy fixture rendered without error (expected block regression failed). Fixture is synthetic pixels with HDR tags, not a true HDR content benchmark."
+      ],
+      "root_cause": "Input primaries/transfer/range were discarded; output BT.709 tags/scaler matrix did not establish compatible input handling.",
+      "implementation": "Retain actual ffprobe color tags; explicit source matrix/range and full primaries/transfer conversion for supported tagged SDR. Unsupported HDR/wide-gamut/transfer profiles blocked in media inspection and renderer. Untagged SDR assumptions recorded as warnings.",
+      "regression_test_paths": [
+        "rendering/tests/test_recovery.py",
+        "tests/test_creative_pilot.py"
+      ],
+      "actual_test_result": "Final combined production/I-O/pilot/render suite: 210 passed in 207.94s; failed=0 skipped=0 deselected=0. Actual SDR 601 render has BT.709 output and explicit colorspace filter; tagged HDR stopped before encoding.",
+      "commit_sha": "0ac54b3d1ce7a2b2a8d66d0de69d80c161856065",
+      "remaining_limitation": "No HDR tone mapping, ICC verification or artistic grading. Untagged sources remain assumed SDR, explicitly warned. Tagged sRGB transfer currently unsupported."
     },
     {
       "id": "REN-NEW-006",
@@ -1035,20 +1040,25 @@
     {
       "id": "REN-NEW-013",
       "priority": "P2",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`rendering/batches/starter_briefs.jobs.json`",
-      "current_file": "rendering/batches/starter_briefs.jobs.json",
-      "current_line": null,
+      "current_file": "rendering/batch.py",
+      "current_line": 90,
       "observation": "Machine-specific K: paths.",
       "required_change": "Portable relative paths or explicit config/env.",
       "acceptance": "Batch works from clean checkout on supported OS.",
-      "reproduction_evidence": [],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "NOT RUN for this observation",
-      "commit_sha": null,
-      "remaining_limitation": "Current source anchor and applicability require verification"
+      "reproduction_evidence": [
+        "Two real batch fixtures failed at 535abba: relative and environment-bound font paths were passed unchanged to profile resolution. Starter jobs also hardcoded K: and Windows font paths."
+      ],
+      "root_cause": "Only storyboard/assets/output paths were rebased; typography font was treated as a host-cwd path.",
+      "implementation": "Rebase font against jobs directory and expand explicit env variables without mutating supplied jobs. Unset variable yields clear configuration error. Starter jobs use UNFLAT_STARTER_ROOT and UNFLAT_RENDER_FONT.",
+      "regression_test_paths": [
+        "rendering/tests/test_recovery.py",
+        "rendering/tests/test_batch.py"
+      ],
+      "actual_test_result": "Final combined 210 passed in 207.94s, including actual 12-frame renders through relative and env font settings and unset-variable rejection.",
+      "commit_sha": "0ac54b3d1ce7a2b2a8d66d0de69d80c161856065",
+      "remaining_limitation": "Historical starter assets must be supplied; no regeneration or relocation assumed. Actual execution tested on Windows, not claimed on Linux/macOS."
     },
     {
       "id": "BE-040",
@@ -2438,6 +2448,20 @@
         "Real local collision fixture technical QC fails; deliberate overlap with two explicit reasons and sequential caption controls pass; all outputs 12 frames. No provider/evaluator fake score was used to establish layout geometry.",
         "REN-NEW-008 VERIFIED. Remaining color/transition/SFX/subject/probe/config observations unchanged; no global production readiness claimed. Zero paid calls/uploads/spend/reserved/unresolved exposure.",
         "Next integration checkpoint: reject unsupported input color profiles and preserve existing exact source timing and scoped repair behavior."
+      ]
+    },
+    {
+      "package": "Rendering supported SDR conversion, HDR rejection and portable batch",
+      "tested_sha": "0ac54b3d1ce7a2b2a8d66d0de69d80c161856065",
+      "result": "PARTIAL",
+      "evidence": [
+        "Baseline 535abbaa877a726a3f7a79e2685224ae6ffee421; A dependency 91f54db159ddaf5d0d0c6a414040fe190800c819. Implementation 0ac54b3d1ce7a2b2a8d66d0de69d80c161856065.",
+        "Changed creative/media.py, rendering/{color,probe,assets,timeline,render,batch}.py, starter jobs, README and existing recovery tests. agent_b_evidence/RENDER_COLOR_PORTABLE.json records real hashes/metadata and blocked profile.",
+        "Python 3.11.15 / FFmpeg 9.1 Windows venv. python -m pytest tests/test_creative_production.py tests/test_creative_io.py tests/test_creative_pilot.py tests/test_production_rendering.py rendering/tests -q: 210 passed in 207.94s, failed=0 skipped=0 deselected=0.",
+        "An intermediate combined run had 208 passed / 1 failed because strict color policy rejected the tagged SDR 601 flower source. Added actual primaries/transfer conversion instead of bypassing policy; corrected focused run 36 passed, then clean combined 210 passed.",
+        "Real local HDR-tag policy fixture blocked; supported SDR converted; portable batch font fixtures rendered 12 frames. Current mock-provider pilot cut hashes (not AI generation): {\"h3-max\": \"be30c0373a2640c9f3be3874c2c948339287a3c5d71f4349d33668e32d65c864\", \"kling-2.5-turbo\": \"be30c0373a2640c9f3be3874c2c948339287a3c5d71f4349d33668e32d65c864\"}.",
+        "REN-NEW-005 and REN-NEW-013 VERIFIED. Untagged SDR assumptions, absent ICC/HDR processing and unavailable historical starter assets remain explicit. Zero paid calls/uploads/spend/reserved/unresolved exposure.",
+        "Next package: stable content/source-bound fact IDs and approved bounded research discovery; no new architecture or research project."
       ]
     }
   ],

@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: LIMITATION=1, OPEN=65, PARTIAL=12, VERIFIED=32.
+Status totals: LIMITATION=1, OPEN=63, PARTIAL=12, VERIFIED=34.
 
 ## Checkpoints
 
@@ -151,6 +151,17 @@ Tested source SHA: `7a016b6b1985447dd300484337ef3fcc978bd61d`. Result: **PARTIAL
 - REN-NEW-008 VERIFIED. Remaining color/transition/SFX/subject/probe/config observations unchanged; no global production readiness claimed. Zero paid calls/uploads/spend/reserved/unresolved exposure.
 - Next integration checkpoint: reject unsupported input color profiles and preserve existing exact source timing and scoped repair behavior.
 
+### Rendering supported SDR conversion, HDR rejection and portable batch
+
+Tested source SHA: `0ac54b3d1ce7a2b2a8d66d0de69d80c161856065`. Result: **PARTIAL**.
+- Baseline 535abbaa877a726a3f7a79e2685224ae6ffee421; A dependency 91f54db159ddaf5d0d0c6a414040fe190800c819. Implementation 0ac54b3d1ce7a2b2a8d66d0de69d80c161856065.
+- Changed creative/media.py, rendering/{color,probe,assets,timeline,render,batch}.py, starter jobs, README and existing recovery tests. agent_b_evidence/RENDER_COLOR_PORTABLE.json records real hashes/metadata and blocked profile.
+- Python 3.11.15 / FFmpeg 9.1 Windows venv. python -m pytest tests/test_creative_production.py tests/test_creative_io.py tests/test_creative_pilot.py tests/test_production_rendering.py rendering/tests -q: 210 passed in 207.94s, failed=0 skipped=0 deselected=0.
+- An intermediate combined run had 208 passed / 1 failed because strict color policy rejected the tagged SDR 601 flower source. Added actual primaries/transfer conversion instead of bypassing policy; corrected focused run 36 passed, then clean combined 210 passed.
+- Real local HDR-tag policy fixture blocked; supported SDR converted; portable batch font fixtures rendered 12 frames. Current mock-provider pilot cut hashes (not AI generation): {"h3-max": "be30c0373a2640c9f3be3874c2c948339287a3c5d71f4349d33668e32d65c864", "kling-2.5-turbo": "be30c0373a2640c9f3be3874c2c948339287a3c5d71f4349d33668e32d65c864"}.
+- REN-NEW-005 and REN-NEW-013 VERIFIED. Untagged SDR assumptions, absent ICC/HDR processing and unavailable historical starter assets remain explicit. Zero paid calls/uploads/spend/reserved/unresolved exposure.
+- Next package: stable content/source-bound fact IDs and approved bounded research discovery; no new architecture or research project.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -194,7 +205,7 @@ Tested source SHA: `7a016b6b1985447dd300484337ef3fcc978bd61d`. Result: **PARTIAL
 | REN-NEW-002 | VERIFIED | `rendering/probe.py:113` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-003 | VERIFIED | `rendering/probe.py:102` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-004 | VERIFIED | `rendering/render.py:92` | No live-model quality claim. Other renderer observations retain separate statuses. |
-| REN-NEW-005 | OPEN | `rendering/render.py` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-005 | VERIFIED | `rendering/color.py:7` | No HDR tone mapping, ICC verification or artistic grading. Untagged sources remain assumed SDR, explicitly warned. Tagged sRGB transfer currently unsupported. |
 | REN-NEW-006 | OPEN | `rendering/timeline.py` (line unverified) | Current source anchor and applicability require verification |
 | REN-NEW-007 | OPEN | `rendering/timeline.py` (line unverified) | Current source anchor and applicability require verification |
 | REN-NEW-008 | VERIFIED | `rendering/typography.py:246` | Checks renderer-created text boxes, not lettering baked into source footage or protected subject/logo visibility (REN-NEW-009). Does not measure aesthetic readability. |
@@ -202,7 +213,7 @@ Tested source SHA: `7a016b6b1985447dd300484337ef3fcc978bd61d`. Result: **PARTIAL
 | REN-NEW-010 | VERIFIED | `rendering/timeline.py:202` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-011 | VERIFIED | `rendering/qc.py:45` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-012 | VERIFIED | `rendering/trace.py:44` | No live-model quality claim. Other renderer observations retain separate statuses. |
-| REN-NEW-013 | OPEN | `rendering/batches/starter_briefs.jobs.json` (line unverified) | Current source anchor and applicability require verification |
+| REN-NEW-013 | VERIFIED | `rendering/batch.py:90` | Historical starter assets must be supplied; no regeneration or relocation assumed. Actual execution tested on Windows, not claimed on Linux/macOS. |
 | BE-040 | VERIFIED | `backend/client.js:43` | Caller/UI must retain jobId and cursor to resume. This package does not provide durable server sessions or W6 production streaming. |
 | BE-041 | VERIFIED | `backend/client.js:50` | Caller/UI must retain jobId and cursor to resume. This package does not provide durable server sessions or W6 production streaming. |
 | BE-042 | OPEN | `backend/client.js` (line unverified) | Current source anchor and applicability require verification |
@@ -528,6 +539,16 @@ Current source: `rendering/render.py:92`. Implementation commit: `7a60f8537ae9a8
 - Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s
 - Remaining: No live-model quality claim. Other renderer observations retain separate statuses.
 
+### REN-NEW-005 — VERIFIED
+
+Current source: `rendering/color.py:7`. Implementation commit: `0ac54b3d1ce7a2b2a8d66d0de69d80c161856065`.
+- Reproduction: At 535abba, tagged BT.2020/PQ policy fixture rendered without error (expected block regression failed). Fixture is synthetic pixels with HDR tags, not a true HDR content benchmark.
+- Root cause: Input primaries/transfer/range were discarded; output BT.709 tags/scaler matrix did not establish compatible input handling.
+- Implementation: Retain actual ffprobe color tags; explicit source matrix/range and full primaries/transfer conversion for supported tagged SDR. Unsupported HDR/wide-gamut/transfer profiles blocked in media inspection and renderer. Untagged SDR assumptions recorded as warnings.
+- Regression: `rendering/tests/test_recovery.py`, `tests/test_creative_pilot.py`
+- Actual result: Final combined production/I-O/pilot/render suite: 210 passed in 207.94s; failed=0 skipped=0 deselected=0. Actual SDR 601 render has BT.709 output and explicit colorspace filter; tagged HDR stopped before encoding.
+- Remaining: No HDR tone mapping, ICC verification or artistic grading. Untagged sources remain assumed SDR, explicitly warned. Tagged sRGB transfer currently unsupported.
+
 ### REN-NEW-008 — VERIFIED
 
 Current source: `rendering/typography.py:246`. Implementation commit: `7a016b6b1985447dd300484337ef3fcc978bd61d`.
@@ -567,6 +588,16 @@ Current source: `rendering/trace.py:44`. Implementation commit: `7a60f8537ae9a8a
 - Regression: `rendering/tests/test_recovery.py`
 - Actual result: 37 focused unit tests passed; 22 local-media/production-format tests passed; complete owned suite at 7a60f8537ae9a8ae8ff5dc120844d6c1e4629082: 189 passed in 103.52s Shared Core deadline/process-tree integration: 98 passed in 131.08s.
 - Remaining: No live-model quality claim. Other renderer observations retain separate statuses.
+
+### REN-NEW-013 — VERIFIED
+
+Current source: `rendering/batch.py:90`. Implementation commit: `0ac54b3d1ce7a2b2a8d66d0de69d80c161856065`.
+- Reproduction: Two real batch fixtures failed at 535abba: relative and environment-bound font paths were passed unchanged to profile resolution. Starter jobs also hardcoded K: and Windows font paths.
+- Root cause: Only storyboard/assets/output paths were rebased; typography font was treated as a host-cwd path.
+- Implementation: Rebase font against jobs directory and expand explicit env variables without mutating supplied jobs. Unset variable yields clear configuration error. Starter jobs use UNFLAT_STARTER_ROOT and UNFLAT_RENDER_FONT.
+- Regression: `rendering/tests/test_recovery.py`, `rendering/tests/test_batch.py`
+- Actual result: Final combined 210 passed in 207.94s, including actual 12-frame renders through relative and env font settings and unset-variable rejection.
+- Remaining: Historical starter assets must be supplied; no regeneration or relocation assumed. Actual execution tested on Windows, not claimed on Linux/macOS.
 
 ### BE-040 — VERIFIED
 

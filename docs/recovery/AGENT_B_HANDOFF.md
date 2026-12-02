@@ -27,3 +27,7 @@ Implementation 67ec17a5af9a2c9356ee0ddcc9d51b3d3559a96c: existing renderer accep
 ## W3 approved-source audio selection
 
 Implementation c166a3f9f3eae5ba600602b164eca49c10288b02 consumes approved_audio_sources through the existing SLON_CREATIVE_CONFIG channel. No Core or Backend schema changed. Entries require rights/provenance/use approval and exact local hashes; relative paths bind to config directory. Required unavailable/short music fails before visual generation. Visual repair retains parent selection. See creative/AUDIO_SOURCES.md and agent_b_evidence/W3_APPROVED_AUDIO.json. CR-017 source-selection option verified offline (84 production/render tests; 8 focused boundary tests). No provider audio generation, external transfer, listening or artistic-quality claim.
+
+## Renderer color and portable batch checkpoint
+
+Implementation 0ac54b3d1ce7a2b2a8d66d0de69d80c161856065 retains source color properties in renderer asset/timeline evidence, explicitly converts known SDR 601 primaries/transfer to BT.709, and blocks unsupported tagged HDR/wide-gamut. Untagged assumptions are warnings. Relative batch font paths now bind to jobs base; starter roots/fonts are explicit env config. 210 combined production/I-O/pilot/render tests passed. REN-NEW-005/013 verified within documented limits. Existing parent timelines predating the color policy may require remeasurement; audio-copy mode will not bypass a changed visual-timeline fingerprint. No shared Core/API schema changed.
