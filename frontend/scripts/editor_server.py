@@ -17,6 +17,7 @@ sys.path.insert(0,str(REPO))
 # older owner modules into a second execution environment.
 from core.procs import run_bounded
 from core.fileops import sha256_file
+from frontend.scripts.backend_proxy import proxy as backend_proxy
 revision=run_bounded(['git','-C',str(REPO),'rev-parse','HEAD'],timeout_s=3,operation='editor.revision')
 RENDERING_REV=revision.stdout.decode('utf-8','replace').strip() if revision.ok else None
 from rendering import render_storyboard
@@ -219,6 +220,8 @@ def finish_export(identifier):
     return session['finished']
 
 class Handler(BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup();self.connection.settimeout(30)
     def log_message(self,format,*args):pass
     def json(self,value,status=200):
         payload=json.dumps(value).encode();self.send_response(status);self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(payload)));self.end_headers();self.wfile.write(payload)
@@ -232,6 +235,9 @@ class Handler(BaseHTTPRequestHandler):
             not origin or origin==f'http://{host}') and self.headers.get('Sec-Fetch-Site')!='cross-site'
     def do_GET(self):
         if not self.local_request():return self.json({'error':'This editor only accepts local requests.'},403)
+        if urlparse(self.path).path=='/api/client.js':
+            body=(REPO/'backend/client.js').read_bytes();self.send_response(200);self.send_header('Content-Type','text/javascript; charset=utf-8');self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(body);return
+        if backend_proxy(self):return
         path=unquote(urlparse(self.path).path)
         if path=='/api/capabilities':return self.json({'export':True,'renderingRevision':RENDERING_REV,'semantic':not bool(SEMANTIC_ERROR),'semanticRevision':SEMANTIC_REV,'generation':False,'regeneration':False})
         try:
@@ -263,6 +269,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError,OSError):self.send_error(404)
     def do_POST(self):
         if not self.local_request():return self.json({'error':'This editor only accepts local requests.'},403)
+        if backend_proxy(self):return
         path=urlparse(self.path).path
         try:
             if path=='/api/media':
@@ -287,9 +294,30 @@ class Handler(BaseHTTPRequestHandler):
             self.json({'error':'Unavailable operation.'},404)
         except (ValueError,KeyError,TypeError,OverflowError) as error:self.json({'error':str(error) if isinstance(error,ValueError) else 'The operation could not be completed.'},400)
         except Exception:self.json({'error':'The media operation failed. Your project has not changed.'},500)
+    def do_PUT(self):
+        if not self.local_request():return self.json({'error':'This editor only accepts local requests.'},403)
+        if not backend_proxy(self):self.json({'error':'Unavailable operation.'},404)
+    def do_HEAD(self):
+        if not self.local_request():return self.json({'error':'This editor only accepts local requests.'},403)
+        if not backend_proxy(self):self.send_error(404)
+
+class BoundedEditorServer(ThreadingHTTPServer):
+    daemon_threads=True
+    def __init__(self,address,handler):
+        self.slots=threading.BoundedSemaphore(16);super().__init__(address,handler)
+    def process_request(self,request,address):
+        if not self.slots.acquire(blocking=False):
+            try:request.sendall(b'HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')
+            finally:self.shutdown_request(request)
+            return
+        try:super().process_request(request,address)
+        except BaseException:self.slots.release();raise
+    def process_request_thread(self,request,address):
+        try:super().process_request_thread(request,address)
+        finally:self.slots.release()
 
 if __name__=='__main__':
-    port=int(os.environ.get('PORT','4173'));server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
+    port=int(os.environ.get('PORT','4173'));server=BoundedEditorServer(('127.0.0.1',port),Handler)
     print(f'UNFLAT editor: http://127.0.0.1:{port}',flush=True)
     try:server.serve_forever()
     except KeyboardInterrupt:pass

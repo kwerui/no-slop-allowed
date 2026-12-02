@@ -7,4 +7,6 @@ if(dirname(output)!==root||basename(output)!=='dist')throw new Error('Invalid bu
 await rm(output,{recursive:true,force:true});
 await mkdir(output,{recursive:true});
 for(const path of ['index.html','src'])await cp(resolve(root,path),resolve(output,path),{recursive:true});
+await mkdir(resolve(output,'api'),{recursive:true});
+await cp(resolve(root,'../backend/client.js'),resolve(output,'api/client.js'));
 console.log('Built static studio in dist/');

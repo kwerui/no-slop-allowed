@@ -342,10 +342,10 @@ async def _prepare_audio(plan,previous,root,deadline,*,replace=False):
     if prior and sha==prior.sha256:
         asset=await offload(_copy_verified,deadline=deadline,operation='creative.copy',asset=prior,root=root,pass_deadline=True)
     else:
-        await inspect_media(audio['path'],'audio',deadline=deadline)
+        audio_metadata=await inspect_media(audio['path'],'audio',deadline=deadline)
         asset=await offload(_copy_verified,deadline=deadline,operation='creative.copy',root=root,pass_deadline=True,
             asset=MediaAsset(stage='audio',uri=audio['path'],sha256=sha,intended_media_type='audio',
-                actual_media_type='audio',actual_model='source:approved',validation='PASS'))
+                actual_media_type='audio',actual_model='source:approved',validation='PASS',metadata=audio_metadata))
     config['music']={'asset_id':asset.asset_id,'gain_db':audio.get('gain_db',-6),
         'fade_in_s':audio.get('fade_in_s',.25),'fade_out_s':audio.get('fade_out_s',.8),'loop':False}
     return asset,config
@@ -374,6 +374,21 @@ async def _resolve_audio_plan(plan,parent,scope,deadline,sources):
     return plan.model_copy(update={'production_audio':audio,'production_audio_selection':selection})
 
 
+async def _publish_editor_board(board,result,root,deadline):
+    if result.get('reports',{}).get('timeline'):
+        compiled=await offload(read_json,deadline=deadline,operation='creative.editor.timeline',path=result['reports']['timeline'])
+        def portable(value):
+            if isinstance(value,dict):return {k:portable(v) for k,v in value.items() if k not in {'path','uri'}}
+            if isinstance(value,list):return [portable(v) for v in value]
+            return value
+        board['production_timeline']=portable(compiled)
+        board['render_sha256']=result['sha256']
+        if result.get('reports',{}).get('qc'):
+            report=await offload(read_json,deadline=deadline,operation='creative.editor.typography',path=result['reports']['qc'])
+            board['text_layout']=report.get('text_layout',[])
+        await offload(write_json,deadline=deadline,operation='creative.editor.publish',destination=root/'storyboard.json',value=board)
+
+
 async def _audio_only(plan,brief,parent,scope,root,deadline,render_fn=None):
     from rendering import render_storyboard
     old=parent.params.get('render',{})
@@ -395,7 +410,8 @@ async def _audio_only(plan,brief,parent,scope,root,deadline,render_fn=None):
     assets=[a for a in parent.assets if a.stage!='audio']+([audio] if audio else [])
     board['audio']=audio_config
     manifest={'schema':'0.1','assets':[dict(asset_id=a.asset_id,shot_id=a.shot_id,kind=a.actual_media_type,
-        uri=a.uri,sha256=a.sha256,model=a.actual_model) for a in assets]}
+        uri=a.uri,sha256=a.sha256,model=a.actual_model,
+        **{key:value for key,value in (getattr(a,'metadata',None) or {}).items() if key in {'width','height','duration_s','fps','has_audio'}}) for a in assets]}
     for name,value in [('storyboard',board),('assets',manifest)]:
         await offload(write_json,deadline=deadline,operation='creative.audio.manifest',destination=root/(name+'.json'),value=value)
     typography=({**timeline['text']['style'],'font_file':timeline['text']['font']['path']} if timeline.get('text') else None)
@@ -406,6 +422,7 @@ async def _audio_only(plan,brief,parent,scope,root,deadline,render_fn=None):
         preserve_video_from={'uri':parent.asset_uri,'sha256':parent.sha256,'timeline':timeline,'timeline_id':old['timeline_id']})
     result=artifact.to_dict()
     if not result.get('qc',{}).get('technical_pass'):raise ValueError('Audio-only repair technical QC failed')
+    await _publish_editor_board(board,result,root,deadline)
     prior=previous.get((None,'audio'))
     replacement=[] if audio is None or prior and audio.asset_id==prior.asset_id else [audio.model_copy(
         update={'parent_asset_id':prior.asset_id if prior else None})]
@@ -679,7 +696,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     board = {'brief_id': brief.brief_id, 'storyboard_id': plan.plan_id,
              'output': output, 'shots': board_shots, 'audio': audio_config}
     manifest = {'schema': '0.1', 'assets': [dict(asset_id=a.asset_id, shot_id=a.shot_id,
-        kind=a.actual_media_type, uri=a.uri, sha256=a.sha256, model=a.actual_model) for a in assets]}
+        kind=a.actual_media_type, uri=a.uri, sha256=a.sha256, model=a.actual_model,
+        **{key:value for key,value in (getattr(a,'metadata',None) or {}).items() if key in {'width','height','duration_s','fps','has_audio'}}) for a in assets]}
     await offload(write_json, deadline=deadline, operation='creative.storyboard.publish',
         destination=root/'storyboard.json', value=board)
     await offload(write_json, deadline=deadline, operation='creative.manifest.publish',
@@ -695,6 +713,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     result = artifact.to_dict()
     if not result.get('qc', {}).get('technical_pass'):
         raise ValueError('Final technical QC failed; candidate not submitted for acceptance')
+    await _publish_editor_board(board,result,root,deadline)
     degradations=['plan:diagnostic_grounded_fallback'] if plan.creative_planning.get('planner_mode')=='grounded_fallback' else []
     params={'creative_dir':str(root),'repair_scope':{k:sorted(v) for k,v in scope.items()},
         'plan_snapshot':plan.model_dump(mode='json'),'storyboard_snapshot':board,

@@ -1,6 +1,17 @@
 export const clone = value => structuredClone(value);
 export const uid = () => crypto.randomUUID();
 export const active = (layer, frame) => layer.visible && frame >= layer.start && frame < layer.start + layer.duration;
+export function sourceTime(project,layer,frame,asset){
+  if(layer.type==='image')return 0;
+  const ticks=frame-layer.start+layer.in,raw=ticks/project.fps;
+  if(!Number.isFinite(raw)||raw<0||!Number.isFinite(asset.duration)||asset.duration<=0)throw new Error('Source-time evidence is unavailable.');
+  if(layer.loop)return (ticks%(asset.duration*project.fps))/project.fps;
+  if(raw>=asset.duration){
+    if(layer.freezeTail>0&&frame-layer.start>=layer.duration-layer.freezeTail)return Math.max(0,asset.duration-.001);
+    throw new Error('Required source interval is unavailable; no implicit frozen frame.');
+  }
+  return raw;
+}
 export function newProject(width=1280,height=720,fps=30) {
   return {schema:'unflat.editor/1',id:uid(),name:'Untitled film',width,height,fps,background:'#111713',layers:[]};
 }
@@ -28,6 +39,7 @@ export function validateProject(project,assets){
   for(const layer of project.layers){
     if(!layer||typeof layer!=='object'||!identifier(layer.id)||ids.has(layer.id)||!['video','image','audio','text','shape','semantic','mask'].includes(layer.type)||!Number.isSafeInteger(layer.start)||layer.start<0||!Number.isSafeInteger(layer.in)||layer.in<0||!Number.isSafeInteger(layer.duration)||layer.duration<1)throw new Error('Invalid layer');ids.add(layer.id);
     if(typeof layer.visible!=='boolean'||typeof layer.locked!=='boolean'||layer.loop!=null&&typeof layer.loop!=='boolean')throw new Error('Invalid layer flags.');
+    if(layer.opacityFadeIn!=null&&(!Number.isSafeInteger(layer.opacityFadeIn)||layer.opacityFadeIn<0||layer.opacityFadeIn>layer.duration||layer.opacityFadeIn===1))throw new Error('Invalid frame-based visual fade.');
     if(!['text','shape'].includes(layer.type)){
       if(!identifier(layer.assetId)||!Object.hasOwn(assets,layer.assetId))throw new Error('A source file is missing.');
       const source=assets[layer.assetId];

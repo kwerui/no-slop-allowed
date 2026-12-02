@@ -1,11 +1,12 @@
-import {active,resolvedLayer} from './editor-state.js';
+import {active,resolvedLayer,sourceTime} from './editor-state.js';
 import {audioEnvelope} from './editor-import.js';
 
 export class Scene {
   constructor(canvas,assets,masks,options={}){
     this.canvas=canvas;this.context=canvas.getContext('2d');this.assets=assets;this.masks=masks;
     this.media=new Map();this.images=new Map();this.maskImages=new Map();this.imageSizes=new WeakMap();this.drawVersion=0;
-    this.cacheLimits={maxImages:32,maxMaskImages:8,maxImageBytes:64*1024*1024,maxMaskBytes:16*1024*1024,...options};
+    const {resolveAsset,onMediaError,...limits}=options;this.resolveAsset=resolveAsset;this.onMediaError=onMediaError||(()=>{});
+    this.cacheLimits={maxImages:32,maxMaskImages:8,maxImageBytes:64*1024*1024,maxMaskBytes:16*1024*1024,...limits};
     if(Object.values(this.cacheLimits).some(value=>!Number.isSafeInteger(value)||value<1))throw new TypeError('Invalid image cache allowance.');
   }
   trimCache(cache){
@@ -38,26 +39,31 @@ export class Scene {
     if(!asset||!['video','semantic','audio'].includes(layer.type))return null;
     if(this.media.has(layer.id)&&this.media.get(layer.id).dataset.assetId!==layer.assetId){this.media.get(layer.id).pause();this.media.delete(layer.id);}
     if(!this.media.has(layer.id)){
-      const element=document.createElement(layer.type==='audio'?'audio':'video');element.dataset.assetId=layer.assetId;element.src=asset.url;element.preload='auto';element.muted=layer.type!=='audio';element.playsInline=true;this.media.set(layer.id,element);
+      const element=document.createElement(layer.type==='audio'?'audio':'video');element.dataset.assetId=layer.assetId;element.dataset.sourceUrl=asset.url;element.src=asset.url;element.preload='auto';element.muted=layer.type!=='audio';element.playsInline=true;this.media.set(layer.id,element);
     }
-    return this.media.get(layer.id);
+    const element=this.media.get(layer.id);
+    if(element.dataset.sourceUrl!==asset.url){element.src=asset.url;element.dataset.sourceUrl=asset.url;}
+    return element;
   }
   async ready(element){if(element.readyState>=2)return;await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{cleanup();reject(new Error('Media could not be loaded.'));},15000);const cleanup=()=>{clearTimeout(timer);element.removeEventListener('loadeddata',loaded);element.removeEventListener('error',failed);};const loaded=()=>{cleanup();resolve();};const failed=()=>{cleanup();reject(new Error('Media could not be played.'));};element.addEventListener('loadeddata',loaded);element.addEventListener('error',failed);});}
   async seek(element,time){await this.ready(element);const target=Math.min(Math.max(0,time),Math.max(0,element.duration-.001));if(Math.abs(element.currentTime-target)<.0001)return;await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{cleanup();reject(new Error('A video frame could not be read.'));},15000);const cleanup=()=>{clearTimeout(timer);element.removeEventListener('seeked',done);element.removeEventListener('error',failed);};const done=()=>{cleanup();resolve();};const failed=()=>{cleanup();reject(new Error('A video frame could not be read.'));};element.addEventListener('seeked',done);element.addEventListener('error',failed);element.currentTime=target;});}
-  pause(){for(const element of this.media.values())element.pause();}
-  syncAudio(project,frame,playing){
+  pause(){this.audioRevision=(this.audioRevision||0)+1;for(const element of this.media.values())element.pause();}
+  async syncAudio(project,frame,playing){
+    const revision=this.audioRevision=(this.audioRevision||0)+1;
     const ids=new Set(project.layers.map(layer=>layer.id));
     for(const [id,element] of this.media)if(!ids.has(id)){element.pause();this.media.delete(id);}
     for(const layer of project.layers){
       if(!['audio','video','semantic'].includes(layer.type))continue;
+      try{
+      if(this.resolveAsset)this.assets[layer.assetId].url=await this.resolveAsset(layer.assetId);
+      if(revision!==this.audioRevision)return;
       const element=this.element(layer);if(!element)continue;
       if(!active(layer,frame)||!playing){element.pause();continue;}
-      const rawTime=(frame-layer.start+layer.in)/project.fps;
-      if(!layer.loop&&rawTime>=this.assets[layer.assetId].duration){element.pause();if(layer.type!=='audio'&&Number.isFinite(element.duration))element.currentTime=Math.max(0,element.duration-.001);continue;}
-      const time=layer.loop?rawTime/this.assets[layer.assetId].duration%1*this.assets[layer.assetId].duration:rawTime;
+      const time=sourceTime(project,layer,frame,this.assets[layer.assetId]);
       if(Math.abs(element.currentTime-time)>.12)element.currentTime=Math.min(time,Math.max(0,(element.duration||Infinity)-.001));
       element.loop=!!layer.loop;element.volume=layer.type==='audio'?audioEnvelope(project,layer,frame):0;
-      element.play().catch(()=>{});
+      element.play().catch(()=>this.onMediaError(new Error('Media playback failed. Press play to retry.')));
+      }catch(error){this.onMediaError(error);}
     }
   }
   async draw(project,frame,{exact=true}={}){
@@ -67,12 +73,13 @@ export class Scene {
     context.fillStyle=project.background||'#111713';context.fillRect(0,0,project.width,project.height);
     for(const layer of project.layers){
       if(!active(layer,frame)||['audio','mask'].includes(layer.type))continue;
+      if(this.resolveAsset){this.assets[layer.assetId]&&(this.assets[layer.assetId].url=await this.resolveAsset(layer.assetId));if(!current())return false;}
       let source,maskImage;
       if(layer.type==='image')source=await this.image(this.assets[layer.assetId].url);
       if(['video','semantic'].includes(layer.type)){
         source=this.element(layer);await this.ready(source);
         if(!current())return false;
-        if(exact){source.pause();await this.seek(source,(frame-layer.start+layer.in)/project.fps);}
+        if(exact){source.pause();await this.seek(source,sourceTime(project,layer,frame,this.assets[layer.assetId]));}
       }
       if(layer.type==='semantic'){
         const entry=this.maskFrame(project,layer,frame);
@@ -82,6 +89,7 @@ export class Scene {
       if(!current())return false;
       const transform=layer.transform;context.save();
       try {
+      context.globalAlpha=layer.opacityFadeIn?Math.min(1,Math.max(0,(frame-layer.start)/(layer.opacityFadeIn-1))):1;
       context.translate(transform.x,transform.y);context.rotate(transform.rotation*Math.PI/180);
       if(layer.type==='shape'){context.fillStyle=layer.color;context.fillRect(-transform.width/2,-transform.height/2,transform.width,transform.height);}
       else if(layer.type==='text'){

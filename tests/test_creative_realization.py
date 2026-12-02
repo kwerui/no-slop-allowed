@@ -69,6 +69,10 @@ def test_cr_010_real_distinct_style_edits_have_exact_frames_and_different_pixels
             plan=to_plan(brief,chosen,direction,selection,1).model_copy(update={'production_output':{'width':320,'height':180,'fps':'12/1'}})
             candidate=await render(plan=plan,brief=brief,workdir=tmp_path/str(index),deadline=Deadline.after(45))
             assert candidate.params['render']['frames']==72 and candidate.params['render']['qc']['technical_pass']
+            published=json.loads((Path(candidate.params['creative_dir'])/'storyboard.json').read_text(encoding='utf-8'))
+            assert published['render_sha256']==candidate.sha256
+            assert published['production_timeline']['duration_ticks']==72
+            assert 'path' not in published['production_timeline']['text']['font']
             timeline=json.loads(Path(candidate.params['render']['reports']['timeline']).read_text(encoding='utf-8'))
             assert timeline['video_track'][1]['card']['background']==background
             assert timeline['canvas']['background']==background

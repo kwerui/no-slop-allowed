@@ -1,6 +1,7 @@
 import {History,newProject,mediaLayer,uid,clone,duration,duplicate,trim,validateProject,active,resolvedLayer,commitValidated} from './editor-state.js';
 import {Scene} from './editor-scene.js';
 import {projectFromTimeline} from './editor-import.js';
+import {loadBackendSession} from './backend-session.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=s=>document.querySelector(s);
@@ -13,27 +14,39 @@ const current=()=>history.present;
 const chosen=()=>resolvedLayer(current(),current().layers.find(layer=>layer.id===selected));
 const time=f=>`${(f/current().fps).toFixed(2)}s`;
 const blocked=layer=>!layer||layer.locked||layer.type==='mask';
-let saveTimer;
-function save(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{try{localStorage.setItem('unflat.project',JSON.stringify({project:current(),assets,masks}));}catch{status('Your project is too large to save in this browser. Save a project file instead.');}},100);}
+let saveTimer,serverSession=null,exportController=null;
+function save(){
+  clearTimeout(saveTimer);const target=serverSession,snapshot=clone(current());
+  saveTimer=setTimeout(()=>{
+    if(target){target.save(snapshot).then(()=>{if(serverSession===target){sessionStorage.setItem('unflat.backend.project',JSON.stringify(target.snapshot()));status('Edits saved to a server version. Quality acceptance is pending.');}}).catch(error=>{if(serverSession===target)status(`Not saved: ${error.message}`);});return;}
+    try{localStorage.setItem('unflat.project',JSON.stringify({project:snapshot,assets,masks}));}catch{status('Your project is too large to save in this browser. Save a project file instead.');}
+  },100);
+}
 function commit(next){try{if(commitValidated(history,next,assets)){frame=Math.min(frame,duration(next)-1);save();renderPanels();draw();return true;}}catch(error){status(error.message);}return false;}
 function update(fn){const next=clone(current());fn(next);commit(next);}
 function status(text){message=text;const target=$('#editor-status');if(target)target.textContent=text;$('#announcement').textContent=text;}
 async function request(path,data,raw=false){const response=await fetch(path,{method:'POST',headers:raw?{'X-File-Name':encodeURIComponent(data.name),'Content-Type':'application/octet-stream'}:{'Content-Type':'application/json'},body:raw?data:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw new Error(result.error||'The operation could not be completed.');return result;}
 
 export async function openEditor(files=[],options={}){
+  clearTimeout(saveTimer);serverSession=null;
   scene?.pause();
   history=new History(newProject());assets={};masks={};selected=null;frame=0;playing=false;message='';
   document.body.classList.add('editing');
-  $('#app').innerHTML=`<div class="editor"><header class="editor-top"><a class="wordmark" href="/">UNFLAT</a><input id="project-name" aria-label="Project name" value="Untitled film"><div class="history-controls">${button('↶','undo',true,'Undo (Ctrl+Z)')}${button('↷','redo',true,'Redo (Ctrl+Shift+Z)')}</div><div class="top-right">${button('Open project','open-project')}${button('Save project','save-project')}<button type="button" class="primary" id="export-video">Export MP4</button></div></header>
+  $('#app').innerHTML=`<div class="editor"><header class="editor-top"><a class="wordmark" href="/">UNFLAT</a><input id="project-name" aria-label="Project name" value="Untitled film"><div class="history-controls">${button('↶','undo',true,'Undo (Ctrl+Z)')}${button('↷','redo',true,'Redo (Ctrl+Shift+Z)')}</div><div class="top-right">${button('Open project','open-project')}${button('Save project','save-project')}<button type="button" id="cancel-export" hidden>Cancel job</button><button type="button" class="primary" id="export-video">Export MP4</button></div></header>
   <div class="editor-body"><aside class="library"><div class="panel-heading"><h2>Layers</h2>${button('+ Text','text')}</div><div id="layers"></div><div class="panel-heading media-heading"><h2>Media</h2>${button('+ Add','media')}</div><div id="media-library"></div><button type="button" class="mask-import" data-editor-action="masks">Add object masks</button></aside>
   <section class="preview-panel" aria-label="Video preview"><div class="canvas-wrap"><div class="canvas-stage"><canvas id="preview" aria-label="Editable video preview"></canvas><div id="selection-overlay"></div></div></div><div class="transport"><button type="button" id="play" aria-label="Play">▶</button><span id="timecode">0.00s</span><input id="seek" type="range" min="0" max="1" value="0" step="1" aria-label="Playhead"><span id="total-time">0.00s</span></div></section>
   <aside class="inspector" id="properties" aria-label="Selected layer properties"></aside></div>
   <section class="timeline" aria-label="Multitrack timeline"><div class="timeline-heading"><h2>Timeline</h2><span>Drag a clip to move it. Drag its edges to trim.</span></div><div class="timeline-scroll" id="timeline-scroll"><div id="timeline-tracks"></div></div></section><div class="editor-status" id="editor-status" role="status"></div></div>
   <input id="editor-media" type="file" multiple accept="video/*,image/png,image/jpeg,image/webp,audio/*" hidden><input id="editor-mask-files" type="file" multiple accept=".json,.npy" hidden><input id="editor-project-file" type="file" accept=".unflat,.json" hidden>`;
-  capabilities=await fetch('/api/capabilities').then(response=>response.json()).catch(()=>({}));
-  scene=new Scene($('#preview'),assets,masks);
+  if(options.editorSession){
+    serverSession=await loadBackendSession(options.editorSession);assets=serverSession.assets;history=new History(serverSession.project);
+    const health=await serverSession.client.request('/api/health');capabilities={export:health.capabilities?.native_export===true,semantic:false,regeneration:false};
+    sessionStorage.setItem('unflat.backend.project',JSON.stringify(serverSession.snapshot()));
+  }else capabilities=await fetch('/api/capabilities').then(response=>response.json()).catch(()=>({}));
+  scene=new Scene($('#preview'),assets,masks,{resolveAsset:serverSession?serverSession.url:undefined,onMediaError:error=>status(error.message)});
   bindShell();renderPanels();
-  if(files.length){await importMedia(files,!options.timeline);if(options.timeline){try{history=new History(projectFromTimeline(options.timeline,assets));selected=current().layers.find(layer=>layer.type==='video')?.id||null;save();renderPanels();}catch(error){const fallback=Object.values(assets).find(asset=>asset.name===options.previewName&&asset.kind==='video');if(fallback)addAsset(fallback);status('Some source tracks are missing. Editing the finished video as one clip.');}}}
+  if(serverSession){selected=current().layers.find(layer=>layer.type==='video')?.id||null;renderPanels();status(serverSession.quality+(capabilities.export?'':'. Native export is unavailable; edits can be saved.'));}
+  else if(files.length){await importMedia(files,!options.timeline);if(options.timeline){try{history=new History(projectFromTimeline(options.timeline,assets));selected=current().layers.find(layer=>layer.type==='video')?.id||null;save();renderPanels();}catch(error){status('The complete timeline could not be imported: '+error.message);}}}
   else {try{const saved=JSON.parse(localStorage.getItem('unflat.project')||'null');if(saved){validateProject(saved.project,saved.assets);assets=saved.assets;masks=saved.masks||{};scene.assets=assets;scene.masks=masks;history=new History(saved.project);status('Project restored.');renderPanels();}}catch{status('Your saved project could not be restored. Open its source files to begin.');}}
   await draw();
 }
@@ -53,6 +66,7 @@ function renderPanels(){
   $('[data-editor-action="undo"]').disabled=!history.past.length||exporting;
   $('[data-editor-action="redo"]').disabled=!history.future.length||exporting;
   $('#export-video').disabled=!capabilities.export||!project.layers.some(item=>item.type!=='mask')||exporting;
+  $('#cancel-export').hidden=!exporting||!serverSession;
   $('.mask-import').disabled=!capabilities.semantic||!project.layers.some(item=>item.type==='video');
   bindPanels();selection();
   fitPreview();
@@ -82,6 +96,7 @@ function bindShell(){
   $('#editor-mask-files').onchange=event=>importMasks([...event.target.files]);
   $('#editor-project-file').onchange=async event=>{try{const data=JSON.parse(await event.target.files[0].text());if(data.video_track){history=new History(projectFromTimeline(data,assets));}else{validateProject(data.project,data.assets);history=new History(data.project);assets=data.assets;masks=data.masks||{};scene.assets=assets;scene.masks=masks;}selected=null;frame=0;save();renderPanels();await draw();status(data.video_track?'Source tracks opened. Captions use Arial in the editor.':'Project opened.');}catch(error){status(error.message||'This project could not be opened.');}};
   $('#export-video').onclick=exportVideo;
+  $('#cancel-export').onclick=()=>exportController?.abort();
   $('#play').onclick=togglePlay;
   $('#seek').oninput=event=>seek(Number(event.target.value));
   $('#preview').onpointerdown=canvasDown;
@@ -110,10 +125,10 @@ function select(id){selected=id;renderPanels();$('#properties').scrollTop=0;}
 function action(name){
   if(exporting)return;
   if(['undo','redo'].includes(name)){stop();if(history[name]()){frame=Math.min(frame,duration(current())-1);save();renderPanels();draw();}return;}
-  if(name==='media'){$('#editor-media').value='';$('#editor-media').click();return;}
-  if(name==='masks'){$('#editor-mask-files').value='';$('#editor-mask-files').click();return;}
+  if(name==='media'){if(serverSession){status('Additional source registration is unavailable in this connected editor. Existing sources remain editable.');return;}$('#editor-media').value='';$('#editor-media').click();return;}
+  if(name==='masks'){if(serverSession){status('Source-bound server mask import is unavailable.');return;}$('#editor-mask-files').value='';$('#editor-mask-files').click();return;}
   if(name==='open-project'){$('#editor-project-file').value='';$('#editor-project-file').click();return;}
-  if(name==='save-project'){downloadJSON({project:current(),assets,masks},`${current().name}.unflat`);return;}
+  if(name==='save-project'){if(serverSession){save();status('Saving server version…');return;}downloadJSON({project:current(),assets,masks},`${current().name}.unflat`);return;}
   if(name==='text'){const project=clone(current()),layer={id:uid(),type:'text',name:'Text',text:'Your text',fontSize:48,color:'#ffffff',start:frame,in:0,duration:Math.max(1,Math.round(project.fps*3)),visible:true,locked:false,volume:1,transform:{x:project.width/2,y:project.height*.8,width:project.width*.7,height:80,rotation:0}};project.layers.push(layer);selected=layer.id;commit(project);return;}
   const layer=chosen();
   if(name==='separate'&&layer?.type==='mask'&&!layer.locked){separate(layer);return;}
@@ -226,17 +241,28 @@ function stop(){playing=false;scene?.pause();if($('#play')){$('#play').textConte
 function togglePlay(){if(exporting)return;if(playing){stop();return;}if(frame>=duration(current())-1)frame=0;playing=true;startClock=performance.now();startFrame=frame;$('#play').textContent='Ⅱ';$('#play').setAttribute('aria-label','Pause');scene.syncAudio(current(),frame,true);tick();}
 function tick(){if(!playing)return;frame=startFrame+Math.floor((performance.now()-startClock)/1000*current().fps);if(frame>=duration(current())){frame=duration(current())-1;stop();draw();return;}scene.syncAudio(current(),frame,true);draw();requestAnimationFrame(tick);}
 async function exportVideo(){
-  if(exporting)return;stop();const project=clone(current()),before=frame;exporting=true;renderPanels();document.querySelectorAll('.editor button,.editor input,.editor select,.editor textarea').forEach(element=>element.disabled=true);
+  if(exporting)return;stop();const project=clone(current()),before=frame;exporting=true;renderPanels();document.querySelectorAll('.editor button:not(#cancel-export),.editor input,.editor select,.editor textarea').forEach(element=>element.disabled=true);
   try{
+    if(serverSession){
+      clearTimeout(saveTimer);exportController=new AbortController();
+      const key='unflat.export.'+serverSession.projectId;
+      const operation=JSON.parse(sessionStorage.getItem(key)||'null')||{operationId:crypto.randomUUID()};
+      sessionStorage.setItem(key,JSON.stringify(operation));status('Exporting the saved server graph. Quality acceptance is pending.');
+      const output=await serverSession.export(project,{signal:exportController.signal,operationId:operation.operationId,
+        jobId:operation.jobId,onJob:jobId=>{operation.jobId=jobId;sessionStorage.setItem(key,JSON.stringify(operation));}});
+      const link=document.createElement('a');link.href=output.url;link.download=`${project.name}.mp4`;link.click();
+      sessionStorage.removeItem(key);status('Server export completed. Quality acceptance is pending.');return;
+    }
     drawAgain=false;while(drawing)await new Promise(resolve=>requestAnimationFrame(resolve));
     validateProject(project,assets);const session=await request('/api/exports',project);
     for(let index=0;index<session.frames;index++){
       await scene.draw(project,index,{exact:true});const blob=await new Promise(resolve=>scene.canvas.toBlob(resolve,'image/png'));
+      if(!blob)throw new Error('Frame encoding failed; no empty frame was uploaded.');
       const response=await fetch(`/api/exports/${session.id}/frames/${index}`,{method:'POST',headers:{'Content-Type':'image/png'},body:blob});if(!response.ok)throw new Error('A frame could not be exported.');
       status(`Exporting ${index+1} of ${session.frames} frames…`);
     }
     status('Finishing your MP4…');const output=await request(`/api/exports/${session.id}/finish`,{});const link=document.createElement('a');link.href=output.url;link.download=`${project.name}.mp4`;link.click();status('MP4 exported. Your source files are unchanged.');
-  }catch(error){status(error.message);}finally{exporting=false;frame=before;document.querySelectorAll('.editor button,.editor input,.editor select,.editor textarea').forEach(element=>element.disabled=false);renderPanels();draw();}
+  }catch(error){status(`${error.code||'export_failed'}: ${error.message}${error.jobId?' — job '+error.jobId+' can be resumed.':''}`);}finally{exportController=null;exporting=false;frame=before;document.querySelectorAll('.editor button,.editor input,.editor select,.editor textarea').forEach(element=>element.disabled=false);renderPanels();draw();}
 }
 function downloadJSON(data,name){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 

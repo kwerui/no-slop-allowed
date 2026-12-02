@@ -7,7 +7,7 @@ function fixture(options){
   const context={fillRect(){},translate(){},rotate(){},save(){depth++;},restore(){depth--;},
     drawImage(source){draws.push(source.name);}};
   const canvas={width:100,height:100,getContext(){return context;}};
-  const assets={source:{url:'source',width:100,height:100}};
+  const assets={source:{url:'source',width:100,height:100,duration:3,fps:30,kind:'video'}};
   const masks={mask:{fps:30,frames:[{state:'tracked',url:'mask-frame'}]}};
   const scene=new Scene(canvas,assets,masks,options);
   const layer={id:'layer',type:'semantic',assetId:'source',maskId:'mask',start:0,in:0,duration:90,visible:true,
