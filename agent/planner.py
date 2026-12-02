@@ -40,6 +40,12 @@ complexity (1..2),permitted_fallback (fail|retry_same_stage|hold_as_designed),
 overlays [{text,role: factual|brand|creative_label,fact_id?}]. Sum shot durations to delivery exactly.
 For adjoining shots declare continuity_from_previous {mode:same_identity|continuous_action|intentional_discontinuity,
 expectation:visible requirement}; omit on the first shot. Intentional montage needs no match-cut.
+Optional shot.rendering: transition_in is cut (default) or {type:dissolve,duration_s} (at most 1s).
+When render_canvas is supplied, explicit graphics may contain up to eight {type:rectangle_fade_in,
+box_xywh:[x,y,width,height],color:#RRGGBB,start_s,end_s,fade_s}; use integer canvas pixels, even positive
+width/height and at least two frames per fade. Never force graphics/transitions onto every shot.
+Overlay animation may be {type:fade_in,duration_s}, fitting its exact visible interval.
+Do not invent protected-region boxes, source hashes or usable video handles. Missing evidence stays unavailable.
 Facts and factual overlays must be literal source spans. Keep every mandatory copy item exact.
 Keyframes describe START images; motion describes change to a visible end state.
 Never request generated readable interfaces/text. Required lettering is deterministic.
@@ -239,7 +245,9 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
         output = result.output or {}
         return _parse(output.get('output', output.get('text', output)))
     try:
+        from creative.routes import image_dimensions
         response = await request(SYSTEM, {'direction': direction, 'capabilities': kw.get('capabilities', {}),
+                                         'render_canvas':{**image_dimensions(direction['delivery']['aspect_ratio']),'fps':'24/1'},
                                          'variation_seed': seed}, 'plan.concepts')
         selected, _ = select_concept(response.get('concepts'), direction,
             capabilities=kw.get('capabilities'), purpose=kw.get('purpose', 'production'),
