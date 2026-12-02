@@ -595,7 +595,7 @@ def test_server_caps_concurrency_and_diagnoses_500s(tmp_path, monkeypatch):
     try:
         port = server.server_port
         monkeypatch.setenv('FAL_KEY', 'fal-canary-0123456789')
-        monkeypatch.setattr(service.store, 'projects', lambda: (_ for _ in ()).throw(RuntimeError('boom fal-canary-0123456789')))
+        monkeypatch.setattr(service.store, 'projects', lambda **kw: (_ for _ in ()).throw(RuntimeError('boom fal-canary-0123456789')))
         conn = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
         conn.request('GET', '/api/projects', headers={'Host': f'127.0.0.1:{port}'})
         response = conn.getresponse()
