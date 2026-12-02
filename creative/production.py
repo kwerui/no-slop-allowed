@@ -536,11 +536,13 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         refs = refs_by_shot[shot.shot_id]
         spec = {'shot_id':shot.shot_id,'duration_s':shot.duration_s,'fit':design.get('fit','contain'),
             'strict_source_duration':True,'narrative_purpose':shot.purpose,'audio_intent':shot.audio}
+        spec.update(thaw(getattr(shot,'rendering',{})))
         # Preserve exact deterministic layers and their intended timing/hierarchy.
         if shot.overlays:
             spec['text_layers'] = [{'text': o.text, 'start_s': o.start_s or 0,
                 'end_s': o.end_s if o.end_s is not None else shot.duration_s,
                 'size_scale': getattr(o, 'size_scale', 1),
+                **({'animation':thaw(o.animation)} if getattr(o,'animation',None) is not None else {}),
                 'y_fraction': getattr(o, 'y_fraction', {'top': .18, 'center': .5, 'bottom': .84}.get(o.position or 'center'))}
                 for o in shot.overlays]
             spec['on_screen_text'] = '\n'.join(o.text for o in shot.overlays)  # exact-copy manifest, not drawn twice
@@ -559,18 +561,20 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     asset = await offload(_copy_verified, deadline=deadline, operation='creative.copy',
                         asset=prior, root=root, pass_deadline=True)
                 else:
-                    from rendering.tools import require_tool
-                    path = root / (fingerprint([shot.shot_id, shot.action, shot.duration_s]) + '.mp4')
-                    await process([require_tool('ffmpeg'), '-nostdin', '-v', 'error', '-y', '-f', 'lavfi',
-                        '-i', f'color=c={design.get("background","#111111")}:s=640x360:r=24:d={shot.duration_s}',
-                        '-vf', 'drawbox=x=48:y=160:w=544:h=3:color=0xC8DEAC:t=fill,fade=t=in:d=0.5',
-                        '-an', '-c:v', 'libx264', '-threads', '1', '-pix_fmt', 'yuv420p', path],
-                        deadline.admit('creative.graphics', min_s=.1, cap_s=20))
+                    if not spec.get('graphics'):raise ValueError('Deterministic motion requires explicit bounded graphic instructions')
+                    graphic=await offload(render_storyboard,deadline=deadline,operation='creative.graphics',
+                        max_s=30,storyboard={'output':output,'shots':[{'shot_id':shot.shot_id,'duration_s':shot.duration_s,
+                            'graphic_card':True,'background':design.get('background','#111111'),'graphics':spec['graphics']}],
+                            'audio':{'on_missing':'none'}},assets={'schema':'0.1','assets':[]},assets_base_dir=root,
+                        out_dir=root/('graphic-'+shot.shot_id),timeout_s=30)
+                    if not graphic.qc['technical_pass']:raise ValueError('Deterministic graphic failed renderer QC')
+                    path=Path(graphic.video_path)
                     meta = await inspect_media(path, 'video', deadline=deadline)
                     asset = MediaAsset(shot_id=shot.shot_id, stage='motion', uri=str(path), sha256=meta['sha256'],
                         intended_media_type='video', actual_media_type='video', intended_modality='motion_graphic',
-                        actual_model='deterministic:ffmpeg-fade-in-v1', validation='PASS', metadata=meta)
+                        actual_model='deterministic:existing-renderer-graphics-v1', validation='PASS', metadata=meta)
                 own_assets.append(asset)
+                spec.pop('graphics',None)  # already baked in this exact source; do not draw it twice
                 spec['asset_id'] = asset.asset_id
                 return own_assets,spec,own_reports
             spec.update(end_card=True, background=getattr(shot,'background',None) or design.get('background','#111111'))
@@ -642,6 +646,9 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
             report = await evaluate(final, shot, plan, evaluate_asset, deadline)
             own_reports.append(report.model_dump(mode='json'))
             spec['source_in_s'] = select_interval(shot, meta['duration_s'], report, fps=float(Fraction(output['fps']))) if shot.motion_requirement != 'none' else 0
+            spec['transition_handle_evidence']={'source_sha256':final.sha256,'evidence_ref':report.report_id,
+                'usable_ranges_s':[[v.start_s,v.end_s] for v in report.usable_intervals
+                    if v.action_state=='PASS' and v.action_evidence]}
             if spec['source_in_s'] + shot.duration_s > meta['duration_s'] + 1e-6:
                 raise ValueError('Source clip too short; freezing is prohibited')
         spec['asset_id'] = final.asset_id

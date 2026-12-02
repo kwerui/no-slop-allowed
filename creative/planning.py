@@ -180,6 +180,9 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
     for shot in shots:
         if not isinstance(shot,dict):raise ValueError('Shot must be a structured object')
         sid=shot.get('shot_id'); ids.append(sid)
+        controls=shot.get('rendering',{})
+        if not isinstance(controls,dict) or set(controls)-{'transition_in','graphics','protected_regions','protected_regions_required'}:
+            add('RENDERING_INTENT','Unsupported explicit shot rendering controls',sid=sid)
         from .continuity import validate_intent
         try:
             validate_intent(shot.get('continuity_from_previous'))
@@ -341,6 +344,7 @@ def to_plan(brief, concept, direction, selection, seed, *, capabilities=None, pu
             overlay_specs.append(OverlaySpec(overlay_id=f"{s['shot_id']}:o{i+1}",text=o['text'],fact_ids=list(dict.fromkeys(fact_ids)),
                                               start_s=o.get('start_s',0),end_s=o.get('end_s',s['duration_s']),position=o.get('position','center'),
                                               size_scale=o.get('size_scale',design.get('overlay_size_scale',1)),
+                                              **({'animation':deepcopy(o['animation'])} if o.get('animation') is not None else {}),
                                               y_fraction=o.get('y_fraction',{'top':.18,'center':.5,'bottom':.84}.get(o['position']) if 'position' in o else design.get('overlay_y_fraction',.5))))
         shots.append(Shot(shot_id=s['shot_id'],duration_s=s['duration_s'],description=s['keyframe'],
                           camera=s['camera_movement'],on_screen_text='\n'.join(o['text'] for o in s.get('overlays',[])),
@@ -349,7 +353,8 @@ def to_plan(brief, concept, direction, selection, seed, *, capabilities=None, pu
                           motion_requirement=motion,action='; '.join(s.get('subject_actions',[])) or (s['camera_movement'] if has_camera else ''),
                           end_state=s['end_state'],reference_ids=s.get('reference_ids',[]),background=s.get('background'),
                           identity_ids=[f"identity:{direction['advertised_identity']}"] if s.get('requires_exact_identity') else [],
-                          overlays=overlay_specs,allowed_fallbacks=[]))
+                          overlays=overlay_specs,allowed_fallbacks=[],
+                          **({'rendering':deepcopy(s['rendering'])} if s.get('rendering') else {})))
     return Plan(brief_id=brief.brief_id,concept=concept['name'],format=concept.get('format',f"{direction['delivery']['duration_s']:g}s {direction['delivery']['aspect_ratio']} directed advertisement"),
                 aspect_ratio=direction['delivery']['aspect_ratio'],duration_s=sum(s.duration_s for s in shots),
                 style=json.dumps(concept['art_direction'],ensure_ascii=False),audience=direction['audience']['value'],
@@ -415,6 +420,6 @@ def ensure_generation_ready(plan, *, executor=None):
             raise ValueError('Typed storyboard diverged from validated planning metadata')
         if [o.text for o in shot.overlays] != [o['text'] for o in spec.get('overlays', [])]:
             raise ValueError('Exact overlays diverged from grounded planning metadata')
-        for field in ('description', 'camera', 'on_screen_text', 'modality', 'motion_requirement', 'action', 'end_state', 'reference_ids', 'identity_ids', 'allowed_fallbacks', 'overlays', 'background', 'audio', 'audio_intent', 'permitted_text'):
+        for field in ('description', 'camera', 'on_screen_text', 'modality', 'motion_requirement', 'action', 'end_state', 'reference_ids', 'identity_ids', 'allowed_fallbacks', 'overlays', 'background', 'audio', 'audio_intent', 'permitted_text','rendering'):
             if getattr(shot, field, None) != getattr(typed, field, None):
                 raise ValueError('Typed production intent diverged: ' + field)

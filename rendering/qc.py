@@ -112,6 +112,14 @@ def run_qc(path: Path, timeline: dict, *, loudness=None, text_layout: list | Non
         collisions=text_collisions((timeline.get('text') or {}).get('items',[]),text_layout)
         _check(checks,'text_no_unintended_collisions',not any(not c['intentional'] for c in collisions),
                'no concurrent intersecting text boxes without explicit exceptions',collisions)
+    if timeline.get('protected_regions'):
+        from .production_intent import obstructions
+        text_items=(timeline.get('text') or {}).get('items',[])
+        _check(checks,'protected_regions_layout_evidence',len(text_layout or [])==len(text_items),
+            'measured layout for every text item',{'expected':len(text_items),'measured':len(text_layout or [])})
+        blocked=obstructions(text_items,text_layout or [],
+            timeline['protected_regions'],timeline.get('graphics',[]))
+        _check(checks,'protected_regions_unobstructed',not blocked,'source-bound required regions unobstructed',blocked)
 
     signal = measure_signal(path, has_audio=info.has_audio)
     warnings = []

@@ -268,10 +268,15 @@ def drawtext_filters(items: list[dict], layouts: list[Layout], typo: dict, font:
     filters = []
     for item, lay in zip(items, layouts):
         pad = round(lay.font_size * 0.35)
+        alpha=''
+        if item.get('animation'):
+            count=item['animation']['duration_ticks']
+            alpha=f":alpha='min(1\\,max(0\\,(n-{item['start_tick']})/{count-1}))'"
         filters.append(
             f"drawtext=textfile={lay.text_file}:fontfile={font}:fontsize={lay.font_size}:fontcolor={color}"
             f":line_spacing={lay.line_spacing}:text_align=C:expansion=none"
             f":x={lay.x + pad}+({lay.width - 2 * pad}-text_w)/2:y={lay.y + pad}"
             f":box=1:boxcolor=black@{typo['box_opacity']:.2f}:boxborderw={pad}"
+            +alpha+
             f":enable=between(n\\,{item['start_tick']}\\,{item['end_tick'] - 1})")
     return filters

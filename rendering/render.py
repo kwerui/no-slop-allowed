@@ -71,7 +71,7 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
     sr = audio["sample_rate"]
     n_samples = ticks_to_samples(total, fps, sr)
 
-    args = [ffmpeg, "-nostdin", "-hide_banner", "-y", "-v", "error"]
+    args = [ffmpeg, "-nostdin", "-hide_banner", "-y", "-v", "error",'-filter_complex_threads','1']
     graph: list[str] = []
     idx = 0
     vlabels = []
@@ -104,18 +104,32 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
         chain += conversion_filters(color)
         chain += (_fit_filters(clip["fit"], w, h, bg,color) if clip["kind"] != "card" else []) + [
             "format=yuv420p", "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709",
-            "setsar=1"]
+            "setsar=1","settb=AVTB"]
         label = f"v{clip['index']}"
         graph.append(f"[{idx}:v:0]" + ",".join(chain) + f"[{label}]")
         vlabels.append(f"[{label}]")
         idx += 1
     if copy_video_from is not None:
         pass  # exact parent video packets; text and transforms are already present
-    elif text_filters:
-        graph.append("".join(vlabels) + f"concat=n={len(vlabels)}:v=1:a=0[vcat]")
-        graph.append("[vcat]" + ",".join(text_filters) + "[vout]")
     else:
-        graph.append("".join(vlabels) + f"concat=n={len(vlabels)}:v=1:a=0[vout]")
+        current=vlabels[0]
+        for index,clip in enumerate(timeline['video_track'][1:],1):
+            label=f'join{index}';transition=clip['transition_in']
+            if isinstance(transition,dict):
+                graph.append(current+vlabels[index]+f"xfade=transition=fade:duration={_sec(transition['duration_ticks'],fps)}:offset={_sec(clip['timeline_in'],fps)}[{label}]")
+            else:graph.append(current+vlabels[index]+f'concat=n=2:v=1:a=0[{label}]')
+            current=f'[{label}]'
+        for index,item in enumerate(timeline.get('graphics',[])):
+            x,y,gw,gh=item['box_xywh'];label=f'g{index}';joined=f'graphicjoin{index}'
+            graph.append(f"color=c={_color(item['color'])}:s={gw}x{gh}:r={fps_s}:d={_sec(total+1,fps)},format=yuva420p,"
+                f"fade=t=in:st={_sec(item['start_tick'],fps)}:d={_sec(item['fade_ticks']-1,fps)}:alpha=1[{label}]")
+            graph.append(current+f'[{label}]overlay=x={x}:y={y}:shortest=1:enable=between(n\\,{item["start_tick"]+1}\\,{item["end_tick"]})[{joined}]')
+            current=f'[{joined}]'
+        # Every input is already sampled at delivery fps. Re-running fps after
+        # framesync can discard the last frame whose packet duration is unknown.
+        # Preserve the actual frame sequence and assign one exact tick per frame.
+        graph.append(current+f'trim=end_frame={total},settb=expr=1/({fps_s}),setpts=N[vcat]')
+        graph.append('[vcat]'+(','.join(text_filters) if text_filters else 'null')+'[vout]')
 
     aout = None
     afmt = f"aresample={sr},aformat=sample_fmts=fltp:sample_rates={sr}:channel_layouts=stereo"
@@ -197,6 +211,12 @@ def render_video(timeline: dict, out_path: Path, *, timeout: float = 3600,
         canvas = (timeline["canvas"]["width"], timeline["canvas"]["height"])
         layouts = T.layout_items(text["items"], style, canvas, cwd, font)
         text_filters = T.drawtext_filters(text["items"], layouts, style, font)
+    from .production_intent import obstructions
+    blocked=obstructions((text or {}).get('items',[]),[lay.to_json() for lay in layouts],
+        timeline.get('protected_regions',[]),timeline.get('graphics',[]))
+    if blocked:
+        from .errors import CompileError
+        raise CompileError('Text/graphics would obstruct source-bound required subject/logo regions',details=blocked)
     args = build_command(timeline, tmp, text_filters=text_filters,copy_video_from=copy_video_from)
     res = run(args, timeout=timeout, cwd=cwd)
     if res.returncode != 0 or not tmp.is_file():

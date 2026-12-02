@@ -243,12 +243,15 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
                 'start_tick': layer_start, 'end_tick': layer_end})
             if overlap:
                 text_items[-1].update(allow_overlap=True,overlap_reason=reason.strip())
-        if shot.get("end_card"):
+            if layer.get('animation') is not None:
+                from .production_intent import animation
+                text_items[-1]['animation']=animation(layer['animation'],layer_end-layer_start,fps)
+        if shot.get("end_card") or shot.get('graphic_card'):
             bg = shot.get("background", background)
-            if typography is None:
+            if typography is None and not shot.get('graphic_card'):
                 problems.append(f"shot {sid!r}: end_card needs the typography option (explicit font_file)")
                 continue
-            if not text and not layers:
+            if not text and not layers and not shot.get('graphic_card'):
                 problems.append(f"shot {sid!r}: end_card needs on_screen_text")
                 continue
             if not _valid_bg(bg):
@@ -331,6 +334,11 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
         })
         cursor += dur
 
+    from .production_intent import transitions,graphics,regions
+    shot_map={s['shot_id']:s for s in shots}
+    graphic_items=[g for c in clips for g in graphics(shot_map[c['shot_id']],c,width,height,fps)]
+    transitions(shot_map,clips,assets,fps)
+    protected=[r for c in clips for r in regions(shot_map[c['shot_id']],c,width,height,fps)]
     total = cursor
     audio = _compile_audio(storyboard.get("audio"), assets, fps, total, problems, warnings)
 
@@ -361,6 +369,8 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
         "dropped_text": dropped_text,
         "warnings": warnings,
     }
+    if graphic_items:timeline['graphics']=graphic_items
+    if protected:timeline['protected_regions']=protected
     timeline["timeline_id"] = timeline_id(timeline)
     return timeline
 

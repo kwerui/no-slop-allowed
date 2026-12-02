@@ -179,6 +179,8 @@ def setup(tmp_path, monkeypatch):
                 ['petals sway'] if modality in {'generated_video','source_video'} else [],
             permitted_fallback='fail' if modality in {'generated_video','source_video','motion_graphic'} else 'hold_as_designed')
         if modality == 'source_photo': s['use_source_reference'] = True
+        if modality == 'motion_graphic':s['rendering']={'graphics':[{'type':'rectangle_fade_in',
+            'box_xywh':[48,160,544,4],'color':'#C8DEAC','fade_s':.5}]}
         for index in range(1,motion_shots):
             original=c['shots'][index]
             c['shots'][index]={**deepcopy(s),'shot_id':original['shot_id'],
