@@ -13,7 +13,7 @@ import shutil
 from fractions import Fraction
 from pathlib import Path
 
-from .errors import RenderFailed
+from .errors import RenderFailed,CompileError
 from .rational import fmt_decimal, parse_fps, ticks_to_samples, ticks_to_seconds
 from .tools import media_arg, require_tool, run
 
@@ -59,7 +59,7 @@ def _duck_expr(ducking: dict, fps: Fraction) -> str:
 
 
 def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | None = None,
-                  copy_video_from: Path | None = None) -> list[str]:
+                  copy_video_from: Path | None = None,editor_text_files:dict | None=None) -> list[str]:
     """Build the FFmpeg argv. Only generated numbers/labels/file names go into the filtergraph."""
     ffmpeg = require_tool("ffmpeg")
     fps = parse_fps(timeline["fps"])
@@ -119,11 +119,14 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
                 graph.append(current+vlabels[index]+f"xfade=transition=fade:duration={_sec(transition['duration_ticks'],fps)}:offset={_sec(clip['timeline_in'],fps)}[{label}]")
             else:graph.append(current+vlabels[index]+f'concat=n=2:v=1:a=0[{label}]')
             current=f'[{label}]'
+        if timeline.get('editor_layers'):
+            from .editor_layers import append_graph
+            current,idx=append_graph(timeline,args,graph,current,idx,text_files=editor_text_files)
         for index,item in enumerate(timeline.get('graphics',[])):
             x,y,gw,gh=item['box_xywh'];label=f'g{index}';joined=f'graphicjoin{index}'
             graph.append(f"color=c={_color(item['color'])}:s={gw}x{gh}:r={fps_s}:d={_sec(total+1,fps)},format=yuva420p,"
                 f"fade=t=in:st={_sec(item['start_tick'],fps)}:d={_sec(item['fade_ticks']-1,fps)}:alpha=1[{label}]")
-            graph.append(current+f'[{label}]overlay=x={x}:y={y}:shortest=1:enable=between(n\\,{item["start_tick"]+1}\\,{item["end_tick"]})[{joined}]')
+            graph.append(current+f'[{label}]overlay=x={x}:y={y}:shortest=1:enable=between(n\\,{item["start_tick"]}\\,{item["end_tick"]-1})[{joined}]')
             current=f'[{joined}]'
         # Every input is already sampled at delivery fps. Re-running fps after
         # framesync can discard the last frame whose packet duration is unknown.
@@ -215,9 +218,24 @@ def render_video(timeline: dict, out_path: Path, *, timeout: float = 3600,
     blocked=obstructions((text or {}).get('items',[]),[lay.to_json() for lay in layouts],
         timeline.get('protected_regions',[]),timeline.get('graphics',[]))
     if blocked:
-        from .errors import CompileError
         raise CompileError('Text/graphics would obstruct source-bound required subject/logo regions',details=blocked)
-    args = build_command(timeline, tmp, text_filters=text_filters,copy_video_from=copy_video_from)
+    editor_text_files={}
+    native_text=[layer for layer in timeline.get('editor_layers',[]) if layer['type']=='text']
+    if native_text:
+        from . import typography as T
+        if cwd is None:
+            cwd=out_path.parent/'.text_work';cwd.mkdir(exist_ok=True)
+        font=T.prepare_workdir(cwd,{'font':timeline['_editor_font']})
+        for index,layer in enumerate(native_text):
+            size=layer['fontSize']*layer['transform']['height']/layer.get('textBaseHeight',80)
+            lines=layer['text'].split('\n')
+            if len(lines)>32:raise CompileError('Native text exceeds line bound')
+            measures=T._measure(cwd,font,max(1,round(size)),lines,
+                (timeline['canvas']['width'],timeline['canvas']['height']))
+            if any(width>layer['transform']['width'] for width,height in measures):
+                raise CompileError('Native text needs unsupported horizontal compression; widen the saved text box')
+            editor_text_files[layer['id']]=T._write_text(cwd,f'editor{index}.txt',layer['text'])
+    args = build_command(timeline, tmp, text_filters=text_filters,copy_video_from=copy_video_from,editor_text_files=editor_text_files)
     res = run(args, timeout=timeout, cwd=cwd)
     if res.returncode != 0 or not tmp.is_file():
         if tmp.exists():

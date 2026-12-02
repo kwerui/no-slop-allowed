@@ -344,6 +344,9 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
 
     referenced = ({c["asset"]["asset_id"] for c in clips if c["asset"]}
                   | {t["asset"]["asset_id"] for t in audio["tracks"]})
+    if storyboard.get('editor_project'):
+        referenced.update(v.get('assetId') for v in storyboard['editor_project'].get('layers',[])
+            if v.get('visible') and v.get('type') in {'image','video','semantic'})
     unused = [a for a in assets.order if a not in referenced and assets.assets[a].kind != "audio"]
     if unused:
         warnings.append(f"visual assets not used by the timeline: {', '.join(unused)}")
@@ -371,11 +374,15 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
     }
     if graphic_items:timeline['graphics']=graphic_items
     if protected:timeline['protected_regions']=protected
+    if storyboard.get('editor_project') is not None:
+        from .editor_layers import compile_layers
+        if typo:timeline['_editor_font']=typo['font']
+        timeline['editor_layers']=compile_layers(storyboard['editor_project'],assets,timeline)
     timeline["timeline_id"] = timeline_id(timeline)
     return timeline
 
 
-AUDIO_KEYS = {"music", "voiceover", "ducking", "on_missing", "sfx", "ambience"}
+AUDIO_KEYS = {"music", "voiceover", "ducking", "on_missing", "sfx", "ambience",'editor_tracks'}
 TIMED_AUDIO_KEYS={'asset_id','start_s','duration_s','source_in_s','gain_db','fade_in_s','fade_out_s','loop'}
 MUSIC_KEYS = {"asset_id", "source_in_s", "gain_db", "fade_in_s", "fade_out_s", "loop"}
 VO_KEYS = {"asset_id", "start_s", "gain_db"}
@@ -531,6 +538,15 @@ def _compile_audio(spec, assets: AssetReport, fps: Fraction, total: int, problem
 
     tracks.extend(_timed_audio(spec,'sfx',assets,fps,total,problems))
     tracks.extend(_timed_audio(spec,'ambience',assets,fps,total,problems))
+    editor_tracks=spec.get('editor_tracks',[])
+    if not isinstance(editor_tracks,list) or len(editor_tracks)>32:
+        problems.append('audio.editor_tracks must contain at most 32 tracks');editor_tracks=[]
+    for entry in editor_tracks:
+        if not isinstance(entry,dict) or entry.get('role') not in {'music','voiceover','original'}:
+            problems.append('Invalid editor track role');continue
+        compiled=_timed_audio({'sfx':[{k:v for k,v in entry.items() if k!='role'}]},'sfx',assets,fps,total,problems)
+        for track in compiled:track['role']=entry['role']
+        tracks.extend(compiled)
     if len(tracks)>32:problems.append('Audio mix exceeds 32 total tracks')
     out["tracks"] = tracks
     if tracks:
@@ -594,7 +610,7 @@ def timeline_id(timeline: dict) -> str:
 def visual_timeline_id(timeline: dict) -> str:
     """Canonical visual intent for audio-only stream copying; source paths are excluded as in timeline_id."""
     keys=('time_base','fps','canvas','duration_ticks','duration_s','video_track','text','dropped_text',
-        'graphics','protected_regions')
+        'graphics','protected_regions','editor_layers','_editor_font')
     return timeline_id({key:timeline[key] for key in keys if key in timeline})
 
 

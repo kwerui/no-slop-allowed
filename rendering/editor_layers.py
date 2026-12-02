@@ -1,0 +1,90 @@
+"""Compile and composite the existing frontend canonical layer graph."""
+import math
+import re
+from fractions import Fraction
+from pathlib import Path
+from .errors import CompileError
+from .rational import floor_ticks
+
+
+def compile_layers(project,assets,timeline):
+    def fail(message):raise CompileError('Editor graph: '+message)
+    if project.get('schema')!='unflat.editor/1' or not isinstance(project.get('layers'),list) or len(project['layers'])>100:fail('invalid schema/layers')
+    if (project.get('width'),project.get('height'))!=(timeline['canvas']['width'],timeline['canvas']['height']):fail('canvas mismatch')
+    ids=set();compiled=[];fps=Fraction(timeline['fps']);total=timeline['duration_ticks']
+    for layer in project['layers']:
+        identifier=layer.get('id')
+        if not isinstance(identifier,str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}',identifier) or identifier in ids:fail('invalid/duplicate layer ID')
+        ids.add(identifier)
+        if any(type(layer.get(k)) is not int or layer[k]<minimum for k,minimum in [('start',0),('in',0),('duration',1)]):fail('invalid frame interval')
+        if layer['start']+layer['duration']>total or total>math.ceil(float(fps)*120):fail('timeline exceeds bounds')
+        if type(layer.get('visible')) is not bool or type(layer.get('locked')) is not bool:fail('invalid flags')
+        if not layer['visible']:continue
+        kind=layer.get('type')
+        if kind=='audio':continue  # existing audio compiler owns source/range validation
+        if kind not in {'image','video','shape','text'}:fail('unsupported '+str(kind)+'; source-bound semantic compositor required')
+        if layer.get('freezeTail'):fail('frozen padding is not authorized by native export')
+        tr=layer.get('transform',{});fields={'x','y','width','height','rotation'};limit=max(project['width'],project['height'])*16
+        if set(tr)!=fields or any(type(tr[k]) not in (int,float) or not math.isfinite(tr[k]) for k in fields):fail('invalid transform')
+        if not 0<tr['width']<=limit or not 0<tr['height']<=limit or max(abs(tr['x']),abs(tr['y']))>limit or abs(tr['rotation'])>360:fail('transform exceeds bounds')
+        # Bound decoded intermediate surfaces as well as final canvas.
+        if tr['width']*tr['height']>8_000_000 or max(tr['width'],tr['height'])>4096:fail('intermediate surface exceeds native bounds')
+        spec={**layer,'transform':dict(tr)}
+        if kind in {'video','image'}:
+            asset=assets.assets.get(layer.get('assetId'))
+            if asset is None or asset.kind!=kind:fail('source kind/identity mismatch')
+            if type(layer.get('loop',False)) is not bool:fail('invalid loop flag')
+            if kind=='video' and (asset.duration is None or layer['in']>=floor_ticks(asset.duration,fps) or
+                not layer.get('loop') and layer['in']+layer['duration']>floor_ticks(asset.duration,fps)):fail('video interval exceeds source')
+            spec['source']=asset.to_json()
+        else:
+            if not re.fullmatch(r'#[0-9a-fA-F]{6}|black|white',str(layer.get('color',''))):fail('invalid color')
+            if kind=='text':
+                if not isinstance(layer.get('text'),str) or len(layer['text'])>4000 or type(layer.get('fontSize')) not in (int,float) or not 8<=layer['fontSize']<=300:fail('invalid exact text')
+                base=layer.get('textBaseHeight',80)
+                if type(base) not in (float,int) or not math.isfinite(base) or base<=0:fail('invalid text size base')
+                if tr['rotation']!=0:fail('rotated text requires a qualified typography adapter')
+                if not timeline.get('_editor_font'):fail('server font required for exact text')
+        compiled.append(spec)
+    return compiled
+
+
+def append_graph(timeline,args,graph,current,index,*,text_files=None):
+    from .render import _sec,_color,_fit_filters
+    from .tools import media_arg
+    from .color import conversion_filters
+    fps=Fraction(timeline['fps']);w,h=timeline['canvas']['width'],timeline['canvas']['height']
+    for ordinal,layer in enumerate(timeline.get('editor_layers',[])):
+        kind=layer['type'];tr=layer['transform'];duration=layer['duration'];start=layer['start'];label=f'el{ordinal}';out=f'ec{ordinal}'
+        tw,th=max(1,round(tr['width'])),max(1,round(tr['height']))
+        if kind=='text':
+            size=layer['fontSize']*tr['height']/layer.get('textBaseHeight',80)
+            if not 1<=size<=1000:raise CompileError('Native glyph size exceeds bounds')
+            file=text_files[layer['id']]
+            # Text is file-backed, never interpolated into filter expressions.
+            font='font'+Path(timeline['_editor_font']['path']).suffix.lower()
+            graph.append(current+f"drawtext=textfile={file}:fontfile={font}:fontsize={size:.6f}:fontcolor={_color(layer['color'])}:"
+                f"expansion=none:text_align=C:line_spacing={size*.2:.6f}:x={tr['x']:.6f}-text_w/2:y={tr['y']:.6f}-text_h/2:"
+                f"enable=between(n\\,{start}\\,{start+duration-1})[{out}]")
+        else:
+            if kind=='shape':
+                graph.append(f"color=c={_color(layer['color'])}:s={tw}x{th}:r={timeline['fps']}:d={_sec(duration+1,fps)},format=rgba[{label}src]")
+                source=f'[{label}src]';chain=[f'trim=end_frame={duration}']
+            else:
+                if layer.get('loop') and kind=='video':args+=['-stream_loop','-1']
+                if kind=='image':args+=['-loop','1','-framerate',timeline['fps'],'-t',_sec(duration+1,fps)]
+                args+=['-i',media_arg(layer['source']['path'])];source=f'[{index}:v:0]';index+=1
+                color=layer['source'].get('color_policy')
+                chain=([f"trim=start={_sec(layer['in'],fps)}"] if kind=='video' else [])+['setpts=PTS-STARTPTS',f"fps={timeline['fps']}",f'trim=end_frame={duration}']
+                chain+=conversion_filters(color)
+                opts='flags=lanczos:out_color_matrix=bt709:out_range=tv'
+                if color:opts+=f":in_color_matrix={color['input_matrix']}:in_range={color['input_range']}"
+                chain+=[f'scale={tw}:{th}:{opts}','format=rgba']
+            radians=tr['rotation']*math.pi/180
+            chain += [f"rotate={radians:.12f}:ow=rotw({radians:.12f}):oh=roth({radians:.12f}):c=none",
+                f'settb=expr=1/({timeline["fps"]})',f'setpts=N+{start}']
+            graph.append(source+','.join(chain)+f'[{label}]')
+            graph.append(current+f'[{label}]overlay=x={tr["x"]:.6f}-overlay_w/2:y={tr["y"]:.6f}-overlay_h/2:'
+                f'eof_action=pass:repeatlast=0:enable=between(n\\,{start}\\,{start+duration-1})[{out}]')
+        current=f'[{out}]'
+    return current,index
