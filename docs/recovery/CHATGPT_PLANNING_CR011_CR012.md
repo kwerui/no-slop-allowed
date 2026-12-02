@@ -1,0 +1,15 @@
+# CR-011 / CR-012 — isolated planning recovery package
+
+Base: d289f409fdaa29070c1111332faaa74e0c6c6988 (Agent B). Scope: only the two existing Master Recovery Plan observations. No shared schema, renderer, provider, frontend, backend or original ledger change. This branch is a proposed implementation checkpoint, not a release or VERIFIED disposition.
+
+- CR-011: compare ordered visual beat signatures plus the narrative mechanism, independent of colour variants or central-idea wording. The existing proposal response may supply up to three pair comparisons with literal mechanism and two ordered keyframe anchors on each side. Malformed, missing and contradictory reviews do not exclude candidates. The verdict is advisory model judgment, not independently measured semantics. Invalid/less-ready candidates cannot suppress valid/ready candidates. Keep comparison evidence and exclude rejected duplicates from Plan.alternatives.
+- CR-012: structural validation and readiness remain first. Among eligible candidates, balanced advisory craft (brand specificity, originality, message clarity, visual storytelling, emotion) precedes advisory feasibility tie-break. No forced novelty; ratings and originality remain uncalibrated.
+- No new provider requests or schema versions. Existing plan selection path receives the optional pair_reviews both synchronously and asynchronously.
+- Exact helper and standalone regression file were tested in an isolated Python 3.13.5 environment: seven passed. No full project checkout was available (network unavailable from the test container); full existing planner tests and the three added integration regressions have NOT been executed here. Full suite and actual planner behavior need independent verification. Local structural matching does not establish universal semantic duplication or artistic quality. No paid inference or reference transfers.
+- Expected helper git blob d2de4c304cbb72b4ba229015789a4081172c12c3; expected standalone test blob d57061e833678c4cf1f1832e6afaf1faa79477b9. Verify against the committed tree.
+
+## Integration instructions
+
+Agent B / verifier: fetch this branch and compare against the newest production checkpoint. Check for overlap in creative/planning.py, agent/planner.py and tests/test_creative_planning.py before cherry-picking. Preserve all unrelated changes, including the existing shared Gateway, production contract and Frontend work. Do not merge into main. Suggested offline command (not run here): python -m pytest -q tests/test_concept_selection.py tests/test_creative_planning.py tests/test_creative_production.py. Verify the three new integration regressions and existing planner tests on the exact integrated SHA. Only then reconcile CR-011 and CR-012 in the original ledger with actual evidence and limitations. No HAPE or future scope.
+
+Owner decision: an isolated branch is used so current Agent B work is not overwritten. This is a bounded implementation, not an assertion that the original acceptance gates have already been met.

@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 
 from core.schemas import BriefFact, ReferenceAsset, OverlaySpec, Plan, Shot
+from .concept_selection import advisory_rank, diverse_representatives, local_duplicate_basis
 
 SHARED_CHECKPOINT = '39bfb7517daa902a77f9364ab2ac1aaeaa08dc0b'
 
@@ -102,14 +103,9 @@ def _issue(code, message, state='FAIL', shot_id=None):
     return {'code': code, 'state': state, 'message': message, 'shot_id': shot_id}
 
 
-def _words(text):
-    stop = {'the','a','an','and','of','in','on','with','red','blue','green','warm','cool','palette','camera','angle'}
-    return {w for w in re.findall(r'[a-z0-9]+', text.casefold()) if w not in stop}
-
-
 def duplicate(a, b):
-    x, y = _words(a.get('central_idea', '')), _words(b.get('central_idea', ''))
-    return bool(x and y and len(x & y) / len(x | y) >= .8)
+    """Local structural comparison; optional model review is handled in selection."""
+    return local_duplicate_basis(a, b) is not None
 
 
 def reference_state(ref, *, purpose='production'):
@@ -261,16 +257,13 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
             'artistic_quality':'NOT_VERIFIED; deterministic structure checks are not proof of originality or audience response'}
 
 
-def select_concept(concepts, direction, *, capabilities=None, purpose='production'):
+def select_concept(concepts, direction, *, capabilities=None, purpose='production', pair_reviews=None):
     if not isinstance(concepts,list) or not 1<=len(concepts)<=3:
         raise ValueError('Bounded competition requires 1..3 concepts')
     if any(not isinstance(c,dict) for c in concepts):raise ValueError('Concepts must be structured objects')
     assessed=[]
     for i,concept in enumerate(concepts):
         result=validate_concept(concept,direction,capabilities=capabilities,purpose=purpose)
-        if any(duplicate(concept,old) for old in concepts[:i]):
-            result['issues'].append(_issue('DUPLICATE_CONCEPT','Central idea duplicates another direction'))
-            result.update(state='FAIL',preproduction_ready=False,generation_ready=False)
         scores=concept.get('assessment',{})
         if not isinstance(scores,dict):raise ValueError('Assessment must be a structured object')
         values=[scores.get(k,0) for k in RATINGS]
@@ -280,18 +273,22 @@ def select_concept(concepts, direction, *, capabilities=None, purpose='productio
         assessed.append({'index':i,'name':concept.get('name'),'validation':result,'advisory_ratings':dict(zip(RATINGS,values)),
                          'rating_status':'model_or_fixture_advisory_not_calibrated','reference_ids':sorted({r for s in concept.get('shots',[]) for r in s.get('reference_ids',[])}),
                          'production_complexity':concept.get('production_complexity','unspecified')})
-    candidates=[x for x in assessed if x['validation']['state']!='FAIL']
-    if not candidates: raise ValueError('No valid concept: '+json.dumps(assessed))
-    # Correctness/readiness precedes balanced brand/clarity/feasibility, then storytelling.
-    # Novelty is only a tie-breaker, not a scientifically validated objective function.
-    def rank(item):
-        s=item['advisory_ratings']
-        return (item['validation']['preproduction_ready'],min(s['brand_specificity'],s['message_clarity'],s['technical_feasibility']),
-                s['visual_storytelling'],s['emotional_potential'],s['originality'],-item['index'])
-    winner=max(candidates,key=rank)
-    return deepcopy(concepts[winner['index']]), {'selected_index':winner['index'],'concepts':assessed,
-               'selection_reason':'Hard validation/readiness first; balanced brand, clarity and feasibility before novelty',
-               'originality_evidence':'NOT_VERIFIED; no comparative professional or audience study performed'}
+    # Structural eligibility is checked before deduplication or advisory ranking.
+    retained, rejected = diverse_representatives(concepts, assessed, pair_reviews)
+    if not retained:
+        raise ValueError('No valid concept: '+json.dumps(assessed))
+    for index, basis in rejected.items():
+        item = assessed[index]
+        item['duplicate_evidence'] = basis
+        item['validation']['issues'].append(_issue(
+            'DUPLICATE_CONCEPT', 'Concept duplicates a retained mechanism and visual narrative'))
+        item['validation'].update(state='FAIL',preproduction_ready=False,generation_ready=False)
+    winner = max((assessed[i] for i in retained), key=advisory_rank)
+    return deepcopy(concepts[winner['index']]), {
+        'selected_index': winner['index'], 'concepts': assessed,
+        'selection_reason': 'Hard validation/readiness first; balanced advisory brand, originality, clarity and craft; feasibility breaks ties',
+        'diversity_evidence': 'Structural matches and bounded source-quoted planner comparisons; unresolved pairs are not verified distinct',
+        'originality_evidence': 'NOT_VERIFIED; no comparative professional or audience study performed'}
 
 
 def compile_instructions(concept, shot):
@@ -347,7 +344,7 @@ def to_plan(brief, concept, direction, selection, seed, *, capabilities=None, pu
                                            kind=r.get('kind','other'),provenance=r.get('provenance','supplied'),
                                            approved=r.get('approval')=='approved' and 'production' in r.get('allowed_uses',[]),
                                            allowed_uses=r.get('allowed_uses',[])) for r in direction['references']],
-                alternatives=[x['name'] for x in selection['concepts'] if x['index']!=selection['selected_index']],
+                alternatives=[x['name'] for x in selection['concepts'] if x['index']!=selection['selected_index'] and x['validation']['state']!='FAIL'],
                 creative_planning={'version':'agent-b-preproduction/1','direction':direction,'selected_concept':concept,
                      'selection':selection,'shots':shot_specs,'validation':validation,'purpose':purpose,
                      'capabilities':deepcopy(capabilities or {}),'shared_contract_checkpoint':SHARED_CHECKPOINT})
