@@ -57,7 +57,9 @@ def compatible(record,route,shot,plan,stage,remaining_s):
         # Action support is a source-bound qualification, never inferred from API prompt fields.
         specs=plan.creative_planning.get('selected_concept',{}).get('shots',[])
         spec=next((s for s in specs if s['shot_id']==shot.shot_id),{})
-        actions=spec.get('subject_actions') or ([shot.action] if shot.action else [])
+        # The typed action also carries camera text on camera-only structured shots.
+        actions=spec['subject_actions'] if 'subject_actions' in spec else (
+            [shot.action] if shot.action and shot.motion_requirement!='camera' else [])
         if not set(actions)<=set(record.get('actions',[])):return False
         if type(record.get('max_duration_s')) not in (int,float) or not math.isfinite(record['max_duration_s']):return False
         from .routes import route_duration_s

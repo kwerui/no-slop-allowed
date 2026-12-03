@@ -17,8 +17,10 @@ PRICES = {VLM_ENDPOINT: 0.01, OCR_ENDPOINT: 0.002, "upload": 0.0}
 
 def _plan(text=""):
     return Plan(brief_id="b", concept="red flower film", format="ad", duration_s=4,
-                shots=[Shot(shot_id="s1", duration_s=2, description="red flower opens", on_screen_text=text),
-                       Shot(shot_id="s2", duration_s=2, description="logo", on_screen_text="")])
+                shots=[Shot(shot_id="s1", duration_s=2, description="red flower",
+                            modality="source_photo", motion_requirement="none", on_screen_text=text),
+                       Shot(shot_id="s2", duration_s=2, description="logo",
+                            modality="source_photo", motion_requirement="none")])
 
 
 def _png(tmp_path, name="cut.png"):
@@ -27,7 +29,7 @@ def _png(tmp_path, name="cut.png"):
     return p
 
 
-def test_items_cover_every_final_cut_family_and_ocr_only_with_text(monkeypatch):
+def test_items_cover_every_final_cut_family_including_unexpected_text(monkeypatch):
     fams = {(i["family"], i["route"]) for i in final_cut.items(_plan())}
     assert {("vision", VLM_ENDPOINT), ("semantic", VLM_ENDPOINT), ("eval", VLM_ENDPOINT)} <= fams  # artistic on
     monkeypatch.setenv("SLON_ARTISTIC_REVIEW", "0")
@@ -37,6 +39,10 @@ def test_items_cover_every_final_cut_family_and_ocr_only_with_text(monkeypatch):
     with_text = final_cut.items(_plan("SPRING SALE"))
     assert sum(i["count"] for i in with_text if i["route"] == OCR_ENDPOINT) >= 1
     assert all(i["scope"] == "final_cut" for i in with_text)
+    plan = _plan()
+    generated = plan.shots[0].model_copy(update={"modality": "generated_still"})
+    without_overlay = plan.model_copy(update={"shots": [generated, plan.shots[1]]})
+    assert sum(i["count"] for i in final_cut.items(without_overlay) if i["route"] == OCR_ENDPOINT) == 1
 
 
 def test_unpriced_or_over_cap_final_cut_is_not_admitted():

@@ -135,8 +135,8 @@ def default_evaluate(*, candidate, plan, brief, visual, semantic, workdir: Path,
     from . import evaluation
     analyzers = analyzers or default()
     text_reads, text_error = [], None
-    from .requirements import overlays
-    if overlays(plan):
+    from .requirements import GENERATIVE, overlays
+    if overlays(plan) or any(shot.modality in GENERATIVE for shot in plan.shots):
         try:
             import textcheck
             text_reads, text_error = textcheck.read_text(candidate=candidate, plan=plan, workdir=workdir,

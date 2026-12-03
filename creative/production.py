@@ -576,13 +576,18 @@ def _read_cache(*, path):
 
 async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=None, gateway=None,
                  routes=None, provider_authorized=None, allow_reference_upload=None,
-                 evaluate_asset=None, analyzers=None, download_hosts=(), render_fn=None,
+                 evaluate_asset=None, analyzers=None, download_hosts=None, render_fn=None,
                  local_result_roots=(), approved_audio_sources=None, max_parallel_shots=None, hape=None,
                  evidence=None, replicate_id=None, **kw):
     from rendering import render_storyboard
     from . import _font, _shot_prompt, _motion_prompt
     deadline = deadline or current_deadline()
     gateway = gateway or current_gateway()
+    if download_hosts is None:
+        from core.fetch import DEFAULT_ALLOWED_HOSTS
+        download_hosts=DEFAULT_ALLOWED_HOSTS
+    if gateway is not None and gateway.paid and (plan.creative_planning or {}).get('planner_mode')=='grounded_fallback':
+        raise ValueError('Production needs a validated creative concept; factual fallback is diagnostic only')
     if replicate_id is not None and (not isinstance(replicate_id,str) or
             not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}',replicate_id) or parent is not None or feedback is not None):
         raise ValueError('A deliberate replicate needs a stable explicit ID and a fresh cut, without repair feedback')

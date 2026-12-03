@@ -85,22 +85,23 @@ CODEC_TOLERANCE = 12
 def _preservation_evidence(
     *, candidate: Candidate, parent: Candidate | None, plan: Plan, layers: Sequence[SemanticLayer],
 ) -> tuple[list[Preservation], list[dict[str, str]], list[ToolCall]]:
+    from core.requirements import must_keep_kind
+    targets = [item for item in plan.must_keep if must_keep_kind(item, plan) != "text"]
+    if not targets:
+        return [], [], []  # exact copy is checked by OCR, without decoding two full cuts into memory
     if not parent or parent.asset_uri.startswith(("http://", "https://")) or candidate.asset_uri.startswith(("http://", "https://")):
-        return [], [{"element": item, "reason": "no local reference video was supplied"} for item in plan.must_keep], []
+        return [], [{"element": item, "reason": "no local reference video was supplied"} for item in targets], []
     reference, current = Path(parent.asset_uri), Path(candidate.asset_uri)
     if not reference.is_file() or not current.is_file():
-        return [], [{"element": item, "reason": "reference or candidate video is unavailable locally"} for item in plan.must_keep], []
+        return [], [{"element": item, "reason": "reference or candidate video is unavailable locally"} for item in targets], []
     old = _read_frames(reference)
     new = _read_frames(current)
     if old is None or new is None or len(old) != len(new):
-        return [], [{"element": item, "reason": "reference and candidate frames cannot be compared"} for item in plan.must_keep], []
+        return [], [{"element": item, "reason": "reference and candidate frames cannot be compared"} for item in targets], []
     preserved: list[Preservation] = []
     unavailable: list[dict[str, str]] = []
     calls: list[ToolCall] = []
-    from core.requirements import must_keep_kind
-    for element in plan.must_keep:
-        if must_keep_kind(element, plan) == "text":
-            continue                                   # SEM-002: text/facts are OCR-verified, not masked
+    for element in targets:
         layer = _matching_layer(element, layers)
         if layer is None:
             unavailable.append({"element": element, "reason": "no locked mask matched requested element"})

@@ -82,6 +82,21 @@ def test_uncovered_sentence_makes_coverage_partial():
     assert m.coverage_state == "partial" and any("Sunday" in u for u in m.uncovered)
 
 
+def test_brand_history_and_source_url_are_context_but_explicit_display_copy_is_required():
+    from agent.planner import read_brief, template_plan
+    from pathlib import Path
+
+    lv = read_brief(Path(__file__).resolve().parents[1] / "briefs/hidden/louis-vuitton.md")
+    p = template_plan(lv, 0, duration_s=30)
+    m = extract_atoms(lv, p)
+    assert m.coverage_state == "complete"
+    assert not any(a.kind == "quantity" and a.value == "1854" for a in m.atoms)
+    assert any(a.relation == "source_metadata" and not a.mandatory for a in m.atoms)
+    explicit = lv.model_copy(update={"text": lv.text + f'\nShow "{lv.url}" on the last card.'})
+    m = extract_atoms(explicit, p)
+    assert any(a.kind == "text" and a.value == lv.url and a.mandatory for a in m.atoms)
+
+
 def test_delegation_is_optional_permission():
     m = extract_atoms(brief("Two blue cups on a table. Style is up to you."), plan(overlays=False, facts=False))
     d = [a for a in m.atoms if a.kind == "delegation"]

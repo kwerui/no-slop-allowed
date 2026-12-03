@@ -15,7 +15,7 @@ from core.schemas import Brief, Plan
 
 from .schemas import (IntentAtom, IntentConflict, IntentManifest, ReferenceBinding, SourceDocument, text_sha256)
 
-EXTRACTOR_VERSION = "hape-intent/1"
+EXTRACTOR_VERSION = "hape-intent/2"
 
 NUMBER_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
                 "ten": 10, "single": 1, "pair of": 2, "dozen": 12}
@@ -38,6 +38,9 @@ PERCENT = re.compile(r"\d+(?:[.,]\d+)?\s?%")
 DURATION = re.compile(r"(?i)\b\d+(?:[.,]\d+)?\s?(?:s|sec|secs|second|seconds|сек)\b")
 COUNT = re.compile(r"(?i)\b(?:(exactly|only|precisely)\s+)?(\d+|" + "|".join(NUMBER_WORDS) + r")\s+((?:[a-z-]+\s){0,2}[a-z-]+?s)\b")
 SENTENCE = re.compile(r"[^.!?\n;]+[.!?;]?")
+BRAND_BACKGROUND = re.compile(
+    r"(?i)(?:A [\w -]{1,80} founded in [\w -]{1,80} in \d{4} as an? [\w -]{1,80}"
+    r"|Its collections include [\w ,&-]{1,200})\.")
 
 
 def facts_pattern_hits(text: str) -> list[str]:
@@ -81,7 +84,8 @@ def _phrase(text: str, a: int, b: int) -> tuple[int, int]:
     return left, right
 
 
-def _extract_text(src: SourceDocument, b: _Builder, *, origin: str, shot_ids: list[str], mandatory: bool) -> None:
+def _extract_text(src: SourceDocument, b: _Builder, *, origin: str, shot_ids: list[str], mandatory: bool,
+                  source_url: str | None = None) -> None:
     t, low = src.text, src.text.lower()
     common = dict(origin=origin, shot_ids=shot_ids)
     for m in QUOTED.finditer(t):
@@ -89,12 +93,20 @@ def _extract_text(src: SourceDocument, b: _Builder, *, origin: str, shot_ids: li
         b.add(src, m.start(g), m.end(g), "text", value=m.group(g), mandatory=mandatory, **common)
     for pat in (MONEY, URL, PERCENT):
         for m in pat.finditer(t):
+            if pat is URL and m.group(0)==source_url:
+                line_start=t.rfind("\n",0,m.start())+1
+                line_end=t.find("\n",m.end())
+                if t[line_start:m.start()].strip().casefold()=='url:' and not t[m.end():line_end if line_end!=-1 else len(t)].strip():
+                    b.add(src,m.start(),m.end(),"entity",relation="source_metadata",mandatory=False,**common)
+                    continue  # a standalone source pointer is not display copy
             b.add(src, m.start(), m.end(), "quantity" if pat is not URL else "text", value=m.group(0).strip(),
                   mandatory=mandatory, **common)
     for m in DURATION.finditer(t):
         b.add(src, m.start(), m.end(), "duration", value=m.group(0), mandatory=mandatory, **common)
     for m in COUNT.finditer(t):
-        if re.fullmatch(r"(?i)(secs|seconds|minutes|mins|hours|frames|fps|percent)", m.group(3)):
+        if m.group(3).casefold().split()[-1] in {
+            "as", "is", "was", "has", "secs", "seconds", "minutes", "mins", "hours", "frames", "fps", "percent",
+        }:
             continue
         n = m.group(2).lower()
         value = str(NUMBER_WORDS.get(n, n))
@@ -126,6 +138,10 @@ def _extract_text(src: SourceDocument, b: _Builder, *, origin: str, shot_ids: li
     for m in DELEGATION.finditer(t):
         a, z = _phrase(t, m.start(), m.end())
         b.add(src, a, z, "delegation", value="style", mandatory=False, origin=origin, shot_ids=shot_ids)
+    for start,end in _sentences(t):
+        if BRAND_BACKGROUND.fullmatch(t[start:end].strip()):
+            # Keep literal provenance without turning descriptive history into a shot requirement.
+            b.add(src,start,end,"entity",relation="brand_background",mandatory=False,**common)
 
 
 def _coverage(src: SourceDocument, atoms: list[IntentAtom]) -> list[str]:
@@ -165,7 +181,7 @@ def extract_atoms(brief: Brief, plan: Plan, *, approved_sources: Iterable[tuple[
     b = _Builder()
     brief_src = _source(f"brief:{brief.brief_id}"[:128], brief.text, "user")
     sources = [brief_src]
-    _extract_text(brief_src, b, origin="user", shot_ids=[], mandatory=True)
+    _extract_text(brief_src, b, origin="user", shot_ids=[], mandatory=True, source_url=brief.url)
     for sid, text in approved_sources:
         src = _source(sid, text, "approved_source")
         sources.append(src)

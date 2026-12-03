@@ -237,6 +237,22 @@ def test_hashless_or_stale_clip_report_satisfies_nothing():
     assert "action:s1" not in {c.check_id for c in shot_evidence(plan, unbound, [_clip("AAA")])}
 
 
+def test_cut_requires_the_bound_camera_check_for_camera_only_and_combined_motion():
+    from core.requirements import motion_inventory
+
+    for intent, required in [("camera", ["camera:s1"]), ("subject_and_camera", ["action:s1", "camera:s1"])]:
+        base = _motion_plan()
+        shot = base.shots[0].model_copy(update={"motion_requirement": intent})
+        p = base.model_copy(update={"shots": [shot]})
+        camera = CheckResult(check_id="camera:s1", family="camera", mandatory=True, state="PASS")
+        action = CheckResult(check_id="action:s1", family="action", mandatory=True, state="PASS")
+        assert motion_inventory(shot) == required
+        assert aggregate_state(shot_evidence(p, _cand(), [_clip("AAA", checks=[action])]), required) == "NOT_VERIFIED"
+        camera_evidence = shot_evidence(p, _cand(), [_clip("AAA", checks=[camera])])
+        assert aggregate_state(camera_evidence, required) == ("PASS" if intent == "camera" else "NOT_VERIFIED")
+        assert aggregate_state(shot_evidence(p, _cand(), [_clip("AAA", checks=[camera, action])]), required) == "PASS"
+
+
 def test_still_shot_identity_uses_hash_bound_keyframe_evidence():
     plan = Plan(plan_id="p", brief_id="b", concept="c", format="ad", duration_s=1, shots=[
         Shot(shot_id="s1", duration_s=1, description="d", modality="generated_still", motion_requirement="none",

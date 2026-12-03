@@ -914,6 +914,22 @@ def test_b2_route_selection_is_action_reference_format_time_and_cost_bound(setup
     with pytest.raises(ValueError,match='no admitted route'):select(p,Deadline.after(30))
 
 
+def test_camera_only_motion_does_not_require_a_subject_action_route(setup,monkeypatch):
+    from creative.route_selection import select
+    s=setup
+    p=s.make()
+    concept=p.model_dump(mode='json')['creative_planning']['selected_concept']
+    concept['shots'][0].update(subject_actions=[],camera_movement='slow push in')
+    caps=deepcopy(s.caps)
+    caps['mock']['camera_moves']=['slow push in']
+    chosen,selection=select_concept([concept],s.direction,capabilities=caps)
+    p=to_plan(s.brief,chosen,s.direction,selection,p.seed,capabilities=caps)
+    assert p.shots[0].motion_requirement=='camera' and p.shots[0].action=='slow push in'
+    route_catalog_fixture(s,monkeypatch,[(s.routes['keyframe'],{},.02),
+        (s.routes['motion'],{'actions':[],'camera_moves':['slow push in']},.1)])
+    assert select(p,Deadline.after(30))['s1:motion'].endpoint=='mock/motion'
+
+
 def test_b2_route_qualification_tampering_and_price_config_drift_block(setup,monkeypatch):
     from creative.route_selection import select
     s=setup;config=route_catalog_fixture(s,monkeypatch,[(s.routes['keyframe'],{},.02),(s.routes['motion'],{},.1)])

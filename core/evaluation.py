@@ -473,7 +473,7 @@ def evaluate_advertisement(*, candidate, plan: Plan, brief=None, workdir: str | 
                                                 semantic=semantic, text_reads=text_reads, text_error=text_error,
                                                 shot_reports=list(shot_reports))
     expected = ["technical:decode", "delivery:aspect", "delivery:duration",
-                *[f"motion:{s.shot_id}|action:{s.shot_id}" for s in plan.shots],
+                *(check for shot in plan.shots for check in requirements.motion_inventory(shot)),
                 *(["audio:present"] if intent == "required" else ["audio:silence"] if intent == "silence" else []),
                 *requirements.expected_inventory(plan)]                     # CORE-030: fact/overlay/identity/...
     return EvaluationReport(**base, subject_sha256=digest, plan_hash=plan_hash(plan), checks=checks,

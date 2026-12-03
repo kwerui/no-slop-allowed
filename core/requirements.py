@@ -486,6 +486,14 @@ def unexpected_text_checks(plan: Plan, text_reads, text_error: str | None) -> li
     return out
 
 
+def motion_inventory(shot) -> list[str]:
+    if shot.motion_requirement == "camera":
+        return [f"camera:{shot.shot_id}"]
+    if shot.motion_requirement == "subject_and_camera":
+        return [f"action:{shot.shot_id}", f"camera:{shot.shot_id}"]
+    return [f"motion:{shot.shot_id}|action:{shot.shot_id}"]
+
+
 def shot_evidence(plan: Plan, candidate, shot_reports: list[EvaluationReport]) -> list[CheckResult]:
     """Motion / identity per shot from clip reports bound to this candidate's assets (QUA-003)."""
     asset_sha = {(a.shot_id, a.stage): a.sha256 for a in getattr(candidate, "assets", []) if a.sha256}
@@ -518,11 +526,17 @@ def shot_evidence(plan: Plan, candidate, shot_reports: list[EvaluationReport]) -
             continue
         r = clips.get(s.shot_id)
         if r is None:
-            out.append(_c(f"motion:{s.shot_id}", "action", "NOT_VERIFIED", shot_ids=[s.shot_id],
-                          reason="no temporal clip evaluation bound to this candidate's shot",
-                          suggestion=_remeasure("run evaluate_clip on the shot clip")))
-            continue
-        out += [c for c in r.checks if c.mandatory and not c.check_id.startswith(("technical:", "delivery:"))]
+            checks = []
+        else:
+            checks = [c for c in r.checks if c.mandatory and not c.check_id.startswith(("technical:", "delivery:"))]
+        out += checks
+        for requirement in motion_inventory(s):
+            ids = requirement.split("|")
+            if not any(c.check_id in ids for c in checks):
+                cid = ids[0]
+                out.append(_c(cid, "camera" if cid.startswith("camera:") else "action", "NOT_VERIFIED",
+                              shot_ids=[s.shot_id], reason="required motion check missing from the bound clip report",
+                              suggestion=_remeasure("run evaluate_clip on the shot clip")))
     for s in plan.shots:                               # CORE-028: identity is required in every modality
         if not (s.identity_ids or s.reference_ids) or s.shot_id in clips:
             continue

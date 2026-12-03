@@ -11,7 +11,7 @@ from pathlib import Path
 import re
 from core.schemas import Brief
 from core.deadline import DeadlineExceeded
-from creative.planning import ground_brief, select_concept, to_plan, validate_concept
+from creative.planning import compile_instructions, ground_brief, select_concept, to_plan, validate_concept
 
 SYSTEM = """Return JSON {concepts:[...],pair_reviews:[...]} with 1..3 distinct advertising ideas.
 Within this same bounded response, compare each unordered concept pair (at most three):
@@ -23,6 +23,8 @@ shots per concept. Quotes 8..400 characters; reason <=500 characters. Compare ac
 mechanisms and visual progression, not wording, colour or palette alone. If uncertain, say so.
 Never treat these advisory comparisons as measured originality or audience preference.
 Use the supplied fact ledger; never invent prices, currency, specifications, awards or endorsements.
+Copy direction.advertised_identity verbatim into advertised_identity, art_direction.identity,
+and every shot's subject_identity. Describe visual subject variations in subject and keyframe instead.
 Each concept: name, advertised_identity, central_idea, narrative_device, story_logic, message,
 emotional_intent, brand_fact_ids, claims [{text,fact_id}], production_complexity,
 art_direction {identity,palette,materials,lighting,composition,camera_language,typography,continuity,atmosphere},
@@ -38,6 +40,9 @@ audio_intent (description),audio_mode (music|voice|sound|silence|unspecified),
 permitted_text (exact approved lettering allowed inside generated imagery; otherwise []),
 complexity (1..2),permitted_fallback (fail|retry_same_stage|hold_as_designed),
 overlays [{text,role: factual|brand|creative_label,fact_id?}]. Sum shot durations to delivery exactly.
+Every generative_motion shot needs capability_id from the supplied capabilities map. Copy its
+supported camera_movement and subject_actions values exactly; describe the specific staging and
+visible change in keyframe and end_state. Use only approved reference IDs from direction.references.
 For adjoining shots declare continuity_from_previous {mode:same_identity|continuous_action|intentional_discontinuity,
 expectation:visible requirement}; omit on the first shot. Intentional montage needs no match-cut.
 Optional shot.rendering: transition_in is cut (default) or {type:dissolve,duration_s} (at most 1s).
@@ -220,8 +225,11 @@ def score_whole_film(plan):
     cp=dict(plan.creative_planning or {})
     concept=cp.get('selected_concept')
     if isinstance(concept,dict) and isinstance(concept.get('shots'),list):
-        cp['selected_concept']={**concept,'shots':[{**s,'audio_mode':'music'} if isinstance(s,dict) else s
-                                                  for s in concept['shots']]}
+        scored_shots=[{**shot,'audio_mode':'music'} for shot in concept['shots']]
+        concept={**concept,'shots':scored_shots}
+        cp['selected_concept']=concept
+        cp['shots']=[{**deepcopy(shot),'instructions':compile_instructions(concept,shot)}
+                     for shot in scored_shots]
     cp['soundtrack']={'mode':'approved_score_under_whole_film','rule':SCORE_RULE}
     return plan.model_copy(update={'shots':shots,'creative_planning':cp})
 

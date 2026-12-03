@@ -44,8 +44,6 @@ def family(operation: str | None) -> str:
 def _ocr_frames(plan) -> int:
     """textcheck: one uncached midpoint read per shot with on-screen text (measure) plus the cached overlay
     sample plan of the evaluation (read_text, at most SLON_MAX_OCR_FRAMES)."""
-    if not any(s.on_screen_text.strip() for s in plan.shots):
-        return 0
     try:
         import textcheck
         from .requirements import ocr_sample_plan
