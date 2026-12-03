@@ -6,6 +6,8 @@ These local bounds are safety limits, not provider capability or price claims.
 from __future__ import annotations
 
 from collections.abc import Mapping
+import math
+import os
 
 VLM_ENDPOINT = "openrouter/router/vision"
 VLM_MODEL = "google/gemini-2.5-flash"
@@ -52,3 +54,34 @@ def vision_output(response, *, allow_mapping=False):
     if allow_mapping and isinstance(value, Mapping):
         return dict(value)
     raise ValueError("Vision response omitted bounded output")
+
+
+def require_transfer_preflight(sync_gateway, *, cost_estimate_usd, image_count):
+    """Early refusal before transfer; Gateway still owns authoritative admission."""
+    if os.environ.get("SLON_VLM_APP", VLM_ENDPOINT) != VLM_ENDPOINT:
+        raise ValueError("Unsupported vision endpoint override; use the migrated route")
+    if type(image_count) is not int or not 1 <= image_count <= MAX_IMAGES:
+        raise ValueError("Invalid vision image count")
+    gateway = getattr(getattr(sync_gateway, "ctx", None), "gateway", None)
+    if gateway is None:
+        return
+    policy = gateway.spending
+    if not policy.uploads_authorized:
+        raise RuntimeError("Evaluation failed: reference transfer not authorized")
+    if not gateway.paid:
+        return
+    if not policy.paid_authorized:
+        raise RuntimeError("Evaluation failed: paid execution not authorized")
+    cost = cost_estimate_usd
+    if cost is None:
+        if not policy.allow_unpriced or policy.purpose == "production":
+            raise RuntimeError("Evaluation failed: verified request cost bound unavailable")
+        cost = policy.unknown_cost_usd
+    if type(cost) not in (int, float) or not math.isfinite(cost) or cost < 0:
+        raise ValueError("Invalid vision request cost bound")
+    if policy.max_call_usd is not None and cost > policy.max_call_usd:
+        raise RuntimeError("Evaluation failed: per-call budget insufficient")
+    if policy.max_total_usd is not None and gateway.spent_usd() + cost > policy.max_total_usd + 1e-9:
+        raise RuntimeError("Evaluation failed: remaining budget insufficient")
+    if policy.max_requests is not None and gateway.admitted_requests + image_count + 1 > policy.max_requests:
+        raise RuntimeError("Evaluation failed: insufficient request allowance without assuming upload cache hits")
