@@ -351,7 +351,8 @@ class Service:
             'layer_compositing': state(s['compositor_callable'], None, compositor_owner),
             'native_export': native_export(),
             # local and unpaid: semantic.repair on the base version's own source-bound masks (FE-033)
-            'semantic_repair': {'state': 'ready'},
+            'semantic_repair': {'state': 'ready'} if s['decomposition_callable'] else
+                               {'state': 'unavailable', 'reason': 'decomposition_unconfigured'},
         }
 
     def worker_env(self, source=None):

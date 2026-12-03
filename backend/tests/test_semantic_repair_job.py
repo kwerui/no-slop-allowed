@@ -121,6 +121,14 @@ def test_scoped_semantic_repair_replaces_only_the_background(api):
     assert inside < 6 < outside, (inside, outside)
 
 
+def test_semantic_repair_capability_needs_a_decomposition_source(tmp_path):
+    service = Service(tmp_path / 'none', {})
+    try:
+        assert service.capabilities()['semantic_repair'] == {'state': 'unavailable', 'reason': 'decomposition_unconfigured'}
+    finally:
+        service.close()
+
+
 def test_scoped_semantic_repair_rejects_untyped_or_unscoped_requests(api):
     path, project, base, background = decomposed_project(api)
     source_id = base['manifest']['source_asset_id']

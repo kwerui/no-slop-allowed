@@ -1,0 +1,6 @@
+{
+  "compositor_callable": "rendering.editor_adapter:compose",
+  "font_file": "C:/Windows/Fonts/arial.ttf",
+  "decomposition_callable": null,
+  "allow_paid": false
+}
