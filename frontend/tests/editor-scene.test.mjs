@@ -78,3 +78,20 @@ test('FE-039 a stale asynchronous draw cannot paint over a newer playhead',async
   assert.deepEqual(f.draws,['fast']);
   assert.equal(f.depth(),0);
 });
+
+test('FE-025 prepared mask alpha is reused and evicted within the byte budget',()=>{
+  const {scene}=fixture({maxMaskImages:2,maxMaskBytes:16});
+  const previous=globalThis.document;let preparations=0;
+  globalThis.document={createElement:()=>({getContext:()=>({
+    drawImage(){},getImageData(){preparations++;return {data:new Uint8ClampedArray(16)};},putImageData(){}
+  })})};
+  try{
+    const first={},second={};
+    assert.equal(scene.preparedMask(first,2,2),scene.preparedMask(first,2,2));
+    assert.equal(preparations,1);
+    scene.preparedMask(second,2,2);
+    assert.equal(scene.preparedMasks.has(first),false);
+    assert.equal(scene.preparedMaskBytes,16);
+    assert.throws(()=>scene.preparedMask({},4000,4000),/allowance/);
+  }finally{globalThis.document=previous;}
+});
