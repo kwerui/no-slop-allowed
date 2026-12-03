@@ -203,5 +203,40 @@
       "image": "68eb562430b8508f014985a342ffc9f43e30a0f13577658c86260df838785d6c",
       "audio": "396f7d21df79e6bc848ca28b85b345628ae312a827c415802861194b38615657"
     }
+  },
+  "followup": {
+    "renderer": {
+      "sha": "3cf63fe276d1c6a32c58f100afa6d334b0cdb8fb",
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0,
+      "deselected": 0,
+      "command": "python -m pytest rendering/tests/test_production_intent.py rendering/tests/test_editor_adapter.py tests/test_creative_realization.py -q",
+      "solid_card_sha256": "5f9ee32e20926bd2b6a3b201ec890fd8860e5a40ddc81f184b47ffdefc746f16",
+      "decoded_rgb": [
+        240,
+        205,
+        38
+      ],
+      "native_fixture_sha256": "be689335802249e2e05ab1d397a5c1458191393acc434acfeeaf665a7956a1a8",
+      "pilot_rerender": "Both cuts passed technical QC and retained the prior media hash. Six fake requests, zero real requests, zero transfers."
+    },
+    "scene": {
+      "sha": "c395cf37417fbc58250376436c1b2c9a11700256",
+      "node_passed": 79,
+      "browser_passed": 15,
+      "browser_seconds": 45.5,
+      "failed": 0,
+      "skipped": 0
+    },
+    "masks": {
+      "sha": "37913032df104f322caf5c5dad0e2ee085ccb325",
+      "python_passed": 12,
+      "browser_passed": 2,
+      "browser_seconds": 11.1,
+      "failed": 0,
+      "skipped": 0,
+      "python_command": "python -m pytest frontend/tests/test_editor_server.py frontend/tests/test_legacy_exports.py -q"
+    }
   }
 }

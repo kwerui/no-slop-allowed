@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: BLOCKED=3, OPEN=5, PARTIAL=41, VERIFIED=61.
+Status totals: BLOCKED=4, DEFERRED=2, PARTIAL=42, VERIFIED=62.
 
 ## Checkpoints
 
@@ -295,6 +295,18 @@ Tested source SHA: `13d391ad5ffdcbcc163d77a8bbfdea4639e097c1`. Result: **PARTIAL
 - Targeted Edge mask workflows: 2 passed, zero failed, zero skipped. The supplied mask fixture used real compositing and decoded local output.
 - Source hashes and protected IDs are retained on the manual project graph. Stale graph revisions cannot receive an in-flight replacement. Public native semantic jobs still need the Agent A contract.
 
+### W3–W5 final authored card and offline pilot
+
+Tested source SHA: `3cf63fe276d1c6a32c58f100afa6d334b0cdb8fb`. Result: **PARTIAL**.
+- 30 targeted Python renderer/creative tests passed in 22.87 s. Prior regression reproduced one failed color assertion. Post-fix 36-frame local media SHA-256 5f9ee32e20926bd2b6a3b201ec890fd8860e5a40ddc81f184b47ffdefc746f16.
+- Existing CLI pilot rerendered after the color fix. Technical QC passed on both 336-frame cuts. The unchanged flower fixture media hash is recorded in CONNECTED_CHECKPOINT.json.
+
+### W7 bounded semantic preview and mask registration
+
+Tested source SHA: `37913032df104f322caf5c5dad0e2ee085ccb325`. Result: **PARTIAL**.
+- Final affected Python server tests 12 passed in 3.46 s. Final affected browser tests 2 passed in 11.1 s.
+- Preceding source checkpoint c395cf37417fbc58250376436c1b2c9a11700256 passed 79 Node and 15 Edge tests in the full applicable JS/browser invocations. Zero failures or skips in these final invocations.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -359,8 +371,8 @@ Tested source SHA: `13d391ad5ffdcbcc163d77a8bbfdea4639e097c1`. Result: **PARTIAL
 | FE-006 | PARTIAL | `frontend/src/product.js:44` | Custom creator Blob ownership failure and active-media lifetime are not independently covered. |
 | FE-007 | PARTIAL | `frontend/src/reference-draft.js:15` | Reload recovery verified. Browser quota exhaustion was not directly injected. |
 | FE-008 | VERIFIED | `frontend/src/product.js:86` | Test transport uses authored local fixtures. |
-| FE-009 | OPEN | `frontend/src/contracts.js:30` | Stable Agent A Core report publishing and frontend EvaluationReport display remain incomplete. Evaluator migration is excluded from this assignment. |
-| FE-010 | OPEN | `frontend/src/contracts.js:103` | Rendered production timelines bind the registered video hash. Full evaluator subject/plan/fingerprint contract remains open. Evaluator migration remains an owner dependency. |
+| FE-009 | DEFERRED | `frontend/src/contracts.js:30` | Stable Agent A Core report publishing and frontend EvaluationReport display remain incomplete. Evaluator migration is excluded from this assignment. |
+| FE-010 | DEFERRED | `frontend/src/contracts.js:103` | Rendered production timelines bind the registered video hash. Full evaluator subject/plan/fingerprint contract remains open. Evaluator migration remains an owner dependency. |
 | FE-011 | VERIFIED | `frontend/src/contracts.js:97` | Canonical Backend graph integration awaits Agent A W6. |
 | FE-012 | PARTIAL | `frontend/src/editor-import.js:8` | Legacy trace-only file lookup has separate basename compatibility. |
 | FE-013 | VERIFIED | `frontend/src/contracts.js:13` | Legacy reports without explicit report IDs use candidate identity; revisions require new report IDs. |
@@ -375,7 +387,7 @@ Tested source SHA: `13d391ad5ffdcbcc163d77a8bbfdea4639e097c1`. Result: **PARTIAL
 | FE-022 | BLOCKED | `frontend/src/editor-import.js:34` | Positive gain remains blocked by the published Python editor schema and needs a shared gain contract before parity can be claimed. |
 | FE-023 | PARTIAL | `rendering/editor_adapter.py:16` | Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance. |
 | FE-024 | VERIFIED | `frontend/src/editor-scene.js:101` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
-| FE-025 | OPEN | `frontend/src/editor-scene.js:100` | Manual semantic preview still allocates buffers per layer. Throughput and limits remain unverified. |
+| FE-025 | PARTIAL | `frontend/src/editor-scene.js:13` | No representative production playback throughput benchmark or GPU acceleration was executed. |
 | FE-026 | VERIFIED | `frontend/src/editor-scene.js:17` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
 | FE-027 | PARTIAL | `frontend/src/editor-state.js:4` | Native export rejects declared frozen padding. Exhaustive rational-rate parity remains open. |
 | FE-028 | PARTIAL | `frontend/src/editor-scene.js:51` | A browser decode/autoplay rejection was not independently injected. |
@@ -386,7 +398,7 @@ Tested source SHA: `13d391ad5ffdcbcc163d77a8bbfdea4639e097c1`. Result: **PARTIAL
 | FE-033 | BLOCKED | `frontend/src/editor.js:90` | Agent A job API currently admits generate, ingest, decompose and export. No typed scoped semantic repair job is exposed. |
 | FE-034 | VERIFIED | `frontend/src/editor-state.js:41` | Applies to linked original audio and attached masks. |
 | FE-035 | VERIFIED | `frontend/src/editor-state.js:34` | Existing manually authored independent audio remains independent. |
-| FE-036 | OPEN | `frontend/src/editor.js:193` | Manual mask validation rejects mismatched sources. Upload and registration are still separate, so rollback of a rejected NPY remains open. |
+| FE-036 | VERIFIED | `frontend/scripts/editor_server.py:292` | Connected server semantic registration is a separate owner dependency. |
 | FE-037 | PARTIAL | `frontend/src/editor.js:225` | Native server semantic versions are unavailable. |
 | FE-038 | PARTIAL | `frontend/src/editor.js:216` | Concurrent browser mutation fixture and server semantic editing remain unverified. |
 | FE-039 | PARTIAL | `frontend/src/editor-scene.js:63` | Concurrent media seek/audio synchronization still needs review; canonical Backend graph mapping awaits W6. |
@@ -401,7 +413,7 @@ Tested source SHA: `13d391ad5ffdcbcc163d77a8bbfdea4639e097c1`. Result: **PARTIAL
 | FE-048 | VERIFIED | `frontend/scripts/editor_server.py:66` | Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs. |
 | FE-049 | VERIFIED | `frontend/scripts/editor_server.py:94` | Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs. |
 | FE-050 | PARTIAL | `frontend/scripts/editor_server.py:134` | Actual model confidence evidence and standard Backend production browser workflow remain incomplete. |
-| FE-051 | OPEN | `frontend/scripts/editor_server.py:167` | Existing conformance fixtures expose remaining Backend/client schema differences. Agent A owns the Python Backend validator. |
+| FE-051 | BLOCKED | `frontend/scripts/editor_server.py:167` | Existing conformance fixtures expose remaining Backend/client schema differences. Agent A owns the Python Backend validator. |
 | FE-052 | VERIFIED | `frontend/scripts/legacy_exports.py:78` | An interrupted render requires a new export. |
 | FE-053 | VERIFIED | `frontend/scripts/legacy_exports.py:41` | Old unindexed render directories are preserved. |
 | FE-054 | VERIFIED | `frontend/scripts/legacy_exports.py:98` | The legacy frame route separately caps each encoded PNG at 16 MiB. |
@@ -1012,6 +1024,26 @@ Current source: `frontend/src/product.js:86`. Implementation commit: `06ca4f8c8c
 - Actual result: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
 - Remaining: Test transport uses authored local fixtures.
 
+### FE-009 — DEFERRED
+
+Current source: `frontend/src/contracts.js:30`. Implementation commit: `not implemented`.
+- Reproduction: Stable Agent A Core report publishing and frontend EvaluationReport display remain incomplete. Evaluator migration is excluded from this assignment.
+- Root cause: Audit hypothesis; not yet independently verified at W0
+- Implementation: none
+- Regression: No current regression.
+- Actual result: Checkpoint inspection confirmed the cited behavior or missing dependency. Original acceptance criterion has no passing regression in this checkpoint.
+- Remaining: Stable Agent A Core report publishing and frontend EvaluationReport display remain incomplete. Evaluator migration is excluded from this assignment.
+
+### FE-010 — DEFERRED
+
+Current source: `frontend/src/contracts.js:103`. Implementation commit: `not implemented`.
+- Reproduction: Rendered production timelines bind the registered video hash. Full evaluator subject/plan/fingerprint contract remains open. Evaluator migration remains an owner dependency.
+- Root cause: Audit hypothesis; not yet independently verified at W0
+- Implementation: none
+- Regression: No current regression.
+- Actual result: Checkpoint inspection confirmed the cited behavior or missing dependency. Original acceptance criterion has no passing regression in this checkpoint.
+- Remaining: Rendered production timelines bind the registered video hash. Full evaluator subject/plan/fingerprint contract remains open. Evaluator migration remains an owner dependency.
+
 ### FE-011 — VERIFIED
 
 Current source: `frontend/src/contracts.js:97`. Implementation commit: `f60a0e726c991cfed1cc9be60dee5e855d8555b0`.
@@ -1152,6 +1184,16 @@ Current source: `frontend/src/editor-scene.js:101`. Implementation commit: `adac
 - Actual result: 40 Node client/editor tests passed; exact adac972 browser suite 10 passed in 34.7s.
 - Remaining: Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008.
 
+### FE-025 — PARTIAL
+
+Current source: `frontend/src/editor-scene.js:13`. Implementation commit: `c395cf37417fbc58250376436c1b2c9a11700256`.
+- Reproduction: Manual semantic preview still allocates buffers per layer. Throughput and limits remain unverified.
+- Root cause: Every mask paint rebuilt canvas buffers and reconverted the entire mask, including repeated seek to the same frame.
+- Implementation: Use byte/count-bounded prepared alpha masks and one reusable cutout surface. Hit testing uses the same prepared alpha.
+- Regression: `frontend/tests/editor-scene.test.mjs`, `frontend/tests/browser/editor.spec.js`
+- Actual result: 79 Node tests and 15 Edge tests passed. Cache eviction and real decoded semantic export both verified.
+- Remaining: No representative production playback throughput benchmark or GPU acceleration was executed.
+
 ### FE-026 — VERIFIED
 
 Current source: `frontend/src/editor-scene.js:17`. Implementation commit: `adac972e52e511a492fdf34f3d624ebd801c8e7e`.
@@ -1251,6 +1293,16 @@ Current source: `frontend/src/editor-state.js:34`. Implementation commit: `06ca4
 - Regression: `frontend/tests/editor-state.test.mjs`, `frontend/tests/browser/editor.spec.js`
 - Actual result: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
 - Remaining: Existing manually authored independent audio remains independent.
+
+### FE-036 — VERIFIED
+
+Current source: `frontend/scripts/editor_server.py:292`. Implementation commit: `37913032df104f322caf5c5dad0e2ee085ccb325`.
+- Reproduction: Manual mask validation rejects mismatched sources. Upload and registration are still separate, so rollback of a rejected NPY remains open.
+- Root cause: Separate upload and registration calls retained a rejected NPY in the manual asset registry.
+- Implementation: Existing mask route accepts a bounded combined request and rolls back bytes, published mask state and registry records on validation failure.
+- Regression: `frontend/tests/test_editor_server.py`, `frontend/tests/browser/editor.spec.js`
+- Actual result: 12 Python and 2 Edge tests passed. Invalid upload leaves no media directory or registration. Valid source-bound mask is composed and rendered.
+- Remaining: Connected server semantic registration is a separate owner dependency.
 
 ### FE-037 — PARTIAL
 
@@ -1392,6 +1444,16 @@ Current source: `frontend/scripts/editor_server.py:134`. Implementation commit: 
 - Actual result: 11 real local browser tests passed at 53d99b1; no live segmentation/provider quality result claimed.
 - Remaining: Actual model confidence evidence and standard Backend production browser workflow remain incomplete.
 
+### FE-051 — BLOCKED
+
+Current source: `frontend/scripts/editor_server.py:167`. Implementation commit: `not implemented`.
+- Reproduction: Existing conformance fixtures expose remaining Backend/client schema differences. Agent A owns the Python Backend validator.
+- Root cause: Audit hypothesis; not yet independently verified at W0
+- Implementation: none
+- Regression: No current regression.
+- Actual result: Checkpoint inspection confirmed the cited behavior or missing dependency. Original acceptance criterion has no passing regression in this checkpoint.
+- Remaining: Existing conformance fixtures expose remaining Backend/client schema differences. Agent A owns the Python Backend validator.
+
 ### FE-052 — VERIFIED
 
 Current source: `frontend/scripts/legacy_exports.py:78`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
@@ -1509,14 +1571,14 @@ Current source: `creative/production.py:245`. Commit: `1dd88839ac23c97b4d4c69a07
 - Actual result: Combined 207 passed, 0 failed/skipped/deselected in 105.37s; final qualification metadata/scalar guard: 28 passed, 78 deselected in 34.72s.
 - Remaining: No cross-process shared writable production directory guarantee; distinct runs should continue using their own workdir.
 
-### B-NEW-006 — LIMITATION
+### B-NEW-006 — VERIFIED
 
-Current source: `rendering/render.py:86`. Commit: `42528870292bbda17c43f9941d8a4da66a8d1842`.
-- Root cause: Decoded flat-background RGB differs from configured hex. Matrix/range/codec contribution has not been isolated.
-- Implementation: Measured evidence recorded; no unrelated grading architecture or acceptance tolerance invented.
+Current source: `rendering/render.py:86`. Commit: `3cf63fe276d1c6a32c58f100afa6d334b0cdb8fb`.
+- Root cause: Solid-color input entered the graph through FFmpeg default YUV conversion and was then marked BT.709. The decoded yellow departed from its authored RGB.
+- Implementation: Generate solid cards in RGB and explicitly convert to BT.709 limited range before encoding.
 - Regression: `rendering/tests/test_production_intent.py::test_actual_b3_edit_has_exact_frames_dissolve_graphic_and_exact_type`
-- Actual result: Frame 25 pixel (10,10): #F0CE26 target RGB [240,206,38], decoded [244,197,29]; signed differences [4,-9,-9]. No brand-color tolerance was supplied.
-- Remaining: Exact solid-card palette fidelity needs separate qualification. Verified SDR video conversion does not certify exact decoded RGB for generated cards.
+- Actual result: Regression reproduced decoded [244,197,29] against target [240,206,38]. Corrected decode [240,205,38]. All 30 local renderer and creative tests passed.
+- Remaining: Observed on the authored card fixture. No universal color-management or display calibration claim.
 
 ### B-NEW-007 — VERIFIED
 

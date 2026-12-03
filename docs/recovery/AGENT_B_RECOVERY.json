@@ -1448,7 +1448,7 @@
     {
       "id": "FE-009",
       "priority": "P0",
-      "status": "OPEN",
+      "status": "DEFERRED",
       "baseline_source": "`frontend/src/contracts.js:10–20,36–49`",
       "current_file": "frontend/src/contracts.js",
       "current_line": 30,
@@ -1468,7 +1468,7 @@
     {
       "id": "FE-010",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "DEFERRED",
       "baseline_source": "`frontend/src/contracts.js:50–53,72–77`",
       "current_file": "frontend/src/contracts.js",
       "current_line": 103,
@@ -1808,22 +1808,25 @@
     {
       "id": "FE-025",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "PARTIAL",
       "baseline_source": "`frontend/src/editor-scene.js:56–58`",
       "current_file": "frontend/src/editor-scene.js",
-      "current_line": 100,
+      "current_line": 13,
       "observation": "Allocates two canvases and full pixel pass per layer/frame.",
       "required_change": "Reuse buffers, cache prepared masks, GPU acceleration where practical.",
       "acceptance": "Bounded memory and measured preview throughput.",
       "reproduction_evidence": [
         "Manual semantic preview still allocates buffers per layer. Throughput and limits remain unverified."
       ],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "Checkpoint inspection confirmed the cited behavior or missing dependency. Original acceptance criterion has no passing regression in this checkpoint.",
-      "commit_sha": null,
-      "remaining_limitation": "Manual semantic preview still allocates buffers per layer. Throughput and limits remain unverified."
+      "root_cause": "Every mask paint rebuilt canvas buffers and reconverted the entire mask, including repeated seek to the same frame.",
+      "implementation": "Use byte/count-bounded prepared alpha masks and one reusable cutout surface. Hit testing uses the same prepared alpha.",
+      "regression_test_paths": [
+        "frontend/tests/editor-scene.test.mjs",
+        "frontend/tests/browser/editor.spec.js"
+      ],
+      "actual_test_result": "79 Node tests and 15 Edge tests passed. Cache eviction and real decoded semantic export both verified.",
+      "commit_sha": "c395cf37417fbc58250376436c1b2c9a11700256",
+      "remaining_limitation": "No representative production playback throughput benchmark or GPU acceleration was executed."
     },
     {
       "id": "FE-026",
@@ -2057,22 +2060,25 @@
     {
       "id": "FE-036",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "VERIFIED",
       "baseline_source": "`frontend/src/editor.js:161–164`",
-      "current_file": "frontend/src/editor.js",
-      "current_line": 193,
+      "current_file": "frontend/scripts/editor_server.py",
+      "current_line": 292,
       "observation": "Failed mask import leaves registered NPY.",
       "required_change": "Transactional registration and rollback cleanup.",
       "acceptance": "Invalid mask leaves no orphan reservation.",
       "reproduction_evidence": [
         "Manual mask validation rejects mismatched sources. Upload and registration are still separate, so rollback of a rejected NPY remains open."
       ],
-      "root_cause": "Audit hypothesis; not yet independently verified at W0",
-      "implementation": null,
-      "regression_test_paths": [],
-      "actual_test_result": "Checkpoint inspection confirmed the cited behavior or missing dependency. Original acceptance criterion has no passing regression in this checkpoint.",
-      "commit_sha": null,
-      "remaining_limitation": "Manual mask validation rejects mismatched sources. Upload and registration are still separate, so rollback of a rejected NPY remains open."
+      "root_cause": "Separate upload and registration calls retained a rejected NPY in the manual asset registry.",
+      "implementation": "Existing mask route accepts a bounded combined request and rolls back bytes, published mask state and registry records on validation failure.",
+      "regression_test_paths": [
+        "frontend/tests/test_editor_server.py",
+        "frontend/tests/browser/editor.spec.js"
+      ],
+      "actual_test_result": "12 Python and 2 Edge tests passed. Invalid upload leaves no media directory or registration. Valid source-bound mask is composed and rendered.",
+      "commit_sha": "37913032df104f322caf5c5dad0e2ee085ccb325",
+      "remaining_limitation": "Connected server semantic registration is a separate owner dependency."
     },
     {
       "id": "FE-037",
@@ -2405,7 +2411,7 @@
     {
       "id": "FE-051",
       "priority": "P1",
-      "status": "OPEN",
+      "status": "BLOCKED",
       "baseline_source": "`frontend/scripts/editor_server.py:150–168`",
       "current_file": "frontend/scripts/editor_server.py",
       "current_line": 167,
@@ -2961,6 +2967,24 @@
         "Targeted Edge mask workflows: 2 passed, zero failed, zero skipped. The supplied mask fixture used real compositing and decoded local output.",
         "Source hashes and protected IDs are retained on the manual project graph. Stale graph revisions cannot receive an in-flight replacement. Public native semantic jobs still need the Agent A contract."
       ]
+    },
+    {
+      "package": "W3–W5 final authored card and offline pilot",
+      "tested_sha": "3cf63fe276d1c6a32c58f100afa6d334b0cdb8fb",
+      "result": "PARTIAL",
+      "evidence": [
+        "30 targeted Python renderer/creative tests passed in 22.87 s. Prior regression reproduced one failed color assertion. Post-fix 36-frame local media SHA-256 5f9ee32e20926bd2b6a3b201ec890fd8860e5a40ddc81f184b47ffdefc746f16.",
+        "Existing CLI pilot rerendered after the color fix. Technical QC passed on both 336-frame cuts. The unchanged flower fixture media hash is recorded in CONNECTED_CHECKPOINT.json."
+      ]
+    },
+    {
+      "package": "W7 bounded semantic preview and mask registration",
+      "tested_sha": "37913032df104f322caf5c5dad0e2ee085ccb325",
+      "result": "PARTIAL",
+      "evidence": [
+        "Final affected Python server tests 12 passed in 3.46 s. Final affected browser tests 2 passed in 11.1 s.",
+        "Preceding source checkpoint c395cf37417fbc58250376436c1b2c9a11700256 passed 79 Node and 15 Edge tests in the full applicable JS/browser invocations. Zero failures or skips in these final invocations."
+      ]
     }
   ],
   "shared_contract_checkpoint": "600d5561107ace439e43338ea26bc13865b4dc7c",
@@ -3029,15 +3053,15 @@
     },
     {
       "id": "B-NEW-006",
-      "status": "LIMITATION",
+      "status": "VERIFIED",
       "current_file": "rendering/render.py",
       "current_line": 86,
-      "commit_sha": "42528870292bbda17c43f9941d8a4da66a8d1842",
-      "root_cause": "Decoded flat-background RGB differs from configured hex. Matrix/range/codec contribution has not been isolated.",
-      "implementation": "Measured evidence recorded; no unrelated grading architecture or acceptance tolerance invented.",
+      "commit_sha": "3cf63fe276d1c6a32c58f100afa6d334b0cdb8fb",
+      "root_cause": "Solid-color input entered the graph through FFmpeg default YUV conversion and was then marked BT.709. The decoded yellow departed from its authored RGB.",
+      "implementation": "Generate solid cards in RGB and explicitly convert to BT.709 limited range before encoding.",
       "regression_test_path": "rendering/tests/test_production_intent.py::test_actual_b3_edit_has_exact_frames_dissolve_graphic_and_exact_type",
-      "actual_result": "Frame 25 pixel (10,10): #F0CE26 target RGB [240,206,38], decoded [244,197,29]; signed differences [4,-9,-9]. No brand-color tolerance was supplied.",
-      "remaining_limitation": "Exact solid-card palette fidelity needs separate qualification. Verified SDR video conversion does not certify exact decoded RGB for generated cards."
+      "actual_result": "Regression reproduced decoded [244,197,29] against target [240,206,38]. Corrected decode [240,205,38]. All 30 local renderer and creative tests passed.",
+      "remaining_limitation": "Observed on the authored card fixture. No universal color-management or display calibration claim."
     },
     {
       "id": "B-NEW-007",
