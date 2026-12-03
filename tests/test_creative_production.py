@@ -1039,3 +1039,25 @@ def test_b3_gateway_planner_emits_controls_consumed_by_existing_graphic_renderer
     assert result.assets[0].metadata['sha256']==result.assets[0].sha256
     assert not s.transport.calls
     assert s.boards[0]['storyboard']['shots'][0]['text_layers'][0]['animation']=={'type':'fade_in','duration_s':.25}
+
+
+def test_quality_first_the_strongest_qualified_route_wins_over_the_cheapest(setup,monkeypatch):
+    from creative.route_selection import select
+    from dataclasses import replace
+    s=setup;image=s.routes['keyframe'];motion=s.routes['motion']
+    strong=replace(motion,endpoint='mock/strong-motion')
+    route_catalog_fixture(s,monkeypatch,[(image,{},.02),(motion,{'quality_rank':1},.1),(strong,{'quality_rank':9},.9)])
+    selected=select(s.make(),Deadline.after(30))
+    assert selected['s1:motion'].endpoint=='mock/strong-motion' and selected['s1:motion'].cost_estimate_usd==.9
+    route_catalog_fixture(s,monkeypatch,[(image,{},.02),(motion,{'quality_rank':'best'},.1)])
+    with pytest.raises(ValueError):select(s.make(),Deadline.after(30))
+
+
+def test_delivery_canvas_comes_from_the_approved_configuration():
+    from creative.routes import delivery_output
+    assert delivery_output({},'16:9')=={'width':1280,'height':720,'fps':'24/1'}
+    full_hd={'width':1920,'height':1080,'fps':'30/1'}
+    assert delivery_output({'production_output':full_hd},'16:9')==full_hd
+    for bad in ({'width':1920,'height':1080,'fps':'90/1'},{'width':1080,'height':1920,'fps':'30/1'},
+                {'width':1921,'height':1080,'fps':'30/1'},{'width':1920,'height':1080}):
+        with pytest.raises(ValueError):delivery_output({'production_output':bad},'16:9')

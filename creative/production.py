@@ -605,9 +605,9 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         raise ValueError('Legacy intent is unknown; explicitly plan modalities before production')
     if any(getattr(s,'depends_on',None) for s in plan.shots):
         raise ValueError('Cross-shot generated-input dependencies lack a supported binding')
+    from .config import read_configuration
+    configuration,_=await offload(read_configuration,deadline=deadline,operation='creative.config')
     if max_parallel_shots is None:
-        from .config import read_configuration
-        configuration,_=await offload(read_configuration,deadline=deadline,operation='creative.config')
         max_parallel_shots=configuration.get('max_parallel_shots',2)
     if type(max_parallel_shots) is not int or not 1<=max_parallel_shots<=4:
         raise ValueError('max_parallel_shots must be an integer in [1, 4]')
@@ -714,8 +714,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     cache = await offload(_read_cache,deadline=deadline,operation='creative.cache.read',path=cache_path)
     cached = {a['cache_key']: MediaAsset.model_validate(a) for a in cache['assets'] if a.get('cache_key')}
     design = getattr(plan, 'production_design', {})
-    from .routes import image_dimensions
-    output = getattr(plan, 'production_output', {**image_dimensions(plan.aspect_ratio),'fps':'24/1'})
+    from .routes import delivery_output
+    output = getattr(plan, 'production_output', None) or delivery_output(configuration, plan.aspect_ratio)
     output=dict(output)
     if design.get('background'):output.setdefault('background',design['background'])
     from rendering.rational import frame_span,parse_fps,to_fraction

@@ -84,13 +84,22 @@ def qualified(route,shot,plan,stage,remaining_s,configuration,records):
         if raw.get('basis')!='conservative_request_upper_bound':continue
         candidates.append({'qualification_sha256':sha,'endpoint':route.endpoint,'stage':stage,
             'arguments_sha256':fingerprint(route.arguments),'max_latency_s':record['max_latency_s'],
-            'price':price,'pricing_key':key})
+            'price':price,'pricing_key':key,'quality_rank':quality_rank(record)})
     if not candidates:raise ValueError('NOT_VERIFIED: no qualified action/reference/format/time/price route for '+shot.shot_id+':'+stage)
-    return min(candidates,key=lambda c:(c['price']['usd'],c['max_latency_s'],c['qualification_sha256']))
+    return min(candidates,key=lambda c:(-c['quality_rank'],c['price']['usd'],c['max_latency_s'],c['qualification_sha256']))
+
+
+def quality_rank(record):
+    """Reviewer-declared visual quality of a qualified route (higher = stronger; default 0). Quality-first:
+    the strongest qualified route wins; price and latency only break ties. Never inferred from the model name."""
+    rank=record.get('quality_rank',0)
+    if type(rank) is not int or not 0<=rank<=100:raise ValueError('quality_rank must be an integer in [0, 100]')
+    return rank
 
 
 def select(plan,deadline):
-    """Return exact shot-stage routes from a bounded trusted configuration, cheapest feasible first."""
+    """Return exact shot-stage routes from a bounded trusted configuration: the strongest qualified route
+    (reviewer `quality_rank`) first; price and latency only break ties (quality-first, not cheapest-first)."""
     from .production import ModelRoute
     from dataclasses import replace
     configuration,records=catalog();selected={}
@@ -107,9 +116,10 @@ def select(plan,deadline):
                     route.validate(stage,shot.reference_ids if stage=='keyframe' else [True])
                     bound=qualified(route,shot,plan,stage,deadline.remaining()/len(stages),configuration,records)
                 except ValueError:continue
-                choices.append((bound['price']['usd'],bound['max_latency_s'],route.endpoint,route,bound))
+                choices.append((-bound['quality_rank'],bound['price']['usd'],bound['max_latency_s'],route.endpoint,
+                                route,bound))
             if not choices:raise ValueError('NOT_VERIFIED: no admitted route for '+shot.shot_id+':'+stage)
-            *_,route,bound=min(choices,key=lambda c:c[:3])
+            *_,route,bound=min(choices,key=lambda c:c[:4])
             selected[shot.shot_id+':'+stage]=replace(route,cost_estimate_usd=bound['price']['usd'],
                 qualification_sha256=bound['qualification_sha256'])
     return selected

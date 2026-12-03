@@ -13,6 +13,24 @@ def image_dimensions(aspect='16:9'):
     return {'width':width,'height':height}
 
 
+def delivery_output(configuration, aspect='16:9'):
+    """The delivery canvas: the operator-approved `production_output` of the creative configuration
+    ({width, height, fps}), else the historical default (image_dimensions at 24 fps). It must match the plan's
+    aspect ratio; an invalid entry raises rather than silently delivering another format."""
+    out=configuration.get('production_output') if isinstance(configuration,dict) else None
+    if out is None:return {**image_dimensions(aspect),'fps':'24/1'}
+    from fractions import Fraction
+    from rendering.rational import parse_fps
+    if (not isinstance(out,dict) or set(out)-{'width','height','fps'}
+            or any(type(out.get(k)) is not int or not 16<=out[k]<=3840 or out[k]%2 for k in ('width','height'))
+            or not isinstance(out.get('fps'),str) or not 1<=parse_fps(out['fps'])<=60):
+        raise ValueError('production_output must be {width, height: even ints 16..3840, fps: "N/D" 1..60}')
+    base=image_dimensions(aspect)
+    if Fraction(out['width'],out['height'])!=Fraction(base['width'],base['height']):
+        raise ValueError('production_output does not match the plan aspect ratio '+aspect)
+    return dict(out)
+
+
 def reference_keyframe_route(aspect='16:9'):
     return ModelRoute('fal-ai/flux-2/edit', 'keyframe',
         'https://fal.ai/models/fal-ai/flux-2/edit/api', 'image_urls', 4,

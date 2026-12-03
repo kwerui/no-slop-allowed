@@ -203,6 +203,12 @@ def plan_sync(*, brief: Brief, seed: int | None=None, tracer_step=None, offline=
     return result
 
 
+def _render_canvas(*,aspect):
+    from creative.config import read_configuration
+    from creative.routes import delivery_output
+    return delivery_output(read_configuration()[0],aspect)
+
+
 def _planning_request_cost(*,endpoint,arguments):
     """Price only the configured model and bounded UTF-8 input/output envelope."""
     from core.admission import admit_creative_config, verify_admitted
@@ -274,9 +280,11 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
         output = result.output or {}
         return _parse(output.get('output', output.get('text', output)))
     try:
-        from creative.routes import image_dimensions
+        from creative.media import offload
+        canvas = await offload(_render_canvas, deadline=deadline, operation='creative.config',
+                               aspect=direction['delivery']['aspect_ratio'])
         response = await request(SYSTEM, {'direction': direction, 'capabilities': kw.get('capabilities', {}),
-                                         'render_canvas':{**image_dimensions(direction['delivery']['aspect_ratio']),'fps':'24/1'},
+                                         'render_canvas':canvas,
                                          'variation_seed': seed}, 'plan.concepts')
         selected, _ = select_concept(response.get('concepts'), direction,
             capabilities=kw.get('capabilities'), purpose=kw.get('purpose', 'production'),

@@ -1,0 +1,20 @@
+{
+ "note": "TEMPLATE for the first 30 s production film (1920x1080, 30 fps, 6-8 shots). Copy to private/creative-production.json (outside Git). Every null must be filled from reviewed evidence: usd from account-verified bounds, route_qualifications from reviewed Stage 0 records for the brief's exact actions and camera moves. Admission refuses null prices and unqualified actions (fail closed).",
+ "production_output": {"width": 1920, "height": 1080, "fps": "30/1"},
+ "max_parallel_shots": 2,
+ "route_qualifications": [],
+ "route_argument_drafts": {
+  "keyframe:fal-ai/flux-2/edit": {"image_size": {"width": 1920, "height": 1080}, "num_images": 1, "output_format": "png", "enable_prompt_expansion": false},
+  "motion:minimax/h3-max/image-to-video": {"duration": 5, "resolution": "1080P", "prompt_expansion_mode": null},
+  "motion:fal-ai/kling-video/v2.5-turbo/pro/image-to-video": {"duration": "5"}
+ },
+ "pricing": {
+  "planning": {"endpoint": "openrouter/router", "unit": "request_upper_bound", "usd": null, "source": "", "basis": "conservative_request_upper_bound", "model": null, "max_output_tokens": null, "max_input_bytes": null},
+  "openrouter/router/vision": {"endpoint": "openrouter/router/vision", "unit": "request_upper_bound", "usd": null, "source": "", "basis": "conservative_request_upper_bound", "evaluator_fingerprint": null},
+  "fal-ai/florence-2-large/ocr": {"endpoint": "fal-ai/florence-2-large/ocr", "unit": "request_upper_bound", "usd": null, "source": "", "basis": "conservative_request_upper_bound", "evaluator_fingerprint": null},
+  "upload": {"endpoint": "upload", "unit": "request_upper_bound", "usd": 0, "source": "", "basis": "conservative_request_upper_bound", "evaluator_fingerprint": null}
+ },
+ "approved_audio_sources": [
+  {"id": null, "path": null, "approval": "pending", "allowed_uses": ["production"], "license": "", "provenance": "", "duration_s": null}
+ ]
+}
