@@ -56,7 +56,9 @@ python -m creative.experiments.quality_pilot stage0 --prices docs/recovery/pilot
 - `stage0-report.json`: manifest, admission, config, keyframe/clip hashes, actual models and check states, negative-control result, spend breakdown;
 - `attempts.jsonl` (Gateway journal);
 - media files;
-- `qualification_draft` (state `CANDIDATE_REQUIRES_HUMAN_REVIEW`).
+- `qualification_drafts.keyframe` and `qualification_drafts.motion` appear only after a paid live run clears the machine gates and rejects the negative control. Each is bound to the measured media hash and marked `CANDIDATE_REQUIRES_HUMAN_REVIEW`. A failed or offline run does not emit a usable draft.
+
+The CLI exits 2 for blocked admission or failed machine checks, including the expected clip refusal in the current offline rehearsal. The rehearsal still writes its report and retains media. Exit 0 with `REVIEW_REQUIRED` means a live result awaits human review.
 
 **Stage 0 passes only if all of the following hold:**
 - the keyframe and clip are decoded and bound by hash;

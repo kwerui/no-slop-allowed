@@ -266,27 +266,43 @@ async def stage0(out, *, prices_path=None, offline=False, spec_path=DEFAULT_SPEC
             await _generate(stage="motion", prompt=own["motion"], route=motion_route, refs=refs_,
                             source=key, **common)
         except Exception as e:                                  # noqa: BLE001 - recorded, never retried
-            stopped = f"{type(e).__name__}: {e}"[:500]
+            from core.providers import redact
+            stopped = redact(f"{type(e).__name__}: {e}")
         report["keyframe"], report["clip"] = measured.get("keyframe"), measured.get("motion")
-        negative = _negative_image(out / NEGATIVE, Path(plan.references[0].uri))
-        neg = await offload(evaluate_keyframe, deadline=deadline, operation="pilot.negative_control",
-                            pass_deadline=True, image_uri=str(negative), shot=shot, plan=plan, analyzers=analyzers)
-        neg_states = _states(neg)
-        report["negative_control"] = {"sha256": neg.subject_sha256, "states": neg_states,
-                                      "rejected": neg_states.get("identity@s2") == "FAIL"}
+        try:
+            negative = _negative_image(out / NEGATIVE, Path(plan.references[0].uri))
+            neg = await offload(evaluate_keyframe, deadline=deadline, operation="pilot.negative_control",
+                                pass_deadline=True, image_uri=str(negative), shot=shot, plan=plan, analyzers=analyzers)
+            neg_states = _states(neg)
+            report["negative_control"] = {"sha256": neg.subject_sha256, "states": neg_states,
+                                          "rejected": neg_states.get("identity@s2") == "FAIL"}
+        except Exception as error:
+            report["negative_control"] = {"rejected": False, "state": "NOT_VERIFIED",
+                                          "error_type": type(error).__name__}
     report.update(stopped=stopped, attempts=len(gateway.attempts), spend=gateway.spend_breakdown(),
                   admitted_requests=gateway.admitted_requests)
-    report["qualification_draft"] = {
-        "state": "CANDIDATE_REQUIRES_HUMAN_REVIEW", "endpoint": motion_route.endpoint, "stage": "motion",
-        "arguments": motion_route.arguments, "evidence_url": motion_route.evidence_url,
-        "reference_field": motion_route.reference_field, "max_references": motion_route.max_references,
-        "modalities": ["generated_video"], "aspect_ratios": ["16:9"], "camera_moves": ["hold"],
-        "actions": [shot.action], "max_duration_s": float(motion_route.arguments["duration"]),
-        "qualification_method": "UNFLAT Stage 0: one reference-conditioned clip plus Core asset evaluation and a "
-                                "negative control; a reviewer must inspect media and reports before approval",
-        "evidence": {"stage0_report": "stage0-report.json"},
-        "note": "Set state VERIFIED only after human review; then admit via SLON_CREATIVE_CONFIG with "
-                "approval/provenance and a conservative_request_upper_bound price."}
+    gates_passed = bool(not stopped and report["keyframe"] and report["clip"]
+                        and report["negative_control"]["rejected"])
+    report["status"] = ("OFFLINE_REHEARSAL_PASSED" if offline else "REVIEW_REQUIRED") if gates_passed else "FAILED"
+    report["qualification_drafts"] = {}
+    if gates_passed and not offline and gateway.paid:
+        for stage, route, media in (("keyframe", keyframe_route, report["keyframe"]),
+                                    ("motion", motion_route, report["clip"])):
+            draft = {
+                "state": "CANDIDATE_REQUIRES_HUMAN_REVIEW", "endpoint": route.endpoint, "stage": stage,
+                "arguments": route.arguments, "evidence_url": route.evidence_url,
+                "reference_field": route.reference_field, "max_references": route.max_references,
+                "modalities": ["generated_video"], "aspect_ratios": [plan.aspect_ratio],
+                "qualification_method": "Stage 0 machine checks and negative control; human review required",
+                "evidence": {"stage0_report": "stage0-report.json", "media_sha256": media["sha256"],
+                             "negative_control_sha256": report["negative_control"]["sha256"]},
+                "note": "Reviewer must confirm the precise capability and provide verified latency and pricing bindings."
+            }
+            if stage == "motion":
+                draft.update(actions=[shot.action], camera_moves=[shot.camera],
+                             max_duration_s=float(route.arguments["duration"]))
+            report["qualification_drafts"][stage] = draft
+    report["qualification_draft"] = report["qualification_drafts"].get("motion")
     report["claims"] = ("none" if offline else
                         "API execution evidence only; a successful response is not quality certification")
     write_json(out / "stage0-report.json", report)
@@ -305,19 +321,23 @@ def main(argv=None) -> int:
     s.add_argument("--offline", action="store_true", help="local rehearsal with a paid=False fake provider")
     a = ap.parse_args(argv)
     if a.cmd == "manifest":
-        doc = manifest(a.prices)
+        try:
+            doc = manifest(a.prices)
+        except (ValueError, OSError) as e:
+            print(f"BLOCKED: {e}")
+            return 2
         text = json.dumps(doc, indent=1, sort_keys=True)
         a.out.write_text(text + "\n", encoding="utf-8") if a.out else print(text)
         return 0 if doc["stage0"]["state"] == "ADMISSIBLE" else 2
     try:
         r = asyncio.run(stage0(a.out, prices_path=a.prices, offline=a.offline))
-    except PilotBlocked as e:
+    except (PilotBlocked, ValueError, OSError) as e:
         print(f"BLOCKED: {e}")
         return 2
-    print(json.dumps({k: r.get(k) for k in ("mode", "stopped", "attempts", "admitted_requests", "spend")}
+    print(json.dumps({k: r.get(k) for k in ("mode", "status", "stopped", "attempts", "admitted_requests", "spend")}
                      | {"negative_control_rejected": r["negative_control"]["rejected"],
                         "report": str(a.out / "stage0-report.json")}, indent=1, default=str))
-    return 0
+    return 2 if r["status"] == "FAILED" else 0
 
 
 if __name__ == "__main__":
