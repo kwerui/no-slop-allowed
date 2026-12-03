@@ -12,7 +12,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -26,7 +25,7 @@ SCENARIOS = {
 }
 
 
-async def run_scenario(out: Path, name: str, fx: dict | None = None) -> dict:
+async def run_scenario(out: Path, name: str, fx: dict | None = None, *, with_soundtrack=False) -> dict:
     import core.pipeline as pipeline
     from core.config import ExecutionConfig
     from core.evaluation import compare_candidates
@@ -40,9 +39,15 @@ async def run_scenario(out: Path, name: str, fx: dict | None = None) -> dict:
     from creative.prompt_engine.session import HISTORY_DIR, HapeSession
 
     root = out / name
-    shutil.rmtree(root, ignore_errors=True)
+    root.mkdir(parents=True,exist_ok=False)
     fx = fx or fixture(root / "in")
     plan, brief, routes = fx["plan"], fx["brief"], fx["routes"]
+    if with_soundtrack:
+        from creative.reference_edit import compose_audio
+        score=root/'authored-score.wav'
+        compose_audio(score)
+        plan=plan.model_copy(update={'production_audio':{
+            'path':str(score.resolve()),'sha256':digest(score),'approval':'approved'}})
     transport = FakeMediaTransport(root / "provider")
     gateway = ProviderGateway(transport, spending=SpendingPolicy(uploads_authorized=True))
     session = HapeSession.open(config=ExecutionConfig(hape_enabled=True), brief=brief, plan=plan,
@@ -139,11 +144,13 @@ def contact_sheet(videos: list[str], dest: Path, at_s: float = 1.5) -> Path:
     return dest
 
 
-async def main_async(out: Path, evidence: Path | None, tested_sha: str | None) -> dict:
-    results = {name: await run_scenario(out, name) for name in SCENARIOS}
+async def main_async(out: Path, evidence: Path | None, tested_sha: str | None, *, with_soundtrack=False) -> dict:
+    out.mkdir(parents=True,exist_ok=False)
+    results = {name: await run_scenario(out, name, with_soundtrack=with_soundtrack) for name in SCENARIOS}
     doc = {"schema": "unflat.hape-e2e/1", "tested_sha": tested_sha, "label": FAKE_LABEL,
            "claim": "integration evidence only: real local media, scripted fixture verdicts, no quality claim",
            "scenarios": results}
+    (out/'comparison.json').write_text(json.dumps(doc,indent=2)+'\n',encoding='utf-8')
     if evidence is not None:
         evidence.mkdir(parents=True, exist_ok=True)
         imp = results["improved"]
@@ -163,8 +170,9 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--evidence", type=Path)
     ap.add_argument("--tested-sha")
+    ap.add_argument("--with-soundtrack", action="store_true",help="include the locally authored flower score")
     a = ap.parse_args(argv)
-    doc = asyncio.run(main_async(a.out, a.evidence, a.tested_sha))
+    doc = asyncio.run(main_async(a.out, a.evidence, a.tested_sha,with_soundtrack=a.with_soundtrack))
     for name, r in doc["scenarios"].items():
         print(f"{name}: state={r['state']} success={r['success']} final={r['final_candidate']} "
               f"calls={r['generation_calls']} preference={(r['preference'] or {}).get('decision')}")

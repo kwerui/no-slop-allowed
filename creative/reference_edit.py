@@ -108,8 +108,10 @@ def concepts(direction):
 
 async def build(out):
     from rendering.tools import require_tool
+    from rendering.probe import ffprobe_json, summarize
+    from rendering.color import conversion_filters, input_policy
     repo = Path(__file__).resolve().parents[1]
-    out = Path(out).resolve(); out.mkdir(parents=True, exist_ok=True)
+    out = Path(out).resolve(); out.mkdir(parents=True, exist_ok=False)
     media = out / 'source'; media.mkdir(exist_ok=True)
     source = repo / 'frontend/tests/fixtures/flower.mp4'
     ffmpeg = require_tool('ffmpeg')
@@ -118,8 +120,11 @@ async def build(out):
         await process([ffmpeg, '-nostdin', '-v', 'error', '-y', '-ss', str(start), '-i', source,
             '-t', '4', '-vf', 'trim=duration=2.5,setpts=1.6*(PTS-STARTPTS),fps=24',
             '-an', '-c:v', 'libx264', '-threads', '1', '-pix_fmt', 'yuv420p', media / (name+'.mp4')], 30)
+    color=input_policy(summarize(ffprobe_json(source,timeout=5)),'video')
+    still_filters=[*conversion_filters(color),'crop=640:360:160:90',
+                   f"scale=960:540:in_color_matrix={color['input_matrix']}:in_range={color['input_range']}",'format=rgb24']
     await process([ffmpeg, '-nostdin', '-v', 'error', '-y', '-i', source,
-        '-frames:v', '1', '-vf', 'crop=640:360:160:90,scale=960:540', media / 'detail.png'], 20)
+        '-frames:v', '1', '-vf', ','.join(still_filters), media / 'detail.png'], 20)
     compose_audio(media / 'score.wav')
     brief = read_brief(repo / 'creative/fixtures/flower_promotion.md')
     refs = [reference(media/'detail.png', 'flower-detail'), reference(media/'opening-a.mp4', 'flower-opening-a'),

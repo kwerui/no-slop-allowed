@@ -338,6 +338,44 @@ def test_cli_exit_codes():
     assert cli.exit_code([_res("ACCEPTED"), _res("REJECTED_BEST_AVAILABLE")]) == 2
     assert cli.exit_code([_res("ROLLBACK_BEST_MEASURED")]) == 2
     assert cli.exit_code([_res("FAILED_NO_CANDIDATE", video=False)]) == 1
+
+
+def test_cli_reference_manifest_binds_relative_paths_and_refuses_changed_bytes(tmp_path,monkeypatch):
+    import json
+    from creative.media import digest
+    monkeypatch.delenv('SLON_CREATIVE_CONFIG',raising=False)
+    source=tmp_path/'ref.png';source.write_bytes(b'approved offline bytes')
+    manifest=tmp_path/'references.json'
+    manifest.write_text(json.dumps([{'id':'ref','path':source.name,'sha256':digest(source),
+        'approval':'approved','allowed_uses':['production'],'provenance':'offline fixture'}]))
+    refs,caps=cli.production_inputs(manifest)
+    assert refs[0]['path']==str(source) and caps['graphics-fade-in']['state']=='VERIFIED'
+    source.write_bytes(b'different bytes')
+    with pytest.raises(ValueError,match='hash differs'):
+        cli.production_inputs(manifest)
+
+
+def test_cli_structured_hape_passes_exact_core_evidence(monkeypatch,tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+    from core.execution import RunContext,bind
+    from core.deadline import Deadline
+    from creative.prompt_engine.session import HapeSession
+    calls=[]
+    async def render_fixture(**kw):
+        calls.append(kw)
+        return 'offline fixture'
+    monkeypatch.setattr('creative.production.render',render_fixture)
+    session=object()
+    monkeypatch.setattr(HapeSession,'open',lambda **kw: session if kw['run_id']=='fixture' else None)
+    setup=SimpleNamespace(config=SimpleNamespace(hape_enabled=True),
+        modules=SimpleNamespace(render=render_fixture,sources={}))
+    cli.configure_structured_hape(setup)
+    evidence=object()
+    with bind(RunContext('fixture',Deadline.after(30))):
+        assert asyncio.run(setup.modules.render(plan='plan',brief='brief',workdir=tmp_path,
+            feedback='scope',parent='parent',evidence=evidence))=='offline fixture'
+    assert calls[0]['hape'] is session and calls[0]['evidence'] is evidence and calls[0]['parent']=='parent'
     assert cli.exit_code([_res("ACCEPTED"), RuntimeError("x")]) == 1
 
 
