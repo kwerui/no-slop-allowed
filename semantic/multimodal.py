@@ -16,8 +16,8 @@ import numpy as np
 
 from core.schemas import Brief, Candidate, Plan, ToolCall
 
-VLM_ENDPOINT = "fal-ai/any-llm/vision"
-VLM_MODEL = "google/gemini-2.5-flash"
+from core.vlm_contract import (VLM_ENDPOINT, VLM_MODEL, vision_arguments, vision_output,
+                               require_transfer_preflight)
 
 
 class FalClient(Protocol):
@@ -259,14 +259,14 @@ def analyze_video(*, candidate: Candidate, plan: Plan, brief: Brief, client: Fal
             "; must keep: " + json.dumps(plan.must_keep)
         )
         started = time.perf_counter()
-        result = client.subscribe(VLM_ENDPOINT, {
-            "model": VLM_MODEL,
-            "prompt": prompt,
-            "image_urls": [client.upload_file(str(sheet)), *[client.upload_file(str(p)) for _, p in details]],
-            "sampled_frames": sampled_frames,
-        })
+        args = vision_arguments(prompt=prompt, image_urls=["PENDING_UPLOAD"] * (1 + len(details)))
+        require_transfer_preflight(getattr(client, "gw", None),
+            cost_estimate_usd=getattr(client, "cost_estimate_usd", None), image_count=1 + len(details))
+        args["image_urls"] = [client.upload_file(str(sheet)), *[client.upload_file(str(p)) for _, p in details]]
+        result = client.subscribe(VLM_ENDPOINT, args)
         latency_ms = round((time.perf_counter() - started) * 1000)
-    raw = result.get("output") or result.get("text") or result.get("response")
+    from core.providers import GatewayFalClient
+    raw = vision_output(result, allow_mapping=not isinstance(client, GatewayFalClient))
     if isinstance(raw, Mapping):
         analysis = dict(raw)
     elif isinstance(raw, str):

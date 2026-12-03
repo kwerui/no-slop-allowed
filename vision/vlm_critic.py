@@ -1,7 +1,7 @@
 """Multimodal Contact-Sheet VLM Critic for AI Slop & Physical/Cinematographic Coherence.
 
 Builds a single lightweight 2x3 timestamped contact sheet from sampled frames and queries
-``fal-ai/any-llm/vision`` (1 call per real candidate, ~$0.003, hard-capped at 20s with auto-cancel)
+the shared OpenRouter vision route (bounded request; current cost must be admitted)
 to detect semantic-physical AI artifacts that classical pixel/geometry statistics cannot see:
 - Anatomy/object morphing, extra/melted limbs, impossible object warping or interpenetration
 - Severe lighting/shadow contradictions or visual corruption across frames
@@ -28,8 +28,9 @@ import numpy as np
 
 from .fal_geometry import _upload, call_fal_bounded, remote_available
 
-VLM_ENDPOINT = os.environ.get("SLON_VLM_APP", "fal-ai/any-llm/vision")
-VLM_MODEL = os.environ.get("SLON_VLM_MODEL", "google/gemini-2.5-flash")
+from core.vlm_contract import (VLM_ENDPOINT, VLM_MODEL, vision_arguments, vision_output,
+                               require_transfer_preflight)
+from core.providers import SyncGateway
 
 VLM_SYSTEM_PROMPT = """You are a cinematography and physical-coherence inspector for commercial video production.
 You inspect a chronological multi-frame contact sheet and return ONLY valid JSON:
@@ -148,16 +149,14 @@ def run_vlm_shot_slop_critic(
     sheet_p = build_shot_grid(shot_frames, contact_sheet_path)
     t0 = time.perf_counter()
     try:
-        img_url = _upload(str(sheet_p), "vision.vlm_critic")
         ids = ", ".join(s.upper() for s, _ in shot_frames)
-        args = {
-            "model": VLM_MODEL,
-            "system_prompt": SLOP_SYSTEM_PROMPT,
-            "prompt": f"Declared style: {style or 'commercial'}. Rows: {ids}. Review every shot and return the JSON.",
-            "image_urls": [img_url],
-        }
+        args = vision_arguments(system_prompt=SLOP_SYSTEM_PROMPT,
+            prompt=f"Declared style: {style or 'commercial'}. Rows: {ids}. Review every shot and return the JSON.",
+            image_urls=["PENDING_UPLOAD"])
+        require_transfer_preflight(SyncGateway.current(), cost_estimate_usd=None, image_count=1)
+        args["image_urls"] = [_upload(str(sheet_p), "vision.vlm_critic")]
         res = call_fal_bounded(VLM_ENDPOINT, arguments=args, timeout_s=timeout_s)
-        raw_out = res.get("output", "") if isinstance(res, dict) else str(res)
+        raw_out = vision_output(res)
         dur_ms = int(round((time.perf_counter() - t0) * 1000))
         m = re.search(r"\{.*\}", raw_out, re.S)
         parsed = json.loads(m.group(0) if m else raw_out)
@@ -266,7 +265,7 @@ def run_vlm_contact_sheet_critic(
     timeout_s: float | None = None,
     **_: Any,
 ) -> VlmCritique | None:
-    """Upload contact sheet to ``fal-ai/any-llm/vision`` with bounded timeout & auto-cancel."""
+    """Evaluate contact sheet using the bounded shared vision route."""
     if not remote_available():
         return None
     if os.environ.get("SLON_VISION_VLM", "1") == "0":
@@ -275,20 +274,17 @@ def run_vlm_contact_sheet_critic(
     sheet_p = build_contact_sheet(frames_rgb, timestamps_s, contact_sheet_path)
     t0 = time.perf_counter()
     try:
-        img_url = _upload(str(sheet_p), "vision.vlm_critic")
         prompt = (
             f"Declared visual style: {style or 'commercial video'}\n"
             "Inspect the contact sheet panels in chronological order for AI physical/geometric artifacts "
             "and cinematography quality, and return the JSON report."
         )
-        args = {
-            "model": VLM_MODEL,
-            "system_prompt": VLM_SYSTEM_PROMPT,
-            "prompt": prompt,
-            "image_urls": [img_url],
-        }
+        args = vision_arguments(system_prompt=VLM_SYSTEM_PROMPT, prompt=prompt,
+                                image_urls=["PENDING_UPLOAD"])
+        require_transfer_preflight(SyncGateway.current(), cost_estimate_usd=None, image_count=1)
+        args["image_urls"] = [_upload(str(sheet_p), "vision.vlm_critic")]
         res = call_fal_bounded(VLM_ENDPOINT, arguments=args, timeout_s=timeout_s)
-        raw_out = res.get("output", "") if isinstance(res, dict) else str(res)
+        raw_out = vision_output(res)
         dur_ms = int(round((time.perf_counter() - t0) * 1000))
 
         m = re.search(r"\{.*\}", raw_out, re.S)

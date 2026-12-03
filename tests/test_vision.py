@@ -455,7 +455,7 @@ def test_vlm_contact_sheet_critic_mocked_slop_and_garbled_text(tmp_path: Path, m
     comp_ck = next(c for c in rep.checks if c.name == "composition")
     phys_ck = next(c for c in rep.checks if c.name == "physics")
     assert "garbled brand title" in comp_ck.evidence
-    assert any(tc.tool == "fal-ai/any-llm/vision" for tc in rep.tool_calls)
+    assert any(tc.tool == "openrouter/router/vision" for tc in rep.tool_calls)
     assert phys_ck.score < 0.75
 
 

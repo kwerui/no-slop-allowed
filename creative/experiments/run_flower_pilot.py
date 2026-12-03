@@ -82,7 +82,7 @@ def dry_run(path=DEFAULT_SPEC):
         'inline_reference_transfers_requiring_approval':6,'external_upload_api_requests':0,
         'destinations_requiring_approval':sorted({r['endpoint'] for r in requests}),
         'authorized_spend_usd':0,'verified_total_cost_bound_usd':None,'live_blockers':[*spec['live_blockers'],
-            'Whole-run evaluator/transfer topology and price bounds unresolved; default VLM endpoint deprecated'],
+            'Whole-run evaluator/transfer topology, migrated VLM live qualification and price bounds unresolved'],
         'stopping_conditions':spec['stop_conditions'],'mandatory_evaluation':spec['mandatory_evaluation']}
 
 
