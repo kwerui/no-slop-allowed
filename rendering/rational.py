@@ -58,6 +58,11 @@ def seconds_to_ticks(seconds, fps: Fraction) -> int:
     return round_half_up(to_fraction(seconds) * fps)
 
 
+def frame_span(start, end, fps: Fraction) -> int:
+    """Allocate a span by rounding its cumulative boundaries."""
+    return seconds_to_ticks(end,fps)-seconds_to_ticks(start,fps)
+
+
 def ticks_to_seconds(ticks: int, fps: Fraction) -> Fraction:
     return Fraction(ticks) / fps
 

@@ -1,8 +1,4 @@
-"""Source-bound adjoining-shot checks through existing Core analyzer/CheckResult contracts.
-
-No provider lifecycle, pricing or new evaluation schema. Paid comparison remains
-unavailable until A publishes a verified evaluator exposure contract.
-"""
+"""Source-bound adjoining-shot checks through the existing Core evaluator."""
 from pathlib import Path
 from core.schemas import CheckResult
 from core.evaluation import Question
@@ -11,10 +7,14 @@ from .media import digest,offload,process,write_json,fingerprint
 MODES={'same_identity','continuous_action','intentional_discontinuity'}
 
 
+def boundary_intents(planning):
+    specs=planning.get('selected_concept',{}).get('shots',[])
+    return {s['shot_id']:s['continuity_from_previous'] for s in specs if s.get('continuity_from_previous')}
+
+
 def required_boundaries(plan):
-    specs=plan.creative_planning.get('selected_concept',{}).get('shots',[])
-    modes={s['shot_id']:(s.get('continuity_from_previous') or {}).get('mode') for s in specs}
-    return sum(modes.get(s.shot_id) in {'same_identity','continuous_action'} for s in plan.shots[1:])
+    intents=boundary_intents(plan.creative_planning)
+    return sum(intents.get(s.shot_id,{}).get('mode') in {'same_identity','continuous_action'} for s in plan.shots[1:])
 
 
 def contact_sheet(frames,destination):
@@ -39,11 +39,18 @@ def validate_intent(value):
         raise ValueError('Required continuity needs an explicit visible expectation')
 
 
-async def assess(*,plan,assets,shots,root,deadline,analyzers=None,gateway=None,paid_admission=None):
-    from rendering.tools import require_tool
+async def assess(*,plan,assets,shots,root,deadline,analyzers=None,gateway=None,paid_admission=None,delivery_fps=None):
+    from rendering.tools import require_tool,media_arg
+    from rendering.rational import frame_span,parse_fps,seconds_to_ticks,to_fraction
+    from rendering.render import video_source_filters
     from fractions import Fraction
-    specs=plan.creative_planning.get('selected_concept',{}).get('shots',[])
-    intent_by_id={s['shot_id']:s.get('continuity_from_previous') for s in specs}
+    intent_by_id=boundary_intents(plan.creative_planning)
+    fps=parse_fps(delivery_fps or getattr(plan,'production_output',{}).get('fps','24/1'))
+    durations={};cursor=Fraction(0)
+    for shot in shots:
+        start=cursor
+        cursor+=to_fraction(shot['duration_s'])
+        durations[shot['shot_id']]=frame_span(start,cursor,fps)
     indexed={a.asset_id:a for a in assets};checks=[]
     stage=deadline.child(20,name='creative.continuity')
     for left,right in zip(shots,shots[1:]):
@@ -56,33 +63,43 @@ async def assess(*,plan,assets,shots,root,deadline,analyzers=None,gateway=None,p
             checks.append(CheckResult(**common,state='NOT_APPLICABLE',reason='Explicit intentional montage/discontinuity; no match-cut requirement',method='declared_intent'));continue
         if intent is None:
             checks.append(CheckResult(**common,state='NOT_VERIFIED',reason='No explicit boundary continuity requirement; no continuity success inferred',method='declared_intent'));continue
-        observed={'mode':mode,'expectation':intent['expectation'],'source_hashes':{},'frames':[]}
+        observed={'mode':mode,'expectation':intent['expectation'],'source_hashes':{},'frames':[],
+                  'media_clock':str(fps),'sampling_basis':'pre-composite delivery frame clock'}
         from core.evaluation import plan_hash
         observed.update(plan_hash=plan_hash(plan),reference_hashes={r.reference_id:r.sha256 for r in plan.references},
             confidence_basis='analyzer_self_report_uncalibrated')
         try:
             frames=[]
+            transition=right.get('transition_in','cut')
+            overlap=seconds_to_ticks(transition['duration_s'],fps) if isinstance(transition,dict) and transition.get('type')=='dissolve' else 0
+            observed['transition_overlap_ticks']=overlap
             for spec,side in ((left,'left'),(right,'right')):
                 asset=indexed.get(spec.get('asset_id'))
                 if asset is None:raise ValueError('Boundary visual source unavailable')
                 sha=await offload(digest,deadline=stage,operation='continuity.source.hash',path=asset.uri)
                 if sha!=asset.sha256:raise ValueError('Boundary source hash changed')
                 observed['source_hashes'][spec['shot_id']]=sha
-                fps=float(Fraction(getattr(plan,'production_output',{}).get('fps','24/1')))
-                start=spec.get('source_in_s',0)
-                end=start+spec['duration_s']-1/fps
-                times=[max(start,end-.2),max(start,end)] if side=='left' else [start,min(end,start+.2)]
-                for index,t in enumerate(times):
-                    destination=Path(root)/(fingerprint([cid,sha,side,index,t])+'.png')
+                duration=durations[spec['shot_id']]
+                if duration<1:raise ValueError('Boundary shot has no delivery frame')
+                start=seconds_to_ticks(spec.get('source_in_s',0),fps) if asset.actual_media_type=='video' else 0
+                step=max(1,seconds_to_ticks(.2,fps))
+                offsets=([duration-1,duration+overlap-1] if overlap else [max(0,duration-1-step),duration-1]
+                    ) if side=='left' else [0,min(duration-1,overlap-1 if overlap else step)]
+                for index,offset in enumerate(offsets):
+                    source_tick=start+offset
+                    destination=Path(root)/(fingerprint([cid,sha,side,index,start,offset,str(fps)])+'.png')
                     if asset.actual_media_type=='image':
                         frame=Path(asset.uri)  # intentional photography; no synthetic motion
                     else:
-                        await process([require_tool('ffmpeg'),'-nostdin','-v','error','-y','-ss',str(t),'-i',asset.uri,
-                            '-frames:v','1','-vf','scale=320:-2',str(destination)],stage.admit('continuity.frame',min_s=.1,cap_s=5))
+                        filters=[*video_source_filters(start,fps),f"select='eq(n,{offset})'",'scale=320:-2']
+                        await process([require_tool('ffmpeg'),'-nostdin','-v','error','-y','-i',media_arg(Path(asset.uri)),
+                            '-frames:v','1','-vf',','.join(filters),media_arg(destination)],
+                            stage.admit('continuity.frame',min_s=.1,cap_s=5),deadline=stage)
                         frame=destination
                     frame_sha=await offload(digest,deadline=stage,operation='continuity.frame.hash',path=frame)
                     frames.append((len(frames),frame))
-                    observed['frames'].append({'side':side,'requested_source_time_s':t,'sha256':frame_sha})
+                    observed['frames'].append({'side':side,'source_tick':source_tick,
+                                               'requested_source_time_s':float(source_tick/fps),'sha256':frame_sha})
                 if await offload(digest,deadline=stage,operation='continuity.source.recheck',path=asset.uri)!=sha:
                     raise ValueError('Boundary source changed during sampling')
             inspector=getattr(analyzers,'inspect_image',None)

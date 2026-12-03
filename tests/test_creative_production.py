@@ -93,6 +93,17 @@ def test_complete_action_range_consumes_published_core_003_007_contract(setup):
     assert start>0  # a naive first-three-seconds trim would omit the measured synthetic action
 
 
+def test_complete_action_must_fit_the_actual_delivery_frames(setup):
+    shot=setup.make().shots[0].model_copy(update={'duration_s':.21})
+    report=EvaluationReport(kind='clip',subject_uri='MOCK',checks=[
+        CheckResult(check_id='action:s1',family='action',state='PASS',mandatory=True,
+                    observed={'action_range_s':[.02,.20]})],
+        usable_intervals=[UsableInterval(start_s=0,end_s=1,action_state='PASS',action_evidence='offline interval')])
+    assert select_interval(shot,1,report,fps=12)==0
+    with pytest.raises(ValueError,match='No continuous usable interval'):
+        select_interval(shot,1,report,fps=12,delivery_ticks=2)
+
+
 def test_w1_repair_child_preserves_lineage_and_invalidates_old_measurements(setup):
     s=setup; p=s.make(); parent=run(s.execute(p))
     parent=parent.model_copy(update={'cost_usd':1.25,'degraded':['prior:diagnostic'],
@@ -116,6 +127,50 @@ def test_cr_001_stage_feedback_does_not_leak_other_target_instructions():
         RepairTarget(shot_ids=['s1'],stage='motion',instructions=''),
         RepairTarget(shot_ids=['s2'],stage='keyframe',instructions='Replace the entire background')])
     assert stage_feedback(feedback,'s1','motion').instructions==''
+
+
+def test_cr_026_full_cut_flag_cannot_expand_an_overlay_target(setup):
+    s=setup;p=s.make();parent=run(s.execute(p))
+    feedback=NextAction(route_to='creative',instructions='Fix one caption',
+        repair_targets=[RepairTarget(shot_ids=['s1'],stage='overlay',full_cut=True)])
+    with pytest.raises(ValueError,match='full_cut flag'):
+        revision_scope(p,feedback,parent)
+
+
+def test_overlay_repair_retains_accepted_source_in_when_new_evidence_prefers_another_trim(setup):
+    s=setup;p=s.make()
+    async def late_action(**kw):
+        report=await fake_evaluator(**kw)
+        return report.model_copy(update={'checks':[c.model_copy(update={'observed':{'action_range_s':[2,3.75]}})
+            if c.family in {'action','camera'} else c for c in report.checks]})
+    late_action.version='MOCK_LATE_ACTION'
+    parent=run(s.execute(p,evaluate_asset=late_action))
+    prior=parent.params['storyboard_snapshot']['shots'][0]['source_in_s']
+    assert prior>0
+    async def earlier_action(**kw):
+        report=await fake_evaluator(**kw)
+        center=prior+p.shots[0].duration_s/2
+        return report.model_copy(update={'checks':[c.model_copy(update={'observed':{'action_range_s':[center-.05,center+.05]}})
+            if c.family in {'action','camera'} else c for c in report.checks]})
+    earlier_action.version='MOCK_EARLIER_ACTION'
+    calls=len(s.transport.calls)
+    feedback=NextAction(route_to='creative',instructions='Correct one caption',
+        repair_targets=[RepairTarget(shot_ids=['s1'],stage='overlay')])
+    child=run(s.execute(p,parent=parent,feedback=feedback,evaluate_asset=earlier_action))
+    assert child.params['storyboard_snapshot']['shots'][0]['source_in_s']==prior
+    assert child.assets[1].sha256==parent.assets[1].sha256
+    assert len(s.transport.calls)==calls
+
+
+def test_overlay_repair_cannot_reclassify_a_continuity_boundary(setup):
+    from creative.production import verify_preservation
+    from core.schemas import thaw
+    s=setup;p=s.make();parent=run(s.execute(p))
+    planning=thaw(p.creative_planning)
+    planning['selected_concept']['shots'][1]['continuity_from_previous']={'mode':'intentional_discontinuity'}
+    changed=p.model_copy(update={'creative_planning':planning})
+    with pytest.raises(ValueError,match='boundary continuity requirements'):
+        verify_preservation(changed,parent,{'s1':{'overlay'}})
 
 
 def test_ag_007_diagnostic_planning_fallback_cannot_masquerade_as_finished_ad(setup):

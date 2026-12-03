@@ -123,6 +123,41 @@ def test_cr_023_intentional_montage_and_missing_analyzer_are_not_false_success(b
     assert missing[0]['state']=='NOT_VERIFIED' and missing[0]['reason']
 
 
+def test_continuity_samples_the_quantized_outgoing_frame_from_local_video(boundary):
+    from rendering.tools import run,require_tool
+    frames=boundary.tmp_path/'frames';frames.mkdir()
+    for index,color in enumerate(['red','red','red','blue','blue','blue']):
+        Image.new('RGB',(96,64),color).save(frames/f'{index:02d}.png')
+    video=boundary.tmp_path/'clock.mp4'
+    assert run([require_tool('ffmpeg'),'-nostdin','-v','error','-y','-framerate','12','-i',str(frames/'%02d.png'),
+        '-c:v','libx264','-pix_fmt','yuv420p',str(video)],timeout=10).returncode==0
+    left=boundary.asset(video,'left').model_copy(update={'stage':'motion','actual_media_type':'video'})
+    right=boundary.asset(boundary.right,'right')
+    shots=[{'shot_id':'s1','asset_id':'left','duration_s':.21,'source_in_s':.06},
+           {'shot_id':'s2','asset_id':'right','duration_s':.18}]
+    def inspect(path,questions,**_):
+        with Image.open(path) as sheet:
+            r,_,b=sheet.getpixel((480,114))
+        return {questions[0].question_id:Judgement(state='PASS' if b>r else 'FAIL',evidence=('offline pixel fixture',))}
+    result=asyncio.run(assess(plan=boundary.plan('same_identity'),assets=[left,right],shots=shots,
+        root=boundary.tmp_path,deadline=Deadline.after(20),analyzers=Analyzers(inspect_image=inspect),delivery_fps='12/1'))[0]
+    assert result['state']=='PASS'
+    assert [row['source_tick'] for row in result['observed']['frames']]==[1,3,0,1]
+    from rendering import render_storyboard
+    rendered=render_storyboard(storyboard={'output':{'width':96,'height':64,'fps':'12/1'},'shots':shots},
+        assets={'assets':[{'asset_id':a.asset_id,'kind':a.actual_media_type,'uri':a.uri} for a in (left,right)]},
+        assets_base_dir=boundary.tmp_path,out_dir=boundary.tmp_path/'render')
+    last=boundary.tmp_path/'outgoing.png'
+    assert run([require_tool('ffmpeg'),'-nostdin','-v','error','-i',str(rendered.video_path),
+        '-vf',"select='eq(n,2)'",'-frames:v','1',str(last)],timeout=10).returncode==0
+    with Image.open(last) as image:
+        r,g,b=image.getpixel((48,32))
+    assert b>r and rendered.frames==5 and rendered.qc['technical_pass']
+    (boundary.tmp_path/'continuity-proof.json').write_text(json.dumps({
+        'sha256':rendered.sha256,'frames':rendered.frames,'outgoing_rgb':[r,g,b],
+        'sample_source_ticks':[row['source_tick'] for row in result['observed']['frames']]},indent=2),encoding='utf-8')
+
+
 def test_cr_023_tampered_contact_cannot_keep_a_pass(boundary):
     def corrupt(path,questions,**kw):
         Path(path).write_bytes(b'changed')

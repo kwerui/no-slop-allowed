@@ -31,6 +31,7 @@ class MediaInfo:
     color_primaries: str | None = None
     color_transfer: str | None = None
     color_range: str | None = None
+    noncanonical_display_geometry: bool = False
     audio_codec: str | None = None
     sample_rate: int | None = None
     channels: int | None = None
@@ -96,6 +97,12 @@ def summarize(data: dict) -> MediaInfo:
         v = video[0]
         info.has_video = True
         info.width, info.height = v.get("width"), v.get("height")
+        sar=v.get('sample_aspect_ratio')
+        info.noncanonical_display_geometry=(
+            sar not in (None,'N/A','0:1','1:1')
+            or str((v.get('tags') or {}).get('rotate','0')) not in ('0','0.0')
+            or any(side.get('side_data_type')=='Display Matrix' for side in v.get('side_data_list',[]))
+        )
         info.video_codec, info.pix_fmt = v.get("codec_name"), v.get("pix_fmt")
         for key in ('color_space','color_primaries','color_transfer','color_range'):
             setattr(info,key,v.get(key))
