@@ -5,7 +5,8 @@
 | Branch | `damir/unflat-hape-integration` |
 | Base | Agent B recovery checkpoint `414c0e448fca3a76d2db776378ec4f2a23f2c768` |
 | HAPE merged at | `309202e` |
-| Exact tested SHA and counts | recorded in `checkpoints.json` (the `scope: "H4-H6 integration"` entry) |
+| Also merged | ChatGPT checkpoint `9f3b368` (OpenRouter VLM migration, claim context, media deadlines, pilot exposure; merge `5de5f2c`) |
+| Exact tested SHA and counts | recorded in `checkpoints.json` (latest entry) |
 | Test logs | `logs/<sha>_pytest.txt`, `logs/<sha>_node.txt` |
 | Supersedes | `AGENT_A_LEDGER.md` (pre-integration; kept for history) |
 
@@ -22,6 +23,22 @@
 - `tests/test_hape_e2e.py`: H5/H6 through `core.pipeline.run_brief`.
 - `tests/test_hape_benchmark_fixture.py`: H6 benchmark.
 - Shared fixtures: `creative/experiments/hape_offline.py`.
+
+## Status summary
+
+| Status | Count | IDs |
+|---|---|---|
+| VERIFIED (offline) | 28 | 001–016, 018–026, 028–030 |
+| PARTIAL | 2 | **017**: no deliberate-replicate path in production. **027**: no research/caption injection test. |
+| BLOCKED (external) | 0 offline criteria | The real-model, price and authorization requirements outside the offline criteria are listed under "Remaining external blockers". |
+
+**Key confirmations at the tested SHA**
+- **HAPE disabled:** production is byte-identical to recovery, with the same sent arguments, media hashes and cache key (`test_hape_026_disabled_hape_leaves_the_recovery_path_byte_identical`).
+- **Adaptive repair preserves unaffected assets:**
+  - Overlay repair keeps every media hash and makes zero calls (021).
+  - Motion repair reuses the exact parent keyframe and leaves other shots byte-identical (022).
+  - Keyframe repair makes exactly two generation calls: the target shot's keyframe and its dependent motion (023). That test asserts the call list, not the bytes of other shots; byte preservation of other shots is asserted in 021 and 022.
+  - Through Core, only motion is regenerated (029).
 
 | ID | Owner | Status | Acceptance evidence (tests) | Limitation / residual |
 |---|---|---|---|---|
@@ -41,7 +58,7 @@
 | HAPE-014 | A+B | VERIFIED (offline) | `test_hape_014_incomparable_child_is_rejected_and_parent_retained`, `test_hape_014_stage_selection_requires_improvement_only_where_measured`, `test_hape_029_…[regressed]` (Core `ROLLBACK_BEST_MEASURED`, parent final, no correctness pair) | Verdicts are fixture states. |
 | HAPE-015 | A+B | VERIFIED (offline) | `test_hape_exposure_counts_revisions_repairs_and_blocks_unknown_price`, `test_unpriced_judge_route_makes_no_call_and_stays_unknown`, `test_hape_015_hape_exposure_joins_the_admitted_workload_before_generation` (unknown HAPE price, USD cap and request cap block with zero calls on a paid gateway), `test_hape_repair_budget_limit_stops_repeated_patches` | LLM route prices are unverified, so every live HAPE expansion/judge route is blocked by design. |
 | HAPE-016 | B | VERIFIED (offline) | `test_hape_016_upload_authorization_and_gateway_only` (denied transfer → zero calls), `test_hape_016_prompt_engine_has_no_network_side_channel` (no network imports in `creative/prompt_engine`). All fakes are `paid=False`. | none |
-| HAPE-017 | A+B | VERIFIED (offline) | `test_hape_017_cache_identity_includes_compiler_profile_and_stays_stable` (identical re-run makes zero calls; a profile change regenerates only that stage). Ambiguous-result no-reroll is the existing gateway contract: `test_ambiguous_regeneration_does_not_reroll`, `test_ambiguous_polling_failure_is_unknown_and_stays_open`. | Deliberate replicates are tracked by `replicate_id` in benchmark records only. |
+| HAPE-017 | A+B | PARTIAL | `test_hape_017_cache_identity_includes_compiler_profile_and_stays_stable` (identical re-run makes zero calls; a profile change regenerates only that stage). Ambiguous-result no-reroll is the existing gateway contract: `test_ambiguous_regeneration_does_not_reroll`, `test_ambiguous_polling_failure_is_unknown_and_stays_open`. | **Open:** "deliberate replicate tracked" is not met in production. Replicates exist only as `replicate_id` in benchmark records; production has no deliberate-replicate submission path. Adding one is new production behaviour and is deferred to P1 benchmark authorization. |
 | HAPE-018 | A+B | VERIFIED (offline) | `test_hape_018_029_generated_media_binds_prompt_compiled_request_and_evidence` (prompt version → compiled fingerprint → sent arguments → media sha → report sha → intent), plus `test_hape_012_…[stale]` | none |
 | HAPE-019 | A | VERIFIED (offline) | See "Preference axes" below. `test_decided_comparable_pair_exports_and_ties_do_not`, `test_incomparable_evidence_never_names_a_winner`, `test_no_claimed_human_review_without_reviewers_and_no_fake_seed`, `test_core_winner_without_strict_dominance_is_not_a_training_pair`, `test_artistic_improvement_between_equally_correct_candidates_is_not_flattened_to_a_tie[model_prediction, human_review]`, `test_correctness_outranks_artistic_and_marketing_needs_audience_evidence` | No human review or audience data exists; the marketing axis has no producer. |
 | HAPE-020 | B | VERIFIED (offline, P0 fixture) | `test_dry_run_enumerates_arms_blocks_unknown_prices_and_instantiates_nothing`, `test_hape_020_fixture_benchmark_is_reproducible_labelled_and_makes_no_quality_claim`; evidence in `evidence/benchmark.json` | Arms A/D/E were executed with fake media. B (native expander) and C (one-pass LLM) are `BLOCKED_OFFLINE`. **No quality comparison is possible**; P1 needs authorization. |
@@ -51,7 +68,7 @@
 | HAPE-024 | A+B | VERIFIED (offline) | `test_hape_024_real_clip_complete_action_survives_the_trim` (real H.264 static→moving clip, Core optical-flow localization, `select_interval`; sampled time alone is refused) | Uses recovery CORE-003/007 as merged at `414c0e4`. |
 | HAPE-025 | A | VERIFIED (offline) | `test_hape_025_unexpected_text_without_overlays_is_admitted_bounded_and_repairable` (TXT-005 `ocr_sample_plan`/`unexpected_text_checks`; an unsampled shot stays NOT_VERIFIED; repair wording never copies OCR text) | No OCR model was run. |
 | HAPE-026 | B | VERIFIED (offline) | `test_hape_026_disabled_hape_leaves_the_recovery_path_byte_identical` (sent arguments, media and cache key are identical to recovery), `test_disabled_hape_and_non_generative_shots_do_nothing` (`HapeDisabled`) | none |
-| HAPE-027 | A+B | VERIFIED (offline) | `test_injected_instruction_in_judge_output_cannot_change_state_or_policy`, `test_injected_text_in_brief_is_just_an_atom`, `test_hape_027_injected_evaluator_text_cannot_steer_prompt_endpoint_or_budget` | HAPE has no research or caption input channel, so those paths are not applicable. The evaluator rationale/instructions channel is covered. |
+| HAPE-027 | A+B | PARTIAL | `test_injected_instruction_in_judge_output_cannot_change_state_or_policy`, `test_injected_text_in_brief_is_just_an_atom`, `test_hape_027_injected_evaluator_text_cannot_steer_prompt_endpoint_or_budget` | **Open:** the brief and evaluator channels are verified. Research and caption text reach HAPE only through the canonical plan (the same text the recovery path sends), and no test injects into planner research or captions. |
 | HAPE-028 | B | VERIFIED (offline) | `test_hape_028_deterministic_cards_never_reach_hape` (card shots produce no HAPE version and no generation call); the existing render duration/aspect checks run unchanged in the integrated tests | none |
 | HAPE-029 | A+B | VERIFIED (offline) | `test_hape_029_core_pipeline_runs_plan_hape_render_evidence_scoped_child_and_selection[improved, regressed]`; CLI `python -m creative.experiments.hape_offline_e2e`; evidence in `evidence/HAPE_E2E.json` and `HAPE_E2E_PARENT_CHILD_S1.png` | Core `success` stays False: there is no visual or semantic measurement, so Core cannot accept. That is the correct fixture state, not a claim. |
 | HAPE-030 | B | VERIFIED | `test_vendored_extracts_are_verbatim_licensed_and_locked`, `UPSTREAM_LOCK.json`, `vendor/NOTICE.md`, `THIRD_PARTY_NOTICES.md` | Upstreams without a confirmed license (SCMAPR, Prompt-Relay, Prompt-A-Video) are independent implementations only. |
@@ -79,4 +96,5 @@
 3. **Benchmark P1.** Arms B and C and any quality comparison need paid inference, which requires separate authorization.
 4. **Human review / audience data.** There are no reviewers, so artistic `human_review` and marketing preferences cannot be produced.
 5. **H7/H8.** Gated; they need real-model qualification and separate authorization.
-6. **Agent B overlap.** Backend, compositor and Frontend changes after `414c0e4` were not merged here. Re-merge on this integration branch when B publishes.
+6. **Agent B overlap.** This branch contains B's `414c0e4` and ChatGPT's `9f3b368`, and nothing later. Re-merge when B publishes.
+7. **Live production admission.** Three deliberate fail-closed gates are owned by Agent B / Core (`docs/recovery/PILOT_LAUNCH.md` §4): the unpriced evaluator topology in `validate_paid_routes`, unpriced production analyzers, and the route qualification that Stage 0 must produce. HAPE adds no gate of its own beyond `_hape_admit`.
