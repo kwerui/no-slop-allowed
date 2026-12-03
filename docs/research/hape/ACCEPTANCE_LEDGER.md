@@ -6,6 +6,7 @@
 | Base | Agent B recovery checkpoint `414c0e448fca3a76d2db776378ec4f2a23f2c768` |
 | HAPE merged at | `309202e` |
 | Also merged | ChatGPT checkpoint `9f3b368` (OpenRouter VLM migration, claim context, media deadlines, pilot exposure; merge `5de5f2c`) |
+| Then merged | Agent B `065cfb3` (connected Studio, editor transactions, native compositor; merge `0690b3c`) and `a69b2db` (production admission, deliberate replicates; merge `de8fb1a`) |
 | Exact tested SHA and counts | recorded in `checkpoints.json` (latest entry) |
 | Test logs | `logs/<sha>_pytest.txt`, `logs/<sha>_node.txt` |
 | Supersedes | `AGENT_A_LEDGER.md` (pre-integration; kept for history) |
@@ -28,8 +29,8 @@
 
 | Status | Count | IDs |
 |---|---|---|
-| VERIFIED (offline) | 28 | 001–016, 018–026, 028–030 |
-| PARTIAL | 2 | **017**: no deliberate-replicate path in production. **027**: no research/caption injection test. |
+| VERIFIED (offline) | 30 | 001–030 (017 by Agent B `4be712c`; 027 research/caption channels by Agent A, merged at `de8fb1a`) |
+| PARTIAL | 0 | none |
 | BLOCKED (external) | 0 offline criteria | The real-model, price and authorization requirements outside the offline criteria are listed under "Remaining external blockers". |
 
 **Key confirmations at the tested SHA**
@@ -68,7 +69,7 @@
 | HAPE-024 | A+B | VERIFIED (offline) | `test_hape_024_real_clip_complete_action_survives_the_trim` (real H.264 static→moving clip, Core optical-flow localization, `select_interval`; sampled time alone is refused) | Uses recovery CORE-003/007 as merged at `414c0e4`. |
 | HAPE-025 | A | VERIFIED (offline) | `test_hape_025_unexpected_text_without_overlays_is_admitted_bounded_and_repairable` (TXT-005 `ocr_sample_plan`/`unexpected_text_checks`; an unsampled shot stays NOT_VERIFIED; repair wording never copies OCR text) | No OCR model was run. |
 | HAPE-026 | B | VERIFIED (offline) | `test_hape_026_disabled_hape_leaves_the_recovery_path_byte_identical` (sent arguments, media and cache key are identical to recovery), `test_disabled_hape_and_non_generative_shots_do_nothing` (`HapeDisabled`) | none |
-| HAPE-027 | A+B | PARTIAL | `test_injected_instruction_in_judge_output_cannot_change_state_or_policy`, `test_injected_text_in_brief_is_just_an_atom`, `test_hape_027_injected_evaluator_text_cannot_steer_prompt_endpoint_or_budget` | **Open:** the brief and evaluator channels are verified. Research and caption text reach HAPE only through the canonical plan (the same text the recovery path sends), and no test injects into planner research or captions. |
+| HAPE-027 | A+B | VERIFIED (offline) | `test_injected_instruction_in_judge_output_cannot_change_state_or_policy`, `test_injected_text_in_brief_is_just_an_atom`, `test_hape_027_injected_evaluator_text_cannot_steer_prompt_endpoint_or_budget`; research and caption channels: `tests/test_hape_027_research_caption.py` (hostile text in an approved research source and a mandatory caption is shown to reach the plan; through HAPE-enabled `render` the endpoints, admitted per-call prices, the approved reference bytes, profile/template/mode and exact copy equal the clean run; the caption is rendered verbatim by the deterministic text layer and never enters a generation prompt) | Deterministic structured mode only. With an LLM expansion route, the hostile plan text is also LLM input; its output is constrained by HAPE-006 validation, but no real model was exercised. |
 | HAPE-028 | B | VERIFIED (offline) | `test_hape_028_deterministic_cards_never_reach_hape` (card shots produce no HAPE version and no generation call); the existing render duration/aspect checks run unchanged in the integrated tests | none |
 | HAPE-029 | A+B | VERIFIED (offline) | `test_hape_029_core_pipeline_runs_plan_hape_render_evidence_scoped_child_and_selection[improved, regressed]`; CLI `python -m creative.experiments.hape_offline_e2e`; evidence in `evidence/HAPE_E2E.json` and `HAPE_E2E_PARENT_CHILD_S1.png` | Core `success` stays False: there is no visual or semantic measurement, so Core cannot accept. That is the correct fixture state, not a claim. |
 | HAPE-030 | B | VERIFIED | `test_vendored_extracts_are_verbatim_licensed_and_locked`, `UPSTREAM_LOCK.json`, `vendor/NOTICE.md`, `THIRD_PARTY_NOTICES.md` | Upstreams without a confirmed license (SCMAPR, Prompt-Relay, Prompt-A-Video) are independent implementations only. |

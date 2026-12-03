@@ -55,6 +55,38 @@
     ],
     "blocked_offline_criteria": 0
    }
+  },
+  {
+   "sha": "b0ce722",
+   "tested_on": "2026-12-03",
+   "scope": "B 065cfb3 + a69b2db merged; native compositor registration, shared editor validation, FE-033 semantic_repair job, HAPE-027 research/caption, CR-003/CR-014 tests",
+   "python": {
+    "passed": 1053,
+    "skipped": 5,
+    "failed": 1
+   },
+   "node": {
+    "passed": 16,
+    "skipped": 1,
+    "failed": 0,
+    "skip_reason": "BE-042/043 loopback test needs the PYTHON env var"
+   },
+   "failures": [
+    {
+     "test": "tests/test_w1_contracts.py::test_restart_with_journal_never_duplicates_unknown_or_succeeded_paid_work",
+     "cause": "introduced by Agent B 4be712c (durable pending record fsync, ~125-160 ms here, consumed the test's 50 ms allowance; the never-sent request was recorded unknown). Fails identically on B's a69b2db and 3ffefd8; passes on e2140e8.",
+     "resolution": "fixed after this checkpoint: Gateway records skipped_no_time when no allowance remains after the pending record; test allowance covers the durable write"
+    }
+   ],
+   "logs": [
+    "logs/b0ce722_pytest.txt",
+    "logs/b0ce722_node.txt"
+   ],
+   "acceptance": {
+    "verified_offline": 30,
+    "partial": [],
+    "blocked_offline_criteria": 0
+   }
   }
  ]
 }
