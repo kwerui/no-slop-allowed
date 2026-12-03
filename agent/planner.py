@@ -203,6 +203,29 @@ def plan_sync(*, brief: Brief, seed: int | None=None, tracer_step=None, offline=
     return result
 
 
+def _planning_request_cost(*,endpoint,arguments):
+    """Price only the configured model and bounded UTF-8 input/output envelope."""
+    from core.admission import admit_creative_config, verify_admitted
+    from creative.config import read_configuration
+    admitted=admit_creative_config(os.environ.get('SLON_CREATIVE_CONFIG'))
+    if not admitted['path']:return None
+    config,_=read_configuration()
+    verify_admitted(admitted['path'],admitted['sha256'])
+    price=admitted['prices'].get('planning')
+    raw=config.get('pricing',{})
+    entry=raw.get('planning',{}) if isinstance(raw,dict) else {}
+    if (not price or price['endpoint']!=endpoint or price['unit']!='request_upper_bound'
+        or entry.get('basis')!='conservative_request_upper_bound' or entry.get('model')!=arguments['model']
+        or type(entry.get('max_output_tokens')) is not int
+        or entry['max_output_tokens']<arguments['max_tokens']):
+        return None
+    cap=entry.get('max_input_bytes')
+    size=len(arguments['system_prompt'].encode('utf-8'))+len(arguments['prompt'].encode('utf-8'))
+    if type(cap) is not int or not 0<size<=cap<=512*1024:
+        raise ValueError('Planning input exceeds its approved price envelope')
+    return price['usd']
+
+
 async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
                offline=False, gateway=None, deadline=None, provider_authorized=None,
                planning_endpoint='openrouter/router', planning_model=None,
@@ -236,8 +259,14 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
         arguments = {'model': planning_model, 'system_prompt': system,
                      'prompt': json.dumps(payload, ensure_ascii=False), 'max_tokens': 9000,
                      'enable_web_search': False}
+        cost=None
+        if gateway.paid:
+            from creative.media import offload
+            cost=await offload(_planning_request_cost,deadline=deadline,operation='creative.planning.admission',
+                               endpoint=planning_endpoint,arguments=arguments)
         result = await gateway.call(planning_endpoint, arguments,
             operation=operation, endpoint_class='llm', requested_model=planning_model,
+            cost_estimate_usd=cost,
             deadline=deadline, timeout_s=120, logical_id=default_logical_id(
                 current().run_id if current() else None,operation,planning_endpoint,arguments))
         if not result.ok:

@@ -81,7 +81,7 @@ async def _arm(arm: str, root: Path, rep: str, fx: dict) -> list[dict]:
                                                      plan=fx["plan"], run_id=f"bench-{arm}-{rep}")
     cand = await render(plan=fx["plan"], brief=fx["brief"], workdir=root / "work", deadline=Deadline.after(300),
                         gateway=gateway, routes=fx["routes"], provider_authorized=True, allow_reference_upload=True,
-                        evaluate_asset=FixtureEvaluator(), local_result_roots=(root,), hape=hape)
+                        evaluate_asset=FixtureEvaluator(), local_result_roots=(root,), hape=hape,replicate_id=rep)
     return _records(arm, rep, cand, transport, gateway, fx)
 
 

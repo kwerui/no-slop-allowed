@@ -26,7 +26,7 @@ def no_real_transport(monkeypatch):
 
 def prices(tmp_path, **override):
     entry = {"basis": qp.PRICE_BASIS, "evidence": "TEST FIXTURE, not a real price", "checked_on": "2026-12-03"}
-    data = {"schema": "unflat.pilot-prices/1", "routes": {r: {**entry, "usd": 0.05} for r in ROUTES}}
+    data = {"schema": "unflat.pilot-prices/1", "routes": {r: {**entry, "usd": 0 if r=='upload' else 0.05} for r in ROUTES}}
     data["routes"].update(override)
     p = tmp_path / "prices.json"
     p.write_text(json.dumps(data), encoding="utf-8")
@@ -50,9 +50,14 @@ def test_complete_prices_and_authorization_admit_stage0_but_never_stage1(tmp_pat
     assert s0["state"] == "ADMISSIBLE" and s0["blockers"] == []
     gen = {i["route"]: i["requests"] for i in s0["exposure"]["items"] if i["kind"] == "generation"}
     assert gen == {ROUTES[0]: 1, ROUTES[1]: 1}
-    assert s0["exposure"]["usd_bound"] == pytest.approx(0.05 * s0["exposure"]["requests_bound"])
+    assert s0["exposure"]["usd_bound"] == pytest.approx(0.05 * (s0["exposure"]["requests_bound"]-46))
     assert s1["state"] == "BLOCKED" and any("validate_paid_routes" in b for b in s1["blockers"])
     assert any("SLON_CREATIVE_CONFIG" in b for b in s1["blockers"])
+
+
+def test_paid_storage_cannot_be_admitted_without_gateway_money_accounting(tmp_path):
+    source=prices(tmp_path,upload={'usd':.01,'basis':qp.PRICE_BASIS,'evidence':'OFFLINE TEST','checked_on':'2026-12-03'})
+    assert any("Positive upload pricing" in reason for reason in qp.manifest(source,env=AUTH)['stage0']['blockers'])
 
 
 @pytest.mark.parametrize("env, match", [({}, "blocked before any provider object"),

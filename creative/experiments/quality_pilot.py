@@ -88,23 +88,23 @@ def _authorization(env) -> list[str]:
     return missing
 
 
-def manifest(prices_path=None, *, spec_path=DEFAULT_SPEC, env=None) -> dict:
+def manifest(prices_path=None, *, spec_path=DEFAULT_SPEC, env=None, _prices=None) -> dict:
     from core.admission import exposure_bound
     env = os.environ if env is None else env
     spec, _ = load_spec(spec_path)
-    prices = load_prices(prices_path)
+    prices = load_prices(prices_path) if _prices is None else _prices
     s0 = exposure_bound(_items(spec, keyframes=1, motions=1, negative_controls=1), prices=prices)
     # Stage 1 smoke: arms A (expert raw prompts, HAPE off) and B (HAPE structured), 2 shots, 1 replicate each.
     s1 = exposure_bound(_items(spec, keyframes=4, motions=4, negative_controls=0), prices=prices)
     auth = _authorization(env)
     s0_block = [*("unverified price: " + r for r in s0["unknown_price_routes"]), *auth]
+    if prices.get(UPLOAD,{}).get('usd',0)>0:
+        s0_block.append('Positive upload pricing requires monetary accounting in the shared Gateway')
     s1_block = [*("unverified price: " + r for r in s1["unknown_price_routes"]), *auth,
                 "Stage 0 not reviewed: route qualification records must be approved and admitted via "
                 "SLON_CREATIVE_CONFIG (creative.route_selection.qualified)",
-                "production evaluator topology is unpriced in creative.route_selection.validate_paid_routes "
-                "('asset-evaluator:unbounded-topology'; owner: Agent B)",
-                "production analyzers (core.analyzers.default) carry no admitted VLM/OCR price; paid evaluation "
-                "refuses before transfer (owner: Core/Agent B)"]
+                "Stage 1 requires separate full production admission through validate_paid_routes; "
+                "this manifest only prices the narrower pilot subgraph."]
     return {"schema": "unflat.quality-pilot-manifest/1", "spec": str(Path(spec_path).name),
             "brief_sha256": spec["brief_sha256"], "routes": _endpoints(spec),
             "stage0": {"scope": "1 keyframe + 1 Kling clip for s2, plus 1 negative-control keyframe evaluation",
@@ -190,11 +190,10 @@ def _states(report) -> dict:
 async def stage0(out, *, prices_path=None, offline=False, spec_path=DEFAULT_SPEC, env=None, transport=None) -> dict:
     from core.admission import admit_live
     from core.config import ExecutionConfig
-    from core.evaluation import Analyzers, evaluate_keyframe
+    from core.evaluation import evaluate_keyframe
     from core.execution import RunContext, bind
     from core.fetch import DEFAULT_ALLOWED_HOSTS
-    from core.analyzers import GatewayVLM
-    from core.providers import ProviderGateway, SyncGateway
+    from core.providers import ProviderGateway
     from creative.evaluation_adapter import asset_evaluator
     from creative.media import offload, write_json
     from creative.production import ModelRoute, _generate
@@ -203,7 +202,8 @@ async def stage0(out, *, prices_path=None, offline=False, spec_path=DEFAULT_SPEC
     if out.exists() and any(out.iterdir()):
         raise ValueError("use a new output directory; existing evidence is preserved")
     spec, refs = load_spec(spec_path)
-    man = manifest(prices_path, spec_path=spec_path, env=env)
+    price_snapshot=load_prices(prices_path)
+    man = manifest(spec_path=spec_path, env=env, _prices=price_snapshot)
     ep = man["routes"]
     if offline:
         prices = {k: {"usd": 0.0} for k in ep.values()}
@@ -217,11 +217,13 @@ async def stage0(out, *, prices_path=None, offline=False, spec_path=DEFAULT_SPEC
     else:
         if man["stage0"]["blockers"]:
             raise PilotBlocked("Stage 0 blocked before any provider object exists: " + "; ".join(man["stage0"]["blockers"]))
-        prices = load_prices(prices_path)
+        prices = price_snapshot
         cfg = ExecutionConfig.resolve(env=dict(env), budget_s=1800)
         admission = admit_live(man["stage0"]["exposure"], cfg)
         if not admission["admitted"]:
             raise PilotBlocked("Core live admission refused Stage 0: " + "; ".join(admission["reasons"]))
+        if cfg.max_call_usd is not None and any(p['usd']>cfg.max_call_usd for p in prices.values()):
+            raise PilotBlocked('Core live admission refused Stage 0: per-call price exceeds the configured cap')
         if transport is None:
             from core.providers import FalTransport
             transport = FalTransport()
@@ -240,9 +242,8 @@ async def stage0(out, *, prices_path=None, offline=False, spec_path=DEFAULT_SPEC
               "transport": getattr(transport, "label", type(transport).__name__), "paid_transport": transport.paid}
     with bind(RunContext(run_id="quality-pilot-stage0", deadline=deadline, gateway=gateway,
                          loop=asyncio.get_running_loop())):
-        vlm = GatewayVLM(SyncGateway.current(), cost_estimate_usd=usd(ep["vlm"]), ocr_cost_estimate_usd=usd(ep["ocr"]))
-        analyzers = Analyzers(ocr=vlm.ocr, inspect_image=vlm.inspect_image, inspect_frames=vlm.inspect_frames,
-                              identity=vlm.identity)
+        from creative.evaluation_adapter import admitted_analyzers
+        analyzers=admitted_analyzers(gateway,{'evaluation_prices':{ep['vlm']:usd(ep['vlm']),ep['ocr']:usd(ep['ocr'])}})
         measured = {}                    # every evaluated asset is kept, including failures (no ex-post selection)
         base_evaluate = asset_evaluator(analyzers)
 

@@ -5,9 +5,11 @@ worst-case prices must be supplied separately; this module creates neither.
 Core admission and the existing Gateway remain authoritative for money/lifecycle.
 """
 import math
+import hashlib
+import json
 from pathlib import Path
 from .config import read_configuration
-from .media import fingerprint,read_json,digest
+from .media import fingerprint
 
 
 def catalog():
@@ -25,10 +27,13 @@ def catalog():
         if not isinstance(entry,dict) or entry.get('approval')!='approved' or not entry.get('provenance'):
             raise ValueError('Route qualification lacks approval/provenance')
         path=Path(entry['path']);path=path if path.is_absolute() else base/path
-        if not entry.get('sha256') or digest(path)!=entry['sha256']:
+        try:
+            with path.open('rb') as stream:raw=stream.read(128*1024+1)
+        except OSError as exc:
+            raise ValueError('Route qualification bytes changed or unavailable') from exc
+        if len(raw)>128*1024 or hashlib.sha256(raw).hexdigest()!=entry.get('sha256'):
             raise ValueError('Route qualification bytes changed or unavailable')
-        record=read_json(path,max_bytes=128*1024)
-        if digest(path)!=entry['sha256']:raise ValueError('Route qualification bytes changed while reading')
+        record=json.loads(raw)
         if not isinstance(record,dict):raise ValueError('Route qualification must be an object')
         result.append((record,entry['sha256']))
     return config,result
@@ -52,7 +57,8 @@ def compatible(record,route,shot,plan,stage,remaining_s):
         # Action support is a source-bound qualification, never inferred from API prompt fields.
         specs=plan.creative_planning.get('selected_concept',{}).get('shots',[])
         spec=next((s for s in specs if s['shot_id']==shot.shot_id),{})
-        if not set(spec.get('subject_actions',[]))<=set(record.get('actions',[])):return False
+        actions=spec.get('subject_actions') or ([shot.action] if shot.action else [])
+        if not set(actions)<=set(record.get('actions',[])):return False
         if type(record.get('max_duration_s')) not in (int,float) or not math.isfinite(record['max_duration_s']):return False
         if not shot.duration_s<=float(route.arguments.get('duration',0))<=record['max_duration_s']:return False
     latency=record.get('max_latency_s')
@@ -110,7 +116,10 @@ def select(plan,deadline):
 
 
 def validate_paid_routes(plan,routes,generated,deadline):
-    from core.admission import exposure_bound
+    from core.admission import exposure_bound, evaluator_fingerprint
+    from core.analyzers import VLM_ENDPOINT, OCR_ENDPOINT
+    from core.clip_checks import IDENTITY_MAX_SAMPLES
+    from .experiments.pilot_exposure import asset_items
     configuration,records=catalog();items=[];bindings=[]
     for shot in generated:
         for stage in (['keyframe','motion'] if shot.modality=='generated_video' else ['keyframe']):
@@ -126,8 +135,36 @@ def validate_paid_routes(plan,routes,generated,deadline):
             if route.cost_estimate_usd!=bound['price']['usd']:raise ValueError('Route estimate differs from approved upper bound')
             bindings.append({'shot_id':shot.shot_id,**bound})
             items.append({'kind':'generation','route':route.endpoint,'count':1,'usd_each':bound['price']['usd']})
-    # Core has not published a per-asset analyzer request topology/maximum. Do not substitute a guessed score cost.
-    if generated:items.append({'kind':'evaluation','route':'asset-evaluator:unbounded-topology','count':len(bindings)})
+    # Count cold evaluations, including a renewed anchor check before motion
+    # and a check on the final source before choosing its usable interval.
+    keyframes=[len(s.reference_ids) for s in generated for _ in range(2 if s.modality=='generated_video' else 1)]
+    motions=[len(s.reference_ids) for s in plan.shots
+             for _ in range(2 if s.modality=='generated_video' else 1)
+             if s.modality in {'generated_video','source_video'}]
+    checks=asset_items(keyframes=keyframes,motions=motions,identity_samples=IDENTITY_MAX_SAMPLES,
+                       frame_samples=6,vlm_endpoint=VLM_ENDPOINT,ocr_endpoint=OCR_ENDPOINT)
+    from .continuity import required_boundaries
+    boundaries=required_boundaries(plan)
+    if boundaries:
+        checks.extend([{'kind':'upload','route':'upload','count':boundaries},
+                       {'kind':'evaluation','route':VLM_ENDPOINT,'count':boundaries}])
+    fingerprint_=evaluator_fingerprint()['fingerprint']
+    costs={}; price_sources={}
+    raw=configuration.get('pricing',{})
+    prices=configuration['_route_admission']['prices']
+    for item in checks:
+        endpoint=item['route']
+        price=prices.get(endpoint); entry=raw.get(endpoint,{})
+        if (price and price['endpoint']==endpoint and price['unit']=='request_upper_bound'
+            and entry.get('basis')=='conservative_request_upper_bound'
+            and entry.get('evaluator_fingerprint')==fingerprint_):
+            if endpoint=='upload' and price['usd']!=0:
+                raise ValueError('Positive upload pricing requires monetary accounting in the shared Gateway')
+            costs[endpoint]=price['usd'];price_sources[endpoint]=price['source']
+            item['usd_each']=price['usd']
+        items.append(item)
     exposure=exposure_bound(items)
     if exposure['usd_bound'] is None:raise ValueError('NOT_VERIFIED: unknown complete production exposure: '+','.join(exposure['unknown_price_routes']))
-    return {'bindings':bindings,'exposure':exposure}
+    return {'bindings':bindings,'exposure':exposure,'evaluator_fingerprint':fingerprint_,
+            'evaluation_prices':costs,'evaluation_price_sources':price_sources,'request_items':items,
+            'config_sha256':configuration['_route_admission']['sha256']}
