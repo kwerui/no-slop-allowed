@@ -1,6 +1,7 @@
 """Bounded local inspection and transfer. Recovered digest/metadata ideas from 116f031.
 
-No provider lifecycle lives here. Subprocesses are killed on timeout/cancellation;
+No provider lifecycle lives here. Subprocesses use Core's bounded process-tree cleanup; cancelled sync workers
+remain tracked until they exit.
 downloads never run an unbounded blocking urlretrieve in the event loop.
 """
 from __future__ import annotations
@@ -24,20 +25,31 @@ def fingerprint(value):
 async def offload(fn, *, deadline, operation, max_s=None, pass_deadline=False, **kwargs):
     """Use W1's tracked, capped workers; cancellation is not reported as worker termination."""
     from core.modules import call
-    allowance = deadline.admit(operation, min_s=.05, cap_s=max_s)
+    from core.execution import current_deadline
+    active = current_deadline()
+    cap = max_s
+    if active is not None:
+        active_left = active.admit(operation, min_s=.05, cap_s=max_s)
+        cap = active_left
+    allowance = deadline.admit(operation, min_s=.05, cap_s=cap)
+    # A timeout of the await alone does not bound a sync worker. Give the
+    # worker the same child deadline, including when the caller supplied a
+    # narrower deadline than the ambient execution context.
+    child = deadline.child(allowance, name=operation)
     def work(*, deadline):
         deadline.admit(operation, min_s=.01)
+        arguments = dict(kwargs)
         if pass_deadline:
-            kwargs['deadline'] = deadline
-        return fn(**kwargs)
-    return await asyncio.wait_for(call(work, deadline=deadline), allowance)
+            arguments['deadline'] = deadline
+        return fn(**arguments)
+    return await asyncio.wait_for(call(work, deadline=child), child.admit(operation, min_s=.01))
 
 
-async def process(argv, timeout_s):
+async def process(argv, timeout_s, *, deadline=None):
     from core import procs
     from core.deadline import Deadline
     from core.execution import current_deadline
-    deadline = current_deadline() or Deadline.after(timeout_s)
+    deadline = deadline or current_deadline() or Deadline.after(timeout_s)
     result = await offload(procs.run_bounded, deadline=deadline, operation='creative.media.process',
         max_s=timeout_s, args=list(map(str, argv)), timeout_s=timeout_s, pass_deadline=True)
     if not result.ok or not result.reaped:
@@ -45,14 +57,23 @@ async def process(argv, timeout_s):
     return result.stdout
 
 
-async def inspect_media(path, kind, *, deadline, max_s=30):
+def _inspect_inputs(path):
     from rendering.tools import require_tool
-    allowance = lambda: deadline.admit('media.inspect', min_s=.1, cap_s=max_s)
-    path = Path(path)
     if not path.is_file() or not 0 < path.stat().st_size <= 256 * 1024 * 1024:
         raise ValueError('Missing/empty/oversized media')
-    info = json.loads(await process([require_tool('ffprobe'), '-v', 'error', '-show_streams',
-                                    '-show_format', '-of', 'json', path], allowance()))
+    return require_tool('ffprobe'), require_tool('ffmpeg')
+
+
+async def inspect_media(path, kind, *, deadline, max_s=30):
+    from core.execution import current_deadline
+    active = current_deadline()
+    cap = active.admit('media.inspect', min_s=.1, cap_s=max_s) if active is not None else max_s
+    deadline = deadline.child(deadline.admit('media.inspect', min_s=.1, cap_s=cap), name='media.inspect')
+    allowance = lambda: deadline.admit('media.inspect', min_s=.1)
+    path = Path(path)
+    probe, decoder = await offload(_inspect_inputs, deadline=deadline, operation='media.inspect.inputs', path=path)
+    info = json.loads(await process([probe, '-v', 'error', '-show_streams',
+                                    '-show_format', '-of', 'json', path], allowance(), deadline=deadline))
     streams = info.get('streams', [])
     visual = next((s for s in streams if s.get('codec_type') == 'video'), None)
     if kind in ('image', 'video') and (not visual or min(visual.get('width', 0), visual.get('height', 0)) < 16):
@@ -74,8 +95,8 @@ async def inspect_media(path, kind, *, deadline, max_s=30):
     if kind == 'audio' and not any(s.get('codec_type') == 'audio' for s in streams):
         raise ValueError('Missing audio stream')
     # Probe metadata alone does not establish decodability. Decode the entire bounded clip.
-    await process([require_tool('ffmpeg'), '-nostdin', '-v', 'error', '-xerror', '-i', path,
-                   '-map', '0:a:0' if kind == 'audio' else '0:v:0', '-f', 'null', '-'], allowance())
+    await process([decoder, '-nostdin', '-v', 'error', '-xerror', '-i', path,
+                   '-map', '0:a:0' if kind == 'audio' else '0:v:0', '-f', 'null', '-'], allowance(), deadline=deadline)
     return {'sha256': await offload(digest, deadline=deadline, operation='media.hash', path=path), 'duration_s': duration or None,
             'width': visual.get('width') if visual else None,
             'height': visual.get('height') if visual else None,
@@ -152,6 +173,13 @@ def read_json(path,*,max_bytes=2*1024*1024):
     return json.loads(data.decode('utf-8'))
 
 
+def _copy_allowed_local(uri, destination, *, allowed_local_roots, deadline):
+    source = Path(uri).resolve()
+    if not any(source.is_relative_to(Path(root).resolve()) for root in allowed_local_roots):
+        raise ValueError('Unapproved local provider result')
+    return copy_local(source, destination, deadline=deadline)
+
+
 async def materialize(uri, destination, *, deadline, allowed_hosts=(), allowed_local_roots=()):
     destination = Path(destination)
     if str(uri).startswith('https://'):
@@ -168,9 +196,6 @@ async def materialize(uri, destination, *, deadline, allowed_hosts=(), allowed_l
         # provider-returned filename merely because the file exists on this machine.
         if '://' in str(uri) or str(uri).startswith(('data:', 'file:')):
             raise ValueError('Provider results require approved HTTPS or explicit local fixtures')
-        source = Path(uri).resolve()
-        if not any(source.is_relative_to(Path(root).resolve()) for root in allowed_local_roots):
-            raise ValueError('Unapproved local provider result')
-        await offload(copy_local, deadline=deadline, operation='media.copy', source=source,
-            destination=destination, pass_deadline=True)
+        await offload(_copy_allowed_local, deadline=deadline, operation='media.copy', uri=uri,
+            destination=destination, allowed_local_roots=tuple(allowed_local_roots), pass_deadline=True)
     return destination
