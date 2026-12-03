@@ -154,7 +154,9 @@ def test_restart_with_journal_never_duplicates_unknown_or_succeeded_paid_work(tm
     j = tmp_path / "journal.jsonl"
     t = Paid(hang=True)
     gw = ProviderGateway(t, spending=SpendingPolicy(**AUTH), journal=j)
-    r = go(gw.call("fal-ai/x", {"p": 1}, operation="op", timeout_s=0.05, cost_estimate_usd=0.5, logical_id="L1"))
+    # the allowance must cover the durable pending record written before submission (fsync); the transport
+    # still hangs for 30 s, so the submitted request times out with an unknown outcome
+    r = go(gw.call("fal-ai/x", {"p": 1}, operation="op", timeout_s=1.0, cost_estimate_usd=0.5, logical_id="L1"))
     assert r.status == "unknown" and t.submits == 1
     # process restarts: a fresh gateway with the same journal reconciles instead of resubmitting
     t2 = Paid()

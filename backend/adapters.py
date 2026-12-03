@@ -91,6 +91,11 @@ def core_outcome(result, trace, params=None):
             'estimated_cost_usd': cost}
 
 
+def paid_journal_path(context):
+    """The job's durable Gateway journal: the same file for every attempt of this job."""
+    return context.store.root / 'jobs' / context.job_id / 'core' / '.provider-journal.jsonl'
+
+
 def core_generation(*, context):
     """Use current Core through the one shared entry point (core.entry): the same configuration, gateway,
     modules and policy as the CLI. Progress describes actual calls, never estimated percentages."""
@@ -117,7 +122,9 @@ def core_generation(*, context):
         raise APIError('generation_unavailable', 'Core could not load a required production module', 409) from None
     if modules.sources.get('creative.render', '').startswith('stub.'):
         raise APIError('generation_unavailable', 'Core did not load a real Creative implementation', 409)
-    journal = context.workdir / 'core' / '.provider-journal.jsonl' if cfg.paid_authorized else None
+    # CR-022: ONE durable journal per job, shared by every attempt, so a retried or resumed attempt restores the
+    # earlier attempts' submissions and reconciles them instead of resubmitting (attempt dirs stay separate).
+    journal = paid_journal_path(context) if cfg.paid_authorized else None
     try:
         setup = prepare(cfg, modules=modules, journal=journal, require_live_planner=True)
     except PlannerUnconfigured as error:

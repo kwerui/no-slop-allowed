@@ -684,6 +684,11 @@ class ProviderGateway:
                     'cost_at_risk_usd':at_risk,'error':'submission in progress'})
                 self._journal(pending)
                 self._logical[pending.logical_id]=pending
+                if left() == 0.0:
+                    # the durable record used the whole allowance: submit() is never entered, so this request
+                    # was provably not sent; a definite outcome, not an unreconcilable unknown (CORE-025)
+                    return finish(state="skipped_no_time",
+                                  error="no allowance left to submit after the durable pending record; not sent"), None
             try:
                 rid = await asyncio.wait_for(self.transport.submit(base["endpoint"], arguments), left())
             except asyncio.TimeoutError:

@@ -62,6 +62,12 @@ def require_transfer_preflight(sync_gateway, *, cost_estimate_usd, image_count):
         raise ValueError("Unsupported vision endpoint override; use the migrated route")
     if type(image_count) is not int or not 1 <= image_count <= MAX_IMAGES:
         raise ValueError("Invalid vision image count")
+    require_priced_transfer(sync_gateway, cost_estimate_usd=cost_estimate_usd, image_count=image_count)
+
+
+def require_priced_transfer(sync_gateway, *, cost_estimate_usd, image_count):
+    """Endpoint-independent part of the early refusal: authorization, verified price, caps and request
+    allowance are checked BEFORE any upload, so a request that would be refused never transfers media."""
     gateway = getattr(getattr(sync_gateway, "ctx", None), "gateway", None)
     if gateway is None:
         return
@@ -78,7 +84,7 @@ def require_transfer_preflight(sync_gateway, *, cost_estimate_usd, image_count):
             raise RuntimeError("Evaluation failed: verified request cost bound unavailable")
         cost = policy.unknown_cost_usd
     if type(cost) not in (int, float) or not math.isfinite(cost) or cost < 0:
-        raise ValueError("Invalid vision request cost bound")
+        raise ValueError("Invalid request cost bound")
     if policy.max_call_usd is not None and cost > policy.max_call_usd:
         raise RuntimeError("Evaluation failed: per-call budget insufficient")
     if policy.max_total_usd is not None and gateway.spent_usd() + cost > policy.max_total_usd + 1e-9:

@@ -50,6 +50,9 @@ def _fal_ocr(png: Path) -> str:
         cost = None
     client = require_gateway_fal_client(operation="textcheck.ocr", endpoint_class="ocr", timeout_s=60,
                                         cost_estimate_usd=cost)
+    from core.vlm_contract import require_priced_transfer
+    # final-cut OCR: refuse an unpriced/over-cap request before the frame is uploaded (no wasted transfer)
+    require_priced_transfer(client.gw, cost_estimate_usd=cost, image_count=1)
     url = client.upload_file(str(png))
     res = client.subscribe(FAL_OCR, arguments={"image_url": url})
     return str(res.get("results", "")) if isinstance(res, dict) else str(res)
