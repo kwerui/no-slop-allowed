@@ -75,6 +75,8 @@ def regions(shot,clip,w,h,fps):
     if not values:return []
     asset=clip['asset']
     if asset is None:raise CompileError('Subject regions require an actual source asset')
+    if asset.get('noncanonical_display_geometry'):
+        raise CompileError('Protected region requires normalized square-pixel display geometry')
     sw,sh=clip['source_size'];scale=min(w/sw,h/sh) if clip['fit']=='contain' else max(w/sw,h/sh)
     ox=(w-sw*scale)/2;oy=(h-sh*scale)/2;result=[]
     for value in values:

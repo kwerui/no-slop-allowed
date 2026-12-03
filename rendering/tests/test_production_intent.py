@@ -102,6 +102,43 @@ def test_actual_b3_edit_has_exact_frames_dissolve_graphic_and_exact_type(tmp_pat
     (tmp_path/'b3-proof.json').write_text(json.dumps(proof,indent=2),encoding='utf-8')
 
 
+def test_contain_padding_matches_authored_rgb_in_decoded_output(tmp_path):
+    from rendering.tools import run,require_tool
+    source=tmp_path/'square.png'
+    Image.new('RGB',(64,64),'#D02450').save(source)
+    board={'output':{'width':160,'height':90,'fps':'12/1','background':'#F0CE26'},'shots':[
+        {'shot_id':'image','asset_id':'square','duration_s':.5,'fit':'contain'}]}
+    artifact=render_storyboard(storyboard=board,assets={'assets':[
+        {'asset_id':'square','kind':'image','uri':str(source)}]},assets_base_dir=tmp_path,out_dir=tmp_path/'out')
+    frame=tmp_path/'decoded.png'
+    assert run([require_tool('ffmpeg'),'-nostdin','-v','error','-i',str(artifact.video_path),'-frames:v','1',str(frame)],timeout=10).returncode==0
+    with Image.open(frame) as image:
+        padding=image.getpixel((8,45));subject=image.getpixel((80,45))
+    assert artifact.frames==6 and artifact.qc['technical_pass']
+    assert all(abs(a-b)<=5 for a,b in zip(padding,(240,206,38))),padding
+    assert all(abs(a-b)<=5 for a,b in zip(subject,(208,36,80))),subject
+
+
+def test_rotated_source_cannot_pass_coded_pixel_protection_as_display_geometry(tmp_path):
+    from rendering.tools import run,require_tool
+    from rendering.probe import ffprobe_json
+    ffmpeg=require_tool('ffmpeg')
+    plain=tmp_path/'plain.mp4';rotated=tmp_path/'rotated.mp4'
+    assert run([ffmpeg,'-nostdin','-v','error','-y','-f','lavfi','-i','color=red:s=128x64:r=12:d=1',
+                '-c:v','libx264',str(plain)],timeout=10).returncode==0
+    assert run([ffmpeg,'-nostdin','-v','error','-y','-display_rotation:v:0','90','-i',str(plain),'-c','copy',
+                str(rotated)],timeout=10).returncode==0
+    measured=ffprobe_json(rotated)['streams'][0]
+    assert any(side.get('rotation') in (-90,90) for side in measured['side_data_list'])
+    region={'source_sha256':digest(rotated),'source_size':[128,64],'kind':'logo','method':'authored fixture',
+            'evidence_ref':'coded pixels','coverage':'whole_interval','source_range_s':[0,1],'box_xywh':[8,8,16,16]}
+    with pytest.raises(CompileError,match='display geometry'):
+        render_storyboard(storyboard={'output':{'width':160,'height':90,'fps':'12/1'},'shots':[
+            {'shot_id':'rotated','asset_id':'source','duration_s':1,'protected_regions':[region]}]},
+            assets={'assets':[{'asset_id':'source','kind':'video','uri':str(rotated)}]},
+            assets_base_dir=tmp_path,out_dir=tmp_path/'out')
+
+
 def test_actual_source_bound_product_cannot_be_obscured_by_type(tmp_path):
     source,region=authored_product(tmp_path)
     with pytest.raises(CompileError,match='obstruct'):

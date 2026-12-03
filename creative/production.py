@@ -81,6 +81,11 @@ def revision_scope(plan, feedback, parent):
                 raise ValueError('Unsupported creative repair stage')
             if target.stage=='full_cut' and not target.full_cut:
                 raise ValueError('Full-cut regeneration requires an explicit full_cut target')
+            # Existing Core requests use an all-cut flag for replacing/remixing
+            # the one global soundtrack. That path cannot regenerate visuals.
+            global_audio=target.stage=='audio' and (not target.shot_ids or set(target.shot_ids)==ids)
+            if target.full_cut and target.stage!='full_cut' and not global_audio:
+                raise ValueError('The full_cut flag requires a full_cut target or a global audio-only operation')
             if target.stage=='full_cut' and not (target.instructions or feedback.instructions).strip():
                 raise ValueError('Full-cut regeneration requires an explicit reason')
             targets = ids if target.full_cut else set(target.shot_ids)
@@ -119,6 +124,9 @@ def verify_preservation(plan, parent, scope,*,allow_full_cut=False):
     protected_refs=lambda refs:[{k:v for k,v in r.items() if k!='uri'} for r in refs]
     if protected_refs(previous.get('references',[]))!=protected_refs(plan.model_dump(mode='json').get('references',[])):
         raise ValueError('Repair cannot replace protected reference identities/hashes')
+    from .continuity import boundary_intents
+    if boundary_intents(previous.get('creative_planning',{}))!=boundary_intents(plan.creative_planning):
+        raise ValueError('Repair cannot change the existing boundary continuity requirements')
     old = {s['shot_id']: s for s in previous['shots']}
     current = {s.shot_id: s.model_dump(mode='json') for s in plan.shots}
     if set(old) != set(current):
@@ -156,13 +164,15 @@ def stage_feedback(feedback, sid, stage):
     return feedback.model_copy(update={'instructions':own})
 
 
-def select_interval(shot, duration_s, report, *, fps=24):
+def select_interval(shot, duration_s, report, *, fps=24, required_start=None, delivery_ticks=None):
     """Use A2 intervals; cropping additionally needs localized complete-action evidence.
 
     A global action PASS alone does not prove that an arbitrary crop retains it.
     observed.action_range_s is explicit complete-action evidence. time_s alone
     may only name sampled frames and cannot authorize a temporal crop.
     """
+    length=shot.duration_s if delivery_ticks is None else delivery_ticks/fps
+    if length<=0:raise ValueError('Shot is shorter than one delivery frame')
     required = ({'action','camera'} if shot.motion_requirement=='subject_and_camera' else
                 {'camera'} if shot.motion_requirement=='camera' else {'action'})
     ranges, seen = [], set()
@@ -182,21 +192,28 @@ def select_interval(shot, duration_s, report, *, fps=24):
             continue
         start, end = interval.start_s, interval.end_s
         action = (min(r[0] for r in ranges),max(r[1] for r in ranges)) if ranges else None
-        if action is None and start == 0 and abs(duration_s-shot.duration_s) < 1e-6:
+        if action is None and start == 0 and abs(duration_s-length) < 1e-6:
             action = (0,duration_s)  # no temporal crop at all
         numbers = [start,end,*(action or [])]
         if any(isinstance(x,bool) or not isinstance(x,(int,float)) or not math.isfinite(x) for x in numbers):
             continue
-        if not 0 <= start < end <= duration_s + 1e-6 or end-start + 1e-6 < shot.duration_s:
+        if not 0 <= start < end <= duration_s + 1e-6 or end-start + 1e-6 < length:
             continue
         if not action or not start <= action[0] <= action[1] <= end:
             continue
-        low,high = max(start,action[1]-shot.duration_s),min(action[0],end-shot.duration_s)
+        low,high = max(start,action[1]-length),min(action[0],end-length)
         first,last = math.ceil(low*fps-1e-8),math.floor(high*fps+1e-8)
+        if required_start is not None:
+            tick=round(required_start*fps)
+            if abs(tick/fps-required_start)>1e-8 or not first<=tick<=last:
+                continue
+            first=last=tick
         if first <= last:
             aligned=first/fps
             windows.append((-len(interval.defects),interval.confidence or 0,-aligned,aligned))
     if not windows:
+        if required_start is not None:
+            raise ValueError('Accepted source trim is no longer verified; explicit edit scope required')
         raise ValueError('No continuous usable interval preserves required action; targeted regeneration or localized evaluation needed')
     return max(windows)[-1]
 
@@ -690,6 +707,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     old_attempts = {a.attempt_id for a in gateway.attempts} if gateway else set()
     initial_spend = gateway.spent_usd() if gateway else 0.0
     previous = {(a.shot_id, a.stage): a for a in parent.assets} if parent else {}
+    parent_board=parent.params.get('storyboard_snapshot',{}) if parent else {}
+    parent_shots={s['shot_id']:s for s in parent_board.get('shots',[])}
     assets, board_shots, shot_reports = [], [], []
     cache_path = root / 'production.json'
     cache = await offload(_read_cache,deadline=deadline,operation='creative.cache.read',path=cache_path)
@@ -699,6 +718,13 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     output = getattr(plan, 'production_output', {**image_dimensions(plan.aspect_ratio),'fps':'24/1'})
     output=dict(output)
     if design.get('background'):output.setdefault('background',design['background'])
+    from rendering.rational import frame_span,parse_fps,to_fraction
+    delivery_fps=parse_fps(output['fps'])
+    delivery_ticks={};cursor=Fraction(0)
+    for shot in plan.shots:
+        end=cursor+to_fraction(shot.duration_s)
+        delivery_ticks[shot.shot_id]=frame_span(cursor,end,delivery_fps)
+        cursor=end
     cache_lock=asyncio.Lock()
     async def produce_shot(shot):
         own_assets,own_reports=[],[]
@@ -829,11 +855,19 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         if kind == 'video':
             report = await evaluate(final, shot, plan, evaluate_asset, deadline)
             own_reports.append(report.model_dump(mode='json'))
-            spec['source_in_s'] = select_interval(shot, meta['duration_s'], report, fps=float(Fraction(output['fps']))) if shot.motion_requirement != 'none' else 0
+            required_start=None
+            if parent is not None and not {'edit','keyframe','motion'} & stages:
+                old=parent_shots.get(shot.shot_id)
+                if old is None or old.get('asset_id')!=final.asset_id or 'source_in_s' not in old:
+                    raise ValueError('Accepted source trim is unavailable; explicit edit scope required')
+                required_start=old['source_in_s']
+            spec['source_in_s'] = (select_interval(shot, meta['duration_s'], report,
+                fps=float(delivery_fps),required_start=required_start,delivery_ticks=delivery_ticks[shot.shot_id])
+                if shot.motion_requirement!='none' else (required_start or 0))
             spec['transition_handle_evidence']={'source_sha256':final.sha256,'evidence_ref':report.report_id,
                 'usable_ranges_s':[[v.start_s,v.end_s] for v in report.usable_intervals
                     if v.action_state=='PASS' and v.action_evidence]}
-            if spec['source_in_s'] + shot.duration_s > meta['duration_s'] + 1e-6:
+            if spec['source_in_s'] + float(delivery_ticks[shot.shot_id]/delivery_fps) > meta['duration_s'] + 1e-6:
                 raise ValueError('Source clip too short; freezing is prohibited')
         spec['asset_id'] = final.asset_id
         return own_assets,spec,own_reports
@@ -854,7 +888,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         assets.extend(own_assets);board_shots.append(spec);shot_reports.extend(own_reports)
     from .continuity import assess as assess_continuity
     continuity_checks=await assess_continuity(plan=plan,assets=assets,shots=board_shots,root=root,
-        deadline=deadline,analyzers=analyzers,gateway=gateway,paid_admission=admission)
+        deadline=deadline,analyzers=analyzers,gateway=gateway,paid_admission=admission,delivery_fps=output['fps'])
     if any(c['mandatory'] and c['state']!='PASS' for c in continuity_checks):
         raise ValueError('Required boundary continuity failed or NOT_VERIFIED; inspect continuity.json; no final candidate')
     # Audio is an explicit approved local source. It is preserved on every visual repair.

@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: BLOCKED=4, DEFERRED=2, PARTIAL=40, VERIFIED=64.
+Status totals: BLOCKED=4, DEFERRED=2, PARTIAL=38, VERIFIED=66.
 
 ## Checkpoints
 
@@ -317,6 +317,15 @@ Tested source SHA: `4be712cb62f50910536f37da4b3489c856295e56`. Result: **PARTIAL
 - Stage 0 offline CLI used 28 fake attempts. It rejected the negative control and refused the clip on camera:s2. Evidence includes the measured asset hashes and check states.
 - Unpriced dry manifest: Stage 0 71 requests, Stage 1 smoke 256 requests, USD bound unknown for both.
 
+### Scoped preservation, exact continuity and protected source geometry
+
+Tested source SHA: `8ec12735b99518defe416e196055edcdc26312ec`. Result: **PARTIAL**.
+- Starting production SHA a69b2db511b52b991c96e3d82774bafe2c59e007. Agent A published dependencies unchanged.
+- Combined production, renderer, native compositor and HAPE suite at c6ce8cbbbfa300f6d5962e2f28f8d192e61d9e7e: 233 passed and 2 failed in 222.26 s. Both failures were the existing global audio repair commands caught by the new full-cut guard.
+- Final targeted repair suite: 9 passed, zero failed or skipped, 104 deselected in 37.87 s. Explicit global audio replacement/remix retain the coded video. Full combined suite was not repeated after this guard-only fix.
+- Decoded continuity proof: five frames, outgoing RGB [0,14,255], source ticks [1,3,0,1]. The render passed technical QC. See PRESERVATION_CHECKPOINT.json.
+- Current owner dependencies and integration prerequisites are listed in PRESERVATION_HANDOFF.md. No model qualification or public native export was assumed.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -347,10 +356,10 @@ Tested source SHA: `4be712cb62f50910536f37da4b3489c856295e56`. Result: **PARTIAL
 | CR-020 | VERIFIED | `creative/production.py:618` | Supports independent shots and per-shot keyframe/evaluation/motion dependencies; cross-shot generated-input binding is explicitly unavailable. Offline concurrency tests do not prove live provider performance or quality. |
 | CR-021 | VERIFIED | `creative/media.py:130` | HTTP transfer is tested with explicit fake responses; no live download or paid generation capability is claimed. |
 | CR-022 | PARTIAL | `core/providers.py:684` | Backend retries must stay disabled for paid jobs until Agent A binds attempts to a reconciled journal. Incomplete paid work requires operator reconciliation. |
-| CR-023 | PARTIAL | `creative/continuity.py:14` | Actual identity/action accuracy for approved production models is unverified. |
+| CR-023 | VERIFIED | `creative/continuity.py:42` | The contact sheet samples source frames before compositing. Real perceptual quality and whole-clip identity still require qualified evaluation. |
 | CR-024 | VERIFIED | `rendering/production_intent.py:9` | Small explicit fade primitives only; unavailable instructions block, no default green-line substitution. |
 | CR-025 | VERIFIED | `creative/production.py:349` | Supports approved local soundtrack replacement/remix/removal. Local SFX-only repair and autonomous authorized audio selection remain separate work. Audio artistic quality not evaluated. |
-| CR-026 | PARTIAL | `creative/production.py:67` | Live repair exposure still needs approved prices. Localization outside the current repair contracts remains limited. |
+| CR-026 | VERIFIED | `creative/production.py:67` | Live budget and provider authorization are separate gates. If newer evidence contradicts the old interval, an explicit edit is required. |
 | CR-027 | PARTIAL | `creative/experiments/quality_pilot.py:190` | Real output quality and human review require a separately authorized test. |
 | CR-028 | VERIFIED | `creative/research.py:72` | Source catalogs and permissions are operator inputs. No brand approval is inferred. |
 | CR-029 | VERIFIED | `creative/research.py:22` | Approved source discovery is still bounded supplied-source collection, not autonomous discovery. |
@@ -364,7 +373,7 @@ Tested source SHA: `4be712cb62f50910536f37da4b3489c856295e56`. Result: **PARTIAL
 | REN-NEW-006 | VERIFIED | `rendering/production_intent.py:39` | Cuts and <=1s dissolves only; verified usable source handles required. Artistic suitability remains unevaluated. |
 | REN-NEW-007 | VERIFIED | `rendering/timeline.py:381` | Renderer supports explicit tracks, not autonomous sound design. Creative soundtrack repair rejects a multi-track parent until exact source-layer repair binding exists. No listening/artistic sound-quality assessment. |
 | REN-NEW-008 | VERIFIED | `rendering/typography.py:246` | Checks renderer-created text boxes, not lettering baked into source footage or protected subject/logo visibility (REN-NEW-009). Does not measure aesthetic readability. |
-| REN-NEW-009 | PARTIAL | `rendering/production_intent.py:69` | Automatic generated-subject localisation/whole-interval evidence requires A perception integration. Undeclared protection is not certified. Intentional obstruction override unavailable. |
+| REN-NEW-009 | PARTIAL | `rendering/production_intent.py:69` | A normalized source needs a new hash-bound protected-region report. Automatic generated-subject localization and intentional obstruction authoring remain unavailable. |
 | REN-NEW-010 | VERIFIED | `rendering/timeline.py:202` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-011 | VERIFIED | `rendering/qc.py:45` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-012 | VERIFIED | `rendering/trace.py:44` | No live-model quality claim. Other renderer observations retain separate statuses. |
@@ -694,15 +703,15 @@ Current source: `core/providers.py:684`. Implementation commit: `4be712cb62f5091
 - Actual result: Paid-classified offline fakes verify a Gateway restart restored before provider ID, no duplicate submit and unknown upload preservation. Same replicate reused, new replicate generated distinct logical IDs.
 - Remaining: Backend retries must stay disabled for paid jobs until Agent A binds attempts to a reconciled journal. Incomplete paid work requires operator reconciliation.
 
-### CR-023 — PARTIAL
+### CR-023 — VERIFIED
 
-Current source: `creative/continuity.py:14`. Implementation commit: `4be712cb62f50910536f37da4b3489c856295e56`.
-- Reproduction: At fae5e9a, production gathered shots directly into the renderer without a boundary comparison.; See agent_b_evidence/B1_CREATIVE_REALIZATION.json for actual local media hashes and tests.; Offline continuity, pricing and evaluator-route regressions passed. No paid continuity call was made.
-- Root cause: No continuity assessment between adjoining shots.
-- Implementation: Quote one composite VLM inspection and upload for each requested mandatory adjacency. Use the same priced evaluator and preserve fail-closed evidence semantics.
-- Regression: `tests/test_creative_production.py`, `tests/test_production_admission_restart.py`
-- Actual result: Offline continuity, pricing and evaluator-route regressions passed. No paid continuity call was made.
-- Remaining: Actual identity/action accuracy for approved production models is unverified.
+Current source: `creative/continuity.py:42`. Implementation commit: `c6ce8cbbbfa300f6d5962e2f28f8d192e61d9e7e`.
+- Reproduction: At fae5e9a, production gathered shots directly into the renderer without a boundary comparison.; See agent_b_evidence/B1_CREATIVE_REALIZATION.json for actual local media hashes and tests.; Offline continuity, pricing and evaluator-route regressions passed. No paid continuity call was made.; A local red-to-blue source fixture recorded ticks [1,3,0,1]. The five-frame render decoded the same blue outgoing frame. Matching/mismatching action and intentional montage are covered by local fixtures.
+- Root cause: Continuity samples used rounded prose times and direct source seeks. They could disagree with the final cut at fractional boundaries.
+- Implementation: Use the renderer FPS, cumulative span rounding, and the same source normalization filters. A declared dissolve samples both sides of its overlap. Scope protections prevent changing mandatory intent during repair.
+- Regression: `tests/test_creative_production.py`, `tests/test_creative_realization.py`, `rendering/tests/test_production_intent.py`
+- Actual result: A local red-to-blue source fixture recorded ticks [1,3,0,1]. The five-frame render decoded the same blue outgoing frame. Matching/mismatching action and intentional montage are covered by local fixtures. Both continuity cases and the real-media transition regressions passed in the combined suite.
+- Remaining: The contact sheet samples source frames before compositing. Real perceptual quality and whole-clip identity still require qualified evaluation.
 
 ### CR-024 — VERIFIED
 
@@ -721,18 +730,18 @@ Current source: `creative/production.py:349`. Implementation commit: `67ec17a5af
 - Root cause: Audio repair had no executable operation; the visual production path rejected audio targets.
 - Implementation: Typed all-shot audio scope routes to existing renderer audio mixer/loudness/QC with hash-bound parent timeline and video-packet copy. Immutable child records replacement/remix and preserves visual sources. Visual changes and parent-output aliases are rejected.
 - Regression: `tests/test_creative_production.py`, `tests/test_production_rendering.py`
-- Actual result: 241 passed in 188.84s; 0 failed/skipped/deselected. Includes real replacement, remix, silence removal, visual-change/hash/alias rejection and source preservation.
+- Actual result: 241 passed in 188.84s; 0 failed/skipped/deselected. Includes real replacement, remix, silence removal, visual-change/hash/alias rejection and source preservation. Current combined integration follow-up: actual audio replacement and remix retain the coded video and pass technical QC.
 - Remaining: Supports approved local soundtrack replacement/remix/removal. Local SFX-only repair and autonomous authorized audio selection remain separate work. Audio artistic quality not evaluated.
 
-### CR-026 — PARTIAL
+### CR-026 — VERIFIED
 
-Current source: `creative/production.py:67`. Implementation commit: `4be712cb62f50910536f37da4b3489c856295e56`.
-- Reproduction: Six deterministic regressions failed at 708d6c2 before the fix: requirement-cache collision, absent still evidence, sampled-range trim, lost parent metadata, mixed-target instruction leak and missing typed silence.; Real overlay repair: parent and child decoded with technical QC; 144 frames each; parent and child cut hashes differ; all approved photo/audio asset IDs and hashes unchanged.; Offline regressions exercise rejection of implicit whole-cut expansion and mandatory scoped preservation.
-- Root cause: full_cut can rerender all shots.
-- Implementation: Retain exact scope admission and quote paid scoped work conservatively together with evaluation.
-- Regression: `tests/test_creative_production.py`
-- Actual result: Offline regressions exercise rejection of implicit whole-cut expansion and mandatory scoped preservation.
-- Remaining: Live repair exposure still needs approved prices. Localization outside the current repair contracts remains limited.
+Current source: `creative/production.py:67`. Implementation commit: `8ec12735b99518defe416e196055edcdc26312ec`.
+- Reproduction: Six deterministic regressions failed at 708d6c2 before the fix: requirement-cache collision, absent still evidence, sampled-range trim, lost parent metadata, mixed-target instruction leak and missing typed silence.; Real overlay repair: parent and child decoded with technical QC; 144 frames each; parent and child cut hashes differ; all approved photo/audio asset IDs and hashes unchanged.; Offline regressions exercise rejection of implicit whole-cut expansion and mandatory scoped preservation.; Offline regression reproduced overlay source-in drift from 0.75 s to 0 s with unchanged media bytes. The fix retains 0.75 s and submits no new generation requests.
+- Root cause: A full_cut boolean on a non-full-cut target could expand its scope. Overlay repair could rerank a previously accepted source interval.
+- Implementation: Reject mismatched full-cut flags and mutation of boundary requirements. Keep the accepted interval outside edit or regeneration scope and require evidence that it still contains the full action at delivery cadence.
+- Regression: `tests/test_creative_production.py`, `tests/test_production_rendering.py`, `tests/test_hape_integration.py`
+- Actual result: Offline regression reproduced overlay source-in drift from 0.75 s to 0 s with unchanged media bytes. The fix retains 0.75 s and submits no new generation requests. The final focused suite passed 9 tests, including real audio replacement and remix using explicit global soundtrack scope.
+- Remaining: Live budget and provider authorization are separate gates. If newer evidence contradicts the old interval, an explicit edit is required.
 
 ### CR-027 — PARTIAL
 
@@ -866,13 +875,13 @@ Current source: `rendering/typography.py:246`. Implementation commit: `7a016b6b1
 
 ### REN-NEW-009 — PARTIAL
 
-Current source: `rendering/production_intent.py:69`. Implementation commit: `42528870292bbda17c43f9941d8a4da66a8d1842`.
-- Reproduction: At d846cd2 compiler forced cuts, graphic generation was hardcoded and no source-bound subject/text obstruction gate existed.; Actual local media, hashes, decoded samples and intermediate rejected defects in agent_b_evidence/B3_RENDERING_QUALITY.json.
-- Root cause: Typography fitting did not bind source subject/logo geometry or check obstruction.
-- Implementation: Source hash/decoded size/whole-interval boxes, contain/cover mapping and crop rejection; measured text/graphic intersection blocks before encoding and is checked in QC.
-- Regression: `rendering/tests/test_production_intent.py`, `tests/test_production_rendering.py`, `tests/test_creative_production.py`
-- Actual result: 307 combined passed (135.31s) at f323eb8; subsequent preservation 16 passed/105 deselected (9.10s) at d57d5fa; planner 9 passed/146 deselected (3.74s) at c2f192b; final Gateway-to-graphic 1 passed (1.44s) at 4252887. Zero failures/skips in these final runs.
-- Remaining: Automatic generated-subject localisation/whole-interval evidence requires A perception integration. Undeclared protection is not certified. Intentional obstruction override unavailable.
+Current source: `rendering/production_intent.py:69`. Implementation commit: `c6ce8cbbbfa300f6d5962e2f28f8d192e61d9e7e`.
+- Reproduction: At d846cd2 compiler forced cuts, graphic generation was hardcoded and no source-bound subject/text obstruction gate existed.; Actual local media, hashes, decoded samples and intermediate rejected defects in agent_b_evidence/B3_RENDERING_QUALITY.json.; Measured a 90-degree display matrix on an actual MP4. Before the fix, the renderer completed despite the unsupported protected box. The fixed renderer refuses it before generation of the final cut.
+- Root cause: Source boxes use coded-pixel geometry. Rotation, display matrices and non-square pixels can invalidate that mapping.
+- Implementation: Probe and reject unsupported display geometry for source-bound protected regions. Retain existing whole-interval, hash, crop and caption occlusion checks.
+- Regression: `rendering/tests/test_production_intent.py`
+- Actual result: Measured a 90-degree display matrix on an actual MP4. Before the fix, the renderer completed despite the unsupported protected box. The fixed renderer refuses it before generation of the final cut.
+- Remaining: A normalized source needs a new hash-bound protected-region report. Automatic generated-subject localization and intentional obstruction authoring remain unavailable.
 
 ### REN-NEW-010 — VERIFIED
 
@@ -1598,4 +1607,22 @@ Current source: `rendering/render.py:143`. Commit: `9b1e76c9fdd54e752acebcdaa461
 - Regression: `rendering/tests/test_editor_adapter.py`
 - Actual result: Native combined: 116 passed, 0 failed/skipped/deselected in 171.82s; actual Backend worker export and file-bound QC. Focused corrected 22 passed in 7.59s.
 - Remaining: This confirms temporal activation for tested local sources, not general model quality.
+
+### B-NEW-008 — VERIFIED
+
+Current source: `rendering/production_intent.py:69`. Commit: `c6ce8cbbbfa300f6d5962e2f28f8d192e61d9e7e`.
+- Root cause: Rotated MP4 protection was certified against the wrong display coordinates.
+- Implementation: Carry measured noncanonical geometry to the region check and fail before encoding.
+- Regression: `rendering/tests/test_production_intent.py`
+- Actual result: Confirmed before/after on a real 90-degree display matrix fixture.
+- Remaining: No automatic transform of protected boxes for rotated, reflected or anamorphic sources.
+
+### B-NEW-009 — VERIFIED
+
+Current source: `creative/production.py:164`. Commit: `c6ce8cbbbfa300f6d5962e2f28f8d192e61d9e7e`.
+- Root cause: A nominal shot duration could accept an action that extends past the rounded delivery frame span.
+- Implementation: Select and verify clips using the cumulatively allocated delivery frame count.
+- Regression: `tests/test_creative_production.py`
+- Actual result: A 0.21 s nominal shot accepted a 0.18 s localized action. Two frames at 12 fps correctly refuse it.
+- Remaining: The checks still depend on source-bound action evidence.
 

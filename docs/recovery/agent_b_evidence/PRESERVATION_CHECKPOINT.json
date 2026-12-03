@@ -1,0 +1,111 @@
+{
+  "baseline_sha": "a69b2db511b52b991c96e3d82774bafe2c59e007",
+  "final_source_sha": "8ec12735b99518defe416e196055edcdc26312ec",
+  "environment": "Windows, Python 3.11.15, FFmpeg/FFprobe 9.1, authored local fixtures and explicit fake providers",
+  "combined": {
+    "tested_sha": "c6ce8cbbbfa300f6d5962e2f28f8d192e61d9e7e",
+    "passed": 233,
+    "failed": 2,
+    "skipped": 0,
+    "deselected": 0,
+    "seconds": 222.26,
+    "command": "python -m pytest tests/test_creative_production.py tests/test_creative_realization.py rendering/tests/test_production_intent.py rendering/tests/test_recovery.py rendering/tests/test_timeline.py rendering/tests/test_command.py rendering/tests/test_editor_adapter.py tests/test_production_rendering.py tests/test_hape_integration.py -q",
+    "failure": "The initial guard refused the existing explicit global audio replacement and remix scope. Narrowed in the final source SHA and both passed in the targeted follow-up."
+  },
+  "focused": {
+    "tested_sha": "8ec12735b99518defe416e196055edcdc26312ec",
+    "passed": 9,
+    "failed": 0,
+    "skipped": 0,
+    "deselected": 104,
+    "seconds": 37.87,
+    "command": "python -m pytest tests/test_production_rendering.py tests/test_creative_production.py -k 'w4_real_overlay_child or full_cut or accepted_source_in or reclassify or delivery_frames or renderer_audio_repair' -q"
+  },
+  "decoded_continuity": {
+    "sha256": "3d7bffff340ccae50ffc830d47ca713efd7c1b71d9929558082169e0668cf458",
+    "frames": 5,
+    "outgoing_rgb": [
+      0,
+      14,
+      255
+    ],
+    "sample_source_ticks": [
+      1,
+      3,
+      0,
+      1
+    ]
+  },
+  "retained_renderer_regressions": {
+    "dissolve": {
+      "sha256": "5f9ee32e20926bd2b6a3b201ec890fd8860e5a40ddc81f184b47ffdefc746f16",
+      "frames": 36,
+      "decoded_samples": [
+        {
+          "corner": [
+            15,
+            36,
+            29
+          ],
+          "rule": [
+            15,
+            36,
+            29
+          ]
+        },
+        {
+          "corner": [
+            126,
+            120,
+            33
+          ],
+          "rule": [
+            66,
+            86,
+            87
+          ]
+        },
+        {
+          "corner": [
+            240,
+            205,
+            38
+          ],
+          "rule": [
+            30,
+            63,
+            126
+          ]
+        }
+      ]
+    },
+    "native_worker": {
+      "sha256": "be689335802249e2e05ab1d397a5c1458191393acc434acfeeaf665a7956a1a8",
+      "frames": 24,
+      "colors": [
+        [
+          15,
+          36,
+          29
+        ],
+        [
+          254,
+          0,
+          0
+        ],
+        [
+          254,
+          0,
+          0
+        ],
+        [
+          15,
+          36,
+          29
+        ]
+      ]
+    }
+  },
+  "paid_inference_requests": 0,
+  "external_transfers": 0
+}

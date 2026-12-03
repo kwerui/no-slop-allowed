@@ -19,7 +19,7 @@ from .typography import POSITIONS as TEXT_POSITIONS
 from .typography import clean_text
 from .typography import parse_config as parse_typography
 from .rational import (
-    floor_ticks, fmt_decimal, fps_str, parse_fps, seconds_to_ticks, ticks_to_seconds, to_fraction,
+    floor_ticks, fmt_decimal, fps_str, frame_span, parse_fps, seconds_to_ticks, ticks_to_seconds, to_fraction,
 )
 
 DEFAULT_OUTPUT = {"width": 1080, "height": 1920, "fps": "30/1", "fit": "cover", "background": "black"}
@@ -110,6 +110,8 @@ def _asset_ref(asset: ResolvedAsset) -> dict:
     result={"asset_id": asset.asset_id, "sha256": asset.sha256, "uri": asset.uri, "path": str(asset.path)}
     if asset.extra.get('color_policy'):
         result['color_policy']=asset.extra['color_policy']
+    if asset.extra.get('noncanonical_display_geometry'):
+        result['noncanonical_display_geometry']=True
     return result
 
 
@@ -204,7 +206,7 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
             continue
         requested_start = requested_cursor
         requested_cursor += dur_s
-        dur = seconds_to_ticks(requested_cursor, fps) - cursor
+        dur = frame_span(requested_start,requested_cursor,fps)
         if dur < 1:
             problems.append(f"shot {sid!r}: duration_s {fmt_decimal(dur_s)} is shorter than one frame")
             continue

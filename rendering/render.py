@@ -26,6 +26,12 @@ def _sec(ticks: int, fps: Fraction) -> str:
     return fmt_decimal(ticks_to_seconds(ticks, fps))
 
 
+def video_source_filters(start_ticks: int, fps: Fraction) -> list[str]:
+    """Normalize source time once, for both delivery and boundary evidence."""
+    trim=[f'trim=start={_sec(start_ticks,fps)}'] if start_ticks else []
+    return [*trim,'setpts=PTS-STARTPTS',f'fps={fps.numerator}/{fps.denominator}']
+
+
 def _color(bg: str) -> str:
     return "0x" + bg[1:] if bg.startswith("#") else bg
 
@@ -92,10 +98,7 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
             chain = [f"fps={fps_s}", f"trim=end_frame={n}", "setpts=PTS-STARTPTS"]
         else:
             args += ["-i", media_arg(path)]
-            chain = []
-            if clip["source_in_ticks"]:
-                chain.append(f"trim=start={_sec(clip['source_in_ticks'], fps)}")
-            chain += ["setpts=PTS-STARTPTS", f"fps={fps_s}"]
+            chain = video_source_filters(clip['source_in_ticks'],fps)
             if clip['freeze_tail_ticks']:
                 chain.append(f"tpad=stop_mode=clone:stop={clip['freeze_tail_ticks']}")
             chain += [f"trim=end_frame={n}", "setpts=PTS-STARTPTS"]

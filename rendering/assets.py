@@ -230,6 +230,8 @@ def validate_assets(
             continue
         asset.probed = True
         asset.extra['probe_reused'] = reused
+        if info.noncanonical_display_geometry:
+            asset.extra['noncanonical_display_geometry']=True
         if info.has_video:
             from .color import input_policy
             try:
