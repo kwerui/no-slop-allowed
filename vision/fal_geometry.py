@@ -90,6 +90,11 @@ def escalate_shot_geometry_moge(
     """Compare start & mid-clip keyframe FoV via MoGe-3 to disambiguate camera zoom vs warp."""
     if not remote_available() or frames_rgb.shape[0] < 1:
         return None
+    from core import final_cut
+    if final_cut.current() is not None and final_cut.price(MOGE_ENDPOINT) is None:
+        # CR-031: optional geometry is not in the admitted final-cut allowance; skip it BEFORE uploading, so
+        # its keyframe transfer cannot consume the uploads admitted for the slop critic
+        return None
 
     t0 = time.perf_counter()
     out_dir = Path(workdir)

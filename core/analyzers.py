@@ -118,7 +118,9 @@ def default() -> Analyzers:
     from .providers import SyncGateway, remote_evaluation_available
     if not remote_evaluation_available():
         return Analyzers()
-    vlm = GatewayVLM(SyncGateway.current())
+    from .final_cut import price                    # admitted final-cut prices during that stage (CR-031), else None
+    vlm = GatewayVLM(SyncGateway.current(), cost_estimate_usd=price(VLM_ENDPOINT),
+                     ocr_cost_estimate_usd=price(OCR_ENDPOINT))
     return Analyzers(ocr=vlm.ocr, inspect_image=vlm.inspect_image, inspect_frames=vlm.inspect_frames,
                      identity=vlm.identity)
 

@@ -65,7 +65,7 @@ def require_transfer_preflight(sync_gateway, *, cost_estimate_usd, image_count):
     require_priced_transfer(sync_gateway, cost_estimate_usd=cost_estimate_usd, image_count=image_count)
 
 
-def require_priced_transfer(sync_gateway, *, cost_estimate_usd, image_count):
+def require_priced_transfer(sync_gateway, *, cost_estimate_usd, image_count, endpoint=VLM_ENDPOINT):
     """Endpoint-independent part of the early refusal: authorization, verified price, caps and request
     allowance are checked BEFORE any upload, so a request that would be refused never transfers media."""
     gateway = getattr(getattr(sync_gateway, "ctx", None), "gateway", None)
@@ -79,6 +79,9 @@ def require_priced_transfer(sync_gateway, *, cost_estimate_usd, image_count):
     if not policy.paid_authorized:
         raise RuntimeError("Evaluation failed: paid execution not authorized")
     cost = cost_estimate_usd
+    if cost is None:
+        from .final_cut import price
+        cost = price(endpoint)                 # admitted final-cut price during that stage (CR-031), else None
     if cost is None:
         if not policy.allow_unpriced or policy.purpose == "production":
             raise RuntimeError("Evaluation failed: verified request cost bound unavailable")

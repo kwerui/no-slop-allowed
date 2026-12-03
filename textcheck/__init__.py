@@ -44,15 +44,18 @@ def _fal_ocr(png: Path) -> str:
     from core.providers import require_gateway_fal_client
     # price bound declared by the operator (SLON_OCR_COST_USD); without it the gateway refuses the call in
     # production (no verified cost bound) - never a guessed price
-    try:
-        cost = float(os.environ["SLON_OCR_COST_USD"]) if os.environ.get("SLON_OCR_COST_USD") else None
-    except ValueError:
-        cost = None
+    from core.final_cut import price
+    cost = price(FAL_OCR)                     # admitted, fingerprint-bound final-cut price (CR-031) first
+    if cost is None:
+        try:
+            cost = float(os.environ["SLON_OCR_COST_USD"]) if os.environ.get("SLON_OCR_COST_USD") else None
+        except ValueError:
+            cost = None
     client = require_gateway_fal_client(operation="textcheck.ocr", endpoint_class="ocr", timeout_s=60,
                                         cost_estimate_usd=cost)
     from core.vlm_contract import require_priced_transfer
     # final-cut OCR: refuse an unpriced/over-cap request before the frame is uploaded (no wasted transfer)
-    require_priced_transfer(getattr(client, "gw", None), cost_estimate_usd=cost, image_count=1)
+    require_priced_transfer(getattr(client, "gw", None), cost_estimate_usd=cost, image_count=1, endpoint=FAL_OCR)
     url = client.upload_file(str(png))
     res = client.subscribe(FAL_OCR, arguments={"image_url": url})
     return str(res.get("results", "")) if isinstance(res, dict) else str(res)

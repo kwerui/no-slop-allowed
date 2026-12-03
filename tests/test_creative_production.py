@@ -965,13 +965,24 @@ def test_production_admission_prices_bounded_evaluator_and_rejects_consumed_budg
     p=s.make();routes=select(p,Deadline.after(30))
     admission=validate_paid_routes(p,routes,[p.shots[0]],Deadline.after(30))
     assert admission['evaluation_prices']=={VLM_ENDPOINT:.01,OCR_ENDPOINT:.002,'upload':0}
-    counts={item['route']:item['count'] for item in admission['request_items']}
+    # asset-level evaluation is unchanged (38 VLM, 2 OCR, 84 uploads = 126 requests, $0.504); CR-031 adds ONE
+    # round of final-cut evaluation, priced from the same fingerprint-bound entries
+    from core.final_cut import items as final_cut_items
+    counts={};final={}
+    for item in admission['request_items']:
+        bucket=final if item.get('scope')=='final_cut' else counts
+        bucket[item['route']]=bucket.get(item['route'],0)+item['count']
     assert (counts[VLM_ENDPOINT],counts[OCR_ENDPOINT],counts['upload'])==(38,2,84)
-    assert admission['exposure']['requests_bound']==126
-    assert admission['exposure']['usd_bound']==pytest.approx(.504)
+    expected={}
+    for item in final_cut_items(p):expected[item['route']]=expected.get(item['route'],0)+item['count']
+    assert final==expected and final[VLM_ENDPOINT]>=3 and final['upload']>0
+    final_usd=sum(n*{VLM_ENDPOINT:.01,OCR_ENDPOINT:.002,'upload':0}[r] for r,n in final.items())
+    total=126+sum(final.values())
+    assert admission['exposure']['requests_bound']==total
+    assert admission['exposure']['usd_bound']==pytest.approx(.504+final_usd)
     s.transport.paid=True
     gateway=ProviderGateway(s.transport,journal=s.tmp_path/'journal.jsonl',
-        spending=SpendingPolicy(paid_authorized=True,uploads_authorized=True,max_total_usd=1,max_requests=126))
+        spending=SpendingPolicy(paid_authorized=True,uploads_authorized=True,max_total_usd=1,max_requests=total))
     admit_paid_execution(gateway,admission,provider_authorized=True,allow_reference_upload=True)
     gateway.admitted_requests=1
     with pytest.raises(ValueError,match='request bound'):

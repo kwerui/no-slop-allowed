@@ -448,6 +448,9 @@ class ProviderGateway:
             att = self._emit(ProviderAttempt(**base, state="skipped_no_time", ended_at=now_iso(),
                                              error="no admissible time remaining before the deadline"))
             return self._result(att, None, [att])
+        refused = self._final_cut(base, None)
+        if refused is not None:
+            return self._result(refused, None, [refused])
         if self.paid:
             self.admitted_requests += 1
             # A crash inside the transport leaves a durable unknown outcome.
@@ -510,9 +513,28 @@ class ProviderGateway:
             return 0.0
         return estimate if estimate is not None else self.spending.unknown_cost_usd
 
+    def _final_cut(self, base: dict, n: int | None) -> ProviderAttempt | None:
+        """CR-031: inside an admitted final-cut stage every evaluator request is priced from the admitted table
+        and counted against its family's allowance; beyond it (or on a route not admitted) it is refused, $0."""
+        ctx = execution.current()
+        allowance = getattr(ctx, "final_cut", None) if ctx is not None else None
+        if allowance is None or not self.paid:
+            return None
+        route = base["endpoint"]
+        reason = allowance.consume(base.get("operation"), route)
+        if reason:
+            extra = {} if n is None else {"attempt": n}
+            return self._emit(ProviderAttempt(**base, **extra, state="skipped_budget", ended_at=now_iso(), error=reason))
+        if route != "upload" and base.get("cost_estimate_usd") is None and route in allowance.prices:
+            base["cost_estimate_usd"] = allowance.prices[route]
+        return None
+
     def _authorize(self, base: dict, n: int) -> ProviderAttempt | None:
         if not self.paid:
             return None
+        refused = self._final_cut(base, n)
+        if refused is not None:
+            return refused
         sp = self.spending
         if not sp.paid_authorized:
             return self._emit(ProviderAttempt(**base, attempt=n, state="skipped_unauthorized", ended_at=now_iso(),

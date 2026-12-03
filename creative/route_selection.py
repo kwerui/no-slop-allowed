@@ -115,6 +115,35 @@ def select(plan,deadline):
     return selected
 
 
+def _evaluation_price(configuration,endpoint,fingerprint_):
+    """The admitted conservative per-request price of an evaluation route, bound to the current evaluator
+    fingerprint; None when there is none (the exposure then stays unknown and blocks)."""
+    price=configuration['_route_admission']['prices'].get(endpoint)
+    entry=configuration.get('pricing',{}).get(endpoint,{})
+    if not (price and price['endpoint']==endpoint and price['unit']=='request_upper_bound'
+            and entry.get('basis')=='conservative_request_upper_bound'
+            and entry.get('evaluator_fingerprint')==fingerprint_):
+        return None
+    if endpoint=='upload' and price['usd']!=0:
+        raise ValueError('Positive upload pricing requires monetary accounting in the shared Gateway')
+    return price
+
+
+def admitted_evaluation_prices():
+    """(prices, sources) of the evaluation routes (VLM, OCR, upload) from the admitted creative configuration,
+    under exactly the rules validate_paid_routes applies. Core's final-cut stage prices its requests from this."""
+    from core.admission import evaluator_fingerprint
+    from core.analyzers import VLM_ENDPOINT, OCR_ENDPOINT
+    configuration,_=catalog()
+    fingerprint_=evaluator_fingerprint()['fingerprint']
+    prices={};sources={}
+    for endpoint in (VLM_ENDPOINT,OCR_ENDPOINT,'upload'):
+        price=_evaluation_price(configuration,endpoint,fingerprint_)
+        if price is not None:
+            prices[endpoint]=price['usd'];sources[endpoint]=price['source']
+    return prices,sources
+
+
 def validate_paid_routes(plan,routes,generated,deadline):
     from core.admission import exposure_bound, evaluator_fingerprint
     from core.analyzers import VLM_ENDPOINT, OCR_ENDPOINT
@@ -148,18 +177,16 @@ def validate_paid_routes(plan,routes,generated,deadline):
     if boundaries:
         checks.extend([{'kind':'upload','route':'upload','count':boundaries},
                        {'kind':'evaluation','route':VLM_ENDPOINT,'count':boundaries}])
+    # CR-031: the final cut is evaluated too (Vision, Semantic, OCR, artistic rubric, clip checks). Its first
+    # round is reserved in this quote; later rounds are admitted live against what is left (core.final_cut).
+    from core.final_cut import items as final_cut_items
+    checks.extend(final_cut_items(plan))
     fingerprint_=evaluator_fingerprint()['fingerprint']
     costs={}; price_sources={}
-    raw=configuration.get('pricing',{})
-    prices=configuration['_route_admission']['prices']
     for item in checks:
         endpoint=item['route']
-        price=prices.get(endpoint); entry=raw.get(endpoint,{})
-        if (price and price['endpoint']==endpoint and price['unit']=='request_upper_bound'
-            and entry.get('basis')=='conservative_request_upper_bound'
-            and entry.get('evaluator_fingerprint')==fingerprint_):
-            if endpoint=='upload' and price['usd']!=0:
-                raise ValueError('Positive upload pricing requires monetary accounting in the shared Gateway')
+        price=_evaluation_price(configuration,endpoint,fingerprint_)
+        if price is not None:
             costs[endpoint]=price['usd'];price_sources[endpoint]=price['source']
             item['usd_each']=price['usd']
         items.append(item)

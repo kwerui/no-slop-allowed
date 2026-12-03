@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import execution
+from . import final_cut
 from . import policy as pol
 from . import analyzers as an          # imported here, not inside a run: its cold import would spend the deadline
 from .deadline import Deadline, StageBudgets
@@ -501,23 +502,29 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
         out.stage = "measure"
         m_allow = deadline.clip(b.measure_cap, b.package_reserve)
         m_deadline = deadline.child(max(0.0, m_allow), name="measure")
-        text_checks: list = []
-        if m_allow <= 0 or m_allow < b.measure_min:
-            entry.errors.append(f"not measured: {m_allow:.1f}s admissible < {b.measure_min:.1f}s minimum")
-            tracer.degrade(f"measure:skipped_no_time:r{rnd}")
-        else:
-            entry.visual, entry.semantic, text_checks = await asyncio.gather(
-                _measure(modules.measure_visual, "visual", tracer, entry, timeout_s=m_allow, candidate=cand,
-                         plan=plan, workdir=work, parent=parent, deadline=m_deadline),
-                _measure(modules.measure_semantic, "semantic", tracer, entry, timeout_s=m_allow, candidate=cand,
-                         plan=plan, brief=brief, workdir=work, parent=parent, deadline=m_deadline),
-                _text(tracer, cand, plan, work, m_allow, m_deadline))
-        if text_checks:
-            base = entry.visual or VisualReport(candidate_id=cand.candidate_id, checks=[], producer="textcheck")
-            entry.visual = base.model_copy(update={"checks": list(base.checks) + text_checks})
-        # 2b. mandatory evaluation of the exact candidate bytes (contract 2.1)
-        if policy.require_evaluation:
-            entry.evaluation = await _evaluate(modules, tracer, entry, plan, brief, work, deadline, b)
+        # CR-031: a paid run prices and admits this round's final-cut evaluation before any evaluator starts
+        allowance = await _final_cut_allowance(tracer, plan, cand, rnd)
+        with final_cut.stage(allowance):
+            text_checks: list = []
+            if m_allow <= 0 or m_allow < b.measure_min:
+                entry.errors.append(f"not measured: {m_allow:.1f}s admissible < {b.measure_min:.1f}s minimum")
+                tracer.degrade(f"measure:skipped_no_time:r{rnd}")
+            else:
+                entry.visual, entry.semantic, text_checks = await asyncio.gather(
+                    _measure(modules.measure_visual, "visual", tracer, entry, timeout_s=m_allow, candidate=cand,
+                             plan=plan, workdir=work, parent=parent, deadline=m_deadline),
+                    _measure(modules.measure_semantic, "semantic", tracer, entry, timeout_s=m_allow, candidate=cand,
+                             plan=plan, brief=brief, workdir=work, parent=parent, deadline=m_deadline),
+                    _text(tracer, cand, plan, work, m_allow, m_deadline))
+            if text_checks:
+                base = entry.visual or VisualReport(candidate_id=cand.candidate_id, checks=[], producer="textcheck")
+                entry.visual = base.model_copy(update={"checks": list(base.checks) + text_checks})
+            # 2b. mandatory evaluation of the exact candidate bytes (contract 2.1)
+            if policy.require_evaluation:
+                entry.evaluation = await _evaluate(modules, tracer, entry, plan, brief, work, deadline, b)
+        if allowance is not None and allowance.refused:
+            tracer.degrade(f"final_cut:refused:r{rnd}")
+            tracer.note(**{f"final_cut_refused_r{rnd}": allowance.refused[:8]})
 
         # 3. decide
         out.stage = "decide"
@@ -562,6 +569,27 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
         if d.verdict == "reject":
             break
         action, parent = d.next_action, cand
+
+
+async def _final_cut_allowance(tracer: Tracer, plan: Plan, cand: Candidate, rnd: int):
+    """Admit this round's final-cut evaluation (Vision, Semantic, OCR, artistic, clip checks) against what is
+    left of the run caps, priced from the admitted fingerprint-bound configuration. Only for a paid Gateway; a
+    refusal leaves the evaluators unpriced, so production refuses them and the round stays NOT_VERIFIED."""
+    ctx = execution.current()
+    gateway = getattr(ctx, "gateway", None) if ctx is not None else None
+    if gateway is None or not gateway.paid:
+        return None
+    with tracer.step("final_cut_admission", {"candidate_id": cand.candidate_id, "round": rnd}) as s:
+        try:
+            allowance = await call(lambda: final_cut.admit(plan, gateway, final_cut.admitted_prices(),
+                                                           candidate=cand))
+        except final_cut.FinalCutNotAdmitted as e:
+            s.fail(str(e), "skipped_budget")
+            tracer.degrade(f"final_cut:not_admitted:r{rnd}")
+            return None
+        s.set(requests_bound=allowance.exposure["requests_bound"], usd_bound=allowance.exposure["usd_bound"],
+              prices=allowance.prices)
+        return allowance
 
 
 async def _evaluate(modules: Modules, tracer: Tracer, entry: Entry, plan: Plan, brief: Brief, work: Path,

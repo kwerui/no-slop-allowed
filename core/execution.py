@@ -26,6 +26,7 @@ class RunContext:
     on_attempt: Callable[["ProviderAttempt"], Any] | None = None   # trace recorder for this run
     unterminated: list[dict] = field(default_factory=list)          # abandoned sync work (cannot be killed)
     loop: Any = None                   # the run's event loop: lets worker threads use the gateway (SyncGateway)
+    final_cut: Any = None              # admitted final-cut evaluation allowance while that stage runs (core.final_cut)
 
 
 _CTX: contextvars.ContextVar[RunContext | None] = contextvars.ContextVar("slon_run", default=None)
