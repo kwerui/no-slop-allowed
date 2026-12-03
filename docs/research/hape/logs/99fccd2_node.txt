@@ -1,0 +1,26 @@
+✔ creator bridges actual protocol data and File uploads without fabricating Core results (38.6211ms)
+✔ blocked job remains an error rather than simulated video success (0.9956ms)
+✔ BE-040 polling has an absolute local deadline and carries a resume cursor (35.288ms)
+✔ BE-040 wait resumes from the supplied event cursor (0.595ms)
+✔ BE-041 cancellation failures remain observable on the aborted wait (0.8832ms)
+✔ BE-040 individual HTTP requests also have a bounded allowance (30.4069ms)
+✔ BE-041 a cancel acknowledgement never claims remote termination (1.1151ms)
+✔ BE-041 cancellation request failure has its own bounded allowance (31.4707ms)
+✔ BE-040 a malformed or backward event cursor fails with recoverable context (1.0715ms)
+✔ BE-042 lost project response reconciles without another create (0.6808ms)
+✔ BE-042 definite absence retries the same creation key once (0.6587ms)
+✔ BE-042 unresolved reconciliation never creates again (0.3721ms)
+✔ BE-043 media token cannot escape its origin or exact registered scope (0.6793ms)
+✔ FE-008 invalid aggregate references fail before any HTTP (0.5779ms)
+✔ BE-042 generation retry retains project and job operation identity across client reconstruction (1.4031ms)
+✔ BE-042 same operation cannot replace a same-name reference with different bytes (3.1968ms)
+✔ BE-042/043 actual loopback API reconciles IDs and streams authorized Range bytes (6630.7191ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6905.3538
+EXIT 0

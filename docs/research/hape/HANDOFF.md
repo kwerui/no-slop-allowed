@@ -1,52 +1,66 @@
-# Agent A handoff: integrated HAPE + recovery + VLM migration, pilot-ready offline
+# Agent A handoff: integrated HAPE + recovery + Studio Backend, offline-verified
 
 | | |
 |---|---|
 | Branch | `damir/unflat-hape-integration` (no main merge; source branches untouched) |
-| Contents | B recovery `414c0e4` + HAPE `309202e` + ChatGPT `9f3b368` (merge `5de5f2c`; one conflict in `creative/production.py`, both sides kept) |
-| Tested code SHA | `94a596e81859046166bb6a812599661c7a094d4c` |
-| Full offline regression | Python 1017 passed, 5 skipped (environment only), 0 failed. Node 9 passed, 0 failed. |
-| Logs | `logs/94a596e_pytest.txt` (per test), `logs/94a596e_node.txt` |
+| Contents | B recovery `414c0e4` + HAPE `309202e` + ChatGPT `9f3b368`, then B `065cfb3`, `a69b2db` and `3ffefd8` (merges `0690b3c`, `de8fb1a`, `f396188`) |
+| Final tested code SHA | `99fccd2` |
+| Full offline regression | Python **1069 passed, 5 skipped, 0 failed** (911 s). Node **17 passed, 0 skipped, 0 failed**. |
+| Logs | `logs/99fccd2_pytest.txt`, `logs/99fccd2_node.txt`; earlier runs `logs/f396188_*`, `logs/b0ce722_*` |
 
-The published head adds only docs, logs and evidence on top of the tested SHA.
+The published head adds only docs, logs and evidence on top of the tested SHA. **No production, live or creative-quality readiness is claimed.**
 
-## What is verified offline
+## Previous checkpoint `b0ce722` (published as `497976d`)
 
-- **HAPE H1–H6.** See `ACCEPTANCE_LEDGER.md`: 28 VERIFIED (offline), 2 PARTIAL (017: no deliberate-replicate path in production; 027: no research/caption injection test). No offline criterion is externally BLOCKED.
-  - **HAPE disabled:** byte-identical recovery path (arguments, media, cache key), per HAPE-026.
-  - **Adaptive repair preserves unaffected assets:**
-    - Overlay repair: zero calls, all hashes kept (021).
-    - Motion repair: exact parent keyframe reused, other shots byte-identical (022).
-    - Keyframe repair: only that shot's keyframe and dependent motion (023).
-    - Through Core: only motion regenerated, regression rolled back (029).
-- **Complete offline pipeline.** `core.pipeline.run_brief` runs plan → HAPE → production generation → evaluation → Core targeted repair → child → selection/rollback → ffmpeg render (`evidence/HAPE_E2E.json`, `HAPE_E2E_PARENT_CHILD_S1.png`).
-- **OpenRouter VLM migration (`9f3b368`).**
-  - Every call site uses `openrouter/router/vision` through the Gateway: Core analyzers, Artistic, Semantic and the Vision critic. No deprecated `fal-ai/any-llm` remains.
-  - HAPE's LLM routes are always explicit; there is no default endpoint.
-  - The handoff's fake-Gateway cases ran here for the first time and pass: `test_vlm_contract`, `test_artistic_and_analyzers`, `test_semantic_core_integration`, `test_vision`, `test_a1_admission`, `test_creative_pilot`.
-  - I added `tests/test_vlm_migration_sites.py`: Artistic and the Vision critic send only documented fields, and unpriced production refuses before any transfer.
-- **Pilot launcher (`creative/experiments/quality_pilot.py`, `tests/test_quality_pilot.py`).**
-  - Stage 0 and Stage 1 request graphs are enumerated and bounded (71 and 256 requests).
-  - Without verified prices and authorization it blocks before any provider object exists. Core `admit_live` gates the live run.
-  - The offline rehearsal goes through production `_generate` and the Core evaluator. Its negative control is rejected, and failures are kept (`evidence/pilot-stage0-rehearsal.json`).
+Python 1053 passed, 5 skipped, **1 failed**; Node 16 passed, 1 skipped (`PYTHON` unset), 0 failed.
 
-## How to launch the first real pilot
+The failure was `test_w1_contracts.py::test_restart_with_journal_never_duplicates_unknown_or_succeeded_paid_work`:
+- B's `4be712c` writes a durable pending record (`fsync`, 125–160 ms on this host) before each paid submission.
+- That used up the test's 50 ms allowance, so `submit()` never ran. The never-sent request was recorded as `unknown` with no request id.
+- In production, such a record cannot be reconciled and blocks every later paid request of the run.
+- It fails identically on B's `a69b2db` and `3ffefd8`, and passes on `e2140e8`.
 
-See `docs/recovery/PILOT_LAUNCH.md`: exact commands, price file, environment caps and stop rules. Stage 0 is one keyframe, one Kling clip and one negative control, bounded at 71 requests, and needs:
-- the go-ahead;
-- `docs/recovery/pilot-prices.json` with verified upper bounds;
-- `SLON_PAID_AUTHORIZED=1`, `SLON_UPLOADS_AUTHORIZED=1`, `SLON_MAX_REQUESTS≥71`, `SLON_MAX_SPEND_USD≥` the manifest bound, and `FAL_KEY`.
+Fixed in `fb379a6` (see CORE-025 below).
+
+## Intermediate run `f396188` (merge of B `3ffefd8`)
+
+Python 1068 passed, 5 skipped, **1 failed**; Node 17 passed, 0 skipped, 0 failed.
+
+The failure was mine: `tests/test_w2b_inventory.py::test_fal_ocr_without_declared_price_is_unpriced`. My new pre-upload OCR price check read `client.gw`, which the test's stand-in client lacks. `99fccd2` uses `getattr(client, "gw", None)`; the helper already skips the check when no Gateway is bound. No assertion changed.
+
+## This cycle
+
+| ID | Status | Evidence | Remaining |
+|---|---|---|---|
+| BE-030 native compositor | VERIFIED (offline) | `rendering.editor_adapter:compose` is registered. It is ready only with a real server `.ttf/.otf/.ttc` font. A public HTTP export of a saved `unflat.editor/1` graph passes technical QC (`acceptance: pending_core`, base version unchanged): `backend/tests/test_native_export_registration.py` | none offline |
+| FE-015 / FE-051 shared graph validation | VERIFIED (offline) | `backend/editor_schema.py` ports `validateProject` rule for rule. `PUT /editor` validates against kinds and durations the server measured itself. All 14 shared cases agree: `backend/tests/test_editor_conformance.py`, `frontend/tests/editor-state.test.mjs` (27/27) | Keep both validators in step (`SHARED_CONTRACTS` §14) |
+| FE-033 scoped semantic repair | VERIFIED (offline, Backend) | Typed `semantic_repair` job. It reuses `semantic.repair` on the base version's own source-bound decomposition masks, with a registered background video. Protected pixels are kept, the background changes, the base stays immutable, and malformed requests are rejected: `backend/tests/test_semantic_repair_job.py` | The capability requires a configured `decomposition_callable`. The owner `decompose` package (not installed here) emits masks in a form the repair does not consume yet. The Studio buttons stay disabled (`editor.js` hard-codes `semantic: false`); wiring them is B's Frontend change. |
+| HAPE-027 research/caption injection | VERIFIED (offline) | `tests/test_hape_027_research_caption.py` | Structured mode only; with an LLM expansion route the hostile plan text is also LLM input |
+| HAPE-017 deliberate replicates | VERIFIED (offline), by B `4be712c` | Re-run on the merged code: `test_hape_017_deliberate_replicates_reuse_only_the_same_replicate`, `tests/test_production_admission_restart.py` | Live comparisons need prices and qualification |
+| CR-003 | VERIFIED (offline) for production and renderer | Reference-edit audio synthesis now runs on `core.modules.call` (reproduced on the loop thread first). Abandoned workers count against the caps: `tests/test_recovery_media_deadlines.py` | Python threads cannot be killed (tracked by Core). The single-task offline `reference_edit` CLI still writes its outputs synchronously. |
+| CR-008 | VERIFIED (offline) | The renderer runs FFmpeg via `procs.run_bounded` (`rendering/tools.py:81`). Every production cache and JSON read goes through `offload`. An AST scan of async functions in production, media and renderer finds no blocking file calls. | none in production paths |
+| CR-014 | VERIFIED (offline), conservative scope | `creative/planning.py:263` → `claim_context`. Through `validate_concept`: another product's literal fails, an unknown relation fails closed, and the matching source passes (`tests/test_cr014_planner_quantity.py`, `tests/test_claim_context.py`) | Eight recognised relations; not general semantic entailment |
+| CR-022 durable paid Backend journal | VERIFIED (offline) for continuity | Every attempt of a paid job uses ONE job-scoped journal (`backend/adapters.py:paid_journal_path`; reproduced: per-attempt path). A resumed attempt reconciles an unknown submission and never resubmits it: `backend/tests/test_paid_journal_continuity.py` | Automatic paid restart stays OFF (`generation_resume_safe=False`). Retrying paid work remains an operator decision after reconciliation. |
+| CORE-025 pending-record regression | VERIFIED (offline) | `core/providers.py`: when no allowance remains after the durable pending record, the result is `skipped_no_time` ($0, definite). After a restart the request is simply sent: `tests/test_gateway_pending_record_allowance.py`. The W1 restart test's allowance now covers the durable write; all its assertions are kept. | none |
+| CR-031 final-cut evaluator pricing | **BLOCKED** (Core) | Reconciled with `tests/test_final_cut_pricing_reconciliation.py`:<br>• Creative's admitted quote covers generation and asset-level evaluation only.<br>• The default final-cut analyzers are unpriced and transfer nothing in production.<br>• Final-cut OCR now refuses before uploading the frame (reproduced: uploaded first, then refused).<br>• A priced OCR call within the cap still runs.<br>• All final-cut spend is bounded by the same run Gateway cap. | A paid production run cannot be **accepted** until Core prices final-cut evaluation (VLM, OCR, critics, per round) from admitted, fingerprint-bound prices and adds it to the admitted quote. `SLON_OCR_COST_USD` is not fingerprint-bound. Account-verified prices are also absent. |
+
+## Pilot
+
+See `docs/recovery/PILOT_LAUNCH.md`. It covers:
+- the offline rehearsal and the admission check;
+- the price file;
+- the environment caps;
+- the Stage 0 command and its stop rules;
+- B's production admission gates (§4);
+- the local Studio Backend with the native compositor (§5).
+
+Live Stage 0 needs your explicit go-ahead, a verified `pilot-prices.json`, `SLON_PAID_AUTHORIZED=1`, `SLON_UPLOADS_AUTHORIZED=1`, the request and spend caps, and `FAL_KEY`.
 
 ## Genuine remaining blockers
 
-1. **Authorization.** Paid inference and the CC0 reference transfer to fal are not authorized.
-2. **Verified prices.** FLUX.2 edit, the OpenRouter vision request bound (token-billed), Florence OCR and upload. Public list prices are indicative only.
-3. **Live Stage 1 gates owned by Agent B / Core** (fail-closed by design; `PILOT_LAUNCH.md` §4):
-   - the unpriced evaluator topology in `validate_paid_routes`;
-   - production analyzers without admitted VLM/OCR prices;
-   - the reviewed route qualification in `SLON_CREATIVE_CONFIG`, which Stage 0 produces as a draft.
-4. **Real-model qualification.** No real generation model, VLM, OCR or HAPE LLM has been exercised. Stage 0 is that qualification.
-5. **Human review.** At least 3 reviewers for Stage 1/2 blind packets. There is no marketing or audience evidence, and none was produced.
-6. **H7/H8.** Gated on qualification and separate authorization.
-
-**No production, live or creative-quality readiness is claimed.**
+1. **Authorization.** Paid inference and the transfer of the CC0 reference to fal are not authorized.
+2. **Verified prices.** FLUX.2 edit, the motion route, OpenRouter vision (token-billed), OCR and uploads. Each must be bound to the evaluator fingerprint.
+3. **Final-cut evaluation pricing (Core).** See CR-031 above; without it no paid run can reach ACCEPTED.
+4. **Route qualification.** A reviewer must approve the exact routes and actions (`SLON_CREATIVE_CONFIG`).
+5. **Real-model qualification and human review.** No real model has been exercised. Stage 1/2 blind review needs at least 3 reviewers.
+6. **H7/H8.** Gated on the above.

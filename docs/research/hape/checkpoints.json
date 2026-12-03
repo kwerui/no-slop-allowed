@@ -87,6 +87,42 @@
     "partial": [],
     "blocked_offline_criteria": 0
    }
+  },
+  {
+   "sha": "99fccd2",
+   "contents": "b0ce722 + fb379a6 (CORE-025 skipped_no_time, job-scoped paid journal, pre-upload OCR price check) + merge f396188 of Agent B 3ffefd8 + 99fccd2 textcheck getattr fix",
+   "python": {
+    "passed": 1069,
+    "skipped": 5,
+    "failed": 0
+   },
+   "node": {
+    "passed": 17,
+    "skipped": 0,
+    "failed": 0
+   },
+   "intermediate": {
+    "f396188": {
+     "python": {
+      "passed": 1068,
+      "skipped": 5,
+      "failed": 1
+     },
+     "failure": "tests/test_w2b_inventory.py::test_fal_ocr_without_declared_price_is_unpriced (my pre-upload check read client.gw; fixed in 99fccd2 with getattr, no assertion changed)"
+    }
+   },
+   "failures": [],
+   "logs": [
+    "logs/99fccd2_pytest.txt",
+    "logs/99fccd2_node.txt",
+    "logs/f396188_pytest.txt",
+    "logs/f396188_node.txt"
+   ],
+   "acceptance": {
+    "verified_offline": 30,
+    "partial": [],
+    "blocked_offline_criteria": 0
+   }
   }
  ]
 }

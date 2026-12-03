@@ -6,7 +6,7 @@
 | Base | Agent B recovery checkpoint `414c0e448fca3a76d2db776378ec4f2a23f2c768` |
 | HAPE merged at | `309202e` |
 | Also merged | ChatGPT checkpoint `9f3b368` (OpenRouter VLM migration, claim context, media deadlines, pilot exposure; merge `5de5f2c`) |
-| Then merged | Agent B `065cfb3` (connected Studio, editor transactions, native compositor; merge `0690b3c`) and `a69b2db` (production admission, deliberate replicates; merge `de8fb1a`) |
+| Then merged | Agent B `065cfb3` (connected Studio, editor transactions, native compositor; merge `0690b3c`) `a69b2db` (production admission, deliberate replicates; merge `de8fb1a`) and `3ffefd8` (preservation, render-clock continuity; merge `f396188`) |
 | Exact tested SHA and counts | recorded in `checkpoints.json` (latest entry) |
 | Test logs | `logs/<sha>_pytest.txt`, `logs/<sha>_node.txt` |
 | Supersedes | `AGENT_A_LEDGER.md` (pre-integration; kept for history) |
