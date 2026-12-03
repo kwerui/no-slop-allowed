@@ -81,8 +81,11 @@ def revision_scope(plan, feedback, parent):
                 raise ValueError('Unsupported creative repair stage')
             if target.stage=='full_cut' and not target.full_cut:
                 raise ValueError('Full-cut regeneration requires an explicit full_cut target')
-            if target.full_cut and target.stage!='full_cut':
-                raise ValueError('The full_cut flag is valid only on a full_cut target')
+            # Existing Core requests use an all-cut flag for replacing/remixing
+            # the one global soundtrack. That path cannot regenerate visuals.
+            global_audio=target.stage=='audio' and (not target.shot_ids or set(target.shot_ids)==ids)
+            if target.full_cut and target.stage!='full_cut' and not global_audio:
+                raise ValueError('The full_cut flag requires a full_cut target or a global audio-only operation')
             if target.stage=='full_cut' and not (target.instructions or feedback.instructions).strip():
                 raise ValueError('Full-cut regeneration requires an explicit reason')
             targets = ids if target.full_cut else set(target.shot_ids)
