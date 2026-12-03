@@ -65,14 +65,20 @@ python -m creative.experiments.quality_pilot stage0 --prices docs/recovery/pilot
 
 A successful API response is not quality certification.
 
-## 4. After Stage 0: what must change before Stage 1 (arms A/B) can run live
+## 4. After Stage 0: production admission
 
-These are deliberate fail-closed gates, not bugs. Each needs its owner's change and is not done here:
+Agent B's production admission uses the published `asset_items` topology. It counts cold keyframe and clip checks, possible anchor and final-source checks, and a VLM request plus one upload for each declared mandatory boundary. The quote assumes no upload reuse and one attempt per request. The 71-request Stage 0 and the narrower Stage 1 smoke estimates above are separate from the production quote.
 
 | Gate | Where | Owner |
 |---|---|---|
 | Reviewed route qualification (draft → VERIFIED) with approval and provenance, admitted in a `SLON_CREATIVE_CONFIG` with a `conservative_request_upper_bound` price whose `arguments_sha256` matches the route | `creative/route_selection.py` `catalog` / `qualified` | Operator + Agent B |
-| Production adds the unpriced item `asset-evaluator:unbounded-topology` to every paid render. It must use the published evaluator topology (`creative/experiments/pilot_exposure.asset_items`) with admitted VLM/OCR/upload prices. | `creative/route_selection.py` `validate_paid_routes` | Agent B |
-| Production analyzers are created without a price (`core.analyzers.default()` → `GatewayVLM(cost=None)`), so paid evaluation refuses before transfer. They must receive the admitted VLM/OCR prices. | `core/analyzers.py`, `creative/production.py` | Core / Agent B |
+| Supply account-verified VLM, OCR and upload bounds in the admitted creative config. Use the endpoint as the price key and include `endpoint`, `unit: request_upper_bound`, `source`, `basis: conservative_request_upper_bound`, `usd` and the current `evaluator_fingerprint`. | `creative/route_selection.py` `validate_paid_routes` | Operator |
+| Confirm that upload storage is free for the account. If storage is billed, add authoritative upload dollar accounting to the Gateway before admission. | `core/providers.py` | Agent A and operator |
+| Provide a verified planning price for arbitrary briefs under the `planning` key. In addition to the request price fields, bind the model, `max_output_tokens`, and `max_input_bytes` covering the system and user prompt in UTF-8. | `agent/planner.py` | Operator |
+| Qualify every exact action and stage used in Stage 1. One reviewed s2 motion result cannot certify s3 or an unreviewed keyframe configuration. Preserve the review references and hash each approved record. | `creative/route_selection.py` | Reviewer and operator |
 
-Once these land, Stage 1 runs through the existing production `render`. Arm A is `hape=None`, with the spec's expert-designed raw prompts. Arm B passes `hape=HapeSession.open(config=ExecutionConfig(hape_enabled=True), …)` in structured mode, which adds no LLM requests. Both arms use the same references, routes, duration and caps. Arm C (HAPE plus Core evidence-bound repair, `core.pipeline.run_brief`) is admitted separately, and its extra work is reported separately. Review uses `core.artistic.blind_packet` / `ingest_blind_review` with at least 3 human reviewers. The offline rehearsal of arms A/B/E is `python -m creative.experiments.hape_fixture_benchmark --out outputs/hape-benchmark`.
+Print the evaluator fingerprint with `python -c "from core.admission import evaluator_fingerprint; print(evaluator_fingerprint()['fingerprint'])"`. The VLM bound must cover the model and input envelope as well as the maximum output tokens. A changed evaluator fingerprint invalidates its price entry.
+
+Use the same durable Gateway journal when resuming. Paid submission and upload now persist an unknown outcome before entering the transport. A recorded unknown blocks further Creative requests until reconciled. Backend attempts use their own work directories. Keep paid Backend auto-resume disabled until Agent A can bind attempts to a reconciled durable journal. Global Core final-cut evaluation and critic pricing remain separate from Creative asset admission.
+
+Stage 1 uses the existing production `render`. Arm A is `hape=None`, with the spec's expert-designed raw prompts. Arm B uses a structured `HapeSession`, which adds no LLM requests. Both arms use the same references, route controls, duration and caps. Supply a stable `replicate_id` to preserve a deliberate run's cache and journal identity. Reuse that ID for continuation. Supply a different ID for an independently admitted repetition. Arm C requires separate admission for Core repair. Review uses `core.artistic.blind_packet` and `ingest_blind_review` with at least three reviewers. The offline fixture benchmark is `python -m creative.experiments.hape_fixture_benchmark --out outputs/hape-benchmark`.

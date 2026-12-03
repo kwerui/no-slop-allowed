@@ -887,7 +887,43 @@ def test_b2_api_schema_support_does_not_fill_unknown_evaluator_exposure(setup,mo
     motion=replace(s.routes['motion'],endpoint='fal-ai/kling-video/v2.5-turbo/pro/image-to-video',arguments={'duration':'5'})
     route_catalog_fixture(s,monkeypatch,[(image,{},.02),(motion,{},.1)])
     p=s.make();routes=select(p,Deadline.after(30))
-    with pytest.raises(ValueError,match='asset-evaluator:unbounded-topology'):
+    with pytest.raises(ValueError,match='unknown complete production exposure: .*openrouter/router/vision'):
+        validate_paid_routes(p,routes,[p.shots[0]],Deadline.after(30))
+    assert not s.transport.calls
+
+
+def test_production_admission_prices_bounded_evaluator_and_rejects_consumed_budget(setup,monkeypatch):
+    from core.admission import evaluator_fingerprint
+    from core.analyzers import OCR_ENDPOINT,VLM_ENDPOINT
+    from creative.production import admit_paid_execution
+    from creative.route_selection import select,validate_paid_routes
+    from dataclasses import replace
+    s=setup
+    image=replace(s.routes['keyframe'],endpoint='fal-ai/flux-2/edit')
+    motion=replace(s.routes['motion'],endpoint='fal-ai/kling-video/v2.5-turbo/pro/image-to-video',arguments={'duration':'5'})
+    config=route_catalog_fixture(s,monkeypatch,[(image,{},.02),(motion,{},.1)])
+    data=json.loads(config.read_text())
+    for endpoint,usd in [(VLM_ENDPOINT,.01),(OCR_ENDPOINT,.002),('upload',0)]:
+        data['pricing'][endpoint]={'endpoint':endpoint,'unit':'request_upper_bound','source':'OFFLINE TEST',
+            'usd':usd,'basis':'conservative_request_upper_bound','evaluator_fingerprint':evaluator_fingerprint()['fingerprint']}
+    config.write_text(json.dumps(data),encoding='utf-8')
+    p=s.make();routes=select(p,Deadline.after(30))
+    admission=validate_paid_routes(p,routes,[p.shots[0]],Deadline.after(30))
+    assert admission['evaluation_prices']=={VLM_ENDPOINT:.01,OCR_ENDPOINT:.002,'upload':0}
+    counts={item['route']:item['count'] for item in admission['request_items']}
+    assert (counts[VLM_ENDPOINT],counts[OCR_ENDPOINT],counts['upload'])==(38,2,84)
+    assert admission['exposure']['requests_bound']==126
+    assert admission['exposure']['usd_bound']==pytest.approx(.504)
+    s.transport.paid=True
+    gateway=ProviderGateway(s.transport,journal=s.tmp_path/'journal.jsonl',
+        spending=SpendingPolicy(paid_authorized=True,uploads_authorized=True,max_total_usd=1,max_requests=126))
+    admit_paid_execution(gateway,admission,provider_authorized=True,allow_reference_upload=True)
+    gateway.admitted_requests=1
+    with pytest.raises(ValueError,match='request bound'):
+        admit_paid_execution(gateway,admission,provider_authorized=True,allow_reference_upload=True)
+    data['pricing'][VLM_ENDPOINT]['evaluator_fingerprint']='stale'
+    config.write_text(json.dumps(data),encoding='utf-8')
+    with pytest.raises(ValueError,match='unknown complete production exposure'):
         validate_paid_routes(p,routes,[p.shots[0]],Deadline.after(30))
     assert not s.transport.calls
 

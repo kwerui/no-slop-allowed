@@ -275,7 +275,7 @@ def _reference_payload(refs, *, allow_reference_upload):
 
 async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, deadline,
                     provider_authorized, allow_reference_upload, download_hosts, evaluate_asset, plan,
-                    local_result_roots=(), compiled=None):
+                    local_result_roots=(), compiled=None, replicate_id=None):
     if not provider_authorized or gateway is None:
         raise ValueError('Provider work not authorized or shared Gateway unavailable')
     if stage == 'motion':
@@ -292,6 +292,8 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
         # HAPE: verified compiled request; may add documented fields, never override the approved route.
         from creative.prompt_engine.session import merge_arguments
         args = merge_arguments(route.arguments, compiled, route.endpoint)
+        if gateway.paid and any(key!='prompt' and key not in route.arguments for key in args):
+            raise ValueError('Compiled paid arguments differ from the qualified and priced route controls')
     if inputs:
         # Both approved references and the generated anchor require explicit transfer authorization.
         values = await offload(_reference_payload, deadline=deadline, operation='creative.reference_payload',
@@ -299,7 +301,12 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
         args[route.reference_field] = values if route.reference_field.endswith('s') else values[0]
     from .provider_schema import validate_arguments
     schema_sha256=validate_arguments(route.endpoint,args,required=gateway.paid)
-    result = await gateway.call(route.endpoint, args, operation=f'creative.{stage}:{shot.shot_id}',
+    if gateway.paid:
+        from .evaluation_adapter import require_known_outcomes
+        require_known_outcomes(gateway)
+    operation=f'creative.{stage}:{shot.shot_id}'
+    if replicate_id is not None:operation+=f':replicate:{replicate_id}'
+    result = await gateway.call(route.endpoint, args, operation=operation,
         endpoint_class='video' if stage == 'motion' else 'image', requested_model=route.endpoint,
         cost_estimate_usd=route.cost_estimate_usd, deadline=deadline,
         logical_id='creative:'+fingerprint([root.name,shot.shot_id,stage,route.endpoint,args]))
@@ -441,6 +448,31 @@ async def _audio_only(plan,brief,parent,scope,root,deadline,render_fn=None):
             'preserved_video_source_sha256':parent.sha256,'evaluation_checkpoint':EVALUATION_CHECKPOINT})
 
 
+def admit_paid_execution(gateway,admission,*,provider_authorized,allow_reference_upload):
+    """Refuse unbounded or unsafe restart before a production transfer."""
+    from types import SimpleNamespace
+    from core.admission import admit_live
+    if gateway.journal is None:
+        raise ValueError('Paid production requires a durable Gateway journal')
+    latest={attempt.attempt_id:attempt for attempt in gateway.attempts}
+    if gateway.open_requests or any(a.state in {'submitted','unknown'} for a in latest.values()):
+        raise ValueError('Reconcile unresolved provider attempts before production or deliberate replication')
+    policy=gateway.spending
+    if not allow_reference_upload or not policy.uploads_authorized:
+        raise ValueError('External evaluator transfer not authorized')
+    cap=policy.max_total_usd
+    requests=policy.max_requests
+    limits=SimpleNamespace(paid_authorized=provider_authorized and policy.paid_authorized,
+        max_spend_usd=max(0,cap-gateway.spent_usd()) if cap is not None else 0,
+        max_requests=max(0,requests-gateway.admitted_requests) if requests is not None else None)
+    decision=admit_live(admission['exposure'],limits)
+    single=policy.max_call_usd
+    if cap is None or not decision['admitted']:
+        raise ValueError('Production admission blocked: '+('; '.join(decision['reasons']) or 'finite spend cap required'))
+    if single is not None and any(item['usd_each']>single for item in admission['request_items']):
+        raise ValueError('Production admission blocked: per-request cost exceeds the Gateway cap')
+
+
 def _hape_admit(hape, generated, scope, gateway, admission):
     """HAPE-015: HAPE's extra LLM requests join the admitted production workload before any generation. Live
     work needs a verified price for every HAPE route and the combined bound within the run's USD/request caps."""
@@ -455,9 +487,9 @@ def _hape_admit(hape, generated, scope, gateway, admission):
     base = (admission or {}).get('exposure') or {'usd_bound': 0.0, 'requests_bound': 0}
     usd, requests = base['usd_bound'] + extra['usd_bound'], base['requests_bound'] + extra['requests_bound']
     cap, cap_requests = gateway.spending.max_total_usd, gateway.spending.max_requests
-    if cap is not None and usd > cap + 1e-9:
+    if cap is not None and gateway.spent_usd() + usd > cap + 1e-9:
         raise HapeBlocked(f'production + HAPE exposure ${usd:.4f} exceeds the run limit ${cap:.4f}; nothing submitted')
-    if cap_requests is not None and requests > cap_requests:
+    if cap_requests is not None and gateway.admitted_requests + requests > cap_requests:
         raise HapeBlocked(f'production + HAPE exposure {requests} requests exceeds the run limit {cap_requests}')
     return extra
 
@@ -529,11 +561,14 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                  routes=None, provider_authorized=None, allow_reference_upload=None,
                  evaluate_asset=None, analyzers=None, download_hosts=(), render_fn=None,
                  local_result_roots=(), approved_audio_sources=None, max_parallel_shots=None, hape=None,
-                 evidence=None, **kw):
+                 evidence=None, replicate_id=None, **kw):
     from rendering import render_storyboard
     from . import _font, _shot_prompt, _motion_prompt
     deadline = deadline or current_deadline()
     gateway = gateway or current_gateway()
+    if replicate_id is not None and (not isinstance(replicate_id,str) or
+            not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}',replicate_id) or parent is not None or feedback is not None):
+        raise ValueError('A deliberate replicate needs a stable explicit ID and a fresh cut, without repair feedback')
     if provider_authorized is None:
         provider_authorized = bool(gateway and gateway.spending.paid_authorized)
     if allow_reference_upload is None:
@@ -592,12 +627,13 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         else:
             from .routes import configured_routes
             routes = configured_routes(plan)
-    if evaluate_asset is None and analyzers is None:
+    paid=bool(gateway and gateway.paid)
+    if evaluate_asset is None and analyzers is None and not paid:
         from core.analyzers import default
         analyzers = await offload(default, deadline=deadline, operation='creative.analyzers')
     required_continuity=any((s.get('continuity_from_previous') or {}).get('mode') in {'same_identity','continuous_action'}
         for s in plan.creative_planning.get('selected_concept',{}).get('shots',[]))
-    if required_continuity and (not getattr(analyzers,'inspect_image',None) or gateway is not None and gateway.paid):
+    if required_continuity and not paid and not getattr(analyzers,'inspect_image',None):
         raise ValueError('NOT_VERIFIED: required continuity comparison lacks an admitted evaluator; no generation submitted')
     from .art_direction import resolve_font
     selected_font=await offload(lambda: resolve_font(design=getattr(plan,'production_design',{}),fallback=_font()),
@@ -611,7 +647,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                  ({'keyframe','motion'} & scope.get(s.shot_id,set()))]
     if generated and (not provider_authorized or gateway is None):
         raise ValueError('Provider work not authorized or shared Gateway unavailable')
-    if generated and evaluate_asset is None:
+    if generated and evaluate_asset is None and not paid:
         raise ValueError('NOT_VERIFIED: A2 asset evaluation adapter required before spending')
     if any(s.modality == 'generated_video' or s.reference_ids for s in generated) and not allow_reference_upload:
         raise ValueError('External reference transfer not authorized')
@@ -631,17 +667,26 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         for ref in refs_by_shot[shot.shot_id]:
             await inspect_media(ref.uri, 'image', deadline=deadline)
     admission = None
-    if generated and gateway.paid:
+    if paid and (generated or required_continuity or any(s.modality in {'source_video','generated_video'} for s in plan.shots)):
         from .route_selection import validate_paid_routes
         admission = await offload(validate_paid_routes,deadline=deadline,operation='creative.production_admission',
             plan=plan,routes=routes,generated=generated,pass_deadline=True)
+        admit_paid_execution(gateway,admission,provider_authorized=provider_authorized,
+                             allow_reference_upload=allow_reference_upload)
+        if analyzers is not None or evaluate_asset is not None:
+            raise ValueError('A custom paid evaluator has no admitted request topology')
+        from .evaluation_adapter import admitted_analyzers,asset_evaluator
+        analyzers=admitted_analyzers(gateway,admission)
+        evaluate_asset=asset_evaluator(analyzers)
     if hape is not None and generated:
         _hape_admit(hape, generated, scope, gateway, admission)
     if parent and any('audio' in stages for stages in scope.values()):
         raise ValueError('Mixed audio/visual repair must use separate scoped child operations')
+    namespace=[plan.plan_id, parent.candidate_id if parent else None,
+               feedback.model_dump(mode='json') if feedback else None]
+    if replicate_id is not None:namespace.extend(['replicate',replicate_id])
     root = await offload(_prepare_root,deadline=deadline,operation='creative.workspace',workdir=workdir,
-        name='creative-' + fingerprint([plan.plan_id, parent.candidate_id if parent else None,
-        feedback.model_dump(mode='json') if feedback else None])[:20])
+        name='creative-' + fingerprint(namespace)[:20])
     old_attempts = {a.attempt_id for a in gateway.attempts} if gateway else set()
     initial_spend = gateway.spent_usd() if gateway else 0.0
     previous = {(a.shot_id, a.stage): a for a in parent.assets} if parent else {}
@@ -750,6 +795,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     'repair': feedback.model_dump(mode='json') if invalidated and feedback else None}
                 if prepared is not None:
                     identity['hape'] = prepared.cache_identity()   # intent/prompt/compiled/profile/schema/versions
+                if replicate_id is not None:identity['replicate_id']=replicate_id
                 key = fingerprint(identity)
                 asset = cached.get(key)
                 if asset:
@@ -766,8 +812,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                         provider_authorized=provider_authorized, allow_reference_upload=allow_reference_upload,
                         download_hosts=download_hosts, evaluate_asset=evaluate_asset, plan=plan,
                         local_result_roots=local_result_roots,
-                        compiled=prepared.compiled if prepared is not None else None)
-                    asset = asset.model_copy(update={'cache_key': key})
+                        compiled=prepared.compiled if prepared is not None else None,replicate_id=replicate_id)
+                    asset = asset.model_copy(update={'cache_key': key,**({'replicate_id':replicate_id} if replicate_id else {})})
                 if prepared is not None:
                     asset = await _hape_bind(prepared, asset=asset, prior=prior if invalidated else None, root=root,
                                              deadline=deadline)
@@ -808,7 +854,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         assets.extend(own_assets);board_shots.append(spec);shot_reports.extend(own_reports)
     from .continuity import assess as assess_continuity
     continuity_checks=await assess_continuity(plan=plan,assets=assets,shots=board_shots,root=root,
-        deadline=deadline,analyzers=analyzers,gateway=gateway)
+        deadline=deadline,analyzers=analyzers,gateway=gateway,paid_admission=admission)
     if any(c['mandatory'] and c['state']!='PASS' for c in continuity_checks):
         raise ValueError('Required boundary continuity failed or NOT_VERIFIED; inspect continuity.json; no final candidate')
     # Audio is an explicit approved local source. It is preserved on every visual repair.
@@ -849,6 +895,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         'cost_basis':'gateway conservative exposure; confirmed and estimated amounts separated in spend'}
     if hape_params is not None:
         params['hape'] = hape_params
+    if admission is not None:params['production_admission']=admission
+    if replicate_id is not None:params['replicate_id']=replicate_id
     attempts=[a for a in (gateway.attempts if gateway else []) if a.attempt_id not in old_attempts]
     calls=[a.to_tool_call() for a in attempts]
     spend=gateway.spent_usd() if gateway else 0.0

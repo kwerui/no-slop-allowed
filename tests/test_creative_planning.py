@@ -484,3 +484,18 @@ def test_cr012_actual_selector_can_choose_feasible_original_alternative(inputs):
     original['shots'][0]['requires_exact_identity'] = True
     winner, _ = select_concept([generic, original], d)
     assert winner['name'] == generic['name']
+def test_ag006_planner_price_is_bound_to_exact_model_and_payload(tmp_path,monkeypatch):
+    import json
+    import pytest
+    from agent.planner import _planning_request_cost
+
+    path=tmp_path/'creative.json'
+    path.write_text(json.dumps({'pricing':{'planning':{'usd':.03,'source':'OFFLINE TEST',
+        'endpoint':'mock/planning','unit':'request_upper_bound','basis':'conservative_request_upper_bound',
+        'model':'mock/model','max_output_tokens':9000,'max_input_bytes':12}}}))
+    monkeypatch.setenv('SLON_CREATIVE_CONFIG',str(path))
+    args={'model':'mock/model','max_tokens':9000,'system_prompt':'fixture','prompt':'é'}
+    assert _planning_request_cost(endpoint='mock/planning',arguments=args)==.03
+    assert _planning_request_cost(endpoint='mock/planning',arguments={**args,'model':'different'}) is None
+    with pytest.raises(ValueError,match='price envelope'):
+        _planning_request_cost(endpoint='mock/planning',arguments={**args,'prompt':'é'*4})

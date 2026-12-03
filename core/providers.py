@@ -450,25 +450,32 @@ class ProviderGateway:
             return self._result(att, None, [att])
         if self.paid:
             self.admitted_requests += 1
+            # A crash inside the transport leaves a durable unknown outcome.
+            # An upload has no provider ID with which to reconcile the request.
+            base['attempt_id'] = new_id('att')
+            self._journal(ProviderAttempt(**base, state='unknown', error='upload in progress'))
         t0 = self._clock()
         try:
             url = await asyncio.wait_for(up(str(path)), allowance)
         except asyncio.TimeoutError:
             att = ProviderAttempt(**base, state="unknown", error="upload timed out")
         except asyncio.CancelledError:
-            self._emit(ProviderAttempt(**base, state="unknown", error="upload cancelled", ended_at=now_iso()))
+            self._emit(ProviderAttempt(**base, state="unknown", error="upload cancelled", ended_at=now_iso()), replace=True)
             raise
         except Exception as e:                        # noqa: BLE001
-            att = ProviderAttempt(**base, state="failed", error=redact(f"{type(e).__name__}: {e}"))
+            # Storage transports have no status lookup. An exception does not
+            # prove the remote request was rejected before transfer.
+            att = ProviderAttempt(**base, state="unknown" if self.paid else "failed",
+                                  error=redact(f"{type(e).__name__}: {e}"))
         else:
             att = ProviderAttempt(**base, state="succeeded", output_refs=[str(url).split("?", 1)[0]])
             att = att.model_copy(update={"duration_ms": int((self._clock() - t0) * 1000), "ended_at": now_iso()})
-            self._emit(att)
+            self._emit(att, replace=True)
             if digest is not None and _file_digest(path) == digest:   # bytes unchanged while uploading
                 self._uploaded[digest] = str(url)
             return ProviderResult(status="succeeded", output={"url": str(url), "sha256": digest}, attempts=[att])
         att = self._emit(att.model_copy(update={"duration_ms": int((self._clock() - t0) * 1000),
-                                                "ended_at": now_iso()}))
+                                                "ended_at": now_iso()}), replace=True)
         return self._result(att, None, [att])
 
     async def cancel_open(self, run_id: str | None = None) -> list[ProviderAttempt]:
@@ -672,6 +679,11 @@ class ProviderGateway:
         self.inflight[cls] = self.inflight.get(cls, 0) + 1
         self.max_inflight[cls] = max(self.max_inflight.get(cls, 0), self.inflight[cls])
         try:
+            if self.paid:
+                pending=ProviderAttempt(**{**rec, 'state':'unknown',
+                    'cost_at_risk_usd':at_risk,'error':'submission in progress'})
+                self._journal(pending)
+                self._logical[pending.logical_id]=pending
             try:
                 rid = await asyncio.wait_for(self.transport.submit(base["endpoint"], arguments), left())
             except asyncio.TimeoutError:

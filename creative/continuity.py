@@ -11,6 +11,12 @@ from .media import digest,offload,process,write_json,fingerprint
 MODES={'same_identity','continuous_action','intentional_discontinuity'}
 
 
+def required_boundaries(plan):
+    specs=plan.creative_planning.get('selected_concept',{}).get('shots',[])
+    modes={s['shot_id']:(s.get('continuity_from_previous') or {}).get('mode') for s in specs}
+    return sum(modes.get(s.shot_id) in {'same_identity','continuous_action'} for s in plan.shots[1:])
+
+
 def contact_sheet(frames,destination):
     from PIL import Image,ImageDraw,ImageOps
     sheet=Image.new('RGB',(640,416),'#202020');draw=ImageDraw.Draw(sheet)
@@ -33,7 +39,7 @@ def validate_intent(value):
         raise ValueError('Required continuity needs an explicit visible expectation')
 
 
-async def assess(*,plan,assets,shots,root,deadline,analyzers=None,gateway=None):
+async def assess(*,plan,assets,shots,root,deadline,analyzers=None,gateway=None,paid_admission=None):
     from rendering.tools import require_tool
     from fractions import Fraction
     specs=plan.creative_planning.get('selected_concept',{}).get('shots',[])
@@ -81,7 +87,7 @@ async def assess(*,plan,assets,shots,root,deadline,analyzers=None,gateway=None):
                     raise ValueError('Boundary source changed during sampling')
             inspector=getattr(analyzers,'inspect_image',None)
             if inspector is None:raise ValueError('Boundary comparison analyzer unavailable')
-            if gateway is not None and gateway.paid:
+            if gateway is not None and gateway.paid and not paid_admission:
                 raise ValueError('Paid boundary comparison lacks published evaluator exposure contract')
             question=Question(question_id=cid,family=common['family'],shot_id=right['shot_id'],prompt=(
                 'This contact sheet shows panels 0/1 as the left shot ending and 2/3 as the next shot beginning. A hard cut, new framing and palette treatment alone are not defects. '

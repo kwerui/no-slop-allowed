@@ -146,6 +146,20 @@ def test_hape_016_upload_authorization_and_gateway_only(env):
     assert t.calls == []
 
 
+def test_hape_017_deliberate_replicates_reuse_only_the_same_replicate(env):
+    first,transport,gateway=env.render(replicate_id='repeat-r1')
+    again,reused,_=env.render(replicate_id='repeat-r1')
+    other,distinct,second=env.render(replicate_id='repeat-r2')
+    assert transport.generation_calls()==distinct.generation_calls()==[FLUX,KLING]
+    assert reused.calls==[]
+    assert first.params['replicate_id']==again.params['replicate_id']=='repeat-r1'
+    assert other.params['replicate_id']=='repeat-r2'
+    assert asset(first,'motion').cache_key==asset(again,'motion').cache_key
+    assert asset(first,'motion').cache_key!=asset(other,'motion').cache_key
+    assert {a.logical_id for a in gateway.attempts}.isdisjoint(a.logical_id for a in second.attempts)
+    assert all(a.operation.endswith(':replicate:repeat-r2') for a in second.attempts)
+
+
 # ── H5: scoped repair, comparison, rollback ──────────────────────────────────────────────────────────
 
 def test_hape_021_overlay_repair_makes_no_prompt_and_no_generation(env):
@@ -297,7 +311,8 @@ def test_hape_015_hape_exposure_joins_the_admitted_workload_before_generation(en
     from creative.production import _hape_admit
     gen = [s for s in env.plan.shots if s.modality == "generated_video"]
     scope = {s.shot_id: {"keyframe", "motion", "overlay", "edit"} for s in env.plan.shots}
-    paid = lambda usd, req=None: SimpleNamespace(paid=True, spending=SimpleNamespace(max_total_usd=usd, max_requests=req))
+    paid = lambda usd, req=None: SimpleNamespace(paid=True, spending=SimpleNamespace(max_total_usd=usd, max_requests=req),
+                                                 spent_usd=lambda:0,admitted_requests=0)
     base = {"exposure": {"usd_bound": 0.35, "requests_bound": 2}}
     priced = env.session(expand_route=ExpandRoute("fake/llm-expand", "fake", 0.01))
     extra = _hape_admit(priced, gen, scope, paid(1.0), base)
