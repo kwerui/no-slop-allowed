@@ -13,6 +13,18 @@ def image_dimensions(aspect='16:9'):
     return {'width':width,'height':height}
 
 
+def route_duration_s(arguments):
+    """Requested clip length of a motion route in seconds, from any documented encoding (5, 5.0, "5", "6s").
+    Raises ValueError when absent or not a positive finite number."""
+    import math
+    value=arguments['duration'] if isinstance(arguments,dict) and 'duration' in arguments else None
+    if isinstance(value,str) and value.endswith('s'):value=value[:-1]
+    if isinstance(value,bool) or value is None:raise ValueError('route has no explicit duration')
+    seconds=float(value)
+    if not math.isfinite(seconds) or seconds<=0:raise ValueError('route duration must be positive and finite')
+    return seconds
+
+
 def delivery_output(configuration, aspect='16:9'):
     """The delivery canvas: the operator-approved `production_output` of the creative configuration
     ({width, height, fps}), else the historical default (image_dimensions at 24 fps). It must match the plan's

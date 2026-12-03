@@ -499,3 +499,19 @@ def test_ag006_planner_price_is_bound_to_exact_model_and_payload(tmp_path,monkey
     assert _planning_request_cost(endpoint='mock/planning',arguments={**args,'model':'different'}) is None
     with pytest.raises(ValueError,match='price envelope'):
         _planning_request_cost(endpoint='mock/planning',arguments={**args,'prompt':'é'*4})
+
+
+def test_year_guard_ignores_digits_inside_identifiers_but_still_rejects_invented_years():
+    # Reproduced defect: this brief's grounded fact id is fact_c927...1892...; the guard read the hash as a year
+    # and refused every concept that cites the fact.
+    from core.schemas import Brief
+    path=ROOT/'briefs/hidden/louis-vuitton.md'
+    brief=Brief(brief_id='lv',path='briefs/hidden/louis-vuitton.md',title='Louis Vuitton',
+                text=path.read_text(encoding='utf-8'))
+    d=ground_brief(brief,duration_s=30)
+    c=fallback_concept(d)
+    assert any('1892' in f['id'] for f in d['facts']) and '1892' not in path.read_text(encoding='utf-8')
+    assert 'UNSUPPORTED_FACT' not in codes(c,d)
+    assert template_plan(brief,0,duration_s=30).duration_s==30
+    c['central_idea']+=' Since 1892.'
+    assert 'UNSUPPORTED_FACT' in codes(c,d)

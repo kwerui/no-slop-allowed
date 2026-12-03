@@ -60,7 +60,7 @@ def _duration(profile: ModelProfile, shot: Shot, requested: float | None = None)
     if isinstance(want, bool) or not isinstance(want, (int, float)) or not math.isfinite(want) or want < shot.duration_s:
         raise CompileBlocked(f"generation duration {want!r} is shorter than the {shot.duration_s}s shot")
     if profile.duration_type == "string":
-        value = f"{want:g}"
+        value = f"{want:g}{profile.duration_suffix}"
         if value not in profile.durations:
             raise CompileBlocked(f"generation duration {value}s is not a supported value {profile.durations}; "
                                  "changing shot structure needs planning authorization")
@@ -68,6 +68,10 @@ def _duration(profile: ModelProfile, shot: Shot, requested: float | None = None)
     lo, hi = profile.duration_range
     if not lo <= want <= hi:
         raise CompileBlocked(f"generation duration {want}s outside the documented range {lo}..{hi}")
+    if profile.duration_type == "integer":
+        if want != int(want):
+            raise CompileBlocked(f"generation duration {want}s is not a whole number of seconds")
+        return {"duration": int(want)}
     return {"duration": float(want)}
 
 
@@ -99,8 +103,8 @@ def compile_prompt(*, version: PromptVersion, verification: IntentVerification, 
     params = {**profile.fixed, **profile.expansion_off, **_duration(profile, shot, generation_duration_s)}
     probe = {**params, "prompt": text}
     if profile.conditioning == "image":
-        probe["image_urls" if profile.endpoint.endswith("/edit") else "image_url"] = (
-            [ANCHOR_PLACEHOLDER] if profile.endpoint.endswith("/edit") else ANCHOR_PLACEHOLDER)
+        field_ = profile.anchor_field()
+        probe[field_] = [ANCHOR_PLACEHOLDER] if field_.endswith("s") else ANCHOR_PLACEHOLDER
     try:
         validate_arguments(profile.endpoint, probe)
     except (ValueError, KeyError, TypeError) as e:

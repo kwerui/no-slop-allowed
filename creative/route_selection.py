@@ -60,7 +60,10 @@ def compatible(record,route,shot,plan,stage,remaining_s):
         actions=spec.get('subject_actions') or ([shot.action] if shot.action else [])
         if not set(actions)<=set(record.get('actions',[])):return False
         if type(record.get('max_duration_s')) not in (int,float) or not math.isfinite(record['max_duration_s']):return False
-        if not shot.duration_s<=float(route.arguments.get('duration',0))<=record['max_duration_s']:return False
+        from .routes import route_duration_s
+        try:duration=route_duration_s(route.arguments)
+        except (TypeError,ValueError):return False
+        if not shot.duration_s<=duration<=record['max_duration_s']:return False
     latency=record.get('max_latency_s')
     return type(latency) in (int,float) and math.isfinite(latency) and 0<latency<=remaining_s
 

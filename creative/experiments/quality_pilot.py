@@ -29,6 +29,8 @@ import os
 import re
 from pathlib import Path
 
+from creative.routes import route_duration_s
+
 from .run_flower_pilot import DEFAULT_SPEC, load_spec
 
 KEYFRAME_ROUTE = "keyframe_route"
@@ -150,6 +152,7 @@ class RehearsalTransport:
     paid = False
     supports_cancel = True
     label = "LOCAL_REHEARSAL_FAKE_PROVIDER"
+    negative_name = NEGATIVE
 
     def __init__(self, root: Path):
         from .hape_offline import FakeMediaTransport
@@ -172,7 +175,7 @@ class RehearsalTransport:
             return TransportResult({"results": ""}, actual_model="rehearsal:ocr")
         if endpoint == VLM_ENDPOINT:
             args = next(a for e, a in reversed(self.calls) if e == endpoint)
-            negative = any(self._urls.get(u) == NEGATIVE for u in args["image_urls"])
+            negative = any(self._urls.get(u) == self.negative_name for u in args["image_urls"])
             ids = re.findall(r"^(\d+)\. ", args["prompt"], re.M)
             return TransportResult({"output": json.dumps({"answers": [
                 {"id": i, "holds": not negative, "confidence": 0.9, "evidence": "REHEARSAL scripted answer"}
@@ -300,7 +303,7 @@ async def stage0(out, *, prices_path=None, offline=False, spec_path=DEFAULT_SPEC
             }
             if stage == "motion":
                 draft.update(actions=[shot.action], camera_moves=[shot.camera],
-                             max_duration_s=float(route.arguments["duration"]))
+                             max_duration_s=route_duration_s(route.arguments))
             report["qualification_drafts"][stage] = draft
     report["qualification_draft"] = report["qualification_drafts"].get("motion")
     report["claims"] = ("none" if offline else

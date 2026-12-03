@@ -1,0 +1,92 @@
+{
+  "schema": "unflat.stage0-brief/1",
+  "status": "PREPARED: nothing generated; references, prices, caps and FAL_KEY are supplied by the operator",
+  "brief_path": "briefs/hidden/louis-vuitton.md",
+  "brief_sha256": "53b5498fdd56689c71cb877f05d40efb08bad02dbfbbcfb201654f09e657d792",
+  "delivery": {"duration_s": 30, "aspect_ratio": "16:9", "width": 1920, "height": 1080, "fps": "30/1", "shots": "6-8"},
+  "rights_note": "Internal production experiment. References must be images the operator has the right to use; the output is not an authorised Louis Vuitton advertisement and must not be published as one.",
+  "required_references": {
+    "lv-trunk": "a hard-sided monogram canvas trunk (or steamer trunk) with brass corners and clasp, clean 16:9-croppable photo",
+    "lv-bag": "a monogram canvas handbag, studio or natural light",
+    "lv-leather": "close detail of natural vachetta leather trim with visible stitching (may be a crop of lv-bag or lv-trunk)",
+    "lv-shoe": "a leather shoe from the collection, side view"
+  },
+  "keyframe_route": {
+    "endpoint": "blackforestlabs/flux-3.1/edit-image", "stage": "keyframe",
+    "evidence_url": "https://fal.ai/models/blackforestlabs/flux-3.1/edit-image/api",
+    "reference_field": "image_urls", "max_references": 4,
+    "arguments": {"output_format": "png", "aspect_ratio": "16:9", "resolution": "2k", "enable_prompt_expansion": false},
+    "cost_estimate_usd": null, "requires_references": true
+  },
+  "motion_routes": {
+    "veo-3.1": {
+      "endpoint": "fal-ai/veo3.1/image-to-video", "stage": "motion",
+      "evidence_url": "https://fal.ai/models/fal-ai/veo3.1/image-to-video/api",
+      "reference_field": "image_url", "max_references": 1,
+      "arguments": {"duration": "6s", "resolution": "1080p", "aspect_ratio": "16:9", "generate_audio": false, "auto_fix": false},
+      "cost_estimate_usd": null, "requires_references": false
+    },
+    "kling-v4": {
+      "endpoint": "kling/v4/image-to-video", "stage": "motion",
+      "evidence_url": "https://fal.ai/models/kling/v4/image-to-video/api",
+      "reference_field": "start_image_url", "max_references": 1,
+      "arguments": {"duration": 5, "resolution": "1080p"},
+      "cost_estimate_usd": null, "requires_references": false
+    },
+    "seedance-2.5": {
+      "endpoint": "bytedance/seedance-2.5/us/image-to-video", "stage": "motion",
+      "evidence_url": "https://fal.ai/models/bytedance/seedance-2.5/us/image-to-video/api",
+      "reference_field": "image_url", "max_references": 1,
+      "arguments": {"duration": "5", "resolution": "1080p", "generate_audio": false},
+      "cost_estimate_usd": null, "requires_references": false
+    }
+  },
+  "phases": {
+    "A": {"purpose": "compare all three motion routes on three representative shots", "items": ["trunk-open", "bag-walk", "atelier-stitch"], "routes": ["veo-3.1", "kling-v4", "seedance-2.5"]},
+    "B": {"purpose": "qualify the remaining shots on the route(s) the reviewer ranks highest after phase A", "items": ["clasp-lock", "platform-steam", "shoe-step", "bag-light"], "routes": "chosen after A"}
+  },
+  "items": [
+    {"item_id": "atelier-stitch", "reference_id": "lv-leather", "duration_s": 4,
+     "description": "Macro of a craftsman's hands in a Paris atelier stitching natural leather trim",
+     "camera": "slow push in", "motion_requirement": "subject_and_camera",
+     "action": "a needle draws waxed thread through the leather", "end_state": "one finished stitch, thread pulled taut",
+     "keyframe": "Macro photograph in a quiet Paris atelier: weathered hands hold a needle above natural honey-coloured leather trim from the approved reference, waxed linen thread, warm window light from the left, shallow depth of field, 35mm film grain. Preserve the leather colour, grain and stitch spacing of the reference. No text, no logos added.",
+     "motion": "Slow push in. The needle draws waxed thread through the leather and the stitch is pulled taut. Hands move naturally with realistic tension in the thread. Warm window light stays constant. No cut, no extra hands, no text."},
+    {"item_id": "trunk-open", "reference_id": "lv-trunk", "duration_s": 4.5,
+     "description": "The trunk from the reference rests on a wooden atelier floor; its lid opens",
+     "camera": "static", "motion_requirement": "subject",
+     "action": "the trunk lid slowly opens", "end_state": "lid fully open, the lined interior visible",
+     "keyframe": "Cinematic still: the exact trunk from the approved reference stands closed on worn oak floorboards in a Paris atelier, soft north light, dust in the air, low three-quarter angle, 16:9. Preserve the trunk's canvas pattern, brass corners, clasp and proportions exactly. No added text.",
+     "motion": "Locked-off camera. The trunk lid slowly opens on its hinges to reveal a neatly lined interior; the trunk body does not move. Dust drifts in the light. Physically plausible hinge motion, no warping of the canvas pattern, no cut."},
+    {"item_id": "clasp-lock", "reference_id": "lv-trunk", "duration_s": 3.5,
+     "description": "Close-up of the trunk's brass clasp",
+     "camera": "static", "motion_requirement": "subject",
+     "action": "the brass clasp is turned and locks", "end_state": "clasp closed and locked",
+     "keyframe": "Extreme close-up of the brass clasp and lock of the approved trunk, a gloved hand resting on it, polished metal reflecting warm light, canvas pattern softly out of focus behind. Preserve the clasp shape and canvas pattern of the reference. No added text.",
+     "motion": "Locked-off camera. The gloved hand turns the brass clasp and it locks with a small, precise movement. Metal reflections shift naturally. No cut, no morphing of the clasp."},
+    {"item_id": "platform-steam", "reference_id": "lv-trunk", "duration_s": 4,
+     "description": "The trunk on a 1900s railway platform; steam drifts past",
+     "camera": "pan right", "motion_requirement": "subject_and_camera",
+     "action": "steam drifts across the platform past the trunk", "end_state": "trunk still on the platform, steam thinning",
+     "keyframe": "Period cinematic still: the approved trunk stands on a stone railway platform in early-1900s Paris, a steam locomotive blurred behind, golden morning light, travellers in period dress out of focus. Preserve the trunk exactly. No legible signage or text.",
+     "motion": "Slow pan right. Steam drifts across the platform past the trunk, which stays still. Background travellers move subtly. Physically plausible steam, no cut, no text appears."},
+    {"item_id": "bag-walk", "reference_id": "lv-bag", "duration_s": 4.5,
+     "description": "A woman walks along the Seine at dawn carrying the bag",
+     "camera": "pan left", "motion_requirement": "subject_and_camera",
+     "action": "a woman walks along the Seine carrying the bag", "end_state": "she has crossed the frame, bag clearly visible",
+     "keyframe": "Cinematic 16:9 still at dawn on a quay of the Seine in Paris: a woman in a tailored camel coat carries the exact handbag from the approved reference at her side, Pont des Arts softly in the background, pale gold light, natural skin texture. Preserve the bag's shape, canvas pattern, handles and hardware exactly. No added text.",
+     "motion": "Camera pans left following her. The woman walks along the Seine carrying the bag with a natural gait; the bag swings slightly with her steps. Realistic body motion, consistent face and hands, no cut, the bag keeps its shape and pattern."},
+    {"item_id": "shoe-step", "reference_id": "lv-shoe", "duration_s": 3.5,
+     "description": "Low shot of a shoe stepping onto wet cobblestones",
+     "camera": "static", "motion_requirement": "subject",
+     "action": "a shoe steps onto wet cobblestones", "end_state": "shoe planted on the cobblestone, ripples in a small puddle",
+     "keyframe": "Low-angle cinematic still of a Paris cobblestone street after rain, the exact shoe from the approved reference poised just above a stone, reflections of street lamps in the wet surface, blue hour. Preserve the shoe's shape, leather and details exactly. No added text.",
+     "motion": "Locked-off low camera. The shoe steps down onto the wet cobblestone; a small ripple spreads in the puddle. Natural foot motion, no cut, the shoe keeps its exact shape."},
+    {"item_id": "bag-light", "reference_id": "lv-bag", "duration_s": 4,
+     "description": "The bag on a stone plinth; morning light sweeps across it as the camera pulls back",
+     "camera": "pull out", "motion_requirement": "subject_and_camera",
+     "action": "morning light sweeps across the bag", "end_state": "bag fully lit, centred, wide framing",
+     "keyframe": "Minimal cinematic still: the exact handbag from the approved reference on a pale limestone plinth in an empty Parisian salon, tall window shadows on the wall, first light at the edge of the frame. Preserve the bag exactly. No added text.",
+     "motion": "Slow pull out. A band of morning light sweeps across the bag from left to right until it is fully lit. The bag does not move or change. No cut, no text."}
+  ]
+}

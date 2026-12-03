@@ -29,6 +29,11 @@ class ModelProfile:
     verified_controls: frozenset = frozenset()   # seed/cfg/negative_prompt only after separate verification
     limitations: tuple = ()
     version: str = "1"
+    image_field: str = ""                        # conditioning image field; "" = historical rule (…/edit lists)
+    duration_suffix: str = ""                    # e.g. "s" when the schema encodes "6s"
+
+    def anchor_field(self) -> str:
+        return self.image_field or ("image_urls" if self.endpoint.endswith("/edit") else "image_url")
 
     def sha256(self) -> str:
         d = asdict(self)
@@ -56,6 +61,29 @@ PROFILES: dict[str, ModelProfile] = {p.profile_id: p for p in (
                  limitations=("prompt_expansion_mode enum is not in the schema snapshot; 'disabled' is the route's "
                               "current value, unverified - recorded as a confounder",
                               "seed present in schema but determinism unverified; not sent")),
+    # Strongest current fal routes (schemas retrieved 2026-12-03). Native audio is OFF: the film's soundtrack is
+    # the approved music track. Quality is unproven until Stage 0 and human review.
+    ModelProfile("flux31-edit/1", "blackforestlabs/flux-3.1/edit-image", "keyframe", "image", None,
+                 fixed={"output_format": "png", "aspect_ratio": "16:9", "resolution": "2k"},
+                 expansion_off={"enable_prompt_expansion": False}, image_field="image_urls",
+                 limitations=("prompt maxLength not documented in schema; length unverified",
+                              "bounding_boxes/safety_tolerance present in schema; not sent")),
+    ModelProfile("veo31-i2v/1", "fal-ai/veo3.1/image-to-video", "motion", "image", None,
+                 durations=("4s", "6s", "8s"), duration_type="string", duration_suffix="s",
+                 fixed={"resolution": "1080p", "aspect_ratio": "16:9", "generate_audio": False, "auto_fix": False},
+                 image_field="image_url",
+                 limitations=("prompt maxLength not documented in schema; length unverified",
+                              "seed/negative_prompt present in schema but effect unverified; not sent")),
+    ModelProfile("kling4-i2v/1", "kling/v4/image-to-video", "motion", "image", 26000,
+                 duration_type="integer", duration_range=(3.0, 30.0), fixed={"resolution": "1080p"},
+                 image_field="start_image_url",
+                 limitations=("no documented native prompt expander switch",
+                              "hdr/middle_image_urls/multi_prompt present in schema; not sent")),
+    ModelProfile("seedance25-i2v/1", "bytedance/seedance-2.5/us/image-to-video", "motion", "image", None,
+                 durations=tuple(str(n) for n in range(4, 16)), duration_type="string",
+                 fixed={"resolution": "1080p", "generate_audio": False}, image_field="image_url",
+                 limitations=("prompt maxLength not documented in schema; length unverified",
+                              "durations above 15 s are documented but unused for 4-5 s shots")),
 )}
 
 

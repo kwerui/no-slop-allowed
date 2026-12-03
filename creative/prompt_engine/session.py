@@ -127,7 +127,8 @@ def _duration(route, stage: str) -> float | None:
     if stage != "motion" or "duration" not in route.arguments:
         return None
     try:
-        return float(route.arguments["duration"])
+        from creative.routes import route_duration_s
+        return route_duration_s(route.arguments)
     except (TypeError, ValueError):
         raise HapeBlocked("motion route duration is not numeric") from None
 

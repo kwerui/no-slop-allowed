@@ -168,7 +168,8 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
     source_text = '\n'.join(sources.values())
     for token in MONEY.findall(prose):
         if token not in source_text: add('CURRENCY', f'Unsupported monetary claim: {token}')
-    for token in re.findall(r'(?<!\d)(?:18|19|20)\d{2}(?!\d)', prose):
+    # a year is a standalone number: digits inside identifiers (hex fact ids, hashes) are not years
+    for token in re.findall(r'(?<![0-9A-Za-z_])(?:18|19|20)\d{2}(?![0-9A-Za-z_])', prose):
         if token not in source_text: add('UNSUPPORTED_FACT', f'Unsupported year: {token}')
     for match in RISK.finditer(prose):
         if match.group().casefold() not in source_text.casefold(): add('UNSUPPORTED_FACT', f'Unsupported assertion: {match.group()}')

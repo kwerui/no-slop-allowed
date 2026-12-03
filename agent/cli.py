@@ -107,6 +107,8 @@ def main(argv=None) -> int:
     r.add_argument("--candidates", type=int, default=None,
                    help="eligible full-cut candidates to generate and compare before choosing (default 1)")
     r.add_argument("--references", type=Path, help="approved local reference JSON list for one brief")
+    r.add_argument("--duration", type=float, default=None,
+                   help="delivery length in seconds (6..30) when the brief states none; the brief text is unchanged")
     r.add_argument("--max-concurrent-runs", type=int, default=None, help="briefs running at once (default 4)")
     r.add_argument("--allow-stubs", action="store_true",
                    help="allow stub modules when a real module cannot be imported (diagnostic runs only)")
@@ -121,6 +123,7 @@ def main(argv=None) -> int:
             max_concurrent_runs=a.max_concurrent_runs,hape_enabled=a.hape,candidates=a.candidates)
         if a.references and len(a.briefs)!=1:raise ValueError('--references binds to exactly one brief')
         inputs=production_inputs(a.references) if a.references else None
+        if a.duration is not None and not 6<=a.duration<=30:raise ValueError('--duration must be within 6..30 seconds')
     except (ConfigError, ValueError, OSError) as e:
         ap.error(str(e))
     spending = cfg.spending()
@@ -132,6 +135,9 @@ def main(argv=None) -> int:
         setup = prepare(cfg, allow_stubs=a.allow_stubs, journal=journal,require_live_planner=cfg.paid_authorized)
         if inputs is not None:
             setup.planner=partial(setup.planner,references=inputs[0],capabilities=inputs[1])
+        if a.duration is not None:
+            setup.planner=partial(setup.planner,duration_s=a.duration)
+            setup.fallback_plan=partial(setup.fallback_plan,duration_s=a.duration)
         if cfg.hape_enabled:configure_structured_hape(setup)
     except ModuleUnavailable as e:
         print(json.dumps({"error": str(e), "hint": "install the module dependencies, or --allow-stubs for a "

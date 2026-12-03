@@ -49,8 +49,8 @@ def prepare(cfg: ExecutionConfig, *, allow_stubs: bool = False, journal: str | P
     planner = functools.partial(plan, offline=cfg.offline_planner,
                                 planning_model=cfg.planning_model, planning_endpoint=cfg.planning_endpoint)
 
-    def fallback_plan(*, brief, seed=0, **kw):            # deterministic, no provider call (EXE-001)
-        return template_plan(brief, seed)
+    def fallback_plan(*, brief, seed=0, duration_s=None, **kw):   # deterministic, no provider call (EXE-001)
+        return template_plan(brief, seed, duration_s=duration_s)  # an operator-set length binds the fallback too
 
     pol = Policy(max_rounds=cfg.max_rounds) if cfg.max_rounds is not None else Policy()
     pol = dataclasses.replace(pol, min_candidates=cfg.candidates)

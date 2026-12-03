@@ -676,7 +676,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
             route.validate(stage, refs_by_shot[shot.shot_id] if stage == 'keyframe' else [True])
             if stage == 'motion':
                 try:
-                    requested_duration = float(route.arguments['duration'])
+                    from .routes import route_duration_s
+                    requested_duration = route_duration_s(route.arguments)
                 except (KeyError,TypeError,ValueError):
                     raise ValueError('Motion route requires an explicit supported duration') from None
                 if not math.isfinite(requested_duration) or requested_duration < shot.duration_s:
