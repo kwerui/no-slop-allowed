@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from functools import partial
 import json
 import logging
 import os
@@ -26,6 +27,56 @@ from core.modules import ModuleUnavailable
 from core.pipeline import run_env
 
 from .planner import read_brief
+
+
+def production_inputs(path):
+    """Read only approved, hash-bound references and reviewed motion capabilities."""
+    from creative.media import read_json
+    from creative.planning import reference_state
+    from creative.route_selection import catalog
+    manifest=Path(path).resolve()
+    values=read_json(manifest,max_bytes=65536)
+    if not isinstance(values,list) or len(values)>8:
+        raise ValueError('Reference manifest must contain at most eight reference objects')
+    references=[]
+    ids=set()
+    for value in values:
+        if not isinstance(value,dict) or not isinstance(value.get('path'),str) or not value.get('id'):
+            raise ValueError('Each reference requires a stable id and a local path')
+        ref={**value,'path':str((manifest.parent/value['path']).resolve())}
+        if not isinstance(ref['id'],str) or ref['id'] in ids:
+            raise ValueError('Reference IDs must be unique strings')
+        state,message=reference_state(ref)
+        if state!='PASS':raise ValueError(message)
+        ids.add(ref['id']);references.append(ref)
+    _,records=catalog()
+    capabilities={'graphics-fade-in':{'state':'VERIFIED','evidence_ref':'rendering/production_intent.py',
+        'modalities':['deterministic_graphics'],'actions':['fade_in'],'camera_moves':['hold']}}
+    for record,sha in records:
+        if (record.get('state')=='VERIFIED' and record.get('qualification_method')
+            and record.get('stage')=='motion' and 'generated_video' in record.get('modalities',[])):
+            capabilities['route-'+sha]={'state':'VERIFIED','evidence_ref':sha,
+                'modalities':['generative_motion'],'actions':record.get('actions',[]),
+                'camera_moves':record.get('camera_moves',[])}
+    return references,capabilities
+
+
+def configure_structured_hape(setup):
+    from core.execution import current
+    from creative.production import render
+    from creative.prompt_engine.session import HapeSession
+
+    if setup.modules.render is not render:
+        raise ValueError('Structured HAPE requires the real Creative renderer')
+
+    async def with_hape(*,plan,brief,workdir,feedback=None,parent=None,evidence=None):
+        run=current()
+        if run is None:raise ValueError('Structured HAPE requires the shared Core run context')
+        session=HapeSession.open(config=setup.config,brief=brief,plan=plan,run_id=run.run_id)
+        return await render(plan=plan,brief=brief,workdir=workdir,feedback=feedback,parent=parent,
+                            evidence=evidence,hape=session)
+    setup.modules.render=with_hape
+    setup.modules.sources['creative.render']='creative.production.render+structured-HAPE'
 
 
 def main(argv=None) -> int:
@@ -52,6 +103,8 @@ def main(argv=None) -> int:
     r.add_argument("--diagnostic", action="store_true", default=None,
                    help="mark the run as diagnostic (not production); required for --allow-unpriced")
     r.add_argument("--planning-model", help="authorized live planning model (else SLON_PLANNING_MODEL)")
+    r.add_argument("--hape", action="store_true", help="use structured HAPE through the existing Creative renderer")
+    r.add_argument("--references", type=Path, help="approved local reference JSON list for one brief")
     r.add_argument("--max-concurrent-runs", type=int, default=None, help="briefs running at once (default 4)")
     r.add_argument("--allow-stubs", action="store_true",
                    help="allow stub modules when a real module cannot be imported (diagnostic runs only)")
@@ -63,8 +116,10 @@ def main(argv=None) -> int:
             max_requests=a.max_requests, allow_unpriced=a.allow_unpriced, planning_model=a.planning_model,
             purpose="diagnostic" if a.diagnostic else None,
             offline_planner=a.offline_planner or None, stub=a.stub, seed=a.seed,
-            max_concurrent_runs=a.max_concurrent_runs)
-    except (ConfigError, ValueError) as e:
+            max_concurrent_runs=a.max_concurrent_runs,hape_enabled=a.hape)
+        if a.references and len(a.briefs)!=1:raise ValueError('--references binds to exactly one brief')
+        inputs=production_inputs(a.references) if a.references else None
+    except (ConfigError, ValueError, OSError) as e:
         ap.error(str(e))
     spending = cfg.spending()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -72,11 +127,16 @@ def main(argv=None) -> int:
     # journal: submissions of this approval scope survive a restart and are never resubmitted (CORE-025)
     journal = Path(a.out) / ".provider-journal.jsonl" if spending.paid_authorized else None
     try:                                              # one Core entry point (AG-002): no silent production stub
-        setup = prepare(cfg, allow_stubs=a.allow_stubs, journal=journal)
+        setup = prepare(cfg, allow_stubs=a.allow_stubs, journal=journal,require_live_planner=cfg.paid_authorized)
+        if inputs is not None:
+            setup.planner=partial(setup.planner,references=inputs[0],capabilities=inputs[1])
+        if cfg.hape_enabled:configure_structured_hape(setup)
     except ModuleUnavailable as e:
         print(json.dumps({"error": str(e), "hint": "install the module dependencies, or --allow-stubs for a "
                                                      "diagnostic run"}))
         return 1
+    except (RuntimeError,ValueError) as e:
+        ap.error(str(e))
     mods = setup.modules
 
     async def go():

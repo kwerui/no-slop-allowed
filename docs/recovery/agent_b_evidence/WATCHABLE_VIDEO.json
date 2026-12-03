@@ -1,0 +1,174 @@
+{
+  "videos": [
+    {
+      "filename": "flower-reference-edit.mp4",
+      "kind": "Filmed CC0 local edit",
+      "sha256": "0380ad1ffa8d9140948717ce08ac81713f5ccd4257cd1367f7a6a575c367bc6d",
+      "probe": {
+        "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+        "has_video": true,
+        "has_audio": true,
+        "is_still": false,
+        "width": 960,
+        "height": 540,
+        "fps": "24/1",
+        "nb_frames": 336,
+        "video_codec": "h264",
+        "pix_fmt": "yuv420p",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_transfer": "bt709",
+        "color_range": "tv",
+        "noncanonical_display_geometry": false,
+        "audio_codec": "aac",
+        "sample_rate": 48000,
+        "channels": 2,
+        "video_streams": 1,
+        "audio_streams": 1,
+        "duration_s": "14.000000"
+      }
+    },
+    {
+      "filename": "hape-improved-parent.mp4",
+      "kind": "Offline provider fixture, retained for comparison",
+      "sha256": "5dd48b69b7439d3aefcb41b8296acec2e777edea57cf6950c7f45587c26c786f",
+      "probe": {
+        "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+        "has_video": true,
+        "has_audio": true,
+        "is_still": false,
+        "width": 1280,
+        "height": 720,
+        "fps": "24/1",
+        "nb_frames": 288,
+        "video_codec": "h264",
+        "pix_fmt": "yuv420p",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_transfer": "bt709",
+        "color_range": "tv",
+        "noncanonical_display_geometry": false,
+        "audio_codec": "aac",
+        "sample_rate": 48000,
+        "channels": 2,
+        "video_streams": 1,
+        "audio_streams": 1,
+        "duration_s": "12.000000"
+      }
+    },
+    {
+      "filename": "hape-improved-child.mp4",
+      "kind": "Offline provider fixture, selected",
+      "sha256": "d11aa8a51ad29017dd66e00d3fe2b4479a153e483b41d0e7b4c9ef74316d93b4",
+      "probe": {
+        "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+        "has_video": true,
+        "has_audio": true,
+        "is_still": false,
+        "width": 1280,
+        "height": 720,
+        "fps": "24/1",
+        "nb_frames": 288,
+        "video_codec": "h264",
+        "pix_fmt": "yuv420p",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_transfer": "bt709",
+        "color_range": "tv",
+        "noncanonical_display_geometry": false,
+        "audio_codec": "aac",
+        "sample_rate": 48000,
+        "channels": 2,
+        "video_streams": 1,
+        "audio_streams": 1,
+        "duration_s": "12.000000"
+      }
+    },
+    {
+      "filename": "hape-regressed-parent.mp4",
+      "kind": "Offline provider fixture, selected",
+      "sha256": "2488199216c0e1a91853241e51b5d06195937e0cea68094c8225169e9d233a11",
+      "probe": {
+        "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+        "has_video": true,
+        "has_audio": true,
+        "is_still": false,
+        "width": 1280,
+        "height": 720,
+        "fps": "24/1",
+        "nb_frames": 288,
+        "video_codec": "h264",
+        "pix_fmt": "yuv420p",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_transfer": "bt709",
+        "color_range": "tv",
+        "noncanonical_display_geometry": false,
+        "audio_codec": "aac",
+        "sample_rate": 48000,
+        "channels": 2,
+        "video_streams": 1,
+        "audio_streams": 1,
+        "duration_s": "12.000000"
+      }
+    },
+    {
+      "filename": "hape-regressed-child.mp4",
+      "kind": "Offline provider fixture, retained for comparison",
+      "sha256": "2b585b79080e1d02f928d2806909c2255bc641a011158c4910ce518f766da183",
+      "probe": {
+        "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+        "has_video": true,
+        "has_audio": true,
+        "is_still": false,
+        "width": 1280,
+        "height": 720,
+        "fps": "24/1",
+        "nb_frames": 288,
+        "video_codec": "h264",
+        "pix_fmt": "yuv420p",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_transfer": "bt709",
+        "color_range": "tv",
+        "noncanonical_display_geometry": false,
+        "audio_codec": "aac",
+        "sample_rate": 48000,
+        "channels": 2,
+        "video_streams": 1,
+        "audio_streams": 1,
+        "duration_s": "12.000000"
+      }
+    }
+  ],
+  "hape": {
+    "improved": {
+      "state": "REJECTED_BEST_AVAILABLE",
+      "selected": "cand_652c26a9415d",
+      "preference": "chosen_child"
+    },
+    "regressed": {
+      "state": "ROLLBACK_BEST_MEASURED",
+      "selected": "cand_4be76d1d13b1",
+      "preference": "tie"
+    }
+  },
+  "baseline_sha": "3ffefd879832d4cbc5f25a4d99c78c36fe9add5a",
+  "implementation_sha": "f69b65b7d70c28221faaaaabe3e7a1d5f39dd8ed",
+  "full_video_audio_decode": "All five MP4s decoded through both streams with FFmpeg -xerror.",
+  "external_transfers": 0,
+  "paid_provider_requests": 0,
+  "reference_edit_loudness": {
+    "integrated_lufs": -16.2,
+    "true_peak_dbtp": -5.8
+  },
+  "agent_a_handoff": "Structured HAPE uses the existing Core run and Gateway. Final-cut pricing, paid Backend journal continuity, and public native compositor registration remain with Agent A.",
+  "regression": {
+    "command": "python -m pytest tests/test_creative_production.py tests/test_creative_realization.py rendering/tests/test_production_intent.py rendering/tests/test_recovery.py rendering/tests/test_timeline.py rendering/tests/test_command.py rendering/tests/test_editor_adapter.py tests/test_production_rendering.py tests/test_hape_integration.py tests/test_hape_e2e.py tests/test_execution_r2.py -q",
+    "passed": 267,
+    "failed": 0,
+    "skipped": 0,
+    "deselected": 0,
+    "seconds": 196.99
+  }
+}

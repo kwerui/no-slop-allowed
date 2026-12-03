@@ -760,8 +760,8 @@
       "priority": "P1",
       "status": "PARTIAL",
       "baseline_source": "`creative/reference_edit.py`",
-      "current_file": "creative/experiments/quality_pilot.py",
-      "current_line": 190,
+      "current_file": "creative/experiments/hape_offline_e2e.py",
+      "current_line": 29,
       "observation": "Manually authored concept and fake PASS only prove local edit.",
       "required_change": "Keep fixture label; separate genuine planner/evaluator experiment.",
       "acceptance": "Report differentiates mock, offline real render and authorized live evidence.",
@@ -770,16 +770,19 @@
         "Actual CLI dry-run wrote six enumerated requests, requiring shared keyframes before four matched motion requests.",
         "Offline fake transport submitted six requests through one W1 Gateway and produced two actual 336-frame, 14-second, 640x360 local cuts. Shared anchor hashes were preserved.",
         "Public OpenAPI schemas retrieved without authentication/inference; full-response hashes recorded in creative/fixtures/provider-schema-snapshot.json.",
-        "Offline rehearsals ran through local fixture generation and Core checks. The unpriced Stage 0 dry run reports 71 requests and no verified cost."
+        "Offline rehearsals ran through local fixture generation and Core checks. The unpriced Stage 0 dry run reports 71 requests and no verified cost.",
+        "Offline HAPE fixture selected the scoped child under improved evidence and rolled back to the parent under regressed evidence. The fixture evaluator is scripted."
       ],
       "root_cause": "Manually authored concept and fake PASS only prove local edit.",
-      "implementation": "Retain the genuine Stage 0 path with separate offline rehearsal, negative control and candidate qualification report.",
+      "implementation": "Retain the genuine Stage 0 path with separate offline rehearsal, negative control and candidate qualification report. The CLI exposes opt-in structured HAPE for an ordinary brief and approved reference manifest. The offline comparison saves each candidate path and refuses an existing output directory.",
       "regression_test_paths": [
         "tests/test_quality_pilot.py",
-        "tests/test_pilot_exposure.py"
+        "tests/test_pilot_exposure.py",
+        "tests/test_hape_e2e.py",
+        "tests/test_execution_r2.py"
       ],
-      "actual_test_result": "Offline rehearsals ran through local fixture generation and Core checks. The unpriced Stage 0 dry run reports 71 requests and no verified cost.",
-      "commit_sha": "4be712cb62f50910536f37da4b3489c856295e56",
+      "actual_test_result": "Offline rehearsals ran through local fixture generation and Core checks. The unpriced Stage 0 dry run reports 71 requests and no verified cost. Current CLI rendered a 14-second CC0 filmed reference with an authored score, and retained all four 12-second HAPE fixture candidates with AAC audio.",
+      "commit_sha": "f69b65b7d70c28221faaaaabe3e7a1d5f39dd8ed",
       "remaining_limitation": "Real output quality and human review require a separately authorized test."
     },
     {
@@ -3022,6 +3025,17 @@
         "Final targeted repair suite: 9 passed, zero failed or skipped, 104 deselected in 37.87 s. Explicit global audio replacement/remix retain the coded video. Full combined suite was not repeated after this guard-only fix.",
         "Decoded continuity proof: five frames, outgoing RGB [0,14,255], source ticks [1,3,0,1]. The render passed technical QC. See PRESERVATION_CHECKPOINT.json.",
         "Current owner dependencies and integration prerequisites are listed in PRESERVATION_HANDOFF.md. No model qualification or public native export was assumed."
+      ]
+    },
+    {
+      "package": "Watchable offline delivery and structured brief CLI",
+      "tested_sha": "f69b65b7d70c28221faaaaabe3e7a1d5f39dd8ed",
+      "result": "PARTIAL",
+      "evidence": [
+        "Affected production, rendering, HAPE, repair, native worker and CLI regression: 267 passed, zero failed or skipped in 196.99 s.",
+        "Five complete local MP4s decoded through video and audio: one 14 s filmed edit with an authored score, plus four retained 12 s HAPE parent/child fixture cuts.",
+        "Core selected the improved fixture child and rolled back in the regressed scenario. The evaluator states were scripted. No paid generation, live quality evaluation or external transfer was performed.",
+        "Exact launch commands are in VIDEO_CLI.md. Account-verified prices, reviewed route qualifications and authorized Core final-cut evaluation remain live gates."
       ]
     }
   ],
