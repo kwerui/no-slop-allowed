@@ -30,6 +30,8 @@ def compile_layers(project,assets,timeline):
         # Bound decoded intermediate surfaces as well as final canvas.
         if tr['width']*tr['height']>8_000_000 or max(tr['width'],tr['height'])>4096:fail('intermediate surface exceeds native bounds')
         spec={**layer,'transform':dict(tr)}
+        fade=layer.get('opacityFadeIn',0)
+        if type(fade) is not int or not 0<=fade<=layer['duration'] or fade==1:fail('invalid frame-based opacity fade')
         if kind in {'video','image'}:
             asset=assets.assets.get(layer.get('assetId'))
             if asset is None or asset.kind!=kind:fail('source kind/identity mismatch')
@@ -45,6 +47,7 @@ def compile_layers(project,assets,timeline):
                 if type(base) not in (float,int) or not math.isfinite(base) or base<=0:fail('invalid text size base')
                 if tr['rotation']!=0:fail('rotated text requires a qualified typography adapter')
                 if not timeline.get('_editor_font'):fail('server font required for exact text')
+                if layer.get('sourceFontSha256') is not None and layer['sourceFontSha256']!=timeline['_editor_font'].get('sha256'):fail('source font hash differs from the configured native font; no silent substitution')
         compiled.append(spec)
     return compiled
 
@@ -61,11 +64,12 @@ def append_graph(timeline,args,graph,current,index,*,text_files=None):
             size=layer['fontSize']*tr['height']/layer.get('textBaseHeight',80)
             if not 1<=size<=1000:raise CompileError('Native glyph size exceeds bounds')
             file=text_files[layer['id']]
+            alpha=f":alpha='min(1\\,max(0\\,(n-{start})/{layer['opacityFadeIn']-1}))'" if layer.get('opacityFadeIn') else ''
             # Text is file-backed, never interpolated into filter expressions.
             font='font'+Path(timeline['_editor_font']['path']).suffix.lower()
             graph.append(current+f"drawtext=textfile={file}:fontfile={font}:fontsize={size:.6f}:fontcolor={_color(layer['color'])}:"
                 f"expansion=none:text_align=C:line_spacing={size*.2:.6f}:x={tr['x']:.6f}-text_w/2:y={tr['y']:.6f}-text_h/2:"
-                f"enable=between(n\\,{start}\\,{start+duration-1})[{out}]")
+                f"enable=between(n\\,{start}\\,{start+duration-1})"+alpha+f"[{out}]")
         else:
             if kind=='shape':
                 graph.append(f"color=c={_color(layer['color'])}:s={tw}x{th}:r={timeline['fps']}:d={_sec(duration+1,fps)},format=rgba[{label}src]")
@@ -81,6 +85,7 @@ def append_graph(timeline,args,graph,current,index,*,text_files=None):
                 if color:opts+=f":in_color_matrix={color['input_matrix']}:in_range={color['input_range']}"
                 chain+=[f'scale={tw}:{th}:{opts}','format=rgba']
             radians=tr['rotation']*math.pi/180
+            if layer.get('opacityFadeIn'):chain.append(f"fade=t=in:d={_sec(layer['opacityFadeIn']-1,fps)}:alpha=1")
             chain += [f"rotate={radians:.12f}:ow=rotw({radians:.12f}):oh=roth({radians:.12f}):c=none",
                 f'settb=expr=1/({timeline["fps"]})',f'setpts=N+{start}']
             graph.append(source+','.join(chain)+f'[{label}]')

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {History,newProject,mediaLayer,duplicate,trim,resolvedLayer,validateProject,commitValidated} from '../src/editor-state.js';
+import {History,newProject,mediaLayer,duplicate,trim,resolvedLayer,validateProject,commitValidated,removeLayer,moveLayer,unlinkLayers,linkOriginalAudio} from '../src/editor-state.js';
 import {projectFromTimeline,audioEnvelope} from '../src/editor-import.js';
 import {readFile} from 'node:fs/promises';
 const asset={id:'a',name:'source.mp4',kind:'video',width:640,height:360,duration:4,fps:30};
@@ -25,3 +25,32 @@ test('project validation rejects missing sources and non-finite transforms',()=>
 test('validated commits preserve history and redo when invalid edits are rejected',()=>{const p=make(),h=new History(p);const moved=structuredClone(p);moved.layers[0].transform.x=12;commitValidated(h,moved,{a:asset});h.undo();const before=structuredClone({present:h.present,past:h.past,future:h.future});const invalid=structuredClone(h.present);delete invalid.layers[0].transform.rotation;assert.throws(()=>commitValidated(h,invalid,{a:asset}));assert.deepEqual({present:h.present,past:h.past,future:h.future},before);h.redo();assert.equal(h.present.layers[0].transform.x,12);});
 test('renderer artifact import preserves real track roles, trims, fades and held frames',async()=>{const timeline=JSON.parse(await readFile(new URL('./fixtures/renderer-timeline.json',import.meta.url)));const refs=[...timeline.video_track.map(c=>c.asset),...timeline.audio.tracks.map(t=>t.asset)];const assets=Object.fromEntries(refs.map((ref,index)=>[String(index),{id:String(index),name:ref.asset_id,sha256:ref.sha256,width:1920,height:1080,kind:index<3?(index===1?'video':'image'):'audio',duration:10}]));const p=projectFromTimeline(timeline,assets);assert.equal(p.layers.filter(l=>l.type==='audio').length,2);assert.equal(p.layers.find(l=>l.role==='Music').fadeIn,15);assert.equal(p.layers.find(l=>l.name==='s2').freezeTail,18);assert.equal(p.layers.find(l=>l.name==='s2').in,6);assert.equal(p.layers.find(l=>l.role==='Voiceover').start,30);assert.throws(()=>projectFromTimeline(timeline,{}),/source file/);});
 test('preview audio envelope applies actual fades and voiceover ducking',()=>{const p=newProject();p.ducking={duckDb:-12,ramp:5};p.layers=[{type:'audio',role:'Voiceover',visible:true,start:30,duration:30}];const music={role:'Music',start:0,duration:90,volume:1,fadeIn:10,fadeOut:10};assert.equal(audioEnvelope(p,music,0),0);assert.equal(audioEnvelope(p,music,20),1);assert.ok(Math.abs(audioEnvelope(p,music,40)-Math.pow(10,-12/20))<.00001);assert.equal(audioEnvelope(p,music,85),.5);});
+
+test('linked original sound follows moves trims duplicates and explicit unlink',()=>{
+ const p=make(),v=p.layers[0],audio={...structuredClone(v),id:'sound',type:'audio',role:'Original audio'};p.layers.unshift(audio);linkOriginalAudio(p);
+ assert.equal(v.linkedGroupId,audio.linkedGroupId);assert.ok(v.linkedGroupId);
+ const moved=moveLayer(p,v.id,30);assert.deepEqual(moved.layers.map(l=>l.start),[30,30]);
+ const cut=trim(moved,v.id,15,-15,{...asset,hasAudio:true});assert.deepEqual(cut.layers.map(l=>[l.start,l.in,l.duration]),[[45,15,90],[45,15,90]]);
+ validateProject(cut,{a:{...asset,hasAudio:true}});
+ const copied=duplicate(cut,v.id);assert.equal(copied.layers.length,4);assert.equal(new Set(copied.layers.map(l=>l.linkedGroupId)).size,2);
+ const independent=unlinkLayers(cut,v.id);assert.ok(independent.layers.every(l=>!l.linkedGroupId));
+ assert.equal(moveLayer(independent,v.id,10).layers.find(l=>l.id==='sound').start,45);
+ assert.equal(removeLayer(cut,v.id).layers.length,0);assert.equal(p.layers.length,2);
+});
+
+test('locked linked sound and attached masks cannot be silently moved trimmed or deleted',()=>{
+ const p=make(),v=p.layers[0];p.layers.unshift({...structuredClone(v),id:'sound',type:'audio',role:'Original audio'});linkOriginalAudio(p);p.layers[0].locked=true;
+ for(const op of [()=>moveLayer(p,v.id,30),()=>trim(p,v.id,1,0,asset),()=>removeLayer(p,v.id),()=>unlinkLayers(p,v.id)])assert.throws(op,/locked/i);
+ const mask={...structuredClone(v),id:'attached',type:'mask',parentClipId:v.id,maskId:'m',locked:true};delete mask.linkedGroupId;
+ p.layers=[v,mask];assert.throws(()=>removeLayer(p,v.id),/locked/i);assert.equal(p.layers.length,2);
+});
+
+test('linked graph rejects source or clock drift instead of silently desynchronizing',()=>{
+ const p=make(),v=p.layers[0];p.layers.unshift({...structuredClone(v),id:'sound',type:'audio',role:'Original audio'});linkOriginalAudio(p);
+ p.layers[0].start=1;assert.throws(()=>validateProject(p,{a:{...asset,hasAudio:true}}),/link/i);
+});
+
+test('still and explicit loop trims use timeline bounds rather than ordinary source exhaustion',()=>{
+ const p=make(),v=p.layers[0];v.loop=true;const loop=trim(p,v.id,0,90,asset);assert.equal(loop.layers[0].duration,210);validateProject(loop,{a:asset});
+ v.type='image';delete v.loop;const still=trim(p,v.id,0,90,{...asset,kind:'image'});assert.equal(still.layers[0].duration,210);validateProject(still,{a:{...asset,kind:'image'}});
+});

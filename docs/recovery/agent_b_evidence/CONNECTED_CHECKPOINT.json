@@ -1,0 +1,242 @@
+{
+  "studio_sha": "06ca4f8c8ce82a963b91ad102d960db41d01ac57",
+  "manual_semantic_sha": "13d391ad5ffdcbcc163d77a8bbfdea4639e097c1",
+  "agent_a_sha": "327f43989752edd7c0de1d95821a9e9918654beb",
+  "python": {
+    "passed": 216,
+    "failed": 0,
+    "skipped": 0,
+    "deselected": 0,
+    "seconds": 153.97,
+    "command": "python -m pytest tests/test_creative_planning.py tests/test_creative_production.py tests/test_creative_realization.py tests/test_production_rendering.py rendering/tests/test_editor_adapter.py frontend/tests/test_editor_server.py frontend/tests/test_legacy_exports.py frontend/tests/test_backend_proxy.py backend/tests/test_a2_backend.py -q"
+  },
+  "node": {
+    "passed": 78,
+    "failed": 0,
+    "skipped": 0,
+    "command": "node --test --test-reporter=dot backend/tests/client.test.mjs frontend/tests/*.test.mjs"
+  },
+  "browser": {
+    "passed": 15,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 45.3,
+    "command": "npm --prefix frontend run test:browser"
+  },
+  "browser_followup": {
+    "passed": 2,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 9.8,
+    "command": "npm --prefix frontend run test:browser -- --grep 'real masks stay|mask import rejects'"
+  },
+  "pilot": {
+    "status": "OFFLINE_FAKE_PROVIDERS_REAL_LOCAL_RENDER",
+    "submitted_fake_requests": 6,
+    "real_provider_requests": 0,
+    "external_transfers": 0,
+    "spend": {
+      "confirmed_usd": 0.0,
+      "estimated_usd": 0.0,
+      "unknown_outcome_usd": 0.0,
+      "reserved_usd": 0.0,
+      "blocked_requests": 0,
+      "admitted_requests": 0,
+      "paid_transport": false,
+      "total_conservative_usd": 0.0
+    },
+    "selection": {
+      "selected_index": 0,
+      "concepts": [
+        {
+          "index": 0,
+          "name": "A story waiting to open",
+          "validation": {
+            "state": "PASS",
+            "preproduction_ready": true,
+            "generation_ready": false,
+            "execution_status": "NOT_VERIFIED: Round 2 modality-aware executor and admission are required",
+            "issues": [],
+            "artistic_quality": "NOT_VERIFIED; deterministic structure checks are not proof of originality or audience response"
+          },
+          "advisory_ratings": {
+            "brand_specificity": 4,
+            "originality": 3,
+            "message_clarity": 5,
+            "emotional_potential": 4,
+            "visual_storytelling": 4,
+            "technical_feasibility": 5
+          },
+          "rating_status": "model_or_fixture_advisory_not_calibrated",
+          "reference_ids": [
+            "flower-middle",
+            "flower-start"
+          ],
+          "production_complexity": "low: approved footage, one photograph and a deterministic end card"
+        },
+        {
+          "index": 1,
+          "name": "The makers field notebook",
+          "validation": {
+            "state": "PASS",
+            "preproduction_ready": true,
+            "generation_ready": false,
+            "execution_status": "NOT_VERIFIED: Round 2 modality-aware executor and admission are required",
+            "issues": [],
+            "artistic_quality": "NOT_VERIFIED; deterministic structure checks are not proof of originality or audience response"
+          },
+          "advisory_ratings": {
+            "brand_specificity": 4,
+            "originality": 4,
+            "message_clarity": 3,
+            "emotional_potential": 4,
+            "visual_storytelling": 3,
+            "technical_feasibility": 5
+          },
+          "rating_status": "model_or_fixture_advisory_not_calibrated",
+          "reference_ids": [
+            "flower-middle",
+            "flower-start"
+          ],
+          "production_complexity": "low: approved footage, one photograph and a deterministic end card"
+        },
+        {
+          "index": 2,
+          "name": "One colour travels",
+          "validation": {
+            "state": "PASS",
+            "preproduction_ready": true,
+            "generation_ready": false,
+            "execution_status": "NOT_VERIFIED: Round 2 modality-aware executor and admission are required",
+            "issues": [],
+            "artistic_quality": "NOT_VERIFIED; deterministic structure checks are not proof of originality or audience response"
+          },
+          "advisory_ratings": {
+            "brand_specificity": 3,
+            "originality": 4,
+            "message_clarity": 5,
+            "emotional_potential": 4,
+            "visual_storytelling": 3,
+            "technical_feasibility": 5
+          },
+          "rating_status": "model_or_fixture_advisory_not_calibrated",
+          "reference_ids": [
+            "flower-middle",
+            "flower-start"
+          ],
+          "production_complexity": "low: approved footage, one photograph and a deterministic end card"
+        }
+      ],
+      "selection_reason": "Hard validation/readiness first; balanced advisory brand, originality, clarity and craft; feasibility breaks ties",
+      "diversity_evidence": "Structural matches and bounded source-quoted planner comparisons; unresolved pairs are not verified distinct",
+      "originality_evidence": "NOT_VERIFIED; no comparative professional or audience study performed"
+    },
+    "exposure": {
+      "maximum_provider_requests": 30,
+      "reserved_evaluation_request_slots": 24,
+      "authorized_spend_usd": 0,
+      "verified_total_cost_bound_usd": null,
+      "live_blockers": [
+        "Paid inference and external reference transfers are not authorized.",
+        "Verified maximum total cost including evaluation and output overrun is unavailable.",
+        "Actual generative identity/action capability and complete action localization remain NOT_VERIFIED.",
+        "No matched generated clips exist; offline placeholders cannot establish model preference."
+      ]
+    },
+    "cuts": {
+      "kling-2.5-turbo": {
+        "sha256": "be30c0373a2640c9f3be3874c2c948339287a3c5d71f4349d33668e32d65c864",
+        "duration_s": 14.0,
+        "width": 640,
+        "height": 360,
+        "frames": 336,
+        "fps": "24/1",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "size_bytes": 1058010,
+        "technical_pass": true,
+        "quality_state": "NOT_VERIFIED_MOCK_PERCEPTION",
+        "final_acceptance": "NOT_EVALUATED_NOT_ACCEPTED"
+      },
+      "h3-max": {
+        "sha256": "be30c0373a2640c9f3be3874c2c948339287a3c5d71f4349d33668e32d65c864",
+        "duration_s": 14.0,
+        "width": 640,
+        "height": 360,
+        "frames": 336,
+        "fps": "24/1",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "size_bytes": 1058010,
+        "technical_pass": true,
+        "quality_state": "NOT_VERIFIED_MOCK_PERCEPTION",
+        "final_acceptance": "NOT_EVALUATED_NOT_ACCEPTED"
+      }
+    }
+  },
+  "native": {
+    "sha256": "7d073f9e31b911463f28dc4d7d341ed6a2a6e10b6850d74cc3e10fdff375cefc",
+    "frames": 24,
+    "colors": [
+      [
+        13,
+        34,
+        30
+      ],
+      [
+        254,
+        0,
+        0
+      ],
+      [
+        254,
+        0,
+        0
+      ],
+      [
+        13,
+        34,
+        30
+      ]
+    ],
+    "source_hashes": {
+      "image": "68eb562430b8508f014985a342ffc9f43e30a0f13577658c86260df838785d6c",
+      "audio": "396f7d21df79e6bc848ca28b85b345628ae312a827c415802861194b38615657"
+    }
+  },
+  "followup": {
+    "renderer": {
+      "sha": "3cf63fe276d1c6a32c58f100afa6d334b0cdb8fb",
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0,
+      "deselected": 0,
+      "command": "python -m pytest rendering/tests/test_production_intent.py rendering/tests/test_editor_adapter.py tests/test_creative_realization.py -q",
+      "solid_card_sha256": "5f9ee32e20926bd2b6a3b201ec890fd8860e5a40ddc81f184b47ffdefc746f16",
+      "decoded_rgb": [
+        240,
+        205,
+        38
+      ],
+      "native_fixture_sha256": "be689335802249e2e05ab1d397a5c1458191393acc434acfeeaf665a7956a1a8",
+      "pilot_rerender": "Both cuts passed technical QC and retained the prior media hash. Six fake requests, zero real requests, zero transfers."
+    },
+    "scene": {
+      "sha": "c395cf37417fbc58250376436c1b2c9a11700256",
+      "node_passed": 79,
+      "browser_passed": 15,
+      "browser_seconds": 45.5,
+      "failed": 0,
+      "skipped": 0
+    },
+    "masks": {
+      "sha": "37913032df104f322caf5c5dad0e2ee085ccb325",
+      "python_passed": 12,
+      "browser_passed": 2,
+      "browser_seconds": 11.1,
+      "failed": 0,
+      "skipped": 0,
+      "python_command": "python -m pytest frontend/tests/test_editor_server.py frontend/tests/test_legacy_exports.py -q"
+    }
+  }
+}

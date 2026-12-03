@@ -84,8 +84,8 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
         chain: list[str]
         if clip["kind"] == "card":
             color = _color(clip["card"]["background"])
-            args += ["-f", "lavfi", "-i", f"color=c={color}:s={w}x{h}:r={fps_s}:d={_sec(n + 1, fps)}"]
-            chain = [f"fps={fps_s}", f"trim=end_frame={n}", "setpts=PTS-STARTPTS"]
+            args += ["-f", "lavfi", "-i", f"color=c={color}:s={w}x{h}:r={fps_s}:d={_sec(n + 1, fps)},format=rgb24"]
+            chain = [f"fps={fps_s}", f"trim=end_frame={n}", "setpts=PTS-STARTPTS", f"scale={w}:{h}:{SCALE_OPTS}"]
         elif clip["kind"] == "image":
             args += ["-f", "image2", "-pattern_type", "none", "-loop", "1", "-framerate", fps_s,
                      "-t", _sec(n + 1, fps), "-i", media_arg(path)]

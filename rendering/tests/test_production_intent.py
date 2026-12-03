@@ -95,6 +95,7 @@ def test_actual_b3_edit_has_exact_frames_dissolve_graphic_and_exact_type(tmp_pat
         with Image.open(path) as image:samples.append({'corner':image.getpixel((10,10)),'rule':image.getpixel((160,133))})
     assert len(samples)==3
     assert samples[0]['corner'][0]<samples[1]['corner'][0]<samples[2]['corner'][0]
+    assert all(abs(actual-expected)<=5 for actual,expected in zip(samples[2]['corner'],(240,206,38))), samples[2]
     assert samples[2]['rule'][2]>samples[2]['corner'][2]+40
     proof={'kind':'REAL_LOCAL_AUTHORED_FIXTURE_NOT_AI_QUALITY','video_sha256':artifact.sha256,'frames':artifact.frames,
         'source_sha256':digest(source),'decoded_samples':samples,'qc':artifact.qc,'timeline':timeline}

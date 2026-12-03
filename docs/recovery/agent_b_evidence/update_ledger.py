@@ -33,7 +33,7 @@ def main():
             '- Reproduction: '+'; '.join(row['reproduction_evidence']),
             '- Root cause: '+row['root_cause'],
             '- Implementation: '+str(row['implementation'] or 'none'),
-            '- Regression: '+', '.join('`'+p+'`' for p in row['regression_test_paths']),
+            '- Regression: '+(', '.join('`'+p+'`' for p in row['regression_test_paths']) or 'No current regression.'),
             '- Actual result: '+row['actual_test_result'],
             '- Remaining: '+row['remaining_limitation'],'']
     if data.get('new_findings'):

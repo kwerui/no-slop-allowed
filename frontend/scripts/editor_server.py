@@ -17,13 +17,16 @@ sys.path.insert(0,str(REPO))
 # older owner modules into a second execution environment.
 from core.procs import run_bounded
 from core.fileops import sha256_file
+from frontend.scripts.backend_proxy import proxy as backend_proxy
+from frontend.scripts.legacy_exports import LegacyExports,stream_exact
 revision=run_bounded(['git','-C',str(REPO),'rev-parse','HEAD'],timeout_s=3,operation='editor.revision')
 RENDERING_REV=revision.stdout.decode('utf-8','replace').strip() if revision.ok else None
 from rendering import render_storyboard
 from rendering.probe import ffprobe_json,summarize
 from rendering.tools import require_tool, media_arg, run
 FFMPEG=require_tool('ffmpeg'); FFPROBE=require_tool('ffprobe')
-ASSETS={}; MASKS={}; EXPORTS={}
+ASSETS={}; MASKS={}
+LEGACY_EXPORTS=LegacyExports(DATA);EXPORTS=LEGACY_EXPORTS.sessions
 REGISTRY_LOCK=threading.Lock()
 try:ASSETS.update(json.loads((DATA/'registry.json').read_text(encoding='utf8')))
 except (OSError,ValueError):pass
@@ -181,9 +184,10 @@ def checked_project(project):
     if total>math.ceil(120*fps):raise ValueError('Exports are limited to two minutes.')
     return total
 
-def finish_export(identifier):
-    session=EXPORTS[identifier];project=session['project'];directory=session['path'];count=session['count']
-    if session.get('finished'):return session['finished']
+def finish_export(identifier):return LEGACY_EXPORTS.finish(identifier,_render_legacy_export)
+
+def _render_legacy_export(session):
+    identifier=session['id'];project=session['project'];directory=session['path'];count=session['count']
     for index in range(count):
         if not (directory/f'frame-{index:06}.png').is_file():raise ValueError('Some video frames are missing. Please export again.')
     fps=project['fps'];video=directory/'composite.mp4'
@@ -219,19 +223,26 @@ def finish_export(identifier):
     return session['finished']
 
 class Handler(BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup();self.connection.settimeout(30)
     def log_message(self,format,*args):pass
     def json(self,value,status=200):
         payload=json.dumps(value).encode();self.send_response(status);self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(payload)));self.end_headers();self.wfile.write(payload)
     def read(self,limit=4*1024*1024):
         size=int(self.headers.get('Content-Length','0'))
         if size<1 or size>limit:raise ValueError('The selected file is too large.')
-        return self.rfile.read(size)
+        payload=self.rfile.read(size)
+        if len(payload)!=size:raise ValueError('Request body was truncated.')
+        return payload
     def local_request(self):
         host=self.headers.get('Host');origin=self.headers.get('Origin')
         return host in [f'127.0.0.1:{self.server.server_port}',f'localhost:{self.server.server_port}'] and (
             not origin or origin==f'http://{host}') and self.headers.get('Sec-Fetch-Site')!='cross-site'
     def do_GET(self):
         if not self.local_request():return self.json({'error':'This editor only accepts local requests.'},403)
+        if urlparse(self.path).path=='/api/client.js':
+            body=(REPO/'backend/client.js').read_bytes();self.send_response(200);self.send_header('Content-Type','text/javascript; charset=utf-8');self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(body);return
+        if backend_proxy(self):return
         path=unquote(urlparse(self.path).path)
         if path=='/api/capabilities':return self.json({'export':True,'renderingRevision':RENDERING_REV,'semantic':not bool(SEMANTIC_ERROR),'semanticRevision':SEMANTIC_REV,'generation':False,'regeneration':False})
         try:
@@ -263,33 +274,82 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError,OSError):self.send_error(404)
     def do_POST(self):
         if not self.local_request():return self.json({'error':'This editor only accepts local requests.'},403)
+        if backend_proxy(self):return
         path=urlparse(self.path).path
         try:
             if path=='/api/media':
                 name=unquote(self.headers.get('X-File-Name','media'));extension=Path(name).suffix.lower()
                 if extension not in ['.mp4','.webm','.mov','.png','.jpg','.jpeg','.webp','.wav','.mp3','.m4a','.ogg','.npy']:raise ValueError('Choose a video, image or audio file.')
-                identifier=uuid.uuid4().hex;directory=DATA/identifier;directory.mkdir();file=directory/('source'+extension);file.write_bytes(self.read(256*1024*1024));return self.json(register(file,Path(name).name))
-            if path=='/api/masks':return self.json(add_masks(json.loads(self.read())))
+                identifier=uuid.uuid4().hex;directory=DATA/identifier;directory.mkdir();file=directory/('source'+extension)
+                try:
+                    stream_exact(self.rfile,file,int(self.headers.get('Content-Length','0')),limit=256*1024*1024)
+                    return self.json(register(file,Path(name).name))
+                except BaseException:
+                    if identifier not in ASSETS:
+                        import shutil
+                        if directory.resolve().parent==DATA:shutil.rmtree(directory)
+                    raise
+            if path=='/api/masks':
+                if self.headers.get('Content-Type')!='application/octet-stream':
+                    return self.json(add_masks(json.loads(self.read())))
+                encoded=self.headers.get('X-Mask-Manifest','')
+                if not encoded or len(encoded)>8192:raise ValueError('Invalid bounded mask manifest.')
+                doc=json.loads(unquote(encoded))
+                if not isinstance(doc,dict):raise ValueError('Invalid mask manifest.')
+                identifier=uuid.uuid4().hex
+                mask_id=uuid.uuid4().hex
+                directory=DATA/identifier
+                directory.mkdir()
+                file=directory/'source.npy'
+                try:
+                    stream_exact(self.rfile,file,int(self.headers.get('Content-Length','0')),limit=65*1024*1024)
+                    register(file,'Object masks.npy')
+                    result=add_masks({**doc,'maskAssetId':identifier},identifier=mask_id)
+                except BaseException:
+                    ASSETS.pop(identifier,None)
+                    MASKS.pop(mask_id,None)
+                    save_registry()
+                    import shutil
+                    for target in (directory,DATA/mask_id):
+                        if target.exists() and target.resolve().parent==DATA:shutil.rmtree(target)
+                    raise
+                return self.json(result)
             if path=='/api/compose':return self.json(compose(json.loads(self.read())))
             if path=='/api/exports':
-                project=json.loads(self.read());count=checked_project(project);identifier=uuid.uuid4().hex;directory=DATA/identifier;directory.mkdir();EXPORTS[identifier]={'path':directory,'project':project,'count':count};return self.json({'id':identifier,'frames':count})
+                project=json.loads(self.read());count=checked_project(project);identifier=LEGACY_EXPORTS.create(project,count,protected_ids=ASSETS);return self.json({'id':identifier,'frames':count})
             match=re.fullmatch(r'/api/exports/([a-f0-9]{32})/frames/(\d+)',path)
             if match:
-                session=EXPORTS[match[1]];index=int(match[2]);payload=self.read(16*1024*1024)
-                if index>=session['count']:raise ValueError('Unexpected video frame.')
-                import io
-                with Image.open(io.BytesIO(payload)) as image:
-                    if image.size!=(session['project']['width'],session['project']['height']):raise ValueError('A frame has the wrong size.')
-                    image.convert('RGB').save(session['path']/f'frame-{index:06}.png')
+                LEGACY_EXPORTS.frame(match[1],int(match[2]),self.read(16*1024*1024))
                 return self.json({'ok':True})
             match=re.fullmatch(r'/api/exports/([a-f0-9]{32})/finish',path)
             if match:return self.json(finish_export(match[1]))
             self.json({'error':'Unavailable operation.'},404)
         except (ValueError,KeyError,TypeError,OverflowError) as error:self.json({'error':str(error) if isinstance(error,ValueError) else 'The operation could not be completed.'},400)
         except Exception:self.json({'error':'The media operation failed. Your project has not changed.'},500)
+    def do_PUT(self):
+        if not self.local_request():return self.json({'error':'This editor only accepts local requests.'},403)
+        if not backend_proxy(self):self.json({'error':'Unavailable operation.'},404)
+    def do_HEAD(self):
+        if not self.local_request():return self.json({'error':'This editor only accepts local requests.'},403)
+        if not backend_proxy(self):self.send_error(404)
+
+class BoundedEditorServer(ThreadingHTTPServer):
+    daemon_threads=True
+    def __init__(self,address,handler):
+        self.slots=threading.BoundedSemaphore(16);super().__init__(address,handler)
+    def process_request(self,request,address):
+        if not self.slots.acquire(blocking=False):
+            try:request.sendall(b'HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')
+            finally:self.shutdown_request(request)
+            return
+        try:super().process_request(request,address)
+        except BaseException:self.slots.release();raise
+    def process_request_thread(self,request,address):
+        try:super().process_request_thread(request,address)
+        finally:self.slots.release()
 
 if __name__=='__main__':
-    port=int(os.environ.get('PORT','4173'));server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
+    port=int(os.environ.get('PORT','4173'));server=BoundedEditorServer(('127.0.0.1',port),Handler)
     print(f'UNFLAT editor: http://127.0.0.1:{port}',flush=True)
     try:server.serve_forever()
     except KeyboardInterrupt:pass

@@ -1,6 +1,17 @@
 export const clone = value => structuredClone(value);
 export const uid = () => crypto.randomUUID();
 export const active = (layer, frame) => layer.visible && frame >= layer.start && frame < layer.start + layer.duration;
+export function sourceTime(project,layer,frame,asset){
+  if(layer.type==='image')return 0;
+  const ticks=frame-layer.start+layer.in,raw=ticks/project.fps;
+  if(!Number.isFinite(raw)||raw<0||!Number.isFinite(asset.duration)||asset.duration<=0)throw new Error('Source-time evidence is unavailable.');
+  if(layer.loop)return (ticks%(asset.duration*project.fps))/project.fps;
+  if(raw>=asset.duration){
+    if(layer.freezeTail>0&&frame-layer.start>=layer.duration-layer.freezeTail)return Math.max(0,asset.duration-.001);
+    throw new Error('Required source interval is unavailable; no implicit frozen frame.');
+  }
+  return raw;
+}
 export function newProject(width=1280,height=720,fps=30) {
   return {schema:'unflat.editor/1',id:uid(),name:'Untitled film',width,height,fps,background:'#111713',layers:[]};
 }
@@ -17,8 +28,44 @@ export class History {
   redo(){if(!this.future.length)return false;this.past.push(clone(this.present));this.present=this.future.pop();return true;}
 }
 export function edit(project,id,changes){const next=clone(project),layer=next.layers.find(layer=>layer.id===id);if(!layer||layer.locked)return project;Object.assign(layer,changes);return next;}
-export function duplicate(project,id){const layer=project.layers.find(layer=>layer.id===id);if(!layer||layer.locked||layer.type==='mask')return project;const next=clone(project),copy=clone(layer);copy.id=uid();copy.name+=' copy';copy.start+=Math.max(1,Math.round(project.fps/2));if(copy.type!=='audio'){copy.transform.x+=20;copy.transform.y+=20;}next.layers.splice(next.layers.findIndex(item=>item.id===id)+1,0,copy);return next;}
-export function trim(project,id,startDelta,endDelta,asset){const layer=project.layers.find(layer=>layer.id===id);if(!layer||layer.locked||layer.type==='mask')return project;const next=clone(project),target=next.layers.find(item=>item.id===id);const minimum=-Math.min(layer.start,layer.in);const ds=Math.max(minimum,Math.min(layer.duration-1,Math.round(startDelta)));target.start+=ds;target.in+=ds;target.duration-=ds;const max=asset?.duration?Math.floor(asset.duration*project.fps)-target.in:project.fps*120;target.duration=Math.max(1,Math.min(max,target.duration+Math.round(endDelta)));return next;}
+function linked(project,layer){return layer.linkedGroupId?project.layers.filter(item=>item.linkedGroupId===layer.linkedGroupId):[layer];}
+function unlocked(layers){if(layers.some(item=>item.locked))throw new Error('A linked or dependent layer is locked. Unlock it before changing this group.');}
+// Only exact source/clock pairs are eligible. Never infer a link from a filename.
+export function linkOriginalAudio(project){
+ for(const video of project.layers.filter(l=>l.type==='video'&&!l.linkedGroupId)){
+  const audio=project.layers.filter(l=>l.type==='audio'&&l.role==='Original audio'&&!l.linkedGroupId&&l.assetId===video.assetId&&['start','in','duration','loop','freezeTail'].every(k=>(l[k]||0)===(video[k]||0)));
+  if(audio.length===1){const group=uid();video.linkedGroupId=group;audio[0].linkedGroupId=group;}
+ }return project;
+}
+export function unlinkLayers(project,id){const layer=project.layers.find(l=>l.id===id);if(!layer?.linkedGroupId)return project;const group=linked(project,layer);unlocked(group);const next=clone(project);for(const item of next.layers)if(item.linkedGroupId===layer.linkedGroupId)delete item.linkedGroupId;return next;}
+export function removeLayer(project,id){
+ const layer=project.layers.find(l=>l.id===id);if(!layer)return project;
+ const ids=new Set(linked(project,layer).map(l=>l.id));
+ for(const item of project.layers)if(ids.has(item.parentClipId))ids.add(item.id);
+ unlocked(project.layers.filter(l=>ids.has(l.id)));const next=clone(project);next.layers=next.layers.filter(l=>!ids.has(l.id));return next;
+}
+export function moveLayer(project,id,start){
+ const layer=project.layers.find(l=>l.id===id);if(!layer||layer.locked||layer.type==='mask')return project;
+ const group=linked(project,layer);unlocked(group);const next=clone(project),delta=Math.max(-Math.min(...group.map(l=>l.start)),Math.round(start)-layer.start);
+ for(const target of next.layers)if(group.some(l=>l.id===target.id))target.start+=delta;return next;
+}
+export function duplicate(project,id){
+ const layer=project.layers.find(layer=>layer.id===id);if(!layer||layer.locked||layer.type==='mask')return project;
+ const group=linked(project,layer);unlocked(group);const next=clone(project),groupId=layer.linkedGroupId?uid():null;
+ for(const item of group){const copy=clone(item);copy.id=uid();copy.name+=' copy';copy.start+=Math.max(1,Math.round(project.fps/2));if(groupId)copy.linkedGroupId=groupId;if(copy.type!=='audio'){copy.transform.x+=20;copy.transform.y+=20;}next.layers.push(copy);}return next;
+}
+export function trim(project,id,startDelta,endDelta,asset){
+ const layer=project.layers.find(layer=>layer.id===id);if(!layer||layer.locked||layer.type==='mask')return project;
+ const group=linked(project,layer);unlocked(group);const next=clone(project),target=next.layers.find(item=>item.id===id);
+ const minimum=-Math.min(layer.start,layer.in),ds=Math.max(minimum,Math.min(layer.duration-1,Math.round(startDelta)));
+ target.start+=ds;target.in+=ds;target.duration-=ds;
+ const frames=asset?.duration?Math.floor(asset.duration*project.fps+1e-6):0;
+ const max=layer.type==='image'||layer.loop?Math.floor(project.fps*120)-target.start:frames?frames-target.in+(layer.freezeTail||0):project.fps*120;
+ target.duration=Math.max(1,Math.min(max,target.duration+Math.round(endDelta)));
+ if(layer.freezeTail)target.freezeTail=Math.max(0,target.in+target.duration-frames);
+ for(const other of next.layers)if(other.id!==id&&group.some(l=>l.id===other.id))for(const k of ['start','in','duration','freezeTail'])if(k in target)other[k]=target[k];
+ return next;
+}
 export function validateProject(project,assets){
   const identifier=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
   if(!project||typeof project!=='object'||!identifier(project.id)||!assets||typeof assets!=='object'||Array.isArray(assets))throw new Error('Invalid project identity or assets.');
@@ -28,6 +75,7 @@ export function validateProject(project,assets){
   for(const layer of project.layers){
     if(!layer||typeof layer!=='object'||!identifier(layer.id)||ids.has(layer.id)||!['video','image','audio','text','shape','semantic','mask'].includes(layer.type)||!Number.isSafeInteger(layer.start)||layer.start<0||!Number.isSafeInteger(layer.in)||layer.in<0||!Number.isSafeInteger(layer.duration)||layer.duration<1)throw new Error('Invalid layer');ids.add(layer.id);
     if(typeof layer.visible!=='boolean'||typeof layer.locked!=='boolean'||layer.loop!=null&&typeof layer.loop!=='boolean')throw new Error('Invalid layer flags.');
+    if(layer.opacityFadeIn!=null&&(!Number.isSafeInteger(layer.opacityFadeIn)||layer.opacityFadeIn<0||layer.opacityFadeIn>layer.duration||layer.opacityFadeIn===1))throw new Error('Invalid frame-based visual fade.');
     if(!['text','shape'].includes(layer.type)){
       if(!identifier(layer.assetId)||!Object.hasOwn(assets,layer.assetId))throw new Error('A source file is missing.');
       const source=assets[layer.assetId];
@@ -52,6 +100,11 @@ export function validateProject(project,assets){
   for(const layer of project.layers.filter(item=>item.type==='mask')){
     const parent=project.layers.find(item=>item.id===layer.parentClipId);
     if(!identifier(layer.maskId)||!parent||parent.type!=='video'||parent.assetId!==layer.assetId)throw new Error('Attached mask has an invalid parent or source.');
+  }
+  const groups=new Map();for(const layer of project.layers)if(layer.linkedGroupId!=null){if(!identifier(layer.linkedGroupId))throw new Error('Invalid linked group.');if(!groups.has(layer.linkedGroupId))groups.set(layer.linkedGroupId,[]);groups.get(layer.linkedGroupId).push(layer);}
+  for(const group of groups.values()){
+    const video=group.find(l=>l.type==='video');
+    if(group.length!==2||!video||!group.some(l=>l.type==='audio'&&l.role==='Original audio')||group.some(l=>l.assetId!==video.assetId||['start','in','duration','loop','freezeTail'].some(k=>(l[k]||0)!==(video[k]||0))))throw new Error('Linked original audio must retain its source and video clock.');
   }
   if(project.ducking&&(!Number.isFinite(project.ducking.duckDb)||project.ducking.duckDb>0||project.ducking.duckDb< -60||!Number.isInteger(project.ducking.ramp)||project.ducking.ramp<0))throw new Error('Invalid music ducking');
   return true;

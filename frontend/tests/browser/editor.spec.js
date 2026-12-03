@@ -17,7 +17,7 @@ test('actual video supports selection, transforms, history, locks, stacking and 
  await page.getByRole('button',{name:'↶',exact:true}).click();expect((await snapshot(page)).project.layers.find(l=>l.id===videoId).transform.x).toBe(x);
  await page.getByRole('button',{name:'↷',exact:true}).click();expect((await snapshot(page)).project.layers.find(l=>l.id===videoId).transform.x).toBe(x+40);
  await property(page,'transform.rotation',20);expect((await snapshot(page)).project.layers.find(l=>l.id===videoId).transform.rotation).toBe(20);
- await page.getByRole('button',{name:'Duplicate',exact:true}).click();expect((await snapshot(page)).project.layers).toHaveLength(initial.project.layers.length+1);
+ await page.getByRole('button',{name:'Duplicate',exact:true}).click();expect((await snapshot(page)).project.layers).toHaveLength(initial.project.layers.length+2);
  await page.getByRole('button',{name:'Lock flower.mp4',exact:true}).first().click();await expect(page.getByRole('button',{name:'Delete',exact:true})).toBeDisabled();
  await page.getByRole('button',{name:'Unlock flower.mp4',exact:true}).first().click();await expect(page.getByRole('button',{name:'Delete',exact:true})).toBeEnabled();
  await page.getByRole('button',{name:'Delete',exact:true}).click();expect((await snapshot(page)).project.layers).toHaveLength(initial.project.layers.length);
@@ -60,7 +60,7 @@ test('real masks stay attached until a real background exists, then actual cutou
  await page.locator(`[data-select="${mask.id}"]`).click();await expect(page.locator('[data-property="transform.x"]')).toBeDisabled();await expect(page.getByRole('button',{name:'Regenerate selection',exact:true})).toBeDisabled();
  await page.locator('#editor-media').setInputFiles(path('background.mp4'));await expect(page.locator('.media-card')).toHaveCount(2,{timeout:15000});await page.getByRole('button',{name:'Delete',exact:true}).click();
  await page.locator(`[data-select="${mask.id}"]`).click();state=await snapshot(page);const background=Object.values(state.assets).find(a=>a.name==='background.mp4');await page.locator('#background-choice').selectOption(background.id);await page.getByRole('button',{name:'Separate with background',exact:true}).click();
- await expect(page.getByRole('button',{name:'Unlock Product',exact:true})).toBeVisible({timeout:15000});await page.getByRole('button',{name:'Unlock Product',exact:true}).click();await property(page,'transform.x',70);
+ await expect(page.getByRole('button',{name:'Unlock Product',exact:true})).toBeVisible({timeout:15000});const proof=(await snapshot(page)).project.preservation;expect(proof.source_sha256).toBe(source.sha256);expect(proof.background_sha256).toBe(background.sha256);expect(proof.protectedLayerIds).toContain(mask.id);await page.getByRole('button',{name:'Unlock Product',exact:true}).click();await property(page,'transform.x',70);
  await expect.poll(()=>page.locator('#preview').evaluate(canvas=>canvas.getContext('2d').getImageData(26,30,1,1).data[0])).toBeGreaterThan(180);
   await page.locator('#editor-media').setInputFiles(path('tone.wav'));await expect(page.locator('.waveform').last()).toBeVisible();
   await property(page,'start',.25);await property(page,'duration',.5);await property(page,'in',.25);await page.locator('[data-property="volume"]').fill('0.5');await page.locator('[data-property="volume"]').dispatchEvent('change');
@@ -112,7 +112,7 @@ test('mask import rejects another source hash without creating a fake object lay
 });
 test('filmed video with transforms and text exports the actual preview composition',async({page})=>{
  test.setTimeout(120000);await open(page);let state=await snapshot(page);
- const audio=state.project.layers.find(l=>l.type==='audio');if(audio){await page.locator(`[data-select="${audio.id}"]`).click();await page.getByRole('button',{name:'Delete',exact:true}).click();}
+ const audio=state.project.layers.find(l=>l.type==='audio');if(audio){await page.locator(`[data-select="${audio.id}"]`).click();await page.getByRole('button',{name:'Unlink original sound',exact:true}).click();await page.getByRole('button',{name:'Delete',exact:true}).click();}
  state=await snapshot(page);const video=state.project.layers.find(l=>l.type==='video');await page.locator(`[data-select="${video.id}"]`).click();await property(page,'duration',.5);await property(page,'transform.rotation',12);await property(page,'transform.width',650);
  await page.getByRole('button',{name:'+ Text',exact:true}).click();await property(page,'text','UNFLAT');await property(page,'duration',.5);
   const whitePixels=()=>page.locator('#preview').evaluate(canvas=>{const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;let count=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]>220&&pixels[i+1]>220&&pixels[i+2]>220)count++;return count;});await expect.poll(whitePixels).toBeGreaterThan(100);const normalText=await whitePixels();await property(page,'transform.height',160);await expect.poll(whitePixels).toBeGreaterThan(normalText*1.2);

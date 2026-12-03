@@ -1,12 +1,15 @@
 """Offline regression coverage for the legacy local adapter until Backend W6 replaces its execution contour."""
 import importlib.util
 import hashlib
+import io
+import json
 from pathlib import Path
 import shutil
 import sys
 import subprocess
 from types import SimpleNamespace
 import uuid
+from urllib.parse import quote
 
 import numpy as np
 import pytest
@@ -59,6 +62,21 @@ def test_fe_049_rejects_oversized_npy_header_before_loading(server,tmp_path,monk
     monkeypatch.setattr(server.np,'load',prohibit_load)
     with pytest.raises(ValueError,match='header|dimensions|size'):
         server.add_masks({'sourceId':'source','maskAssetId':'mask','source_sha256':sha,'fps':1,'frames':2,'tracking_id':'fixture'})
+
+
+def test_fe_036_rejected_combined_mask_upload_leaves_no_registration(server):
+    handler=object.__new__(server.Handler)
+    handler.path='/api/masks';handler.command='POST';handler.server=SimpleNamespace(server_port=4173)
+    payload=b'INVALID_NPY_FIXTURE'
+    handler.headers={'Host':'127.0.0.1:4173','Content-Type':'application/octet-stream',
+        'Content-Length':str(len(payload)),'X-Mask-Manifest':quote(json.dumps({'sourceId':'missing'}))}
+    handler.rfile=io.BytesIO(payload)
+    results=[];handler.json=lambda value,status=200:results.append(status)
+    handler.do_POST()
+    assert results==[400]
+    assert server.ASSETS=={} and server.MASKS=={}
+    assert not any(path.is_dir() for path in server.DATA.iterdir())
+    assert json.loads((server.DATA/'registry.json').read_text())=={}
 
 
 @pytest.mark.parametrize('headers',[{'Host':'attacker.example'},
