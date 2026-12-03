@@ -426,9 +426,12 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
     measure_s = 0.0
     no_gain = 0
     production_reserve = b.measure_reserve + b.package_reserve
+    accepted: list[Entry] = []             # quality-first: every eligible accepted cut, compared at the end
+    replicate: str | None = None
 
     for rnd in range(policy.max_rounds + 1):
         t0 = time.monotonic()
+        rep_id, replicate = replicate, None
         remeasure = action is not None and action.route_to == "remeasure" and parent is not None and lineage
         use_vision_edit = action is not None and action.route_to == "vision" and modules.apply_visual
         use_sem_repair = action is not None and action.route_to == "semantic" and modules.repair_semantic is not None
@@ -442,6 +445,8 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
                                      "parent_id": parent.candidate_id if parent else None,
                                      "remaining_s": round(deadline.remaining(), 3)}) as s:
             render_kw = dict(plan=plan, brief=brief, feedback=action, parent=parent, workdir=work)
+            if rep_id is not None and _declares(modules.render, "replicate_id"):
+                render_kw["replicate_id"] = rep_id       # a fresh, deliberately distinct full cut (HAPE-017)
             if parent is not None and lineage and lineage[-1].evaluation is not None and _declares(modules.render, "evidence"):
                 # HAPE: the exact report that produced the repair targets (bound to the parent's bytes). Only
                 # renderers that declare `evidence` receive it; every existing renderer is called unchanged.
@@ -470,7 +475,8 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
                     tracer.degrade(f"semantic.repair:failed_parent_retained:r{rnd}")
             else:
                 op = "creative.render"
-                cap, minimum = (b.render_cap, b.render_min) if rnd == 0 else (b.repair_caps[op], b.repair_min[op])
+                cap, minimum = ((b.render_cap, b.render_min) if rnd == 0 or rep_id is not None
+                                else (b.repair_caps[op], b.repair_min[op]))
                 cand, problem = await _bounded(s, tracer, out, op, rnd, modules.render,
                                                deadline.clip(cap, production_reserve), minimum, deadline, **render_kw)
             if cand is not None and not remeasure:      # a remeasured candidate's calls are already counted
@@ -556,19 +562,53 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
             no_gain += 1
         else:
             no_gain = 0
+        if d.verdict == "accept":
+            accepted.append(entry)
+            final[0] = _select_final(tracer, accepted)
         out.stage = "checkpoint"
         try:                                          # checkpoint every round, bounded by the deadline
-            _package(out_dir, tracer, lineage, entry if d.verdict == "accept" else None, deadline=deadline)
+            _package(out_dir, tracer, lineage, final[0], deadline=deadline)
         except Exception as e:                        # a failed checkpoint must not end the run
             tracer.degrade(f"package_checkpoint:failed:r{rnd}")
             log.warning("checkpoint packaging failed: %s", e)
         tracer.checkpoint()
         if d.verdict == "accept":
-            final[0] = entry
+            if len(accepted) < policy.min_candidates and rnd < policy.max_rounds:
+                admitted, need = admit_round(None, deadline.remaining(), op_time, measure_s, b)
+                if admitted:                          # quality-first: do not settle for the first eligible cut
+                    replicate, action, parent = f"c{len(accepted) + 1}", None, None
+                    tracer.note(**{f"candidate_search_r{rnd}": {"accepted": len(accepted),
+                                                                "wanted": policy.min_candidates,
+                                                                "next_replicate": replicate}})
+                    continue
+                tracer.degrade(f"candidates:skipped_no_time:{len(accepted)}of{policy.min_candidates}")
+            elif len(accepted) < policy.min_candidates:
+                tracer.degrade(f"candidates:rounds_exhausted:{len(accepted)}of{policy.min_candidates}")
             break
         if d.verdict == "reject":
             break
         action, parent = d.next_action, cand
+
+
+def _select_final(tracer: Tracer, accepted: list[Entry]) -> Entry:
+    """The strongest ELIGIBLE accepted cut. Every entry here passed the mandatory checks; among them the shared
+    advisory artistic rubric orders them (core.evaluation.compare_candidates, comparable evidence only), else
+    the existing rank (Q). Artistic scores never reach an ineligible candidate: it is never in `accepted`."""
+    if len(accepted) == 1:
+        return accepted[0]
+    from .evaluation import compare_candidates
+    reports = [e.evaluation for e in accepted if e.evaluation is not None]
+    chosen, basis = None, "rank (Q): no comparable artistic basis across the accepted candidates"
+    if len(reports) == len(accepted):
+        cmp = compare_candidates(reports)
+        by_id = {e.candidate.candidate_id: e for e in accepted}
+        if cmp.comparable and cmp.artistic_basis and cmp.winner_id in by_id:
+            chosen, basis = by_id[cmp.winner_id], cmp.basis
+    if chosen is None:
+        chosen = max(accepted, key=Entry.rank)
+    tracer.note(selection={"chosen": chosen.candidate.candidate_id, "basis": basis,
+                           "candidates": [e.candidate.candidate_id for e in accepted]})
+    return chosen
 
 
 async def _final_cut_allowance(tracer: Tracer, plan: Plan, cand: Candidate, rnd: int):

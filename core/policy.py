@@ -42,6 +42,8 @@ class Policy:
     neutral: float = 0.6         # score used when a dimension wasn't measured (report missing)
     require_evaluation: bool = True    # 2.1: no certification without a mandatory-check evaluation
     max_remeasure: int = 1             # remeasure attempts per candidate before giving up on it
+    min_candidates: int = 1            # quality-first: eligible candidates to collect before choosing (fresh full
+                                       # cuts after an accept, within max_rounds, time and the admitted caps)
     version: str = POLICY_VERSION
 
 
@@ -83,6 +85,9 @@ def quality(policy: Policy, dims: dict[str, float], gate_ok: bool) -> float:
     return math.exp(sum((wi / total) * math.log(max(EPS, dims[k])) for k, wi in w.items()))
 
 
+WEAK_SHOT_SCORE = 0.7     # shot-slop critic score below which a scene is regenerated (quality-first)
+
+
 def route(plan: Plan, visual: VisualReport | None, semantic: SemanticReport | None, dims: dict[str, float]) -> NextAction:
     """Send the fix to whoever can make it. Measurements never fix things themselves."""
     weakest = min(dims, key=dims.get)
@@ -116,6 +121,16 @@ def route(plan: Plan, visual: VisualReport | None, semantic: SemanticReport | No
         if semantic.brief_coverage < 0.7:
             notes.append(f"[semantic/brief_coverage {semantic.brief_coverage:.2f}] {semantic.notes}")
     head = f"Revise the cut. Weakest dimension: {weakest} ({dims[weakest]:.2f}). Keep what works; change only what these notes point at."
+    lost = bool(semantic and any(p.status == "lost" for p in semantic.preservation))
+    weak = [(c.name.split(":", 1)[1], c) for c in (visual.checks if visual else [])
+            if c.name.startswith("slop:") and c.name.split(":", 1)[1] in _shot_ids(plan) and c.score < WEAK_SHOT_SCORE]
+    if weak and not vision_fail and not lost:
+        # quality-first: the shot-slop critic localises weak scenes; regenerate only those shots (keyframe, then
+        # motion, with the critic's FIX) and keep every strong shot unchanged
+        return NextAction(route_to="creative", targets=[c.name for _, c in weak], instructions="\n".join([head, *notes]),
+                          repair_targets=[RepairTarget(shot_ids=[sid], stage="keyframe",
+                                                       instructions=f"weak scene ({c.score:.2f}): {c.evidence}")
+                                          for sid, c in weak])
     # legacy evidence is not shot-localised: the whole-cut scope is declared explicitly, never implied
     return NextAction(route_to="creative", targets=targets, instructions="\n".join([head, *notes]),
                       repair_targets=[RepairTarget(stage="full_cut", full_cut=True,

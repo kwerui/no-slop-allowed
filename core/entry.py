@@ -8,6 +8,7 @@ approved limits, routes and modules as a command-line run.
 """
 from __future__ import annotations
 
+import dataclasses
 import functools
 from dataclasses import dataclass
 from pathlib import Path
@@ -52,6 +53,7 @@ def prepare(cfg: ExecutionConfig, *, allow_stubs: bool = False, journal: str | P
         return template_plan(brief, seed)
 
     pol = Policy(max_rounds=cfg.max_rounds) if cfg.max_rounds is not None else Policy()
+    pol = dataclasses.replace(pol, min_candidates=cfg.candidates)
     gateway = ProviderGateway(transport if transport is not None else FalTransport(), limits=cfg.provider_limits,
                               default_limit=4, spending=cfg.spending(),
                               journal=Path(journal) if journal is not None else None)

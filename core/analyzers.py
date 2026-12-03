@@ -16,8 +16,11 @@ from pathlib import Path
 
 from .evaluation import Analyzers, Judgement, Question, TextRead
 
+import logging
+
 from .vlm_contract import (VLM_ENDPOINT, VLM_MODEL, vision_arguments, vision_output,
                            require_transfer_preflight)
+log = logging.getLogger(__name__)
 OCR_ENDPOINT = "fal-ai/florence-2-large/ocr"
 SYSTEM = ("You are a strict video QA inspector. For each numbered statement answer whether it is TRUE for the "
           "images, using only what is visible. Reply with JSON only: {\"answers\": [{\"id\": <id>, "
@@ -168,4 +171,24 @@ def default_evaluate(*, candidate, plan, brief, visual, semantic, workdir: Path,
             report = report.model_copy(update={"artistic": heuristic_observations(candidate.asset_uri, plan)})
     except Exception:                                 # noqa: BLE001
         pass
-    return report
+    return _artistic_review(report, plan, workdir, deadline)
+
+
+def _artistic_review(report, plan, workdir: Path, deadline):
+    """Advisory artistic VLM rubric on the exact evaluated bytes (core.artistic.review_final_cut), AFTER every
+    mandatory check. It only orders eligible candidates (compare_candidates) and never changes the verdict; on
+    any refusal or failure the mandatory report is returned unchanged and the reason is logged."""
+    from .final_cut import artistic_review_enabled, price
+    from .providers import SyncGateway, remote_evaluation_available
+    if not artistic_review_enabled() or not remote_evaluation_available():
+        return report
+    try:
+        from .artistic import review_final_cut
+        vlm = GatewayVLM(SyncGateway.current(), cost_estimate_usd=price(VLM_ENDPOINT))
+        reviewed = review_final_cut(report, plan, vlm, workdir=Path(workdir) / "artistic", deadline=deadline)
+    except Exception as e:                            # noqa: BLE001 - advisory: keep the mandatory report
+        log.warning("artistic review skipped: %s: %s", type(e).__name__, e)
+        return report
+    if reviewed.verdict != report.verdict or reviewed.checks != report.checks:
+        raise AssertionError("artistic review must not change mandatory evidence")
+    return reviewed

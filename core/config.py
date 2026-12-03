@@ -66,6 +66,7 @@ def _env_num(env, name):
 class ExecutionConfig:
     budget_s: float = 900.0
     max_rounds: int | None = None
+    candidates: int = 1                      # eligible full-cut candidates to compare (quality-first)
     max_concurrent_runs: int = 4
     # financial / transfer authorization (defaults: nothing paid, nothing uploaded)
     paid_authorized: bool = False
@@ -95,6 +96,10 @@ class ExecutionConfig:
         if self.max_rounds is not None and (isinstance(self.max_rounds, bool) or not isinstance(self.max_rounds, int)
                                             or not 0 <= self.max_rounds <= MAX_ROUNDS):
             raise ConfigError(f"max_rounds must be an integer in 0..{MAX_ROUNDS}, got {self.max_rounds!r}")
+        if isinstance(self.candidates, bool) or not isinstance(self.candidates, int) or not 1 <= self.candidates <= MAX_ROUNDS:
+            raise ConfigError(f"candidates must be an integer in 1..{MAX_ROUNDS}, got {self.candidates!r}")
+        if self.max_rounds is not None and self.candidates - 1 > self.max_rounds:
+            raise ConfigError("candidates needs max_rounds >= candidates - 1 (each extra candidate is one round)")
         if not isinstance(self.max_concurrent_runs, int) or not 1 <= self.max_concurrent_runs <= MAX_CONCURRENT_RUNS:
             raise ConfigError(f"max_concurrent_runs must be 1..{MAX_CONCURRENT_RUNS}")
         finite("max_spend_usd", self.max_spend_usd, lo=0)

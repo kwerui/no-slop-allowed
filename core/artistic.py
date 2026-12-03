@@ -25,8 +25,8 @@ from .schemas import ARTISTIC_DIMENSIONS, ArtisticObservation, Plan
 RUBRIC = {
     "brand_specificity": "Could this film only be for this brand/product? 1 = generic stock ad, 5 = unmistakably theirs.",
     "originality": "Is the idea/execution fresh? 1 = cliché AI-ad tropes, 5 = surprising and specific.",
-    "narrative_clarity": "Is the story/message clear on one viewing? 1 = confusing, 5 = instantly clear.",
-    "visual_composition": "Framing, staging, light, colour. 1 = sloppy, 5 = deliberate and striking.",
+    "narrative_clarity": "Visual storytelling: do the images alone carry the story/message on one viewing? 1 = confusing, 5 = instantly clear.",
+    "visual_composition": "Framing, staging, lighting and colour. 1 = sloppy or flat, 5 = deliberate, cinematic and striking.",
     "emotional_impact": "Did it make you feel something? 1 = nothing, 5 = strongly.",
     "editing_rhythm": "Do cuts and pacing serve the idea? 1 = arbitrary/jarring, 5 = musical and purposeful.",
     "typography": "Is on-screen text legible, well placed and on-brand? 1 = poor/garbled, 5 = excellent.",

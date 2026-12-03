@@ -27,9 +27,12 @@ def _png(tmp_path, name="cut.png"):
     return p
 
 
-def test_items_cover_every_final_cut_family_and_ocr_only_with_text():
+def test_items_cover_every_final_cut_family_and_ocr_only_with_text(monkeypatch):
     fams = {(i["family"], i["route"]) for i in final_cut.items(_plan())}
-    assert {("vision", VLM_ENDPOINT), ("semantic", VLM_ENDPOINT)} <= fams and ("eval", VLM_ENDPOINT) not in fams
+    assert {("vision", VLM_ENDPOINT), ("semantic", VLM_ENDPOINT), ("eval", VLM_ENDPOINT)} <= fams  # artistic on
+    monkeypatch.setenv("SLON_ARTISTIC_REVIEW", "0")
+    assert ("eval", VLM_ENDPOINT) not in {(i["family"], i["route"]) for i in final_cut.items(_plan())}
+    monkeypatch.delenv("SLON_ARTISTIC_REVIEW")
     assert not any(r == OCR_ENDPOINT for _, r in fams)
     with_text = final_cut.items(_plan("SPRING SALE"))
     assert sum(i["count"] for i in with_text if i["route"] == OCR_ENDPOINT) >= 1
@@ -45,7 +48,7 @@ def test_unpriced_or_over_cap_final_cut_is_not_admitted():
     tight = ProviderGateway(R({}), spending=SpendingPolicy(**{**POLICY, "max_requests": 2}))
     with pytest.raises(final_cut.FinalCutNotAdmitted):
         final_cut.admit(_plan(), tight, PRICES)                  # more requests than are left
-    assert final_cut.admit(_plan(), gw, PRICES).exposure["usd_bound"] == pytest.approx(0.03)   # vision 2 + semantic 1 VLM, uploads $0
+    assert final_cut.admit(_plan(), gw, PRICES).exposure["usd_bound"] == pytest.approx(0.04)   # vision 2 + semantic 1 + artistic 1 VLM, uploads $0
 
 
 def test_admitted_stage_prices_default_analyzers_and_refuses_beyond_the_allowance(tmp_path):
@@ -150,9 +153,51 @@ def test_pipeline_round_admits_final_cut_or_degrades(prices, monkeypatch):
     allowance = asyncio.run(go())
     step = next(s for s in tracer.doc["steps"] if s["name"] == "final_cut_admission")
     if prices:
-        assert allowance is not None and allowance.exposure["usd_bound"] == pytest.approx(0.03)
+        assert allowance is not None and allowance.exposure["usd_bound"] == pytest.approx(0.04)
         assert step.get("status") != "skipped_budget"
         assert "final_cut:not_admitted:r1" not in tracer.doc["degraded"]
     else:
         assert allowance is None and "final_cut:not_admitted:r1" in tracer.doc["degraded"]
         assert step["status"] == "skipped_budget"
+
+
+def _cut(tmp_path):
+    import subprocess
+    from rendering.tools import find_tool
+    ffmpeg = find_tool("ffmpeg")
+    if ffmpeg is None:
+        pytest.skip("ffmpeg not available")
+    p = tmp_path / "cut.mp4"
+    subprocess.run([ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=2",
+                    "-pix_fmt", "yuv420p", str(p)], check=True, timeout=60)
+    return p
+
+
+@pytest.mark.parametrize("admitted", [True, False])
+def test_default_evaluation_attaches_artistic_review_without_changing_the_verdict(tmp_path, monkeypatch, admitted):
+    from core.analyzers import default_evaluate
+    from core.schemas import Brief, Candidate
+    cut = _cut(tmp_path)
+    plan = _plan()
+    cand = Candidate(candidate_id="c1", brief_id="b", plan_id=plan.plan_id, round=1, asset_uri=str(cut))
+    brief = Brief(brief_id="b", path="brief.md", title="flower", text="red flower film")
+    scores = {"scores": [{"dimension": d, "score": 4, "rationale": "fixture", "confidence": 0.5}
+                         for d in ("originality", "visual_composition", "emotional_impact")]}
+    transport = Recording(scores)
+
+    def work(review):
+        monkeypatch.setenv("SLON_ARTISTIC_REVIEW", "1" if review else "0")
+        allowance = final_cut.admit(plan, _gateway(), PRICES) if admitted else None
+        with final_cut.stage(allowance):
+            return default_evaluate(candidate=cand, plan=plan, brief=brief, visual=None, semantic=None,
+                                    workdir=tmp_path / f"w{int(review)}")
+    baseline, _ = _in_run(Recording(scores), SpendingPolicy(**POLICY), lambda: work(False))
+    reviewed, gw = _in_run(transport, SpendingPolicy(**POLICY), lambda: work(True))
+    assert reviewed.verdict == baseline.verdict and reviewed.checks == baseline.checks
+    model = [o for o in reviewed.artistic if o.source == "model_prediction"]
+    if admitted:
+        assert len(transport.calls) == 1 and len(transport.uploads) == 6
+        assert {o.dimension for o in model} == {"originality", "visual_composition", "emotional_impact"}
+        assert gw.spent_usd() == pytest.approx(0.01)
+    else:                                   # paid run without an admitted allowance: refused before any upload
+        assert model == [] and transport.uploads == [] and transport.calls == [] and gw.spent_usd() == 0

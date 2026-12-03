@@ -69,12 +69,12 @@ def configure_structured_hape(setup):
     if setup.modules.render is not render:
         raise ValueError('Structured HAPE requires the real Creative renderer')
 
-    async def with_hape(*,plan,brief,workdir,feedback=None,parent=None,evidence=None):
+    async def with_hape(*,plan,brief,workdir,feedback=None,parent=None,evidence=None,replicate_id=None):
         run=current()
         if run is None:raise ValueError('Structured HAPE requires the shared Core run context')
         session=HapeSession.open(config=setup.config,brief=brief,plan=plan,run_id=run.run_id)
         return await render(plan=plan,brief=brief,workdir=workdir,feedback=feedback,parent=parent,
-                            evidence=evidence,hape=session)
+                            evidence=evidence,hape=session,replicate_id=replicate_id)
     setup.modules.render=with_hape
     setup.modules.sources['creative.render']='creative.production.render+structured-HAPE'
 
@@ -104,6 +104,8 @@ def main(argv=None) -> int:
                    help="mark the run as diagnostic (not production); required for --allow-unpriced")
     r.add_argument("--planning-model", help="authorized live planning model (else SLON_PLANNING_MODEL)")
     r.add_argument("--hape", action="store_true", help="use structured HAPE through the existing Creative renderer")
+    r.add_argument("--candidates", type=int, default=None,
+                   help="eligible full-cut candidates to generate and compare before choosing (default 1)")
     r.add_argument("--references", type=Path, help="approved local reference JSON list for one brief")
     r.add_argument("--max-concurrent-runs", type=int, default=None, help="briefs running at once (default 4)")
     r.add_argument("--allow-stubs", action="store_true",
@@ -116,7 +118,7 @@ def main(argv=None) -> int:
             max_requests=a.max_requests, allow_unpriced=a.allow_unpriced, planning_model=a.planning_model,
             purpose="diagnostic" if a.diagnostic else None,
             offline_planner=a.offline_planner or None, stub=a.stub, seed=a.seed,
-            max_concurrent_runs=a.max_concurrent_runs,hape_enabled=a.hape)
+            max_concurrent_runs=a.max_concurrent_runs,hape_enabled=a.hape,candidates=a.candidates)
         if a.references and len(a.briefs)!=1:raise ValueError('--references binds to exactly one brief')
         inputs=production_inputs(a.references) if a.references else None
     except (ConfigError, ValueError, OSError) as e:

@@ -2,9 +2,8 @@
 
 Creative admits generation and asset-level evaluation (creative.route_selection.validate_paid_routes). The
 evaluators that judge the delivered cut run afterwards in Core: Vision (measure_visual), Semantic
-(measure_semantic), OCR (textcheck) and Core's clip checks for motion assets without a report. The artistic VLM
-rubric (core.artistic.model_observations) is not called by the pipeline, so nothing is reserved for it; an
-`eval.artistic` request inside a stage is refused at $0 (no admitted allowance). This module gives them ONE bounded, priced and admitted request topology per round:
+(measure_semantic), OCR (textcheck), Core's clip checks for motion assets without a report, and the advisory
+artistic VLM review (core.artistic.review_final_cut; on unless SLON_ARTISTIC_REVIEW=0). This module gives them ONE bounded, priced and admitted request topology per round:
 
 - `items(plan, candidate)`: the conservative per-round ceiling for every evaluator family, priced from the SAME
   admitted, evaluator-fingerprint-bound configuration prices Creative uses (`admitted_prices`); an unpriced route
@@ -89,7 +88,16 @@ def items(plan, candidate=None) -> list[dict]:
         out += [{"family": "textcheck", "kind": "evaluation", "route": OCR_ENDPOINT, "count": n},
                 {"family": "textcheck", "kind": "upload", "route": "upload", "count": n}]
     out += [{**it, "family": "eval"} for it in _clip_items(plan, candidate)]
+    if artistic_review_enabled():                    # advisory artistic VLM review of the cut (core.artistic)
+        from .artistic import final_cut_review_items
+        out += final_cut_review_items()
     return [{**it, "scope": "final_cut"} for it in out if it["count"]]
+
+
+def artistic_review_enabled() -> bool:
+    """Quality-first default: the artistic VLM review runs (and is priced) unless SLON_ARTISTIC_REVIEW=0."""
+    import os
+    return os.environ.get("SLON_ARTISTIC_REVIEW", "1").strip() != "0"
 
 
 def admitted_prices() -> dict[str, float]:
