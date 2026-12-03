@@ -195,9 +195,15 @@ async function importMasks(files){
   try{
     const manifestFile=files.find(file=>file.name.endsWith('.json')),npy=files.find(file=>file.name.endsWith('.npy'));
     if(!manifestFile||!npy)throw new Error('Choose the mask manifest and its NumPy mask file together.');
+    if(manifestFile.size>8192)throw new Error('Mask manifests are limited to 8 KB.');
     const manifest=JSON.parse(await manifestFile.text());if(manifest.mask_file&&manifest.mask_file!==npy.name)throw new Error('Choose the mask file named in this manifest.');
-    status('Reading object masks…');const maskAsset=await request('/api/media',npy,true);assets[maskAsset.id]=maskAsset;
-    const mask=await request('/api/masks',{...manifest,sourceId:layer.assetId,maskAssetId:maskAsset.id});masks[mask.id]=mask;
+    const base=current(),encoded=encodeURIComponent(JSON.stringify({...manifest,sourceId:layer.assetId}));
+    if(encoded.length>8192)throw new Error('Encoded mask manifest exceeds the allowance.');
+    status('Reading object masks…');
+    const response=await fetch('/api/masks',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Mask-Manifest':encoded},body:npy});
+    const mask=await response.json();if(!response.ok)throw new Error(mask.error||'The object mask could not be imported.');
+    if(current()!==base)throw new Error('The project changed while importing masks. Review the current project before retrying.');
+    masks[mask.id]=mask;
     const annotation={...clone(layer),id:uid(),name:mask.name,type:'mask',maskId:mask.id,parentClipId:layer.id,locked:false,volume:0};
     delete annotation.linkedGroupId;
     const next=clone(current());next.layers.push(annotation);

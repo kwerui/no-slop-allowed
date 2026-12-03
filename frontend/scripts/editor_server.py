@@ -289,7 +289,31 @@ class Handler(BaseHTTPRequestHandler):
                         import shutil
                         if directory.resolve().parent==DATA:shutil.rmtree(directory)
                     raise
-            if path=='/api/masks':return self.json(add_masks(json.loads(self.read())))
+            if path=='/api/masks':
+                if self.headers.get('Content-Type')!='application/octet-stream':
+                    return self.json(add_masks(json.loads(self.read())))
+                encoded=self.headers.get('X-Mask-Manifest','')
+                if not encoded or len(encoded)>8192:raise ValueError('Invalid bounded mask manifest.')
+                doc=json.loads(unquote(encoded))
+                if not isinstance(doc,dict):raise ValueError('Invalid mask manifest.')
+                identifier=uuid.uuid4().hex
+                mask_id=uuid.uuid4().hex
+                directory=DATA/identifier
+                directory.mkdir()
+                file=directory/'source.npy'
+                try:
+                    stream_exact(self.rfile,file,int(self.headers.get('Content-Length','0')),limit=65*1024*1024)
+                    register(file,'Object masks.npy')
+                    result=add_masks({**doc,'maskAssetId':identifier},identifier=mask_id)
+                except BaseException:
+                    ASSETS.pop(identifier,None)
+                    MASKS.pop(mask_id,None)
+                    save_registry()
+                    import shutil
+                    for target in (directory,DATA/mask_id):
+                        if target.exists() and target.resolve().parent==DATA:shutil.rmtree(target)
+                    raise
+                return self.json(result)
             if path=='/api/compose':return self.json(compose(json.loads(self.read())))
             if path=='/api/exports':
                 project=json.loads(self.read());count=checked_project(project);identifier=LEGACY_EXPORTS.create(project,count,protected_ids=ASSETS);return self.json({'id':identifier,'frames':count})
