@@ -223,14 +223,23 @@ def review_final_cut(report, plan: Plan, vlm, *, workdir: Path, deadline=None):
     gateway = getattr(getattr(vlm.gw, "ctx", None), "gateway", None)
     if gateway is None:
         raise ValueError("artistic review requires the run Gateway")
-    if gateway.paid:
-        allowance = current()
-        if allowance is None or any(
-            allowance.remaining.get((it["family"], it["route"]), 0) < it["count"]
-            for it in final_cut_review_items()
-        ) or allowance.prices.get(VLM_ENDPOINT) is None:
-            raise RuntimeError("artistic review not admitted in final-cut allowance")
-    require_transfer_preflight(vlm.gw, cost_estimate_usd=vlm.cost, image_count=REVIEW_FRAME_COUNT)
+    def check_admission():
+        if gateway.paid:
+            allowance = current()
+            if allowance is None or any(
+                allowance.remaining.get((it["family"], it["route"]), 0) < it["count"]
+                for it in final_cut_review_items()
+            ) or allowance.prices.get(VLM_ENDPOINT) is None:
+                raise RuntimeError("artistic review not admitted in final-cut allowance")
+            if allowance.prices.get("upload") != 0:
+                raise RuntimeError("artistic review requires admitted zero-cost uploads")
+            if vlm.cost is not None and (
+                type(vlm.cost) not in (int, float) or vlm.cost != allowance.prices[VLM_ENDPOINT]
+            ):
+                raise RuntimeError("artistic review price differs from admitted price")
+        require_transfer_preflight(vlm.gw, cost_estimate_usd=vlm.cost, image_count=REVIEW_FRAME_COUNT)
+
+    check_admission()
     budget = deadline.child(60, name="artistic") if deadline is not None else Deadline.after(60)
     if budget.remaining() < 5:
         raise RuntimeError("insufficient artistic review time")
@@ -242,6 +251,9 @@ def review_final_cut(report, plan: Plan, vlm, *, workdir: Path, deadline=None):
         raise ValueError("incomplete artistic sample")
     if sha256_file(video) != digest:
         raise ValueError("artistic review subject changed before transfer")
+    check_admission()  # sampling may have consumed time; other evaluators may have used allowance
+    if budget.remaining() <= 0:
+        raise RuntimeError("artistic review deadline expired before transfer")
     observations = model_observations(frames, plan, vlm, deadline=budget, frame_times=times)
     if sha256_file(video) != digest:
         raise ValueError("artistic review subject changed during evaluation")

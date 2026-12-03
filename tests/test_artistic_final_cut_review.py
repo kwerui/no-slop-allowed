@@ -80,7 +80,7 @@ def test_paid_review_without_stage_refuses(tmp_path, monkeypatch):
 
 def test_paid_review_with_admitted_stage(tmp_path, monkeypatch):
     _, plan, report, vlm, calls, uploads = fixture(tmp_path, paid=True)
-    allowance = SimpleNamespace(prices={VLM_ENDPOINT: 0.01},
+    allowance = SimpleNamespace(prices={VLM_ENDPOINT: 0.01, "upload": 0.0},
                                 remaining={("eval", "upload"): 6, ("eval", VLM_ENDPOINT): 1})
     monkeypatch.setattr("core.final_cut.current", lambda: allowance)
     monkeypatch.setattr(artistic, "_sample_review_frames", samples)
@@ -106,3 +106,67 @@ def test_incomplete_samples_refuse_before_transfer(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="incomplete"):
         artistic.review_final_cut(report, plan, vlm, workdir=tmp_path)
     assert not calls and not uploads
+
+
+@pytest.mark.parametrize("cost, upload_price", [(0.001, 0.0), (0.01, 0.02), (True, 0.0)])
+def test_wrong_admitted_price_refuses_before_transfer(tmp_path, monkeypatch, cost, upload_price):
+    _, plan, report, vlm, calls, uploads = fixture(tmp_path, paid=True)
+    vlm.cost = cost
+    allowance = SimpleNamespace(prices={VLM_ENDPOINT: 0.01, "upload": upload_price},
+                                remaining={("eval", "upload"): 6, ("eval", VLM_ENDPOINT): 1})
+    monkeypatch.setattr("core.final_cut.current", lambda: allowance)
+    monkeypatch.setattr(artistic, "_sample_review_frames", lambda *a, **k: pytest.fail("sampled"))
+    with pytest.raises(RuntimeError, match="admitted"):
+        artistic.review_final_cut(report, plan, vlm, workdir=tmp_path)
+    assert not calls and not uploads
+
+
+def test_actual_gateway_counts_review_and_blocks_second_review(tmp_path, monkeypatch):
+    """Real Core Gateway + SyncGateway, local Recording transport; no paid API or external uploads."""
+    from core import final_cut
+    from core.analyzers import GatewayVLM
+    from core.providers import SpendingPolicy, SyncGateway
+    from tests.test_artistic_and_analyzers import _in_run
+    from tests.test_vlm_migration_sites import Recording, PRODUCTION_UNPRICED
+    _, plan, report, _, _, _ = fixture(tmp_path)
+    monkeypatch.setattr(artistic, "_sample_review_frames", samples)
+    monkeypatch.delenv("SLON_VLM_APP", raising=False)
+    transport = Recording({"scores": [{"dimension": "originality", "score": 4,
+                                       "rationale": "specific flower motif"}]})
+    def work():
+        allowance = final_cut.Allowance(prices={VLM_ENDPOINT: 0.01, "upload": 0.0},
+                                        remaining={("eval", "upload"): 6, ("eval", VLM_ENDPOINT): 1},
+                                        exposure={})
+        with final_cut.stage(allowance):
+            vlm = GatewayVLM(SyncGateway.current(), cost_estimate_usd=0.01)
+            reviewed = artistic.review_final_cut(report, plan, vlm, workdir=tmp_path)
+            with pytest.raises(RuntimeError, match="not admitted"):
+                artistic.review_final_cut(report, plan, vlm, workdir=tmp_path)
+        return reviewed, allowance
+    (reviewed, allowance), gateway = _in_run(transport, SpendingPolicy(**PRODUCTION_UNPRICED), work)
+    assert len(transport.calls) == 1 and len(transport.uploads) == 6
+    assert allowance.remaining == {("eval", "upload"): 0, ("eval", VLM_ENDPOINT): 0}
+    assert gateway.admitted_requests == 7 and gateway.spent_usd() == pytest.approx(0.01)
+    assert reviewed.checks == report.checks and not reviewed.eligible
+
+
+def test_actual_gateway_short_allowance_transfers_nothing(tmp_path, monkeypatch):
+    from core import final_cut
+    from core.analyzers import GatewayVLM
+    from core.providers import SpendingPolicy, SyncGateway
+    from tests.test_artistic_and_analyzers import _in_run
+    from tests.test_vlm_migration_sites import Recording, PRODUCTION_UNPRICED
+    _, plan, report, _, _, _ = fixture(tmp_path)
+    monkeypatch.setattr(artistic, "_sample_review_frames", lambda *a, **k: pytest.fail("sampled"))
+    transport = Recording({})
+    def work():
+        allowance = final_cut.Allowance(prices={VLM_ENDPOINT: 0.01, "upload": 0.0},
+                                        remaining={("eval", "upload"): 5, ("eval", VLM_ENDPOINT): 1},
+                                        exposure={})
+        with final_cut.stage(allowance):
+            with pytest.raises(RuntimeError, match="not admitted"):
+                artistic.review_final_cut(report, plan, GatewayVLM(SyncGateway.current(), cost_estimate_usd=0.01),
+                                          workdir=tmp_path)
+    _, gateway = _in_run(transport, SpendingPolicy(**PRODUCTION_UNPRICED), work)
+    assert transport.calls == [] and transport.uploads == []
+    assert gateway.admitted_requests == 0 and gateway.spent_usd() == 0
