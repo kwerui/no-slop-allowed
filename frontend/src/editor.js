@@ -198,7 +198,10 @@ async function importMasks(files){
     const manifest=JSON.parse(await manifestFile.text());if(manifest.mask_file&&manifest.mask_file!==npy.name)throw new Error('Choose the mask file named in this manifest.');
     status('Reading object masks…');const maskAsset=await request('/api/media',npy,true);assets[maskAsset.id]=maskAsset;
     const mask=await request('/api/masks',{...manifest,sourceId:layer.assetId,maskAssetId:maskAsset.id});masks[mask.id]=mask;
-    update(project=>project.layers.push({...clone(layer),id:uid(),name:mask.name,type:'mask',maskId:mask.id,parentClipId:layer.id,locked:false,volume:0}));status('Object masks added. A replacement background is needed to move this object.');
+    const annotation={...clone(layer),id:uid(),name:mask.name,type:'mask',maskId:mask.id,parentClipId:layer.id,locked:false,volume:0};
+    delete annotation.linkedGroupId;
+    const next=clone(current());next.layers.push(annotation);
+    if(commit(next))status('Object masks added. A replacement background is needed to move this object.');
   }catch(error){status(error.message);}
 }
 async function separate(layer){
@@ -206,15 +209,21 @@ async function separate(layer){
   if(current().layers.find(item=>item.id===layer.parentClipId)?.locked){status('Unlock the source video before replacing its background.');return;}
   try{
     status('Checking the protected object…');
-    const attached=current().layers.filter(item=>item.type==='mask'&&item.parentClipId===layer.parentClipId);
-    await request('/api/compose',{sourceId:layer.assetId,backgroundId,maskId:layer.maskId,maskIds:attached.map(item=>item.maskId)});
-    update(project=>{
+    const baseProject=current();
+    const attached=baseProject.layers.filter(item=>item.type==='mask'&&item.parentClipId===layer.parentClipId);
+    if(attached.some(item=>item.locked))throw new Error('Unlock the attached object layers before changing their background.');
+    const evidence=await request('/api/compose',{sourceId:layer.assetId,backgroundId,maskId:layer.maskId,maskIds:attached.map(item=>item.maskId)});
+    if(current()!==baseProject)throw new Error('The project changed during validation. Review the current project and retry.');
+    if(evidence.source_sha256!==assets[layer.assetId]?.sha256||evidence.background_sha256!==assets[backgroundId]?.sha256)throw new Error('Preservation evidence does not match the selected sources.');
+    const project=unlinkLayers(clone(baseProject),layer.parentClipId);
+    {
       const base=project.layers.find(item=>item.id===layer.parentClipId);if(!base)throw new Error('The source clip is missing.');
       // A real supplied background fills the entire frame. No clean plate is invented.
       base.assetId=backgroundId;base.name='Background';
       for(const item of attached){const target=project.layers.find(candidate=>candidate.id===item.id);target.type='semantic';target.start=base.start;target.in=base.in;target.duration=base.duration;target.transform=clone(base.transform);delete target.parentClipId;target.locked=true;}
-    });
-    status('Object separated over your replacement background. Unlock it to transform it.');
+    }
+    project.preservation={operation:'replace_background',protectedLayerIds:attached.map(item=>item.id),...evidence};
+    if(commit(project))status('Object separated over your replacement background. Unlock it to transform it.');
   }catch(error){status(error.message);}
 }
 
