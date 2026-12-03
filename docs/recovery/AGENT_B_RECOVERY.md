@@ -326,6 +326,14 @@ Tested source SHA: `8ec12735b99518defe416e196055edcdc26312ec`. Result: **PARTIAL
 - Decoded continuity proof: five frames, outgoing RGB [0,14,255], source ticks [1,3,0,1]. The render passed technical QC. See PRESERVATION_CHECKPOINT.json.
 - Current owner dependencies and integration prerequisites are listed in PRESERVATION_HANDOFF.md. No model qualification or public native export was assumed.
 
+### Watchable offline delivery and structured brief CLI
+
+Tested source SHA: `f69b65b7d70c28221faaaaabe3e7a1d5f39dd8ed`. Result: **PARTIAL**.
+- Affected production, rendering, HAPE, repair, native worker and CLI regression: 267 passed, zero failed or skipped in 196.99 s.
+- Five complete local MP4s decoded through video and audio: one 14 s filmed edit with an authored score, plus four retained 12 s HAPE parent/child fixture cuts.
+- Core selected the improved fixture child and rolled back in the regressed scenario. The evaluator states were scripted. No paid generation, live quality evaluation or external transfer was performed.
+- Exact launch commands are in VIDEO_CLI.md. Account-verified prices, reviewed route qualifications and authorized Core final-cut evaluation remain live gates.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -360,7 +368,7 @@ Tested source SHA: `8ec12735b99518defe416e196055edcdc26312ec`. Result: **PARTIAL
 | CR-024 | VERIFIED | `rendering/production_intent.py:9` | Small explicit fade primitives only; unavailable instructions block, no default green-line substitution. |
 | CR-025 | VERIFIED | `creative/production.py:349` | Supports approved local soundtrack replacement/remix/removal. Local SFX-only repair and autonomous authorized audio selection remain separate work. Audio artistic quality not evaluated. |
 | CR-026 | VERIFIED | `creative/production.py:67` | Live budget and provider authorization are separate gates. If newer evidence contradicts the old interval, an explicit edit is required. |
-| CR-027 | PARTIAL | `creative/experiments/quality_pilot.py:190` | Real output quality and human review require a separately authorized test. |
+| CR-027 | PARTIAL | `creative/experiments/hape_offline_e2e.py:29` | Real output quality and human review require a separately authorized test. |
 | CR-028 | VERIFIED | `creative/research.py:72` | Source catalogs and permissions are operator inputs. No brand approval is inferred. |
 | CR-029 | VERIFIED | `creative/research.py:22` | Approved source discovery is still bounded supplied-source collection, not autonomous discovery. |
 | CR-030 | PARTIAL | `creative/route_selection.py:68` | No human-reviewed real s2/s3 qualifications or verified route prices are provided. Schema compliance is not capability evidence. |
@@ -745,12 +753,12 @@ Current source: `creative/production.py:67`. Implementation commit: `8ec12735b99
 
 ### CR-027 — PARTIAL
 
-Current source: `creative/experiments/quality_pilot.py:190`. Implementation commit: `4be712cb62f50910536f37da4b3489c856295e56`.
-- Reproduction: CR-005 reproduced before the fix: preparation wrote reference URIs for creative/fixtures despite writing the bytes into a different requested directory.; Actual CLI dry-run wrote six enumerated requests, requiring shared keyframes before four matched motion requests.; Offline fake transport submitted six requests through one W1 Gateway and produced two actual 336-frame, 14-second, 640x360 local cuts. Shared anchor hashes were preserved.; Public OpenAPI schemas retrieved without authentication/inference; full-response hashes recorded in creative/fixtures/provider-schema-snapshot.json.; Offline rehearsals ran through local fixture generation and Core checks. The unpriced Stage 0 dry run reports 71 requests and no verified cost.
+Current source: `creative/experiments/hape_offline_e2e.py:29`. Implementation commit: `f69b65b7d70c28221faaaaabe3e7a1d5f39dd8ed`.
+- Reproduction: CR-005 reproduced before the fix: preparation wrote reference URIs for creative/fixtures despite writing the bytes into a different requested directory.; Actual CLI dry-run wrote six enumerated requests, requiring shared keyframes before four matched motion requests.; Offline fake transport submitted six requests through one W1 Gateway and produced two actual 336-frame, 14-second, 640x360 local cuts. Shared anchor hashes were preserved.; Public OpenAPI schemas retrieved without authentication/inference; full-response hashes recorded in creative/fixtures/provider-schema-snapshot.json.; Offline rehearsals ran through local fixture generation and Core checks. The unpriced Stage 0 dry run reports 71 requests and no verified cost.; Offline HAPE fixture selected the scoped child under improved evidence and rolled back to the parent under regressed evidence. The fixture evaluator is scripted.
 - Root cause: Manually authored concept and fake PASS only prove local edit.
-- Implementation: Retain the genuine Stage 0 path with separate offline rehearsal, negative control and candidate qualification report.
-- Regression: `tests/test_quality_pilot.py`, `tests/test_pilot_exposure.py`
-- Actual result: Offline rehearsals ran through local fixture generation and Core checks. The unpriced Stage 0 dry run reports 71 requests and no verified cost.
+- Implementation: Retain the genuine Stage 0 path with separate offline rehearsal, negative control and candidate qualification report. The CLI exposes opt-in structured HAPE for an ordinary brief and approved reference manifest. The offline comparison saves each candidate path and refuses an existing output directory.
+- Regression: `tests/test_quality_pilot.py`, `tests/test_pilot_exposure.py`, `tests/test_hape_e2e.py`, `tests/test_execution_r2.py`
+- Actual result: Offline rehearsals ran through local fixture generation and Core checks. The unpriced Stage 0 dry run reports 71 requests and no verified cost. Current CLI rendered a 14-second CC0 filmed reference with an authored score, and retained all four 12-second HAPE fixture candidates with AAC audio.
 - Remaining: Real output quality and human review require a separately authorized test.
 
 ### CR-028 — VERIFIED
