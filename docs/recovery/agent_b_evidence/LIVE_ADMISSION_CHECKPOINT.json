@@ -1,0 +1,137 @@
+{
+  "baseline_sha": "065cfb3cf9716e5c4523b6b2997049dd5761c619",
+  "dependency_sha": "e2140e8e68dd20f7e78ff87a602510dbe3dff437",
+  "tested_sha": "4be712cb62f50910536f37da4b3489c856295e56",
+  "environment": "Windows, Python 3.11.15, local FFmpeg/FFprobe, local fake transports",
+  "combined": {
+    "command": "python -m pytest tests/test_creative_planning.py tests/test_creative_production.py tests/test_hape_integration.py tests/test_pilot_exposure.py tests/test_quality_pilot.py tests/test_production_admission_restart.py tests/test_execution.py tests/test_execution_r2.py tests/test_artistic_and_analyzers.py tests/test_vlm_migration_sites.py tests/test_claim_context.py tests/test_recovery_media_deadlines.py -q",
+    "passed": 283,
+    "failed": 0,
+    "skipped": 0,
+    "deselected": 0,
+    "seconds": 140.65
+  },
+  "focused": {
+    "command": "python -m pytest tests/test_production_admission_restart.py tests/test_hape_integration.py tests/test_hape_benchmark_fixture.py -k 'admitted_analyzers or durable_before or upload_records or deliberate_replicates or benchmark' -q",
+    "passed": 5,
+    "failed": 0,
+    "skipped": 0,
+    "deselected": 22,
+    "seconds": 110.99
+  },
+  "admission": {
+    "stage0": {
+      "state": "BLOCKED",
+      "requests_bound": 71,
+      "usd_bound": null,
+      "blockers": [
+        "unverified price: generation:fal-ai/flux-2/edit",
+        "unverified price: generation:fal-ai/kling-video/v2.5-turbo/pro/image-to-video",
+        "unverified price: upload:upload",
+        "unverified price: evaluation:openrouter/router/vision",
+        "unverified price: evaluation:fal-ai/florence-2-large/ocr",
+        "SLON_PAID_AUTHORIZED=1 not set",
+        "SLON_UPLOADS_AUTHORIZED=1 not set",
+        "SLON_MAX_SPEND_USD not set",
+        "SLON_MAX_REQUESTS not set",
+        "FAL_KEY not present in the environment"
+      ]
+    },
+    "stage1": {
+      "state": "BLOCKED",
+      "requests_bound": 256,
+      "usd_bound": null,
+      "blockers": [
+        "unverified price: generation:fal-ai/flux-2/edit",
+        "unverified price: generation:fal-ai/kling-video/v2.5-turbo/pro/image-to-video",
+        "unverified price: upload:upload",
+        "unverified price: evaluation:openrouter/router/vision",
+        "unverified price: evaluation:fal-ai/florence-2-large/ocr",
+        "SLON_PAID_AUTHORIZED=1 not set",
+        "SLON_UPLOADS_AUTHORIZED=1 not set",
+        "SLON_MAX_SPEND_USD not set",
+        "SLON_MAX_REQUESTS not set",
+        "FAL_KEY not present in the environment",
+        "Stage 0 not reviewed: route qualification records must be approved and admitted via SLON_CREATIVE_CONFIG (creative.route_selection.qualified)",
+        "Stage 1 requires separate full production admission through validate_paid_routes; this manifest only prices the narrower pilot subgraph."
+      ]
+    }
+  },
+  "stage0_offline": {
+    "command": "python -m creative.experiments.quality_pilot stage0 --offline --out <new-local-directory>",
+    "mode": "OFFLINE_REHEARSAL",
+    "paid_transport": false,
+    "fake_attempts": 28,
+    "real_provider_requests": 0,
+    "external_transfers": 0,
+    "stopped": "ValueError: NOT_VERIFIED/FAIL required asset check: camera:s2",
+    "spend": {
+      "confirmed_usd": 0.0,
+      "estimated_usd": 0.0,
+      "unknown_outcome_usd": 0.0,
+      "reserved_usd": 0.0,
+      "blocked_requests": 0,
+      "admitted_requests": 0,
+      "paid_transport": false,
+      "total_conservative_usd": 0.0
+    },
+    "media": {
+      "keyframe": {
+        "sha256": "8ae9220682cd7fb40f139b76b79248dc2b7da8d8cef24b79ac177a4f07716ecd",
+        "states": {
+          "intent:declared@s2": "PASS",
+          "technical:decode": "PASS",
+          "delivery:aspect": "PASS",
+          "technical:not_blank": "PASS",
+          "provenance:reference:flower-start@s2": "PASS",
+          "identity@s2": "PASS",
+          "text:unintended@s2": "PASS",
+          "composition:subject_visible@s2": "PASS",
+          "artifact:severe@s2": "PASS",
+          "action:start_compatible@s2": "PASS"
+        }
+      },
+      "clip": {
+        "sha256": "931902434bc85e0ae4e615de92fc014db972b3074a7ee439a6c293061fe4c8db",
+        "states": {
+          "intent:declared@s2": "PASS",
+          "technical:decode": "PASS",
+          "delivery:aspect": "PASS",
+          "delivery:duration": "PASS",
+          "provenance:reference:flower-start@s2": "PASS",
+          "provenance:keyframe@s2": "PASS",
+          "temporal:frozen@s2": "PASS",
+          "temporal:cuts@s2": "PASS",
+          "temporal:flicker@s2": "PASS",
+          "camera:s2": "NOT_VERIFIED",
+          "action:s2": "PASS",
+          "deformation:s2": "PASS",
+          "identity@s2": "PASS"
+        }
+      },
+      "negative_control": {
+        "sha256": "1654efd1aa635254b1cbf2bf128527b6aecb074d3180f6eb7016ae60703bf3ec",
+        "states": {
+          "intent:declared@s2": "PASS",
+          "technical:decode": "PASS",
+          "delivery:aspect": "PASS",
+          "technical:not_blank": "FAIL",
+          "provenance:reference:flower-start@s2": "PASS",
+          "identity@s2": "FAIL",
+          "text:unintended@s2": "PASS",
+          "composition:subject_visible@s2": "FAIL",
+          "artifact:severe@s2": "FAIL",
+          "action:start_compatible@s2": "FAIL"
+        }
+      }
+    },
+    "negative_control_rejected": true
+  },
+  "agent_a_handoff": [
+    "Review the narrow shared Gateway journal write before transport.",
+    "Keep automatic paid Backend resume disabled unless attempts share a reconciled durable journal.",
+    "Core final-cut budget and prices are outside the Creative asset quote.",
+    "If uploads are not free, add monetary charging for upload attempts to the shared Gateway.",
+    "Native compositor registration and server semantic API remain previous owner dependencies."
+  ]
+}
