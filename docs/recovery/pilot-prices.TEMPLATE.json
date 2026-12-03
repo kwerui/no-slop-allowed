@@ -1,0 +1,11 @@
+{
+ "schema": "unflat.pilot-prices/1",
+ "note": "TEMPLATE. Every usd is null on purpose and the launcher rejects null. An operator fills each value with an account-verified conservative per-request upper bound, the evidence URL or receipt, and the check date. Public list prices are indicative only (docs/recovery/FIRST_PILOT_ADMISSION_REVIEW.md).",
+ "routes": {
+  "fal-ai/flux-2/edit": {"usd": null, "basis": "conservative_request_upper_bound", "evidence": "", "checked_on": "", "hint": "public: $0.012 per megapixel of input+output; bound the 1280x720 output plus the reference input"},
+  "fal-ai/kling-video/v2.5-turbo/pro/image-to-video": {"usd": null, "basis": "conservative_request_upper_bound", "evidence": "", "checked_on": "", "hint": "public: $0.35 per 5 s; the route requests duration \"5\""},
+  "openrouter/router/vision": {"usd": null, "basis": "conservative_request_upper_bound", "evidence": "", "checked_on": "", "hint": "token-billed; bound by max_tokens=4096 output plus the largest prompt and image inputs"},
+  "fal-ai/florence-2-large/ocr": {"usd": null, "basis": "conservative_request_upper_bound", "evidence": "", "checked_on": "", "hint": "unresolved in the admission review"},
+  "upload": {"usd": null, "basis": "conservative_request_upper_bound", "evidence": "", "checked_on": "", "hint": "fal storage upload; confirm whether it is billed"}
+ }
+}

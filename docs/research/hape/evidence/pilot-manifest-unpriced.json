@@ -1,0 +1,142 @@
+{
+ "brief_sha256": "ffbcd14e0d405ed55057cb73e5d73b58a8b6a950d37110e23a38840d9717651a",
+ "claims": "none: an admissible manifest is not a quality or capability statement",
+ "excluded_from_bounds": [
+  "final-cut OCR and semantic/vision critics (Stage 0/1 make no final cut)",
+  "retries (max_attempts=1; the Gateway never resubmits an unknown result)"
+ ],
+ "routes": {
+  "keyframe": "fal-ai/flux-2/edit",
+  "motion": "fal-ai/kling-video/v2.5-turbo/pro/image-to-video",
+  "ocr": "fal-ai/florence-2-large/ocr",
+  "upload": "upload",
+  "vlm": "openrouter/router/vision"
+ },
+ "schema": "unflat.quality-pilot-manifest/1",
+ "spec": "round2-flower-pilot.json",
+ "stage0": {
+  "blockers": [
+   "unverified price: generation:fal-ai/flux-2/edit",
+   "unverified price: generation:fal-ai/kling-video/v2.5-turbo/pro/image-to-video",
+   "unverified price: upload:upload",
+   "unverified price: evaluation:openrouter/router/vision",
+   "unverified price: evaluation:fal-ai/florence-2-large/ocr",
+   "SLON_PAID_AUTHORIZED=1 not set",
+   "SLON_UPLOADS_AUTHORIZED=1 not set",
+   "SLON_MAX_SPEND_USD not set",
+   "SLON_MAX_REQUESTS not set",
+   "FAL_KEY not present in the environment"
+  ],
+  "exposure": {
+   "contract": "unflat-admission/1",
+   "items": [
+    {
+     "kind": "generation",
+     "requests": 1,
+     "route": "fal-ai/flux-2/edit",
+     "usd_bound": null
+    },
+    {
+     "kind": "generation",
+     "requests": 1,
+     "route": "fal-ai/kling-video/v2.5-turbo/pro/image-to-video",
+     "usd_bound": null
+    },
+    {
+     "kind": "upload",
+     "requests": 46,
+     "route": "upload",
+     "usd_bound": null
+    },
+    {
+     "kind": "evaluation",
+     "requests": 21,
+     "route": "openrouter/router/vision",
+     "usd_bound": null
+    },
+    {
+     "kind": "evaluation",
+     "requests": 2,
+     "route": "fal-ai/florence-2-large/ocr",
+     "usd_bound": null
+    }
+   ],
+   "live_admissible": false,
+   "requests_bound": 71,
+   "unknown_price_routes": [
+    "generation:fal-ai/flux-2/edit",
+    "generation:fal-ai/kling-video/v2.5-turbo/pro/image-to-video",
+    "upload:upload",
+    "evaluation:openrouter/router/vision",
+    "evaluation:fal-ai/florence-2-large/ocr"
+   ],
+   "usd_bound": null
+  },
+  "scope": "1 keyframe + 1 Kling clip for s2, plus 1 negative-control keyframe evaluation",
+  "state": "BLOCKED"
+ },
+ "stage1": {
+  "blockers": [
+   "unverified price: generation:fal-ai/flux-2/edit",
+   "unverified price: generation:fal-ai/kling-video/v2.5-turbo/pro/image-to-video",
+   "unverified price: upload:upload",
+   "unverified price: evaluation:openrouter/router/vision",
+   "unverified price: evaluation:fal-ai/florence-2-large/ocr",
+   "SLON_PAID_AUTHORIZED=1 not set",
+   "SLON_UPLOADS_AUTHORIZED=1 not set",
+   "SLON_MAX_SPEND_USD not set",
+   "SLON_MAX_REQUESTS not set",
+   "FAL_KEY not present in the environment",
+   "Stage 0 not reviewed: route qualification records must be approved and admitted via SLON_CREATIVE_CONFIG (creative.route_selection.qualified)",
+   "production evaluator topology is unpriced in creative.route_selection.validate_paid_routes ('asset-evaluator:unbounded-topology'; owner: Agent B)",
+   "production analyzers (core.analyzers.default) carry no admitted VLM/OCR price; paid evaluation refuses before transfer (owner: Core/Agent B)"
+  ],
+  "exposure": {
+   "contract": "unflat-admission/1",
+   "items": [
+    {
+     "kind": "generation",
+     "requests": 4,
+     "route": "fal-ai/flux-2/edit",
+     "usd_bound": null
+    },
+    {
+     "kind": "generation",
+     "requests": 4,
+     "route": "fal-ai/kling-video/v2.5-turbo/pro/image-to-video",
+     "usd_bound": null
+    },
+    {
+     "kind": "upload",
+     "requests": 168,
+     "route": "upload",
+     "usd_bound": null
+    },
+    {
+     "kind": "evaluation",
+     "requests": 76,
+     "route": "openrouter/router/vision",
+     "usd_bound": null
+    },
+    {
+     "kind": "evaluation",
+     "requests": 4,
+     "route": "fal-ai/florence-2-large/ocr",
+     "usd_bound": null
+    }
+   ],
+   "live_admissible": false,
+   "requests_bound": 256,
+   "unknown_price_routes": [
+    "generation:fal-ai/flux-2/edit",
+    "generation:fal-ai/kling-video/v2.5-turbo/pro/image-to-video",
+    "upload:upload",
+    "evaluation:openrouter/router/vision",
+    "evaluation:fal-ai/florence-2-large/ocr"
+   ],
+   "usd_bound": null
+  },
+  "scope": "arms A (raw, HAPE off) and B (HAPE structured), s2+s3, Kling only, 1 replicate; arm C (HAPE + Core repair) is reported separately and needs its own admission",
+  "state": "BLOCKED"
+ }
+}

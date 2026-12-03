@@ -16,8 +16,8 @@ from pathlib import Path
 
 from .evaluation import Analyzers, Judgement, Question, TextRead
 
-VLM_ENDPOINT = "fal-ai/any-llm/vision"          # same endpoint/model the semantic + vision critics use
-VLM_MODEL = "google/gemini-2.5-flash"
+from .vlm_contract import (VLM_ENDPOINT, VLM_MODEL, vision_arguments, vision_output,
+                           require_transfer_preflight)
 OCR_ENDPOINT = "fal-ai/florence-2-large/ocr"
 SYSTEM = ("You are a strict video QA inspector. For each numbered statement answer whether it is TRUE for the "
           "images, using only what is visible. Reply with JSON only: {\"answers\": [{\"id\": <id>, "
@@ -58,25 +58,29 @@ def _judgement(a: dict | None, method: str, time_s=None) -> Judgement:
 class GatewayVLM:
     """inspect_image / inspect_frames / identity through the gateway (uploads need authorization)."""
 
-    def __init__(self, gw, *, timeout_s: float = 60.0, cost_estimate_usd: float = 0.01):
+    def __init__(self, gw, *, timeout_s: float = 60.0, cost_estimate_usd: float | None = None,
+                 ocr_cost_estimate_usd: float | None = None):
         self.gw, self.timeout_s, self.cost = gw, timeout_s, cost_estimate_usd
+        self.ocr_cost = ocr_cost_estimate_usd
 
-    def _upload(self, path) -> str:
-        res = self.gw.upload(path, operation="eval.upload", timeout_s=self.timeout_s)
+    def _upload(self, path, *, deadline=None) -> str:
+        res = self.gw.upload(path, operation="eval.upload", timeout_s=self.timeout_s, deadline=deadline)
         if not res.ok:
             raise RuntimeError(f"upload {res.status}: {res.error}")
         return res.output["url"]
 
     def _ask(self, image_paths, statements: list[tuple[str, str]], context: str, deadline=None) -> dict[str, dict]:
-        urls = [self._upload(p) for p in image_paths]
         prompt = context + "\n" + "\n".join(f"{i}. {text}" for i, text in statements)
-        res = self.gw.call(VLM_ENDPOINT, {"model": VLM_MODEL, "system_prompt": SYSTEM, "prompt": prompt,
-                                          "image_urls": urls}, operation="eval.vlm", endpoint_class="vlm",
-                           timeout_s=self.timeout_s, cost_estimate_usd=self.cost)
+        args = vision_arguments(prompt=prompt, system_prompt=SYSTEM,
+                                image_urls=["PENDING_UPLOAD"] * len(image_paths))
+        require_transfer_preflight(self.gw, cost_estimate_usd=self.cost, image_count=len(image_paths))
+        args["image_urls"] = [self._upload(p, deadline=deadline) for p in image_paths]
+        res = self.gw.call(VLM_ENDPOINT, args, operation="eval.vlm", endpoint_class="vlm",
+                           timeout_s=self.timeout_s, cost_estimate_usd=self.cost, deadline=deadline,
+                           requested_model=VLM_MODEL)
         if not res.ok:
             raise RuntimeError(f"vlm {res.status}: {res.error}")
-        out = res.output or {}
-        return _parse(out.get("output", "") if isinstance(out, dict) else str(out))
+        return _parse(vision_output(res.output))
 
     def inspect_image(self, path, questions: list[Question], *, deadline=None) -> dict[str, Judgement]:
         st = [(str(i), q.prompt) for i, q in enumerate(questions)]
@@ -99,9 +103,10 @@ class GatewayVLM:
         return _judgement(ans.get("0"), f"vlm:{VLM_MODEL}:identity", time_s=time_s)
 
     def ocr(self, path, *, deadline=None) -> list[TextRead]:
-        url = self._upload(path)
+        require_transfer_preflight(self.gw, cost_estimate_usd=self.ocr_cost, image_count=1)
+        url = self._upload(path, deadline=deadline)
         res = self.gw.call(OCR_ENDPOINT, {"image_url": url}, operation="eval.ocr", endpoint_class="ocr",
-                           timeout_s=self.timeout_s, cost_estimate_usd=self.cost)
+                            timeout_s=self.timeout_s, cost_estimate_usd=self.ocr_cost, deadline=deadline)
         if not res.ok:
             raise RuntimeError(f"ocr {res.status}: {res.error}")
         text = str((res.output or {}).get("results", ""))

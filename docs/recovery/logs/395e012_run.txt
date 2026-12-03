@@ -1,0 +1,10 @@
+395e0122e9935e8ccddf5dee35fd5c0ccbea8ef0
+pytest-exit=0
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 297.8795

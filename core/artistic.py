@@ -117,15 +117,17 @@ def model_observations(frames: list[Path], plan: Plan, vlm, *, deadline=None) ->
     prompt = ("Rate the advertisement from these frames. Reply JSON only: {\"scores\": [{\"dimension\": <name>, "
               "\"score\": 1..5 or null, \"rationale\": <one sentence>, \"confidence\": 0..1}]}.\n" +
               "\n".join(f"- {d}: {text}" for d, text in statements))
-    urls = [vlm._upload(p) for p in frames]
-    from .analyzers import VLM_ENDPOINT, VLM_MODEL
-    res = vlm.gw.call(VLM_ENDPOINT, {"model": VLM_MODEL, "prompt": prompt, "image_urls": urls},
-                      operation="eval.artistic", endpoint_class="vlm", timeout_s=vlm.timeout_s,
-                      cost_estimate_usd=vlm.cost)
+    from .vlm_contract import VLM_ENDPOINT, VLM_MODEL, vision_arguments, vision_output, require_transfer_preflight
+    args = vision_arguments(prompt=prompt, image_urls=["PENDING_UPLOAD"] * len(frames))
+    require_transfer_preflight(vlm.gw, cost_estimate_usd=vlm.cost, image_count=len(frames))
+    args["image_urls"] = [vlm._upload(p) if deadline is None else vlm._upload(p, deadline=deadline) for p in frames]
+    res = vlm.gw.call(VLM_ENDPOINT, args, operation="eval.artistic", endpoint_class="vlm",
+                      timeout_s=vlm.timeout_s, cost_estimate_usd=vlm.cost, deadline=deadline,
+                      requested_model=VLM_MODEL)
     if not res.ok:
         raise RuntimeError(f"artistic vlm {res.status}: {res.error}")
     import re
-    raw = (res.output or {}).get("output", "") if isinstance(res.output, dict) else str(res.output)
+    raw = vision_output(res.output)
     m = re.search(r"\{.*\}", raw, re.S)
     data = json.loads(m.group(0)) if m else {}
     out = []

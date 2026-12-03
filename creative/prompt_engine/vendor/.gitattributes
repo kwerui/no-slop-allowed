@@ -1,0 +1,2 @@
+# Upstream extracts: keep exact bytes (no EOL conversion).
+* -text

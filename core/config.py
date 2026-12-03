@@ -84,6 +84,11 @@ class ExecutionConfig:
     provider_limits: dict[str, int] = field(default_factory=lambda: {
         "video": 2, "image": 4, "audio": 2, "llm": 2, "vlm": 2, "ocr": 2})
     seed: int | None = None
+    # HAPE (unflat.prompt/1): limits, never authorization. Disabled by default; paid calls still need the caps above.
+    hape_enabled: bool = False
+    hape_max_prompt_revisions: int = 1          # prompt-only corrections per stage before the stage blocks
+    hape_max_prompt_repairs_per_shot: int = 2   # evidence-backed patches per shot
+    hape_max_output_tokens: int = 1200
 
     def __post_init__(self):
         finite("budget_s", self.budget_s, lo=0, lo_open=True, hi=MAX_BUDGET_S)
@@ -108,6 +113,13 @@ class ExecutionConfig:
         if self.allow_unpriced and self.purpose == "production":
             raise ConfigError("allow_unpriced needs an explicit diagnostic/test run (--diagnostic / "
                               "SLON_RUN_PURPOSE=diagnostic); production fails closed without verified cost bounds")
+        for name, lo, hi in (("hape_max_prompt_revisions", 0, 3), ("hape_max_prompt_repairs_per_shot", 0, 5),
+                             ("hape_max_output_tokens", 64, 8192)):
+            v = getattr(self, name)
+            if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
+                raise ConfigError(f"{name} must be an integer in {lo}..{hi}")
+        if not isinstance(self.hape_enabled, bool):
+            raise ConfigError("hape_enabled must be a boolean")
         for k, v in self.provider_limits.items():
             if not isinstance(v, int) or v < 1:
                 raise ConfigError(f"provider limit {k} must be a positive integer")

@@ -67,10 +67,10 @@ def test_measure_invokes_vlm_on_sampled_frames_and_records_call(tmp_path: Path):
     class FakeFal:
         def upload_file(self, path): assert Path(path).is_file(); return "uploaded:frames.jpg"
         def subscribe(self, endpoint, arguments):
-            assert endpoint == "fal-ai/any-llm/vision"
+            assert endpoint == "openrouter/router/vision"
             return {"output": {"coverage": 0.75, "engagement": 0.6, "evidence": "product visible", "frame_observations": [{"frame_index": 0, "labels": ["product"]}]}, "cost_usd": 0.01}
     report = measure(candidate=candidate, plan=plan, brief=brief, workdir=tmp_path, multimodal_client=FakeFal())
-    call = next(call for call in report.tool_calls if call.tool == "fal-ai/any-llm/vision")
+    call = next(call for call in report.tool_calls if call.tool == "openrouter/router/vision")
     assert call.arguments["model"] == "google/gemini-2.5-flash"
     assert call.duration_ms is not None and call.cost_usd == 0.01
 
@@ -95,7 +95,10 @@ def test_measure_returns_evidence_bound_shot_level_creative_findings_from_one_vl
 
         def subscribe(self, endpoint, arguments):
             self.arguments = arguments
-            sample = next(item for item in arguments["sampled_frames"] if item["shot_id"] == "s2" and item["phase"] == "mid")
+            import json
+            assert "sampled_frames" not in arguments
+            self.samples = json.JSONDecoder().raw_decode(arguments["prompt"].split("sampled_frames: ", 1)[1])[0]
+            sample = next(item for item in self.samples if item["shot_id"] == "s2" and item["phase"] == "mid")
             return {
                 "output": {
                     "coverage": 0.8,
@@ -119,9 +122,9 @@ def test_measure_returns_evidence_bound_shot_level_creative_findings_from_one_vl
     client = FakeFal()
     report = measure(candidate=candidate, plan=plan, brief=brief, workdir=tmp_path, multimodal_client=client)
 
-    assert {sample["shot_id"] for sample in client.arguments["sampled_frames"]} == {"s1", "s2"}
-    assert len(client.arguments["sampled_frames"]) == 6
-    expected_sample = next(item for item in client.arguments["sampled_frames"] if item["shot_id"] == "s2" and item["phase"] == "mid")
+    assert {sample["shot_id"] for sample in client.samples} == {"s1", "s2"}
+    assert len(client.samples) == 6
+    expected_sample = next(item for item in client.samples if item["shot_id"] == "s2" and item["phase"] == "mid")
     finding = report.creative_findings[0]
     assert finding["shot_id"] == "s2"
     assert finding["timestamp_seconds"] == expected_sample["timestamp_seconds"]
@@ -131,7 +134,7 @@ def test_measure_returns_evidence_bound_shot_level_creative_findings_from_one_vl
     assert finding["suggested_correction"] == "Use the warm material backdrop established in s1 behind the bottle."
     assert finding["must_remain_unchanged"] == ["product bottle", "logo placement"]
     assert report.creative_quality_calibration == "unverified_until_calibrated_on_real_generated_footage"
-    assert len([call for call in report.tool_calls if call.tool == "fal-ai/any-llm/vision"]) == 1
+    assert len([call for call in report.tool_calls if call.tool == "openrouter/router/vision"]) == 1
     creative_call = next(call for call in report.tool_calls if call.tool == "semantic.creative_quality")
     assert creative_call.arguments["sampled_frames"] == 6
     assert creative_call.result["findings"] == 1

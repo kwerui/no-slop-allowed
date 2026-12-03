@@ -1,0 +1,138 @@
+{
+ "claim": "integration evidence only: real local media, scripted fixture verdicts, no quality claim",
+ "label": "FAKE_PROVIDER_FIXTURE: deterministic local media, not a model generation",
+ "scenarios": {
+  "improved": {
+   "attempts": 3,
+   "candidates": [
+    "cand_33e7ebe82897",
+    "cand_4190c2657319"
+   ],
+   "correctness_pairs": 1,
+   "cut_evaluations": {
+    "cand_33e7ebe82897": {
+     "action:s1": "FAIL",
+     "identity@s1": "PASS",
+     "technical:decode": "PASS"
+    },
+    "cand_4190c2657319": {
+     "action:s1": "PASS",
+     "identity@s1": "PASS",
+     "technical:decode": "PASS"
+    }
+   },
+   "evaluator": "FIXTURE_EVAL/1",
+   "final_candidate": "cand_4190c2657319",
+   "final_video_sha256": "52dd92c38b90ebdd74d38755f63aac4e4ee68b3b6481b02fc1e7121359c58bdd",
+   "generation_calls": [
+    "fal-ai/flux-2/edit",
+    "fal-ai/kling-video/v2.5-turbo/pro/image-to-video",
+    "fal-ai/kling-video/v2.5-turbo/pro/image-to-video"
+   ],
+   "label": "FAKE_PROVIDER_FIXTURE: deterministic local media, not a model generation",
+   "paid_transport": false,
+   "preference": {
+    "artistic": "not_assessed",
+    "correctness": "chosen_child",
+    "decision": "chosen_child",
+    "marketing": "not_measured",
+    "reason": "eligible by mandatory checks; no artistic scores comparable across every eligible candidate (same source and dimensions), order is input order"
+   },
+   "prompt_versions": [
+    {
+     "content_hash": "20192e19d334a42e6ae75a3beeae486c06be400f696bf1955715dddaa3a1bed9",
+     "parent_hash": null,
+     "shot_id": "s1",
+     "stage": "keyframe",
+     "text_sha256": "a1eefadfebe257435f475117c3bfabe2f72d59166ec54cba210aff1b491b76f1"
+    },
+    {
+     "content_hash": "83d868cb66fe42966deb36311f91206d44aad53db691fee6f131c579a87ee3bc",
+     "parent_hash": null,
+     "shot_id": "s1",
+     "stage": "motion",
+     "text_sha256": "00ed456fd0e30586ec4b2bc610167985b67a9572aec5620520bbd7183eb19fc8"
+    },
+    {
+     "content_hash": "2eab09e85e243a7ca30300df9486d7d623003f91e8b4e61a2d031be3f10a44af",
+     "parent_hash": "83d868cb66fe42966deb36311f91206d44aad53db691fee6f131c579a87ee3bc",
+     "shot_id": "s1",
+     "stage": "motion",
+     "text_sha256": "8a231d26bceca7e247156a8ce2d3f8d61123347cc91b69fc3cd1c828baa9ff13"
+    }
+   ],
+   "scenario": "improved",
+   "spend_usd": 0.0,
+   "state": "REJECTED_BEST_AVAILABLE",
+   "success": false,
+   "verdict": "best available (not accepted)"
+  },
+  "regressed": {
+   "attempts": 3,
+   "candidates": [
+    "cand_4b05cb9744b6",
+    "cand_2c02d5fa3505"
+   ],
+   "correctness_pairs": 0,
+   "cut_evaluations": {
+    "cand_2c02d5fa3505": {
+     "action:s1": "FAIL",
+     "identity@s1": "FAIL",
+     "technical:decode": "PASS"
+    },
+    "cand_4b05cb9744b6": {
+     "action:s1": "FAIL",
+     "identity@s1": "PASS",
+     "technical:decode": "PASS"
+    }
+   },
+   "evaluator": "FIXTURE_EVAL/1",
+   "final_candidate": "cand_4b05cb9744b6",
+   "final_video_sha256": "e44a779447b089e16416e8a1cdf422c50109a984a04d00b381e43fd1d4b442d6",
+   "generation_calls": [
+    "fal-ai/flux-2/edit",
+    "fal-ai/kling-video/v2.5-turbo/pro/image-to-video",
+    "fal-ai/kling-video/v2.5-turbo/pro/image-to-video"
+   ],
+   "label": "FAKE_PROVIDER_FIXTURE: deterministic local media, not a model generation",
+   "paid_transport": false,
+   "preference": {
+    "artistic": "not_assessed",
+    "correctness": "tie",
+    "decision": "tie",
+    "marketing": "not_measured",
+    "reason": "no candidate passed every mandatory check"
+   },
+   "prompt_versions": [
+    {
+     "content_hash": "0835f348073b0f1ef38b684523a18e1a5651aaa22231cf28648abed188eea3d7",
+     "parent_hash": null,
+     "shot_id": "s1",
+     "stage": "keyframe",
+     "text_sha256": "a1eefadfebe257435f475117c3bfabe2f72d59166ec54cba210aff1b491b76f1"
+    },
+    {
+     "content_hash": "a95a293717838dc021b4799344b8f2f45b150929b38c45637cfcdf828bb93277",
+     "parent_hash": null,
+     "shot_id": "s1",
+     "stage": "motion",
+     "text_sha256": "00ed456fd0e30586ec4b2bc610167985b67a9572aec5620520bbd7183eb19fc8"
+    },
+    {
+     "content_hash": "6759817bd6820190a15f11a9789eef48c5617c24dca3ee1933fd34ec54886875",
+     "parent_hash": "a95a293717838dc021b4799344b8f2f45b150929b38c45637cfcdf828bb93277",
+     "shot_id": "s1",
+     "stage": "motion",
+     "text_sha256": "8a231d26bceca7e247156a8ce2d3f8d61123347cc91b69fc3cd1c828baa9ff13"
+    }
+   ],
+   "scenario": "regressed",
+   "spend_usd": 0.0,
+   "state": "ROLLBACK_BEST_MEASURED",
+   "success": false,
+   "verdict": "rollback to best candidate"
+  }
+ },
+ "schema": "unflat.hape-e2e/1",
+ "tested_sha": "94a596e81859046166bb6a812599661c7a094d4c"
+}
