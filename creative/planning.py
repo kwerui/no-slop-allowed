@@ -258,6 +258,11 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
             scale, y = overlay.get('size_scale',1), overlay.get('y_fraction',.5)
             if any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) for v in (start,end,scale,y)) or not 0 <= start < end <= dur or not .5 <= scale <= 2 or not .1 <= y <= .9:
                 add('OVERLAY','Overlay timing, size and position must be bounded within the shot',sid=sid)
+    # Quantitative assertions need entity/relation/unit context, not only a
+    # matching number somewhere in the approved source corpus.
+    from .claim_context import quantity_claim_issues
+    for code,sid in quantity_claim_issues({**concept,'shots':shots,'claims':claims},direction):
+        add(code,'Quantitative assertion lacks matching advertised-entity/relation/unit source context',sid=sid)
     if len(ids)!=len(set(ids)) or any(not isinstance(i,str) or not i for i in ids): add('SHOT_IDS','Unique shot IDs required')
     if not math.isclose(sum(durations),direction['delivery']['duration_s'],abs_tol=.001): add('TOTAL_DURATION','Shot durations differ from delivery')
     for required in direction['mandatory_copy']:
