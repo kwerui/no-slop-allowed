@@ -48,6 +48,12 @@ def test_dry_run_enumerates_both_matched_shots_without_instantiating_transport(m
     assert len(report['requests'])==6 and len({r['id'] for r in report['requests']})==6
     assert len([r for r in report['requests'] if r['stage']=='keyframe'])==2
     assert report['maximum_provider_requests']==30 and report['reserved_evaluation_request_slots']==24
+    assert 'offline fixture' in report['maximum_provider_requests_scope']
+    assert report['live_maximum_provider_requests'] is None
+    assert report['live_asset_subgraph_exposure']['requests_bound']==240
+    assert report['live_asset_subgraph_exposure']['usd_bound'] is None
+    assert not report['live_asset_subgraph_exposure']['live_admissible']
+
     assert report['authorized_spend_usd']==0 and report['verified_total_cost_bound_usd'] is None
 
 

@@ -59,13 +59,30 @@ def dry_run(path=DEFAULT_SPEC):
                 'endpoint':route['endpoint'],'arguments':args,'depends_on':'keyframe:'+shot['shot_id'],
                 'schema_sha256':validate_arguments(route['endpoint'],args),'cost_bound_usd':route['cost_estimate_usd']})
     if len(requests)!=6:raise ValueError('Pilot generation request count changed')
+    from core.admission import exposure_bound
+    from core.analyzers import VLM_ENDPOINT, OCR_ENDPOINT
+    from core.clip_checks import IDENTITY_MAX_SAMPLES
+    from .pilot_exposure import pilot_subgraph_items
+    # Default temporal_checks samples six frames for its batched inspection.
+    # One invocation per unique asset, with no assumed upload-cache savings.
+    # This is deliberately not a whole-run authorization bound.
+    subgraph=exposure_bound(pilot_subgraph_items(requests,
+        identity_samples=IDENTITY_MAX_SAMPLES,frame_samples=6,
+        vlm_endpoint=VLM_ENDPOINT,ocr_endpoint=OCR_ENDPOINT))
+
     return {'status':'DRY_RUN_NO_PROVIDER_CALLS','live_state':'BLOCKED','requests':requests,
         'input_validation':'Public snapshot input types only; placeholder reference/keyframe strings are not transferable URLs.',
         'reserved_evaluation_request_slots':spec['maximum_requests']['evaluation_provider_requests'],
         'maximum_provider_requests':spec['maximum_requests']['total_provider_requests'],
+        'maximum_provider_requests_scope':'legacy offline fixture only; NOT a live admission limit',
+        'live_maximum_provider_requests':None,
+        'live_asset_subgraph_exposure':subgraph,
+        'live_asset_subgraph_scope':'one evaluation per unique generated asset; no upload reuse; excludes repeated evaluation, final cut, critics and HAPE',
+
         'inline_reference_transfers_requiring_approval':6,'external_upload_api_requests':0,
         'destinations_requiring_approval':sorted({r['endpoint'] for r in requests}),
-        'authorized_spend_usd':0,'verified_total_cost_bound_usd':None,'live_blockers':spec['live_blockers'],
+        'authorized_spend_usd':0,'verified_total_cost_bound_usd':None,'live_blockers':[*spec['live_blockers'],
+            'Whole-run evaluator/transfer topology and price bounds unresolved; default VLM endpoint deprecated'],
         'stopping_conditions':spec['stop_conditions'],'mandatory_evaluation':spec['mandatory_evaluation']}
 
 
