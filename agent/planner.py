@@ -208,6 +208,10 @@ SCORE_RULE = ("One approved, licensed instrumental score runs under the whole fi
               "no voice, sound effects or silence: none can be produced.")
 
 
+PLANNING_MAX_TOKENS = 16000     # answer + reasoning; the configured planning price must cover it
+PLANNING_TIMEOUT_S = 200        # per request, still clipped by the plan stage cap (core.deadline plan_cap, 240 s)
+
+
 def score_whole_film(plan):
     """When an approved music score is configured it is the only realizable audio: every shot carries it.
     Without this a planner may choose voice/sound/silence, which the renderer cannot produce, or mix them with
@@ -281,9 +285,12 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
     async def request(system, payload, operation):
         from core.providers import default_logical_id
         from core.execution import current
+        # reasoning: current router models (e.g. anthropic/claude-sonnet-5.5) refuse reasoning=false with HTTP 422
+        # "Reasoning is mandatory for this endpoint"; the answer stays in `output`, reasoning arrives separately.
+        # Reasoning tokens count against max_tokens, so the cap leaves room for both.
         arguments = {'model': planning_model, 'system_prompt': system,
-                     'prompt': json.dumps(payload, ensure_ascii=False), 'max_tokens': 9000,
-                     'enable_web_search': False}
+                     'prompt': json.dumps(payload, ensure_ascii=False), 'max_tokens': PLANNING_MAX_TOKENS,
+                     'enable_web_search': False, 'reasoning': True}
         cost=None
         if gateway.paid:
             from creative.media import offload
@@ -292,7 +299,7 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
         result = await gateway.call(planning_endpoint, arguments,
             operation=operation, endpoint_class='llm', requested_model=planning_model,
             cost_estimate_usd=cost,
-            deadline=deadline, timeout_s=120, logical_id=default_logical_id(
+            deadline=deadline, timeout_s=PLANNING_TIMEOUT_S, logical_id=default_logical_id(
                 current().run_id if current() else None,operation,planning_endpoint,arguments))
         if not result.ok:
             raise ValueError('Planning request outcome: ' + result.status)

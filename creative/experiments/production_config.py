@@ -45,9 +45,9 @@ MOTION = [  # Veo 3.1, 1080p, native audio off: $0.20/s (fal page, 2026-12-03); 
      "arguments": {"duration": f"{s}s", "resolution": "1080p", "aspect_ratio": "16:9", "generate_audio": False,
                    "auto_fix": False}} for s in (4, 6, 8)]
 # Conservative per-request bounds (OpenRouter list prices 2026-12-03, x1.5 margin for router fees):
-PLANNING = {"model": "anthropic/claude-sonnet-5.5", "max_output_tokens": 9000, "max_input_bytes": 131072,
-            # 131072 input tokens x $2/M + 9000 output x $10/M = $0.352 -> x1.5
-            "usd": 0.53}
+PLANNING = {"model": "anthropic/claude-sonnet-5.5", "max_output_tokens": 16000, "max_input_bytes": 131072,
+            # 131072 input tokens x $2/M + 16000 output (answer + mandatory reasoning) x $10/M = $0.422 -> x1.5
+            "usd": 0.64}
 VLM_USD = 0.015   # claude-haiku-5.5: (8 images x 2000 + 64000 chars as tokens) x $0.10/M + 4096 x $0.50/M = $0.0101 -> x1.5
 OCR_USD = 0.005   # florence-2-large OCR: page lists $0 per compute second; bounded above anyway
 OPENROUTER = "https://openrouter.ai/api/v1/models (checked 2026-12-03)"

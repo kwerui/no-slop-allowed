@@ -515,3 +515,19 @@ def test_unchanged_artifact_does_not_repeat_billable_operations(tmp_path):
     assert gw.admitted_requests == 4
     assert not evaluate(b).ok                    # the 5th billable operation exceeds max_requests=4
     assert Counting.uploads == 2 and t.submits == 2
+
+
+def test_planning_request_enables_reasoning_within_the_priced_token_envelope():
+    """Reproduced live: fal's openrouter/router returned HTTP 422 "Reasoning is mandatory for this endpoint and
+    cannot be disabled" for anthropic/claude-sonnet-5.5 because the request left `reasoning` at its false default."""
+    from core.entry import prepare
+    from agent.planner import PLANNING_MAX_TOKENS
+    from creative.experiments.production_config import PLANNING
+    live = ExecutionConfig.resolve(env={}, paid_authorized=True, max_spend_usd=1, max_requests=3,
+                                   planning_model="fake/planner")
+    t = _RecordingLLM()
+    setup = prepare(live, modules=object(), transport=t)
+    go(setup.planner(brief=_brief(), gateway=setup.gateway, deadline=Deadline.after(30)))
+    args = t.calls[0][1]
+    assert args["reasoning"] is True and args["max_tokens"] == PLANNING_MAX_TOKENS
+    assert PLANNING["max_output_tokens"] >= PLANNING_MAX_TOKENS     # the configured price covers the cap

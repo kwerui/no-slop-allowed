@@ -90,12 +90,14 @@ def configure_structured_hape(setup):
     if setup.modules.render is not render:
         raise ValueError('Structured HAPE requires the real Creative renderer')
 
-    async def with_hape(*,plan,brief,workdir,feedback=None,parent=None,evidence=None,replicate_id=None):
+    # Accepts every keyword the Core pipeline passes a renderer (deadline included) and forwards it unchanged.
+    async def with_hape(*,plan,brief,workdir,feedback=None,parent=None,evidence=None,replicate_id=None,
+                        deadline=None,**kw):
         run=current()
         if run is None:raise ValueError('Structured HAPE requires the shared Core run context')
         session=HapeSession.open(config=setup.config,brief=brief,plan=plan,run_id=run.run_id)
         return await render(plan=plan,brief=brief,workdir=workdir,feedback=feedback,parent=parent,
-                            evidence=evidence,hape=session,replicate_id=replicate_id)
+                            evidence=evidence,hape=session,replicate_id=replicate_id,deadline=deadline,**kw)
     setup.modules.render=with_hape
     setup.modules.sources['creative.render']='creative.production.render+structured-HAPE'
 
