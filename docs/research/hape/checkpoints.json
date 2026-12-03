@@ -138,6 +138,32 @@
     "logs/64cfa30_targeted.txt"
    ],
    "evaluator_fingerprint": "9c1b0364f335e65075125e4f9d9f4c08f09db0980dfdaeab5057833866121b6f"
+  },
+  {
+   "sha": "d7ea85d",
+   "contents": "ff0e524 + B artistic review d92ca59 (fast-forward) + quality-first: artistic review in evaluation, --candidates, weak-scene repair",
+   "regression": "full",
+   "python": {
+    "passed": 1096,
+    "skipped": 5,
+    "failed": 0
+   },
+   "logs": [
+    "logs/d7ea85d_pytest.txt"
+   ],
+   "evaluator_fingerprint": "d3465c8699c3b24291dd9581c4533755c1d3f1e582bc8d3bef2ff4114abd0610"
+  },
+  {
+   "sha": "a98937c",
+   "contents": "d7ea85d + approved delivery canvas (1080p30) + quality_rank route selection + 30 s template",
+   "regression": "targeted",
+   "python": {
+    "passed": 373,
+    "skipped": 1,
+    "failed": 0
+   },
+   "files": "logs/a98937c_targeted_files.txt",
+   "evaluator_fingerprint": "d3465c8699c3b24291dd9581c4533755c1d3f1e582bc8d3bef2ff4114abd0610"
   }
  ]
 }

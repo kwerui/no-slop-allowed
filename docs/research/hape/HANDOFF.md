@@ -4,9 +4,9 @@
 |---|---|
 | Branch | `damir/unflat-hape-integration` (no main merge; source branches untouched) |
 | Contents | B recovery `414c0e4` + HAPE `309202e` + ChatGPT `9f3b368`, then B `065cfb3`, `a69b2db`, `3ffefd8`, `bf701f0` and final `ae7e239` (merges `0690b3c`, `de8fb1a`, `f396188`, `4e31521`, `5cb72de`) |
-| Final tested code SHA | `64cfa30` |
-| Targeted regression on `64cfa30` | **589 passed, 2 skipped, 0 failed** (36 files, 337 s; skips: live OCR needs GX10 or `FAL_KEY`) (`logs/64cfa30_targeted.txt`: every suite that imports the changed code, plus CLI, HAPE, repair, journal and pilot suites) |
-| Last full regression | `99fccd2`: Python 1069 passed, 5 skipped, 0 failed; Node 17/17 (`logs/99fccd2_*`). Backend JS is unchanged since then. |
+| Final tested code SHA | `a98937c` |
+| Regression | Full Python on `d7ea85d`: **1096 passed, 5 skipped, 0 failed** (970 s, `logs/d7ea85d_pytest.txt`). Then `a98937c` (canvas + route rank): the 19 suites that import the changed code plus deadlines, **373 passed, 1 skipped**; `tests/test_creative_production.py` 97 passed. |
+| Node | `99fccd2`: 17/17. Backend JS unchanged since. |
 
 The published head adds only docs, logs and evidence on top of the tested SHA. **No production, live or creative-quality readiness is claimed.**
 
@@ -44,38 +44,56 @@ The failure was mine: `tests/test_w2b_inventory.py::test_fal_ocr_without_declare
 | CORE-025 pending-record regression | VERIFIED (offline) | `core/providers.py`: when no allowance remains after the durable pending record, the result is `skipped_no_time` ($0, definite). After a restart the request is simply sent: `tests/test_gateway_pending_record_allowance.py`. The W1 restart test's allowance now covers the durable write; all its assertions are kept. | none |
 | CR-031 final-cut evaluator pricing | VERIFIED (offline) | `core/final_cut.py`. Each round's Vision, Semantic, OCR and clip-check requests are priced from the admitted, fingerprint-bound VLM/OCR/upload entries. They are admitted against what is left of the run caps. While they run, the Gateway counts each one against its family's allowance; anything beyond it, or on a route not admitted, is refused before transfer at $0. Creative's quote reserves the first round. A refused admission degrades `final_cut:not_admitted` and the round stays NOT_VERIFIED. Optional MoGe is skipped before its upload (reproduced: it consumed the critic's uploads). Tests: `tests/test_final_cut_admission.py`, `tests/test_creative_production.py` | Account-verified prices. The artistic VLM rubric is not called by the pipeline (advisory only; deliberately not wired this cycle). |
 
-## Live launch (first real film)
+## Live launch: quality-first film (code `a98937c`)
 
-Workflow, one shared Core run: live planner → structured HAPE (`--hape`) → Creative generation with asset-level evaluation and targeted repair → Core final-cut measure/evaluate (priced, CR-031) → selection (`Entry.rank`: eligibility, then FAILs) → render with the approved soundtrack. Offline evidence: the targeted run above.
+One shared Core run handles the whole film:
+1. Live planner, then structured HAPE (`--hape`).
+2. Creative generation with asset-level evaluation.
+3. Core final-cut evaluation: Vision, Semantic and OCR are mandatory; the artistic VLM review is advisory.
+4. Repairs: weak scenes (shot-slop score < 0.7) regenerate alone, and strong shots are kept. Mandatory failures get the smallest safe repair.
+5. With `--candidates N`, an accepted cut is not final. The run makes fresh full cuts c2..cN (deliberate replicates) and chooses the strongest **eligible** one by the shared artistic rubric. Mandatory correctness comes first; an ineligible cut never wins.
+6. Render with the approved soundtrack.
+
+Every candidate MP4 is kept in the run's work directory and listed in `traces.json` (`lineage`, `notes.selection`).
+
+The artistic review is on by default. It scores originality, visual composition (framing, staging, lighting, colour), visual storytelling, emotional impact, brand specificity and typography from 6 sampled stills. Audio and editing rhythm cannot be judged from stills, so they are not scored. Set `SLON_ARTISTIC_REVIEW=0` to turn it off.
+
+Models: generation uses exactly the routes approved in `route_qualifications`. To get the strongest models, qualify the strongest keyframe and motion routes you are willing to pay for through Stage 0 (`quality_pilot stage0`); the code does not choose cheaper ones.
 
 Configuration (`SLON_CREATIVE_CONFIG`, kept outside Git):
-- `route_qualifications`: reviewed keyframe and motion routes for the actual actions and delivery format.
-- `approved_audio_sources`.
+- `route_qualifications` and `approved_audio_sources`.
 - `pricing` entries with `endpoint`, `unit: request_upper_bound`, `source`, `basis: conservative_request_upper_bound` and `usd`:
-  - `fal-ai/flux-2/edit`;
-  - the motion route;
+  - each approved keyframe and motion route;
   - `planning` (with `model`, `max_output_tokens`, `max_input_bytes`);
-  - `openrouter/router/vision` and `fal-ai/florence-2-large/ocr` (each with `evaluator_fingerprint` = `9c1b0364f335e65075125e4f9d9f4c08f09db0980dfdaeab5057833866121b6f` at `64cfa30`);
+  - `openrouter/router/vision` and `fal-ai/florence-2-large/ocr`, each with `evaluator_fingerprint` = `d3465c8699c3b24291dd9581c4533755c1d3f1e582bc8d3bef2ff4114abd0610` at `d7ea85d` (recompute on the SHA you launch);
   - `upload` (must be 0).
-- `references.json`: approved references (see VIDEO_CLI.md).
+- `references.json`.
 - `FAL_KEY` and the OpenRouter credential, set locally.
 
-Request bound, computed from the code for a 15 s film of 3 generated shots with 1 reference each and 2 overlay shots (no retries):
+Request bound per full cut, computed from the code for 15 s, 3 generated shots with 1 reference each, and 2 overlay shots:
 
 | Part | Generation | VLM | OCR | Uploads |
 |---|---|---|---|---|
-| Per generated shot | 2 | 38 | 2 | 84 |
+| Asset-level, 3 shots | 6 | 114 | 6 | 252 |
 | Continuity boundaries | | 2 | | 2 |
-| Final-cut round | | 3 | 9 | 18 |
-| **Total, 3 shots** | **6** | **119** | **15** | **272** |
+| Final cut, including artistic review | | 4 | 9 | 24 |
+| **Per full cut** | **6** | **120** | **15** | **278** |
 
-Planning adds its own requests. That is about 412 requests, so set `--max-requests` ≥ 420.
+That is about 419 requests per full cut. A scene repair costs less, since only that shot is regenerated and re-checked.
 
-USD bound = 3×(keyframe) + 3×(motion) + 119×(VLM) + 15×(OCR) + planning. The public hints in `pilot-prices.TEMPLATE.json` are unverified; Kling's $0.35 per 5 s clip alone gives $1.05 for three clips. The run refuses before spending if the admitted exposure exceeds `--max-spend-usd`.
+With `--candidates 3 --max-rounds 5`, the worst case is 6 full cuts: about 2,520 requests. Set `--max-requests` to about 2,600.
+
+USD bound ≈ 6 × (3 keyframes + 3 motion clips + 120 VLM + 15 OCR) + planning. Each render is admitted against what is left. If the next cut does not fit, the run stops there and keeps the best eligible cut so far (`candidates:skipped_no_time` / refusal in the trace).
+
+**First production target: 30 s, 1920×1080, 30 fps, 6–8 shots, 3 candidates, up to 3 refinement rounds.**
+- Configuration: start from `docs/recovery/production-30s.TEMPLATE.json`. Set `production_output` to 1920×1080 at `30/1`; the planner and renderer read it (`a98937c`). Use FLUX.2 edit keyframes at 1920×1080. Motion routes need reviewed `quality_rank` values; the strongest qualified route wins, not the cheapest.
+- Rounds: `--max-rounds 5` gives 2 rounds for candidates c2 and c3 plus 3 refinement rounds.
+- Request bound per full cut, computed from the code for 8 shots (3 with text) and 7 continuity boundaries: about 1,075 requests (16 generation, 315 VLM, 33 OCR, 711 uploads). The worst case of 6 full cuts is about 6,450; refinements regenerate only weak shots and cost less. Set `--max-requests` to about 6,500.
+- USD bound ≈ 6 × (8 keyframes + 8 motion clips + 315 VLM + 33 OCR) + planning, at verified prices.
 
 ```powershell
 $env:SLON_CREATIVE_CONFIG = (Resolve-Path .\private\creative-production.json).Path
-python -m agent run .\brief.md --references .\private\references.json --hape --out .\outputs\first-live-film --planning-model $env:SLON_PLANNING_MODEL --max-rounds 1 --budget-min 15 --authorize-paid --authorize-uploads --max-spend-usd $env:UNFLAT_APPROVED_USD --max-call-usd $env:UNFLAT_APPROVED_CALL_USD --max-requests $env:UNFLAT_APPROVED_REQUESTS
+python -m agent run .\brief.md --references .\private\references.json --hape --candidates 3 --out .\outputs\first-live-film --planning-model $env:SLON_PLANNING_MODEL --max-rounds 5 --budget-min 150 --authorize-paid --authorize-uploads --max-spend-usd $env:UNFLAT_APPROVED_USD --max-call-usd $env:UNFLAT_APPROVED_CALL_USD --max-requests $env:UNFLAT_APPROVED_REQUESTS
 ```
 
 Output: `outputs/first-live-film/<brief-stem>/final.mp4` and `traces.json`. Exit 2 means a cut was delivered without certification.
@@ -94,8 +112,9 @@ Live Stage 0 needs your explicit go-ahead, a verified `pilot-prices.json`, `SLON
 
 ## Genuine remaining blockers (all external)
 
-1. **Authorization.** Paid inference, the spend and request caps, and the transfer of references to fal and OpenRouter. Nothing has been sent.
-2. **Account-verified prices** for FLUX.2 edit, the motion route, planning, OpenRouter vision (token-billed; bound `max_tokens` plus the input envelope) and OCR. VLM and OCR must be bound to fingerprint `9c1b0364…`. Uploads must be confirmed unbilled ($0).
-3. **Route qualification.** A reviewer must approve the exact keyframe and motion routes and actions for the brief (`route_qualifications`). Stage 0 (`quality_pilot stage0`) produces the drafts.
-4. **Credentials.** `FAL_KEY` and the OpenRouter key, set locally.
-5. **Real-model behaviour.** No real model has been exercised, so quality is unknown until the first film is watched. Stage 1/2 blind review needs at least 3 reviewers.
+1. **Credentials.** No `FAL_KEY` is set in this environment. Every route, including planning (`openrouter/router`) and evaluation (`openrouter/router/vision`, OCR), goes through fal.
+2. **Spend authorization.** Explicit USD, per-call and request caps for this run. None have been given, and nothing has been sent.
+3. **Account-verified prices** for FLUX.2 edit at 1920×1080, the motion route(s), planning, vision and OCR. Vision and OCR are bound to fingerprint `d3465c86…`. Uploads must be $0.
+4. **Route qualification for this brief.** Admission accepts a shot only if a reviewed VERIFIED record covers its exact action, camera move, duration and 16:9 format. Today only the flower pilot's Stage 0 exists (Kling, one action). Each new action needs a qualified record. MiniMax H3-max (1080P) also needs its `prompt_expansion_mode` value confirmed.
+5. **Inputs.** The brief (product, story, exact copy), approved reference images (FLUX.2 edit needs 1–4 per shot), and a licensed soundtrack of at least 30 s in `approved_audio_sources`. Soundtracks are local approved music only; there is no generated audio route.
+6. **Quality is unknown** until a real model has been exercised and the film watched.
