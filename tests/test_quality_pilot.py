@@ -86,8 +86,17 @@ def test_stage0_offline_rehearsal_runs_production_generation_core_evaluation_and
     # the clip's own evidence is retained even when production refuses it (no ex-post selection)
     assert r["stopped"] is None or "required asset check" in r["stopped"]
     assert r["negative_control"]["rejected"] is True
-    assert r["qualification_draft"]["state"] == "CANDIDATE_REQUIRES_HUMAN_REVIEW" and r["claims"] == "none"
+    assert r["qualification_draft"] is None and r["qualification_drafts"] == {} and r["claims"] == "none"
+    assert r["status"] == ("FAILED" if r["stopped"] else "OFFLINE_REHEARSAL_PASSED")
     assert len(r["manifest"]["stage0"]["exposure"]["items"]) >= 5
     assert (tmp_path / "out" / "stage0-report.json").is_file()
     with pytest.raises(ValueError, match="new output directory"):
         asyncio.run(qp.stage0(tmp_path / "out", offline=True))
+
+
+def test_stage0_cli_surfaces_failed_gate_status(tmp_path, monkeypatch, capsys):
+    async def failed(*args, **kwargs):
+        return {"status": "FAILED", "negative_control": {"rejected": False}}
+    monkeypatch.setattr(qp, "stage0", failed)
+    assert qp.main(["stage0", "--offline", "--out", str(tmp_path/"out")]) == 2
+    assert json.loads(capsys.readouterr().out)["status"] == "FAILED"
