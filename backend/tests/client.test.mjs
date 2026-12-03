@@ -17,7 +17,9 @@ test('creator bridges actual protocol data and File uploads without fabricating 
     if(path==='/api/projects/p_fixture/jobs')return json({id:'j_fixture'});
     if(path==='/api/jobs/j_fixture/events')return json({events:[{seq:1,stage:'generation',state:'completed'}],next_cursor:1});
     if(path==='/api/jobs/j_fixture')return json({state:'completed',result:{version_id:'v_fixture',decomposition_job_id:'j_semantic'}});
-    if(path==='/api/projects/p_fixture/manifest')return json({id:'v_fixture',manifest:{trace_asset_id:'a_trace',preview_asset_id:'a_video'}});
+    if(path==='/api/jobs/j_semantic/events')return json({events:[],next_cursor:0});
+    if(path==='/api/jobs/j_semantic')return json({state:'blocked',result:{version_id:'v_semantic'},error:{code:'decomposition_unavailable'}});
+    if(path==='/api/projects/p_fixture/manifest'){assert.equal(new URL(url).searchParams.get('version'),'v_semantic');return json({id:'v_semantic',manifest:{trace_asset_id:'a_trace',preview_asset_id:'a_video'}});}
     if(path==='/api/projects/p_fixture/assets/a_trace/media')return json(trace);
     if(path==='/api/projects/p_fixture/assets')return json({assets:[{id:'a_video',sha256:'a'.repeat(64),name:'fixture.mp4',mime:'video/mp4',url:'/api/projects/p_fixture/assets/a_video/media'}]});
     if(path==='/api/projects/p_fixture/assets/a_video/media-token')return json({url:'/api/projects/p_fixture/assets/a_video/media?media_token=fixture',

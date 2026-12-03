@@ -47,6 +47,7 @@ def compile_layers(project,assets,timeline):
                 if type(base) not in (float,int) or not math.isfinite(base) or base<=0:fail('invalid text size base')
                 if tr['rotation']!=0:fail('rotated text requires a qualified typography adapter')
                 if not timeline.get('_editor_font'):fail('server font required for exact text')
+                if layer.get('sourceFontSha256') is not None and layer['sourceFontSha256']!=timeline['_editor_font'].get('sha256'):fail('source font hash differs from the configured native font; no silent substitution')
         compiled.append(spec)
     return compiled
 

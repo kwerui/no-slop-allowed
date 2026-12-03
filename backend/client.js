@@ -144,7 +144,22 @@ export function createCreator(options={}) {
     if(!operation.jobId){const job=await client.request(`/api/projects/${pid}/jobs`,{method:'POST',body:{kind:'generate'},
       headers:{'Idempotency-Key':operationId+'.generate'},signal});operation.jobId=job.id;persist();}
     const completed=await client.wait(operation.jobId,{signal,after:operation.cursor||0});
-    operation.versionId=completed.result.version_id;persist();
+    operation.versionId=completed.result.version_id;
+    // The Backend automatically schedules a source-bound decomposition child.
+    // Opening the parent before that child settles races its immutable save.
+    if(completed.result.decomposition_job_id){
+      operation.decompositionJobId=completed.result.decomposition_job_id;persist();
+      try{const child=await client.wait(operation.decompositionJobId,{signal});if(child.result?.version_id)operation.versionId=child.result.version_id;}
+      catch(error){
+        // Failed/blocked decomposition may publish a diagnostic child version.
+        // Consume that exact result, never the project's arbitrary latest head.
+        if(!signal?.aborted&&['blocked','failed'].includes(error.job?.state)){
+          operation.decompositionState=error.job.state;
+          if(error.job.result?.version_id)operation.versionId=error.job.result.version_id;
+        }else throw error;
+      }
+    }
+    persist();
     const version=await client.request(`/api/projects/${pid}/manifest?version=${encodeURIComponent(operation.versionId)}`,{signal});
     const manifest=version.manifest;
     if(!manifest.trace_asset_id)throw new Error('Actual Core traces are unavailable; no result is simulated');
@@ -161,7 +176,7 @@ export function createCreator(options={}) {
     return {traces,files,project_id:operation.projectId,version_id:version.id,manifest,
       editorSession:{client,projectId:operation.projectId,versionId:version.id,manifest,registeredAssets:source.assets},
       decomposition_job_id:completed.result.decomposition_job_id,dispose:()=>{}};
-    }catch(error){if(error.cursor!=null){operation.cursor=error.cursor;persist();}error.operationId=operationId;error.projectId=operation.projectId;error.jobId=operation.jobId;throw error;}
+    }catch(error){if(error.cursor!=null){operation.cursor=error.cursor;persist();}error.operationId=operationId;error.projectId=operation.projectId;error.jobId=error.jobId||operation.jobId;throw error;}
   };
   creator.client=client;return creator;
 }

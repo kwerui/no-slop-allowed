@@ -1,4 +1,4 @@
-import {newProject,mediaLayer,uid,validateProject} from './editor-state.js';
+import {newProject,mediaLayer,uid,validateProject,linkOriginalAudio} from './editor-state.js';
 import {fpsValue,normalPath} from './contracts.js';
 
 // Convert the real renderer's frame-based graph. No semantic layer inference.
@@ -50,7 +50,7 @@ export function projectFromTimeline(timeline,assets,options={}){
       duration:graphic.end_tick-graphic.start_tick,opacityFadeIn:graphic.fade_ticks,visible:true,locked:false,volume:1,
       transform:{x:x+width/2,y:y+height/2,width,height,rotation:0}});
   }
-  validateProject(project,assets);return project;
+  linkOriginalAudio(project);validateProject(project,assets);return project;
 }
 export function audioEnvelope(project,layer,frame){
   const elapsed=frame-layer.start,remaining=layer.duration-elapsed;

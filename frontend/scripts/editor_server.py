@@ -18,13 +18,15 @@ sys.path.insert(0,str(REPO))
 from core.procs import run_bounded
 from core.fileops import sha256_file
 from frontend.scripts.backend_proxy import proxy as backend_proxy
+from frontend.scripts.legacy_exports import LegacyExports,stream_exact
 revision=run_bounded(['git','-C',str(REPO),'rev-parse','HEAD'],timeout_s=3,operation='editor.revision')
 RENDERING_REV=revision.stdout.decode('utf-8','replace').strip() if revision.ok else None
 from rendering import render_storyboard
 from rendering.probe import ffprobe_json,summarize
 from rendering.tools import require_tool, media_arg, run
 FFMPEG=require_tool('ffmpeg'); FFPROBE=require_tool('ffprobe')
-ASSETS={}; MASKS={}; EXPORTS={}
+ASSETS={}; MASKS={}
+LEGACY_EXPORTS=LegacyExports(DATA);EXPORTS=LEGACY_EXPORTS.sessions
 REGISTRY_LOCK=threading.Lock()
 try:ASSETS.update(json.loads((DATA/'registry.json').read_text(encoding='utf8')))
 except (OSError,ValueError):pass
@@ -182,9 +184,10 @@ def checked_project(project):
     if total>math.ceil(120*fps):raise ValueError('Exports are limited to two minutes.')
     return total
 
-def finish_export(identifier):
-    session=EXPORTS[identifier];project=session['project'];directory=session['path'];count=session['count']
-    if session.get('finished'):return session['finished']
+def finish_export(identifier):return LEGACY_EXPORTS.finish(identifier,_render_legacy_export)
+
+def _render_legacy_export(session):
+    identifier=session['id'];project=session['project'];directory=session['path'];count=session['count']
     for index in range(count):
         if not (directory/f'frame-{index:06}.png').is_file():raise ValueError('Some video frames are missing. Please export again.')
     fps=project['fps'];video=directory/'composite.mp4'
@@ -228,7 +231,9 @@ class Handler(BaseHTTPRequestHandler):
     def read(self,limit=4*1024*1024):
         size=int(self.headers.get('Content-Length','0'))
         if size<1 or size>limit:raise ValueError('The selected file is too large.')
-        return self.rfile.read(size)
+        payload=self.rfile.read(size)
+        if len(payload)!=size:raise ValueError('Request body was truncated.')
+        return payload
     def local_request(self):
         host=self.headers.get('Host');origin=self.headers.get('Origin')
         return host in [f'127.0.0.1:{self.server.server_port}',f'localhost:{self.server.server_port}'] and (
@@ -275,19 +280,22 @@ class Handler(BaseHTTPRequestHandler):
             if path=='/api/media':
                 name=unquote(self.headers.get('X-File-Name','media'));extension=Path(name).suffix.lower()
                 if extension not in ['.mp4','.webm','.mov','.png','.jpg','.jpeg','.webp','.wav','.mp3','.m4a','.ogg','.npy']:raise ValueError('Choose a video, image or audio file.')
-                identifier=uuid.uuid4().hex;directory=DATA/identifier;directory.mkdir();file=directory/('source'+extension);file.write_bytes(self.read(256*1024*1024));return self.json(register(file,Path(name).name))
+                identifier=uuid.uuid4().hex;directory=DATA/identifier;directory.mkdir();file=directory/('source'+extension)
+                try:
+                    stream_exact(self.rfile,file,int(self.headers.get('Content-Length','0')),limit=256*1024*1024)
+                    return self.json(register(file,Path(name).name))
+                except BaseException:
+                    if identifier not in ASSETS:
+                        import shutil
+                        if directory.resolve().parent==DATA:shutil.rmtree(directory)
+                    raise
             if path=='/api/masks':return self.json(add_masks(json.loads(self.read())))
             if path=='/api/compose':return self.json(compose(json.loads(self.read())))
             if path=='/api/exports':
-                project=json.loads(self.read());count=checked_project(project);identifier=uuid.uuid4().hex;directory=DATA/identifier;directory.mkdir();EXPORTS[identifier]={'path':directory,'project':project,'count':count};return self.json({'id':identifier,'frames':count})
+                project=json.loads(self.read());count=checked_project(project);identifier=LEGACY_EXPORTS.create(project,count,protected_ids=ASSETS);return self.json({'id':identifier,'frames':count})
             match=re.fullmatch(r'/api/exports/([a-f0-9]{32})/frames/(\d+)',path)
             if match:
-                session=EXPORTS[match[1]];index=int(match[2]);payload=self.read(16*1024*1024)
-                if index>=session['count']:raise ValueError('Unexpected video frame.')
-                import io
-                with Image.open(io.BytesIO(payload)) as image:
-                    if image.size!=(session['project']['width'],session['project']['height']):raise ValueError('A frame has the wrong size.')
-                    image.convert('RGB').save(session['path']/f'frame-{index:06}.png')
+                LEGACY_EXPORTS.frame(match[1],int(match[2]),self.read(16*1024*1024))
                 return self.json({'ok':True})
             match=re.fullmatch(r'/api/exports/([a-f0-9]{32})/finish',path)
             if match:return self.json(finish_export(match[1]))

@@ -62,6 +62,13 @@ def test_native_compositor_real_pixels_audio_qc_and_parent_immutability(native):
         'qc':artifact['qc'],'source_hashes':s.snapshot},indent=2),encoding='utf-8')
 
 
+def test_native_never_substitutes_a_different_declared_source_font(native):
+    s=native;s.project['layers']=[s.layer('text',text='Exact brand copy',fontSize=12,color='#FFFFFF',sourceFontSha256='0'*64)]
+    with pytest.raises(CompileError,match='font hash differs'):
+        compose(context=s.context,manifest={'editor':{'project':s.project}},workdir=s.tmp_path,
+            progress=lambda *a,**k:None,cancelled=lambda:False)
+
+
 def test_native_video_loop_source_time_mapping(native):
     s=native;frames=s.tmp_path/'sourceframes';frames.mkdir()
     for n in range(12):Image.new('RGB',(32,32),'red' if n<6 else 'blue').save(frames/f'{n:02}.png')

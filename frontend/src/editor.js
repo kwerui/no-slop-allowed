@@ -1,4 +1,5 @@
-import {History,newProject,mediaLayer,uid,clone,duration,duplicate,trim,validateProject,active,resolvedLayer,commitValidated} from './editor-state.js';
+import {History,newProject,mediaLayer,uid,clone,duration,duplicate,trim,validateProject,active,resolvedLayer,commitValidated,removeLayer,moveLayer,unlinkLayers,linkOriginalAudio} from './editor-state.js';
+import {pointerGesture} from './pointer-gesture.js';
 import {Scene} from './editor-scene.js';
 import {projectFromTimeline} from './editor-import.js';
 import {loadBackendSession,failureMessage} from './backend-session.js';
@@ -18,7 +19,7 @@ let saveTimer,serverSession=null,exportController=null;
 function save(){
   clearTimeout(saveTimer);const target=serverSession,snapshot=clone(current());
   saveTimer=setTimeout(()=>{
-    if(target){target.save(snapshot).then(()=>{if(serverSession===target){sessionStorage.setItem('unflat.backend.project',JSON.stringify(target.snapshot()));status('Edits saved to a server version. Quality acceptance is pending.');}}).catch(error=>{if(serverSession===target)status(`Not saved: ${error.message}`);});return;}
+    if(target){target.save(snapshot).then(()=>{if(serverSession===target){sessionStorage.setItem('unflat.backend.project',JSON.stringify(target.snapshot()));status('Edits saved to a server version. Quality acceptance is pending.');}}).catch(error=>{if(serverSession===target)status(failureMessage(error));});return;}
     try{localStorage.setItem('unflat.project',JSON.stringify({project:snapshot,assets,masks}));}catch{status('Your project is too large to save in this browser. Save a project file instead.');}
   },100);
 }
@@ -84,7 +85,7 @@ function properties(layer){
   ${layer.type==='text'?`<h3>Text</h3><label>Caption<textarea data-property="text" ${disabled?'disabled':''}>${esc(layer.text)}</textarea></label><div class="property-grid">${number('Size','fontSize',layer.fontSize,disabled,'min="8" max="300"')}<label>Colour<input type="color" data-property="color" value="${esc(layer.color)}" ${disabled?'disabled':''}></label></div>`:''}
   ${layer.type==='shape'?`<label>Colour<input type="color" data-property="color" value="${esc(layer.color)}" ${disabled?'disabled':''}></label>`:''}
   ${layer.type==='audio'?`<h3>Audio</h3><label>Volume<input type="range" data-property="volume" min="0" max="1" step="0.01" value="${layer.volume}" ${disabled?'disabled':''}></label><label>Track<select data-property="role" ${disabled?'disabled':''}>${['Original audio','Music','Voiceover'].map(role=>`<option ${layer.role===role?'selected':''}>${role}</option>`).join('')}</select></label>`:''}
-  <div class="layer-actions">${button('Duplicate','duplicate',disabled)}${button('Delete','delete',disabled)}${button('Move up','up',disabled||current().layers.at(-1)?.id===layer.id)}${button('Move down','down',disabled||current().layers[0]?.id===layer.id)}</div>
+  <div class="layer-actions">${layer.linkedGroupId?button("Unlink original sound","unlink",disabled):""}${button('Duplicate','duplicate',disabled)}${button('Delete','delete',disabled)}${button('Move up','up',disabled||current().layers.at(-1)?.id===layer.id)}${button('Move down','down',disabled||current().layers[0]?.id===layer.id)}</div>
   ${semantic?`<h3>Background</h3><label>Replacement video<select id="background-choice"><option value="">Choose a video</option>${Object.values(assets).filter(asset=>asset.kind==='video'&&asset.id!==layer.assetId).map(asset=>`<option value="${esc(asset.id)}">${esc(asset.name)}</option>`).join('')}</select></label>${button('Separate with background','separate',layer.locked||!capabilities.semantic)}`:''}
   ${['mask','semantic','video','image'].includes(layer.type)?`<h3>AI edit</h3><button disabled title="A targeted-generation service and protected-pixel validation are not connected.">Regenerate selection</button><p class="blocker">Targeted generation is not connected yet.</p>`:''}`;
 }
@@ -95,7 +96,23 @@ function bindShell(){
   document.querySelectorAll('.editor-top [data-editor-action]').forEach(element=>element.onclick=()=>action(element.dataset.editorAction));
   $('#editor-media').onchange=event=>importMedia([...event.target.files]);
   $('#editor-mask-files').onchange=event=>importMasks([...event.target.files]);
-  $('#editor-project-file').onchange=async event=>{try{const data=JSON.parse(await event.target.files[0].text());if(data.video_track){history=new History(projectFromTimeline(data,assets));}else{validateProject(data.project,data.assets);history=new History(data.project);assets=data.assets;masks=data.masks||{};scene.assets=assets;scene.masks=masks;}selected=null;frame=0;save();renderPanels();await draw();status(data.video_track?'Source tracks opened. Captions use Arial in the editor.':'Project opened.');}catch(error){status(error.message||'This project could not be opened.');}};
+  $('#editor-project-file').onchange=async event=>{
+    const file=event.target.files[0];if(!file)return;
+    try{
+      if(file.size>4*1024*1024)throw new Error('Project files are limited to 4 MB.');
+      const data=JSON.parse(await file.text());
+      if(data.video_track)history=new History(projectFromTimeline(data,assets));
+      else if(serverSession){
+        validateProject(data.project,serverSession.assets);
+        if(data.project.layers.some(layer=>['mask','semantic'].includes(layer.type)))throw new Error('Server project files require registered semantic evidence.');
+        history=new History(data.project);
+      }else{
+        validateProject(data.project,data.assets);history=new History(data.project);assets=data.assets;masks=data.masks||{};scene.assets=assets;scene.masks=masks;
+      }
+      selected=null;frame=0;save();renderPanels();await draw();
+      status(data.video_track?'Source tracks opened. Captions use Arial in the editor.':'Project opened.');
+    }catch(error){status(error.message||'This project could not be opened.');}
+  };
   $('#export-video').onclick=exportVideo;
   $('#cancel-export').onclick=()=>exportController?.abort();
   $('#play').onclick=togglePlay;
@@ -134,8 +151,9 @@ function action(name){
   const layer=chosen();
   if(name==='separate'&&layer?.type==='mask'&&!layer.locked){separate(layer);return;}
   if(blocked(layer))return;
-  if(name==='duplicate'){commit(duplicate(current(),layer.id));return;}
-  if(name==='delete'){update(project=>project.layers=project.layers.filter(item=>item.id!==layer.id&&item.parentClipId!==layer.id));selected=null;renderPanels();return;}
+  if(name==='duplicate'){try{commit(duplicate(current(),layer.id));}catch(error){status(error.message);}return;}
+  if(name==='unlink'){try{commit(unlinkLayers(current(),layer.id));}catch(error){status(error.message);}return;}
+  if(name==='delete'){try{if(commit(removeLayer(current(),layer.id))){selected=null;renderPanels();}}catch(error){status(error.message);}return;}
   if(['up','down'].includes(name)){update(project=>{const index=project.layers.findIndex(item=>item.id===layer.id),target=index+(name==='up'?1:-1);if(target>=0&&target<project.layers.length)[project.layers[index],project.layers[target]]=[project.layers[target],project.layers[index]];});return;}
   if(name==='separate')separate(layer);
 }
@@ -145,7 +163,11 @@ function property(input){
   if(typeof value==='number'&&!Number.isFinite(value))return;
   const next=clone(current()),target=next.layers.find(item=>item.id===layer.id);
   if(key.startsWith('transform.')){target.transform[key.slice(10)]=value;for(const annotation of next.layers.filter(item=>item.parentClipId===target.id))annotation.transform=clone(target.transform);}
-  else if(['start','duration','in'].includes(key))target[key]=Math.round(value*next.fps);
+  else if(['start','duration','in'].includes(key)){
+    const group=target.linkedGroupId?next.layers.filter(l=>l.linkedGroupId===target.linkedGroupId):[target];
+    if(group.some(l=>l.locked)){status('Unlock the linked layer before changing its timing.');renderPanels();return;}
+    for(const item of group)item[key]=Math.round(value*next.fps);
+  }
   else target[key]=value;
   try{
     const asset=assets[target.assetId];if(asset&&['video','audio','semantic'].includes(target.type)&&!target.loop&&!target.freezeTail&&(target.in+target.duration)/next.fps>asset.duration+.001)throw new Error('The trim extends past the source file.');
@@ -165,7 +187,7 @@ function addAsset(asset){
   }
   const layer=mediaLayer(asset,project,frame);project.layers.push(layer);selected=layer.id;
   if(asset.kind==='audio')layer.role='Music';
-  if(asset.kind==='video'&&asset.hasAudio){const audio=mediaLayer(asset,project,frame,'audio');audio.name='Original audio';audio.role='Original audio';project.layers.unshift(audio);}
+  if(asset.kind==='video'&&asset.hasAudio){const audio=mediaLayer(asset,project,frame,'audio');audio.name='Original audio';audio.role='Original audio';project.layers.unshift(audio);linkOriginalAudio(project);}
   commit(project);
 }
 async function importMasks(files){
@@ -201,7 +223,7 @@ async function draw(){
   try{await scene.draw(current(),frame,{exact:!playing});$('#timecode').textContent=time(frame);$('#seek').value=String(frame);const head=$('#timeline-playhead');if(head)head.style.left=`${150+frame*100/current().fps}px`;selection();}catch(error){status(error.message);}finally{drawing=false;if(drawAgain){drawAgain=false;draw();}}
 }
 function selection(){
-  const overlay=$('#selection-overlay'),layer=chosen();overlay.innerHTML='';if(!layer||layer.type==='audio'||!active(layer,frame))return;
+  const overlay=$('#selection-overlay'),layer=chosen();if(!layer||layer.type==='audio'||!active(layer,frame)){overlay.innerHTML='';delete overlay.dataset.signature;return;}
   const project=current(),t=layer.transform;
   let box={x:0,y:0,width:1,height:1};
   if(['mask','semantic'].includes(layer.type)){
@@ -209,7 +231,8 @@ function selection(){
     const [x,y,width,height]=entry.bbox;box={x:x/mask.width,y:y/mask.height,width:width/mask.width,height:height/mask.height};
   }
   const x=t.x+(box.x-.5)*t.width,y=t.y+(box.y-.5)*t.height;
-  overlay.innerHTML=`<div class="transform-box ${blocked(layer)?'locked':''}" style="left:${x/project.width*100}%;top:${y/project.height*100}%;width:${box.width*t.width/project.width*100}%;height:${box.height*t.height/project.height*100}%;transform:rotate(${t.rotation}deg);transform-origin:${(t.x-x)/(box.width*t.width)*100}% ${(t.y-y)/(box.height*t.height)*100}%">${blocked(layer)?'':`<button type="button" class="resize-handle" aria-label="Resize selected layer" data-handle="resize"></button><button type="button" class="rotate-handle" aria-label="Rotate selected layer" data-handle="rotate"></button>`}</div>`;
+  const markup=`<div class="transform-box ${blocked(layer)?'locked':''}" style="left:${x/project.width*100}%;top:${y/project.height*100}%;width:${box.width*t.width/project.width*100}%;height:${box.height*t.height/project.height*100}%;transform:rotate(${t.rotation}deg);transform-origin:${(t.x-x)/(box.width*t.width)*100}% ${(t.y-y)/(box.height*t.height)*100}%">${blocked(layer)?'':`<button type="button" class="resize-handle" aria-label="Resize selected layer" data-handle="resize"></button><button type="button" class="rotate-handle" aria-label="Rotate selected layer" data-handle="rotate"></button>`}</div>`;
+  if(overlay.dataset.signature!==markup){overlay.innerHTML=markup;overlay.dataset.signature=markup;}
   overlay.querySelectorAll('[data-handle]').forEach(handle=>{
     handle.onpointerdown=event=>transformDown(event,handle.dataset.handle);
     handle.onkeydown=event=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;event.preventDefault();const delta=['ArrowRight','ArrowUp'].includes(event.key)?1:-1;update(project=>{const target=project.layers.find(item=>item.id===selected);if(handle.dataset.handle==='rotate')target.transform.rotation+=delta*5;else{target.transform.width=Math.max(1,target.transform.width+delta*10);target.transform.height=Math.max(1,target.transform.height+delta*10);}});};
@@ -227,15 +250,13 @@ function transformDown(event,kind){
     for(const annotation of next.layers.filter(item=>item.parentClipId===target.id))annotation.transform=clone(target.transform);
     history.present=next;draw();
   };
-  const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);const next=history.present;history.present=original;commit(next);};
-  window.addEventListener('pointermove',move);window.addEventListener('pointerup',up,{once:true});
+  pointerGesture(event,{capture:$('#preview'),move,commit:()=>{const next=history.present;history.present=original;commit(next);renderPanels();draw();},cancel:()=>{history.present=original;renderPanels();draw();}});
 }
 function timelineDown(event,element){
   if(exporting)return;const layer=current().layers.find(item=>item.id===element.dataset.clip);select(layer.id);if(blocked(layer))return;
   event.preventDefault();stop();const original=clone(current()),origin=event.clientX,mode=event.target.dataset.trim;
-  const move=event=>{const delta=Math.round((event.clientX-origin)*current().fps/100);let next;if(mode)next=trim(original,layer.id,mode==='start'?delta:0,mode==='end'?delta:0,assets[layer.assetId]);else {next=clone(original);next.layers.find(item=>item.id===layer.id).start=Math.max(0,layer.start+delta);}history.present=next;renderPanels();draw();};
-  const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);const next=history.present;history.present=original;try{validateProject(next,assets);commit(next);}catch(error){status(error.message);renderPanels();draw();}};
-  window.addEventListener('pointermove',move);window.addEventListener('pointerup',up,{once:true});
+  const move=event=>{try{const delta=Math.round((event.clientX-origin)*current().fps/100);const next=mode?trim(original,layer.id,mode==='start'?delta:0,mode==='end'?delta:0,assets[layer.assetId]):moveLayer(original,layer.id,layer.start+delta);validateProject(next,assets);history.present=next;renderPanels();draw();}catch(error){status(error.message);}};
+  pointerGesture(event,{capture:$('#timeline-scroll'),move,commit:()=>{const next=history.present;history.present=original;commit(next);renderPanels();draw();},cancel:()=>{history.present=original;renderPanels();draw();}});
 }
 function seek(value){stop();frame=Math.max(0,Math.min(duration(current())-1,Math.round(value)));draw();}
 function stop(){playing=false;scene?.pause();if($('#play')){$('#play').textContent='▶';$('#play').setAttribute('aria-label','Play');}}
