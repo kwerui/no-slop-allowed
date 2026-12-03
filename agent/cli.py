@@ -29,6 +29,27 @@ from core.pipeline import run_env
 from .planner import read_brief
 
 
+def approved_score():
+    """True when the creative configuration lists an approved production music source."""
+    if not os.environ.get('SLON_CREATIVE_CONFIG'):return False
+    from creative.audio import configured_sources
+    return any(s.get('kind')=='music' and s.get('approval')=='approved' and 'production' in s.get('allowed_uses',[])
+               for s in configured_sources())
+
+
+def scored(fn):
+    """Planner wrapper: the approved score runs under every shot (agent.planner.score_whole_film)."""
+    import inspect
+    from .planner import score_whole_film
+    if inspect.iscoroutinefunction(fn):
+        async def run(**kw):
+            return score_whole_film(await fn(**kw))
+    else:
+        def run(**kw):
+            return score_whole_film(fn(**kw))
+    return run
+
+
 def production_inputs(path):
     """Read only approved, hash-bound references and reviewed motion capabilities."""
     from creative.media import read_json
@@ -138,6 +159,8 @@ def main(argv=None) -> int:
         if a.duration is not None:
             setup.planner=partial(setup.planner,duration_s=a.duration)
             setup.fallback_plan=partial(setup.fallback_plan,duration_s=a.duration)
+        if approved_score():
+            setup.planner,setup.fallback_plan=scored(partial(setup.planner,soundtrack=True)),scored(setup.fallback_plan)
         if cfg.hape_enabled:configure_structured_hape(setup)
     except ModuleUnavailable as e:
         print(json.dumps({"error": str(e), "hint": "install the module dependencies, or --allow-stubs for a "

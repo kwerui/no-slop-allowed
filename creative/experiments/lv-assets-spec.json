@@ -1,0 +1,27 @@
+{
+  "schema": "unflat.asset-pack/1",
+  "brief_path": "briefs/hidden/louis-vuitton.md",
+  "brief_sha256": "53b5498fdd56689c71cb877f05d40efb08bad02dbfbbcfb201654f09e657d792",
+  "note": "Original product designs inspired by the house's heritage (trunk making, travel, Paris). No real logo, monogram, lettering or trademarked pattern is requested; generated assets are shared references so every scene shows the same objects.",
+  "reference_route": {"endpoint": "blackforestlabs/flux-3.1/text-to-image", "usd": 0.06,
+    "evidence": "https://fal.ai/models/blackforestlabs/flux-3.1/text-to-image: $0.06 per image at 2K (checked 2026-12-03)",
+    "arguments": {"output_format": "png", "aspect_ratio": "4:3", "resolution": "2k", "enable_prompt_expansion": false}},
+  "references": [
+    {"id": "lv-trunk", "prompt": "Studio product photograph of an original luxury hard-sided travel trunk: warm brown coated canvas with a subtle tone-on-tone geometric diamond-and-flower pattern of the designer's own invention, honey-coloured natural leather trim, polished brass corners, rivets and a brass clasp lock. Three-quarter view, closed, on a seamless warm grey backdrop, soft key light, crisp detail. No logos, no letters, no text, no initials."},
+    {"id": "lv-bag", "prompt": "Studio product photograph of an original luxury structured handbag in the same warm brown coated canvas with the same subtle tone-on-tone geometric diamond-and-flower pattern, honey-coloured natural leather handles and trim, small polished brass hardware. Front three-quarter view on a seamless warm grey backdrop, soft key light. No logos, no letters, no text, no initials."},
+    {"id": "lv-leather", "prompt": "Macro product photograph of honey-coloured natural vegetable-tanned leather trim joined to warm brown patterned coated canvas, precise ivory saddle stitching, a polished brass rivet. Shallow depth of field, soft warm light, seamless warm grey backdrop. No logos, no letters, no text."},
+    {"id": "lv-shoe", "prompt": "Studio product photograph of an original luxury leather loafer in rich dark brown calfskin with honey-coloured leather lining and a small polished brass bit detail, side view on a seamless warm grey backdrop, soft key light, crisp detail. No logos, no letters, no text."}
+  ],
+  "music_route": {"endpoint": "fal-ai/elevenlabs/music", "usd": 0.60,
+    "evidence": "https://fal.ai/models/fal-ai/elevenlabs/music: $0.60 per output minute, rounded up (checked 2026-12-03); page marked Commercial use",
+    "arguments": {"music_length_ms": 36000, "force_instrumental": true, "output_format": "mp3_44100_192"}},
+  "music": [
+    {"id": "lv-score-heritage", "tags": ["heritage", "craft", "atelier", "trunk", "paris", "elegant", "strings", "warm", "timeless", "luxury", "journey"],
+     "prompt": "Original cinematic instrumental, 36 seconds, for a luxury heritage film about Parisian trunk-making and travel. Solo cello and warm chamber strings over soft felt piano, slow 72 BPM, gentle build from intimate to a full warm swell around 24 seconds, then a calm resolving final chord. Elegant, timeless, no vocals."},
+    {"id": "lv-score-voyage", "tags": ["travel", "voyage", "journey", "seine", "city", "motion", "modern", "pulse", "light", "dawn", "walk"],
+     "prompt": "Original cinematic instrumental, 36 seconds, for a luxury travel film moving through Paris at dawn. Light pulsing harp and pizzicato strings with a soft modern percussion pulse, 96 BPM, airy and forward-moving, a lifting crescendo at 26 seconds and a clean ending. Refined, optimistic, no vocals."},
+    {"id": "lv-score-intimate", "tags": ["intimate", "detail", "macro", "leather", "stitch", "light", "minimal", "quiet", "piano", "reveal", "product"],
+     "prompt": "Original cinematic instrumental, 36 seconds, minimal and intimate for close-up luxury craftsmanship details. Sparse felt piano and soft ambient pads, delicate glass-like bell accents, slow 64 BPM, a quiet reveal swell near 25 seconds, gentle fade to silence at the end. Understated, refined, no vocals."}
+  ],
+  "vision_probe": {"usd": 0.012, "prompt": "Answer in JSON {\"colour\": <dominant colour name>}."}
+}

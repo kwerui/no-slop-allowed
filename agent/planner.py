@@ -203,6 +203,25 @@ def plan_sync(*, brief: Brief, seed: int | None=None, tracer_step=None, offline=
     return result
 
 
+SCORE_RULE = ("One approved, licensed instrumental score runs under the whole film. Set audio_mode music on every "
+              "shot and use audio_intent to say how the shot sits in the score (build, pause, swell, resolve); "
+              "no voice, sound effects or silence: none can be produced.")
+
+
+def score_whole_film(plan):
+    """When an approved music score is configured it is the only realizable audio: every shot carries it.
+    Without this a planner may choose voice/sound/silence, which the renderer cannot produce, or mix them with
+    music, which the full-length catalog refuses."""
+    shots=[s.model_copy(update={'audio_intent':'music'}) for s in plan.shots]
+    cp=dict(plan.creative_planning or {})
+    concept=cp.get('selected_concept')
+    if isinstance(concept,dict) and isinstance(concept.get('shots'),list):
+        cp['selected_concept']={**concept,'shots':[{**s,'audio_mode':'music'} if isinstance(s,dict) else s
+                                                  for s in concept['shots']]}
+    cp['soundtrack']={'mode':'approved_score_under_whole_film','rule':SCORE_RULE}
+    return plan.model_copy(update={'shots':shots,'creative_planning':cp})
+
+
 def _render_canvas(*,aspect):
     from creative.config import read_configuration
     from creative.routes import delivery_output
@@ -283,9 +302,10 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
         from creative.media import offload
         canvas = await offload(_render_canvas, deadline=deadline, operation='creative.config',
                                aspect=direction['delivery']['aspect_ratio'])
-        response = await request(SYSTEM, {'direction': direction, 'capabilities': kw.get('capabilities', {}),
-                                         'render_canvas':canvas,
-                                         'variation_seed': seed}, 'plan.concepts')
+        payload = {'direction': direction, 'capabilities': kw.get('capabilities', {}),
+                   'render_canvas':canvas, 'variation_seed': seed}
+        if kw.get('soundtrack'):payload['soundtrack'] = SCORE_RULE
+        response = await request(SYSTEM, payload, 'plan.concepts')
         selected, _ = select_concept(response.get('concepts'), direction,
             capabilities=kw.get('capabilities'), purpose=kw.get('purpose', 'production'),
             pair_reviews=response.get('pair_reviews'))

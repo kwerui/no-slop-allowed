@@ -515,3 +515,13 @@ def test_year_guard_ignores_digits_inside_identifiers_but_still_rejects_invented
     assert template_plan(brief,0,duration_s=30).duration_s==30
     c['central_idea']+=' Since 1892.'
     assert 'UNSUPPORTED_FACT' in codes(c,d)
+
+
+def test_an_approved_score_runs_under_every_shot():
+    from agent.planner import score_whole_film
+    brief=read_brief(ROOT/'briefs/hidden/louis-vuitton.md')
+    p=template_plan(brief,0,duration_s=30)
+    assert {s.audio_intent for s in p.shots}=={'silence'}
+    scored=score_whole_film(p)
+    assert {s.audio_intent for s in scored.shots}=={'music'} and scored.creative_planning['soundtrack']['rule']
+    assert [s.shot_id for s in scored.shots]==[s.shot_id for s in p.shots] and scored.duration_s==30

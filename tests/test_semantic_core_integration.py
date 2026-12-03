@@ -1,3 +1,4 @@
+from core.vlm_contract import VLM_MODEL
 import hashlib
 import subprocess
 from pathlib import Path
@@ -71,7 +72,7 @@ def test_measure_invokes_vlm_on_sampled_frames_and_records_call(tmp_path: Path):
             return {"output": {"coverage": 0.75, "engagement": 0.6, "evidence": "product visible", "frame_observations": [{"frame_index": 0, "labels": ["product"]}]}, "cost_usd": 0.01}
     report = measure(candidate=candidate, plan=plan, brief=brief, workdir=tmp_path, multimodal_client=FakeFal())
     call = next(call for call in report.tool_calls if call.tool == "openrouter/router/vision")
-    assert call.arguments["model"] == "google/gemini-2.5-flash"
+    assert call.arguments["model"] == VLM_MODEL
     assert call.duration_ms is not None and call.cost_usd == 0.01
 
 

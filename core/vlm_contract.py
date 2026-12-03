@@ -2,6 +2,12 @@
 
 Source: https://fal.ai/models/openrouter/router/vision/api (2026-12-03).
 These local bounds are safety limits, not provider capability or price claims.
+
+Model: google/gemini-2.5-flash has no live OpenRouter endpoint (openrouter.ai/api/v1/models/google/gemini-2.5-flash/
+endpoints returned none on 2026-12-03), so every evaluation would fail. anthropic/claude-haiku-5.5 is served at one
+uniform per-token price by every provider listed, which lets a request upper bound be stated honestly.
+Envelope: the largest request any caller builds is 7 images (semantic contact sheet + 6 detail frames); priced
+per-request bounds assume at most MAX_IMAGES images and MAX_PROMPT_CHARS characters each of prompt and system.
 """
 from __future__ import annotations
 
@@ -10,10 +16,10 @@ import math
 import os
 
 VLM_ENDPOINT = "openrouter/router/vision"
-VLM_MODEL = "google/gemini-2.5-flash"
+VLM_MODEL = "anthropic/claude-haiku-5.5"
 MAX_OUTPUT_TOKENS = 4096
-MAX_PROMPT_CHARS = 100_000
-MAX_IMAGES = 64
+MAX_PROMPT_CHARS = 32_000
+MAX_IMAGES = 8
 MAX_RESPONSE_CHARS = 256_000
 
 

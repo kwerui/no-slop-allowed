@@ -68,6 +68,12 @@ PROFILES: dict[str, ModelProfile] = {p.profile_id: p for p in (
                  expansion_off={"enable_prompt_expansion": False}, image_field="image_urls",
                  limitations=("prompt maxLength not documented in schema; length unverified",
                               "bounding_boxes/safety_tolerance present in schema; not sent")),
+    # Shots with no approved reference (e.g. a Paris rooftop) cannot use the edit route.
+    ModelProfile("flux31-t2i/1", "blackforestlabs/flux-3.1/text-to-image", "keyframe", "text", None,
+                 fixed={"output_format": "png", "aspect_ratio": "16:9", "resolution": "2k"},
+                 expansion_off={"enable_prompt_expansion": False},
+                 limitations=("prompt maxLength not documented in schema; length unverified",
+                              "bounding_boxes/safety_tolerance present in schema; not sent")),
     ModelProfile("veo31-i2v/1", "fal-ai/veo3.1/image-to-video", "motion", "image", None,
                  durations=("4s", "6s", "8s"), duration_type="string", duration_suffix="s",
                  fixed={"resolution": "1080p", "aspect_ratio": "16:9", "generate_audio": False, "auto_fix": False},
