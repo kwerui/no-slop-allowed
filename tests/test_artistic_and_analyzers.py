@@ -247,3 +247,42 @@ def test_artistic_order_needs_same_source_and_dimensions():
                          subject_sha256="c" * 64, plan_hash="p", artistic=[human("originality", 5)])
     r = compare_candidates([c, rep("a", human("originality", 1))])
     assert r.winner_id == "a" and "c" in r.ineligible
+
+
+def test_unpriced_production_vlm_refuses_before_external_transfer(tmp_path):
+    img = tmp_path / "ref.png"
+    img.write_bytes(b"offline fixture")
+    class TrackingTransport(VLMTransport):
+        def __init__(self):
+            super().__init__()
+            self.uploads = []
+        async def upload(self, path):
+            self.uploads.append(path)
+            return await super().upload(path)
+    transport = TrackingTransport()
+    def work(**kw):
+        an = default()
+        from core.evaluation import _ask
+        return _ask(an.inspect_image, img, [Question("q", "artifact", "no artefact", "s1")],
+                    None, suggestion_for=lambda q: None, label="image inspection")[0]
+    checks, gw = _in_run(transport, SpendingPolicy(paid_authorized=True, uploads_authorized=True,
+                          max_total_usd=10, max_requests=20), work)
+    assert checks[0].state == "NOT_VERIFIED"
+    assert transport.uploads == [] and transport.calls == []
+    assert gw.admitted_requests == 0
+
+
+def test_migrated_vlm_sends_documented_fields_through_gateway(tmp_path):
+    img = tmp_path / "ref.png"
+    img.write_bytes(b"offline fixture")
+    transport = VLMTransport()
+    def work(**kw):
+        an = default()
+        return an.inspect_image(img, [Question("q", "artifact", "no artefact", "s1")])
+    checks, gw = _in_run(transport, SpendingPolicy(paid_authorized=True, uploads_authorized=True,
+                          max_total_usd=2, max_requests=10, allow_unpriced=True, purpose="test"), work)
+    endpoint, arguments = transport.calls[0]
+    assert endpoint == "openrouter/router/vision"
+    assert set(arguments) == {"model", "prompt", "system_prompt", "image_urls", "max_tokens", "enable_web_search"}
+    assert arguments["max_tokens"] == 4096 and arguments["enable_web_search"] is False
+    assert checks["q"].state == "PASS"

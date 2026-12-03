@@ -498,6 +498,15 @@ def _hape_summary(hape, assets, workdir):
                         **thaw(a.prompt_provenance)} for a in assets if getattr(a, 'prompt_provenance', None)],
             'note': 'prompt provenance and fixture evidence only; no quality claim'}
 
+def _prepare_root(*, workdir, name):
+    root = Path(workdir).resolve() / name
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def _read_cache(*, path):
+    return read_json(path) if path.is_file() else {'assets': []}
+
 
 async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=None, gateway=None,
                  routes=None, provider_authorized=None, allow_reference_upload=None,
@@ -517,7 +526,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         allow_reference_upload = allow_reference_upload and gateway.spending.uploads_authorized
     if deadline is None:
         raise ValueError('Production requires the authoritative run deadline')
-    ensure_generation_ready(plan, executor='modality-aware-v2')
+    await offload(ensure_generation_ready, deadline=deadline, operation='creative.preflight',
+        plan=plan, executor='modality-aware-v2')
     if brief.brief_id != plan.brief_id:
         raise ValueError('Plan/brief mismatch')
     if any(not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', s.shot_id) for s in plan.shots):
@@ -546,14 +556,15 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                 raise HapeBlocked('stale or substituted evidence: the report is not bound to the parent candidate '
                                   'bytes and the current plan; remeasure before repairing')
     plan=await _resolve_audio_plan(plan,parent,scope,deadline,approved_audio_sources)
-    verify_preservation(plan,parent,scope,allow_full_cut=bool(feedback and any(
+    await offload(verify_preservation, deadline=deadline, operation='creative.preservation',
+        plan=plan,parent=parent,scope=scope,allow_full_cut=bool(feedback and any(
         t.stage=='full_cut' and t.full_cut for t in feedback.repair_targets)))
     if parent is not None and scope and all(stages=={'audio'} for stages in scope.values()):
         if set(scope)!={s.shot_id for s in plan.shots}:
             raise ValueError('Global soundtrack repair requires all-shot audio scope; local SFX repair is unavailable')
-        root=Path(workdir).resolve()/('creative-audio-'+fingerprint([parent.candidate_id,plan.model_dump(mode='json'),
+        root=await offload(_prepare_root, deadline=deadline, operation='creative.workspace',
+            workdir=workdir,name='creative-audio-'+fingerprint([parent.candidate_id,plan.model_dump(mode='json'),
             feedback.model_dump(mode='json')])[:20])
-        root.mkdir(parents=True,exist_ok=True)
         return await _audio_only(plan,brief,parent,scope,root,deadline,render_fn)
     refs_by_shot = {s.shot_id: await offload(locked_references, deadline=deadline,
         operation='creative.references', plan=plan, shot=s) for s in plan.shots}
@@ -572,8 +583,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     if required_continuity and (not getattr(analyzers,'inspect_image',None) or gateway is not None and gateway.paid):
         raise ValueError('NOT_VERIFIED: required continuity comparison lacks an admitted evaluator; no generation submitted')
     from .art_direction import resolve_font
-    selected_font=await offload(resolve_font,deadline=deadline,operation='creative.typography.prerequisite',
-        design=getattr(plan,'production_design',{}),fallback=_font())
+    selected_font=await offload(lambda: resolve_font(design=getattr(plan,'production_design',{}),fallback=_font()),
+        deadline=deadline,operation='creative.typography.prerequisite')
     if any(s.overlays or s.on_screen_text for s in plan.shots) and not selected_font:
         raise ValueError('Required deterministic typography font unavailable before generation')
     if evaluate_asset is None and analyzers is not None and analyzers.inspect_image is not None:
@@ -611,15 +622,15 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         _hape_admit(hape, generated, scope, gateway, admission)
     if parent and any('audio' in stages for stages in scope.values()):
         raise ValueError('Mixed audio/visual repair must use separate scoped child operations')
-    root = Path(workdir).resolve() / ('creative-' + fingerprint([plan.plan_id, parent.candidate_id if parent else None,
+    root = await offload(_prepare_root,deadline=deadline,operation='creative.workspace',workdir=workdir,
+        name='creative-' + fingerprint([plan.plan_id, parent.candidate_id if parent else None,
         feedback.model_dump(mode='json') if feedback else None])[:20])
-    root.mkdir(parents=True, exist_ok=True)
     old_attempts = {a.attempt_id for a in gateway.attempts} if gateway else set()
     initial_spend = gateway.spent_usd() if gateway else 0.0
     previous = {(a.shot_id, a.stage): a for a in parent.assets} if parent else {}
     assets, board_shots, shot_reports = [], [], []
     cache_path = root / 'production.json'
-    cache = await offload(read_json,deadline=deadline,operation='creative.cache.read',path=cache_path) if cache_path.is_file() else {'assets': []}
+    cache = await offload(_read_cache,deadline=deadline,operation='creative.cache.read',path=cache_path)
     cached = {a['cache_key']: MediaAsset.model_validate(a) for a in cache['assets'] if a.get('cache_key')}
     design = getattr(plan, 'production_design', {})
     from .routes import image_dimensions

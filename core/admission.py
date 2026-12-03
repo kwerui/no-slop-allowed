@@ -28,7 +28,8 @@ PRICE_PROVENANCE_FIELDS = ("endpoint", "unit", "source")
 
 # Modules whose code decides mandatory checks, thresholds and verdicts; their bytes are part of the identity.
 _CHECKER_MODULES = ("core/evaluation.py", "core/requirements.py", "core/analyzers.py", "core/policy.py",
-                    "core/clip_checks.py", "vision/engine.py", "vision/physics.py", "semantic/protection.py",
+                    "core/clip_checks.py", "core/vlm_contract.py", "core/artistic.py", "vision/vlm_critic.py",
+                    "semantic/multimodal.py", "vision/engine.py", "vision/physics.py", "semantic/protection.py",
                     "textcheck/__init__.py")
 
 
