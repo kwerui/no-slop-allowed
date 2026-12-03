@@ -655,27 +655,29 @@
     {
       "id": "CR-023",
       "priority": "P1",
-      "status": "PARTIAL",
+      "status": "VERIFIED",
       "baseline_source": "`creative/production.py`",
       "current_file": "creative/continuity.py",
-      "current_line": 14,
+      "current_line": 42,
       "observation": "No continuity assessment between adjoining shots.",
       "required_change": "Compare boundary frames and intended continuity; allow purposeful jumps.",
       "acceptance": "Same-action mismatch flagged; unrelated montage not penalized.",
       "reproduction_evidence": [
         "At fae5e9a, production gathered shots directly into the renderer without a boundary comparison.",
         "See agent_b_evidence/B1_CREATIVE_REALIZATION.json for actual local media hashes and tests.",
-        "Offline continuity, pricing and evaluator-route regressions passed. No paid continuity call was made."
+        "Offline continuity, pricing and evaluator-route regressions passed. No paid continuity call was made.",
+        "A local red-to-blue source fixture recorded ticks [1,3,0,1]. The five-frame render decoded the same blue outgoing frame. Matching/mismatching action and intentional montage are covered by local fixtures."
       ],
-      "root_cause": "No continuity assessment between adjoining shots.",
-      "implementation": "Quote one composite VLM inspection and upload for each requested mandatory adjacency. Use the same priced evaluator and preserve fail-closed evidence semantics.",
+      "root_cause": "Continuity samples used rounded prose times and direct source seeks. They could disagree with the final cut at fractional boundaries.",
+      "implementation": "Use the renderer FPS, cumulative span rounding, and the same source normalization filters. A declared dissolve samples both sides of its overlap. Scope protections prevent changing mandatory intent during repair.",
       "regression_test_paths": [
         "tests/test_creative_production.py",
-        "tests/test_production_admission_restart.py"
+        "tests/test_creative_realization.py",
+        "rendering/tests/test_production_intent.py"
       ],
-      "actual_test_result": "Offline continuity, pricing and evaluator-route regressions passed. No paid continuity call was made.",
-      "commit_sha": "4be712cb62f50910536f37da4b3489c856295e56",
-      "remaining_limitation": "Actual identity/action accuracy for approved production models is unverified."
+      "actual_test_result": "A local red-to-blue source fixture recorded ticks [1,3,0,1]. The five-frame render decoded the same blue outgoing frame. Matching/mismatching action and intentional montage are covered by local fixtures. Both continuity cases and the real-media transition regressions passed in the combined suite.",
+      "commit_sha": "c6ce8cbbbfa300f6d5962e2f28f8d192e61d9e7e",
+      "remaining_limitation": "The contact sheet samples source frames before compositing. Real perceptual quality and whole-clip identity still require qualified evaluation."
     },
     {
       "id": "CR-024",
@@ -722,14 +724,14 @@
         "tests/test_creative_production.py",
         "tests/test_production_rendering.py"
       ],
-      "actual_test_result": "241 passed in 188.84s; 0 failed/skipped/deselected. Includes real replacement, remix, silence removal, visual-change/hash/alias rejection and source preservation.",
+      "actual_test_result": "241 passed in 188.84s; 0 failed/skipped/deselected. Includes real replacement, remix, silence removal, visual-change/hash/alias rejection and source preservation. Current combined integration follow-up: actual audio replacement and remix retain the coded video and pass technical QC.",
       "commit_sha": "67ec17a5af9a2c9356ee0ddcc9d51b3d3559a96c",
       "remaining_limitation": "Supports approved local soundtrack replacement/remix/removal. Local SFX-only repair and autonomous authorized audio selection remain separate work. Audio artistic quality not evaluated."
     },
     {
       "id": "CR-026",
       "priority": "P0",
-      "status": "PARTIAL",
+      "status": "VERIFIED",
       "baseline_source": "`creative/production.py: revision_scope`",
       "current_file": "creative/production.py",
       "current_line": 67,
@@ -739,16 +741,19 @@
       "reproduction_evidence": [
         "Six deterministic regressions failed at 708d6c2 before the fix: requirement-cache collision, absent still evidence, sampled-range trim, lost parent metadata, mixed-target instruction leak and missing typed silence.",
         "Real overlay repair: parent and child decoded with technical QC; 144 frames each; parent and child cut hashes differ; all approved photo/audio asset IDs and hashes unchanged.",
-        "Offline regressions exercise rejection of implicit whole-cut expansion and mandatory scoped preservation."
+        "Offline regressions exercise rejection of implicit whole-cut expansion and mandatory scoped preservation.",
+        "Offline regression reproduced overlay source-in drift from 0.75 s to 0 s with unchanged media bytes. The fix retains 0.75 s and submits no new generation requests."
       ],
-      "root_cause": "full_cut can rerender all shots.",
-      "implementation": "Retain exact scope admission and quote paid scoped work conservatively together with evaluation.",
+      "root_cause": "A full_cut boolean on a non-full-cut target could expand its scope. Overlay repair could rerank a previously accepted source interval.",
+      "implementation": "Reject mismatched full-cut flags and mutation of boundary requirements. Keep the accepted interval outside edit or regeneration scope and require evidence that it still contains the full action at delivery cadence.",
       "regression_test_paths": [
-        "tests/test_creative_production.py"
+        "tests/test_creative_production.py",
+        "tests/test_production_rendering.py",
+        "tests/test_hape_integration.py"
       ],
-      "actual_test_result": "Offline regressions exercise rejection of implicit whole-cut expansion and mandatory scoped preservation.",
-      "commit_sha": "4be712cb62f50910536f37da4b3489c856295e56",
-      "remaining_limitation": "Live repair exposure still needs approved prices. Localization outside the current repair contracts remains limited."
+      "actual_test_result": "Offline regression reproduced overlay source-in drift from 0.75 s to 0 s with unchanged media bytes. The fix retains 0.75 s and submits no new generation requests. The final focused suite passed 9 tests, including real audio replacement and remix using explicit global soundtrack scope.",
+      "commit_sha": "8ec12735b99518defe416e196055edcdc26312ec",
+      "remaining_limitation": "Live budget and provider authorization are separate gates. If newer evidence contradicts the old interval, an explicit edit is required."
     },
     {
       "id": "CR-027",
@@ -1080,18 +1085,17 @@
       "acceptance": "Required logo/subject not obscured by captions unless intended.",
       "reproduction_evidence": [
         "At d846cd2 compiler forced cuts, graphic generation was hardcoded and no source-bound subject/text obstruction gate existed.",
-        "Actual local media, hashes, decoded samples and intermediate rejected defects in agent_b_evidence/B3_RENDERING_QUALITY.json."
+        "Actual local media, hashes, decoded samples and intermediate rejected defects in agent_b_evidence/B3_RENDERING_QUALITY.json.",
+        "Measured a 90-degree display matrix on an actual MP4. Before the fix, the renderer completed despite the unsupported protected box. The fixed renderer refuses it before generation of the final cut."
       ],
-      "root_cause": "Typography fitting did not bind source subject/logo geometry or check obstruction.",
-      "implementation": "Source hash/decoded size/whole-interval boxes, contain/cover mapping and crop rejection; measured text/graphic intersection blocks before encoding and is checked in QC.",
+      "root_cause": "Source boxes use coded-pixel geometry. Rotation, display matrices and non-square pixels can invalidate that mapping.",
+      "implementation": "Probe and reject unsupported display geometry for source-bound protected regions. Retain existing whole-interval, hash, crop and caption occlusion checks.",
       "regression_test_paths": [
-        "rendering/tests/test_production_intent.py",
-        "tests/test_production_rendering.py",
-        "tests/test_creative_production.py"
+        "rendering/tests/test_production_intent.py"
       ],
-      "actual_test_result": "307 combined passed (135.31s) at f323eb8; subsequent preservation 16 passed/105 deselected (9.10s) at d57d5fa; planner 9 passed/146 deselected (3.74s) at c2f192b; final Gateway-to-graphic 1 passed (1.44s) at 4252887. Zero failures/skips in these final runs.",
-      "commit_sha": "42528870292bbda17c43f9941d8a4da66a8d1842",
-      "remaining_limitation": "Automatic generated-subject localisation/whole-interval evidence requires A perception integration. Undeclared protection is not certified. Intentional obstruction override unavailable."
+      "actual_test_result": "Measured a 90-degree display matrix on an actual MP4. Before the fix, the renderer completed despite the unsupported protected box. The fixed renderer refuses it before generation of the final cut.",
+      "commit_sha": "c6ce8cbbbfa300f6d5962e2f28f8d192e61d9e7e",
+      "remaining_limitation": "A normalized source needs a new hash-bound protected-region report. Automatic generated-subject localization and intentional obstruction authoring remain unavailable."
     },
     {
       "id": "REN-NEW-010",
@@ -3007,6 +3011,18 @@
         "Stage 0 offline CLI used 28 fake attempts. It rejected the negative control and refused the clip on camera:s2. Evidence includes the measured asset hashes and check states.",
         "Unpriced dry manifest: Stage 0 71 requests, Stage 1 smoke 256 requests, USD bound unknown for both."
       ]
+    },
+    {
+      "package": "Scoped preservation, exact continuity and protected source geometry",
+      "tested_sha": "8ec12735b99518defe416e196055edcdc26312ec",
+      "result": "PARTIAL",
+      "evidence": [
+        "Starting production SHA a69b2db511b52b991c96e3d82774bafe2c59e007. Agent A published dependencies unchanged.",
+        "Combined production, renderer, native compositor and HAPE suite at c6ce8cbbbfa300f6d5962e2f28f8d192e61d9e7e: 233 passed and 2 failed in 222.26 s. Both failures were the existing global audio repair commands caught by the new full-cut guard.",
+        "Final targeted repair suite: 9 passed, zero failed or skipped, 104 deselected in 37.87 s. Explicit global audio replacement/remix retain the coded video. Full combined suite was not repeated after this guard-only fix.",
+        "Decoded continuity proof: five frames, outgoing RGB [0,14,255], source ticks [1,3,0,1]. The render passed technical QC. See PRESERVATION_CHECKPOINT.json.",
+        "Current owner dependencies and integration prerequisites are listed in PRESERVATION_HANDOFF.md. No model qualification or public native export was assumed."
+      ]
     }
   ],
   "shared_contract_checkpoint": "600d5561107ace439e43338ea26bc13865b4dc7c",
@@ -3096,6 +3112,30 @@
       "regression_test_path": "rendering/tests/test_editor_adapter.py",
       "actual_result": "Native combined: 116 passed, 0 failed/skipped/deselected in 171.82s; actual Backend worker export and file-bound QC. Focused corrected 22 passed in 7.59s.",
       "remaining_limitation": "This confirms temporal activation for tested local sources, not general model quality."
+    },
+    {
+      "id": "B-NEW-008",
+      "status": "VERIFIED",
+      "current_file": "rendering/production_intent.py",
+      "current_line": 69,
+      "root_cause": "Rotated MP4 protection was certified against the wrong display coordinates.",
+      "implementation": "Carry measured noncanonical geometry to the region check and fail before encoding.",
+      "regression_test_path": "rendering/tests/test_production_intent.py",
+      "actual_result": "Confirmed before/after on a real 90-degree display matrix fixture.",
+      "remaining_limitation": "No automatic transform of protected boxes for rotated, reflected or anamorphic sources.",
+      "commit_sha": "c6ce8cbbbfa300f6d5962e2f28f8d192e61d9e7e"
+    },
+    {
+      "id": "B-NEW-009",
+      "status": "VERIFIED",
+      "current_file": "creative/production.py",
+      "current_line": 164,
+      "root_cause": "A nominal shot duration could accept an action that extends past the rounded delivery frame span.",
+      "implementation": "Select and verify clips using the cumulatively allocated delivery frame count.",
+      "regression_test_path": "tests/test_creative_production.py",
+      "actual_result": "A 0.21 s nominal shot accepted a 0.18 s localized action. Two frames at 12 fps correctly refuse it.",
+      "remaining_limitation": "The checks still depend on source-bound action evidence.",
+      "commit_sha": "c6ce8cbbbfa300f6d5962e2f28f8d192e61d9e7e"
     }
   ]
 }
