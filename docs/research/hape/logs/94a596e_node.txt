@@ -1,0 +1,17 @@
+✔ creator bridges actual protocol data and File uploads without fabricating Core results (51.0814ms)
+✔ blocked job remains an error rather than simulated video success (3.1899ms)
+✔ BE-040 polling has an absolute local deadline and carries a resume cursor (29.4326ms)
+✔ BE-040 wait resumes from the supplied event cursor (0.8765ms)
+✔ BE-041 cancellation failures remain observable on the aborted wait (1.4171ms)
+✔ BE-040 individual HTTP requests also have a bounded allowance (28.8797ms)
+✔ BE-041 a cancel acknowledgement never claims remote termination (1.3145ms)
+✔ BE-041 cancellation request failure has its own bounded allowance (30.7212ms)
+✔ BE-040 a malformed or backward event cursor fails with recoverable context (1.8569ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 352.0454

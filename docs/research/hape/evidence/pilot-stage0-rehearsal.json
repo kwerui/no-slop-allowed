@@ -1,0 +1,65 @@
+{
+ "admitted_requests": 0,
+ "attempts": 28,
+ "claims": "none: scripted rehearsal VLM, fake media; shows control flow and fail-closed behaviour only",
+ "clip": {
+  "actual_model": "fake:fal-ai/kling-video/v2.5-turbo/pro/image-to-video",
+  "sha256": "931902434bc85e0ae4e615de92fc014db972b3074a7ee439a6c293061fe4c8db",
+  "states": {
+   "action:s2": "PASS",
+   "camera:s2": "NOT_VERIFIED",
+   "deformation:s2": "PASS",
+   "delivery:aspect": "PASS",
+   "delivery:duration": "PASS",
+   "identity@s2": "PASS",
+   "intent:declared@s2": "PASS",
+   "provenance:keyframe@s2": "PASS",
+   "provenance:reference:flower-start@s2": "PASS",
+   "technical:decode": "PASS",
+   "temporal:cuts@s2": "PASS",
+   "temporal:flicker@s2": "PASS",
+   "temporal:frozen@s2": "PASS"
+  }
+ },
+ "keyframe": {
+  "actual_model": "fake:fal-ai/flux-2/edit",
+  "sha256": "8ae9220682cd7fb40f139b76b79248dc2b7da8d8cef24b79ac177a4f07716ecd",
+  "states": {
+   "action:start_compatible@s2": "PASS",
+   "artifact:severe@s2": "PASS",
+   "composition:subject_visible@s2": "PASS",
+   "delivery:aspect": "PASS",
+   "identity@s2": "PASS",
+   "intent:declared@s2": "PASS",
+   "provenance:reference:flower-start@s2": "PASS",
+   "technical:decode": "PASS",
+   "technical:not_blank": "PASS",
+   "text:unintended@s2": "PASS"
+  }
+ },
+ "mode": "OFFLINE_REHEARSAL",
+ "negative_control": {
+  "rejected": true,
+  "sha256": "1654efd1aa635254b1cbf2bf128527b6aecb074d3180f6eb7016ae60703bf3ec",
+  "states": {
+   "action:start_compatible@s2": "FAIL",
+   "artifact:severe@s2": "FAIL",
+   "composition:subject_visible@s2": "FAIL",
+   "delivery:aspect": "PASS",
+   "identity@s2": "FAIL",
+   "intent:declared@s2": "PASS",
+   "provenance:reference:flower-start@s2": "PASS",
+   "technical:decode": "PASS",
+   "technical:not_blank": "FAIL",
+   "text:unintended@s2": "PASS"
+  }
+ },
+ "paid_transport": false,
+ "qualification_draft_state": "CANDIDATE_REQUIRES_HUMAN_REVIEW",
+ "schema": "unflat.quality-pilot-stage0/1",
+ "spend_usd": 0.0,
+ "stage0_request_bound": 71,
+ "stopped": "ValueError: NOT_VERIFIED/FAIL required asset check: camera:s2",
+ "tested_sha": "94a596e81859046166bb6a812599661c7a094d4c",
+ "transport": "LOCAL_REHEARSAL_FAKE_PROVIDER"
+}
