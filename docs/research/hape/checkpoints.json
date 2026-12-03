@@ -123,6 +123,21 @@
     "partial": [],
     "blocked_offline_criteria": 0
    }
+  },
+  {
+   "sha": "64cfa30",
+   "contents": "573cbae + merge B bf701f0 (4e31521) + merge B final ae7e239 (5cb72de) + CR-031 final-cut evaluation pricing/admission",
+   "regression": "targeted",
+   "python": {
+    "passed": 589,
+    "skipped": 2,
+    "failed": 0
+   },
+   "files": "logs/64cfa30_targeted_files.txt",
+   "logs": [
+    "logs/64cfa30_targeted.txt"
+   ],
+   "evaluator_fingerprint": "9c1b0364f335e65075125e4f9d9f4c08f09db0980dfdaeab5057833866121b6f"
   }
  ]
 }

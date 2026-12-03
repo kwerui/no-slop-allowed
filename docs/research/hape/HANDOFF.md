@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | Branch | `damir/unflat-hape-integration` (no main merge; source branches untouched) |
-| Contents | B recovery `414c0e4` + HAPE `309202e` + ChatGPT `9f3b368`, then B `065cfb3`, `a69b2db` and `3ffefd8` (merges `0690b3c`, `de8fb1a`, `f396188`) |
-| Final tested code SHA | `99fccd2` |
-| Full offline regression | Python **1069 passed, 5 skipped, 0 failed** (911 s). Node **17 passed, 0 skipped, 0 failed**. |
-| Logs | `logs/99fccd2_pytest.txt`, `logs/99fccd2_node.txt`; earlier runs `logs/f396188_*`, `logs/b0ce722_*` |
+| Contents | B recovery `414c0e4` + HAPE `309202e` + ChatGPT `9f3b368`, then B `065cfb3`, `a69b2db`, `3ffefd8`, `bf701f0` and final `ae7e239` (merges `0690b3c`, `de8fb1a`, `f396188`, `4e31521`, `5cb72de`) |
+| Final tested code SHA | `64cfa30` |
+| Targeted regression on `64cfa30` | **589 passed, 2 skipped, 0 failed** (36 files, 337 s; skips: live OCR needs GX10 or `FAL_KEY`) (`logs/64cfa30_targeted.txt`: every suite that imports the changed code, plus CLI, HAPE, repair, journal and pilot suites) |
+| Last full regression | `99fccd2`: Python 1069 passed, 5 skipped, 0 failed; Node 17/17 (`logs/99fccd2_*`). Backend JS is unchanged since then. |
 
 The published head adds only docs, logs and evidence on top of the tested SHA. **No production, live or creative-quality readiness is claimed.**
 
@@ -42,7 +42,43 @@ The failure was mine: `tests/test_w2b_inventory.py::test_fal_ocr_without_declare
 | CR-014 | VERIFIED (offline), conservative scope | `creative/planning.py:263` → `claim_context`. Through `validate_concept`: another product's literal fails, an unknown relation fails closed, and the matching source passes (`tests/test_cr014_planner_quantity.py`, `tests/test_claim_context.py`) | Eight recognised relations; not general semantic entailment |
 | CR-022 durable paid Backend journal | VERIFIED (offline) for continuity | Every attempt of a paid job uses ONE job-scoped journal (`backend/adapters.py:paid_journal_path`; reproduced: per-attempt path). A resumed attempt reconciles an unknown submission and never resubmits it: `backend/tests/test_paid_journal_continuity.py` | Automatic paid restart stays OFF (`generation_resume_safe=False`). Retrying paid work remains an operator decision after reconciliation. |
 | CORE-025 pending-record regression | VERIFIED (offline) | `core/providers.py`: when no allowance remains after the durable pending record, the result is `skipped_no_time` ($0, definite). After a restart the request is simply sent: `tests/test_gateway_pending_record_allowance.py`. The W1 restart test's allowance now covers the durable write; all its assertions are kept. | none |
-| CR-031 final-cut evaluator pricing | **BLOCKED** (Core) | Reconciled with `tests/test_final_cut_pricing_reconciliation.py`:<br>• Creative's admitted quote covers generation and asset-level evaluation only.<br>• The default final-cut analyzers are unpriced and transfer nothing in production.<br>• Final-cut OCR now refuses before uploading the frame (reproduced: uploaded first, then refused).<br>• A priced OCR call within the cap still runs.<br>• All final-cut spend is bounded by the same run Gateway cap. | A paid production run cannot be **accepted** until Core prices final-cut evaluation (VLM, OCR, critics, per round) from admitted, fingerprint-bound prices and adds it to the admitted quote. `SLON_OCR_COST_USD` is not fingerprint-bound. Account-verified prices are also absent. |
+| CR-031 final-cut evaluator pricing | VERIFIED (offline) | `core/final_cut.py`. Each round's Vision, Semantic, OCR and clip-check requests are priced from the admitted, fingerprint-bound VLM/OCR/upload entries. They are admitted against what is left of the run caps. While they run, the Gateway counts each one against its family's allowance; anything beyond it, or on a route not admitted, is refused before transfer at $0. Creative's quote reserves the first round. A refused admission degrades `final_cut:not_admitted` and the round stays NOT_VERIFIED. Optional MoGe is skipped before its upload (reproduced: it consumed the critic's uploads). Tests: `tests/test_final_cut_admission.py`, `tests/test_creative_production.py` | Account-verified prices. The artistic VLM rubric is not called by the pipeline (advisory only; deliberately not wired this cycle). |
+
+## Live launch (first real film)
+
+Workflow, one shared Core run: live planner → structured HAPE (`--hape`) → Creative generation with asset-level evaluation and targeted repair → Core final-cut measure/evaluate (priced, CR-031) → selection (`Entry.rank`: eligibility, then FAILs) → render with the approved soundtrack. Offline evidence: the targeted run above.
+
+Configuration (`SLON_CREATIVE_CONFIG`, kept outside Git):
+- `route_qualifications`: reviewed keyframe and motion routes for the actual actions and delivery format.
+- `approved_audio_sources`.
+- `pricing` entries with `endpoint`, `unit: request_upper_bound`, `source`, `basis: conservative_request_upper_bound` and `usd`:
+  - `fal-ai/flux-2/edit`;
+  - the motion route;
+  - `planning` (with `model`, `max_output_tokens`, `max_input_bytes`);
+  - `openrouter/router/vision` and `fal-ai/florence-2-large/ocr` (each with `evaluator_fingerprint` = `9c1b0364f335e65075125e4f9d9f4c08f09db0980dfdaeab5057833866121b6f` at `64cfa30`);
+  - `upload` (must be 0).
+- `references.json`: approved references (see VIDEO_CLI.md).
+- `FAL_KEY` and the OpenRouter credential, set locally.
+
+Request bound, computed from the code for a 15 s film of 3 generated shots with 1 reference each and 2 overlay shots (no retries):
+
+| Part | Generation | VLM | OCR | Uploads |
+|---|---|---|---|---|
+| Per generated shot | 2 | 38 | 2 | 84 |
+| Continuity boundaries | | 2 | | 2 |
+| Final-cut round | | 3 | 9 | 18 |
+| **Total, 3 shots** | **6** | **119** | **15** | **272** |
+
+Planning adds its own requests. That is about 412 requests, so set `--max-requests` ≥ 420.
+
+USD bound = 3×(keyframe) + 3×(motion) + 119×(VLM) + 15×(OCR) + planning. The public hints in `pilot-prices.TEMPLATE.json` are unverified; Kling's $0.35 per 5 s clip alone gives $1.05 for three clips. The run refuses before spending if the admitted exposure exceeds `--max-spend-usd`.
+
+```powershell
+$env:SLON_CREATIVE_CONFIG = (Resolve-Path .\private\creative-production.json).Path
+python -m agent run .\brief.md --references .\private\references.json --hape --out .\outputs\first-live-film --planning-model $env:SLON_PLANNING_MODEL --max-rounds 1 --budget-min 15 --authorize-paid --authorize-uploads --max-spend-usd $env:UNFLAT_APPROVED_USD --max-call-usd $env:UNFLAT_APPROVED_CALL_USD --max-requests $env:UNFLAT_APPROVED_REQUESTS
+```
+
+Output: `outputs/first-live-film/<brief-stem>/final.mp4` and `traces.json`. Exit 2 means a cut was delivered without certification.
 
 ## Pilot
 
@@ -56,11 +92,10 @@ See `docs/recovery/PILOT_LAUNCH.md`. It covers:
 
 Live Stage 0 needs your explicit go-ahead, a verified `pilot-prices.json`, `SLON_PAID_AUTHORIZED=1`, `SLON_UPLOADS_AUTHORIZED=1`, the request and spend caps, and `FAL_KEY`.
 
-## Genuine remaining blockers
+## Genuine remaining blockers (all external)
 
-1. **Authorization.** Paid inference and the transfer of the CC0 reference to fal are not authorized.
-2. **Verified prices.** FLUX.2 edit, the motion route, OpenRouter vision (token-billed), OCR and uploads. Each must be bound to the evaluator fingerprint.
-3. **Final-cut evaluation pricing (Core).** See CR-031 above; without it no paid run can reach ACCEPTED.
-4. **Route qualification.** A reviewer must approve the exact routes and actions (`SLON_CREATIVE_CONFIG`).
-5. **Real-model qualification and human review.** No real model has been exercised. Stage 1/2 blind review needs at least 3 reviewers.
-6. **H7/H8.** Gated on the above.
+1. **Authorization.** Paid inference, the spend and request caps, and the transfer of references to fal and OpenRouter. Nothing has been sent.
+2. **Account-verified prices** for FLUX.2 edit, the motion route, planning, OpenRouter vision (token-billed; bound `max_tokens` plus the input envelope) and OCR. VLM and OCR must be bound to fingerprint `9c1b0364…`. Uploads must be confirmed unbilled ($0).
+3. **Route qualification.** A reviewer must approve the exact keyframe and motion routes and actions for the brief (`route_qualifications`). Stage 0 (`quality_pilot stage0`) produces the drafts.
+4. **Credentials.** `FAL_KEY` and the OpenRouter key, set locally.
+5. **Real-model behaviour.** No real model has been exercised, so quality is unknown until the first film is watched. Stage 1/2 blind review needs at least 3 reviewers.
