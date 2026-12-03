@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from .service import Service
 from .sniff import verify_upload
-from .editor_schema import validate_editor_project
+from .editor_schema import asset_views, validate_editor_project
 from .store import APIError, encode
 
 
@@ -344,7 +344,9 @@ class Handler(BaseHTTPRequestHandler):
                 if method == 'PUT':
                     body = self._body()
                     native = body.get('project')
-                    validate_editor_project(native, {a['id'] for a in store.assets(project_id)})   # BE-016
+                    layers = native.get('layers') if isinstance(native, dict) else None
+                    referenced = {l.get('assetId') for l in layers if isinstance(l, dict)} if isinstance(layers, list) else set()
+                    validate_editor_project(native, asset_views(store, project_id, referenced))   # BE-016/FE-051
                     base = store.version(project_id, body.get('base_version'))
                     base['manifest']['editor']['project'] = native
                     return self._json(201, service.save(project_id, body.get('base_version'), base['manifest']))

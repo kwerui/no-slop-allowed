@@ -142,7 +142,7 @@ class APITests(unittest.TestCase):
 
     def test_native_editor_graph_round_trips_without_a_second_schema(self):
         _, version = self.request('GET', self.path + '/manifest')
-        native = {'schema': 'unflat.editor/1', 'width': 96, 'height': 64, 'fps': 12,
+        native = {'schema': 'unflat.editor/1', 'id': 'round-trip', 'width': 96, 'height': 64, 'fps': 12,
                   'assets': [], 'layers': [], 'customOwnerField': {'kept': True}}
         status, _ = self.request('PUT', self.path + '/editor', {'base_version': version['id'], 'project': native})
         self.assertEqual(status, 201)

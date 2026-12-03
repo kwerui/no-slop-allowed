@@ -85,6 +85,24 @@ class Context:
                 'uri': asset['url'], 'sha256': asset['sha256'], **(extra or {})}
 
 
+def single_clip(context, asset, metadata, shot_id):
+    """Child manifest whose source is `asset`, exposed as ONE clip; its decomposition is pending."""
+    manifest = deepcopy(context.manifest)
+    manifest.update(source_asset_id=asset['id'], preview_asset_id=asset['id'], layers=[], semantic={'status': 'pending'})
+    manifest['assets'] = [context.media_entry(asset, 'video', extra=metadata)]
+    manifest['storyboard'] = {'schema_version': '0.1', 'brief_id': context.project_id,
+        'storyboard_id': context.job_id, 'duration_s': metadata['duration_s'],
+        'output': {'width': metadata['width'], 'height': metadata['height'], 'fps': metadata['fps']},
+        'shots': [{'shot_id': shot_id, 'asset_id': asset['id'], 'duration_s': metadata['duration_s']}],
+        'audio': {'on_missing': 'silence'}}
+    if metadata.get('has_audio'):
+        audio_id = asset['id'] + '-source-audio'
+        manifest['assets'].append(context.media_entry(asset, 'audio', asset_id=audio_id))
+        manifest['storyboard']['audio']['music'] = {'asset_id': audio_id, 'gain_db': 0, 'loop': False,
+                                                   'fade_in_s': 0, 'fade_out_s': 0}
+    return manifest
+
+
 def generated(context):
     context.progress(context.job['kind'], 'running', fixture=context.settings['fixture'])
     if context.job['kind'] == 'ingest':
@@ -100,22 +118,9 @@ def generated(context):
     if not metadata.get('has_video') or not metadata.get('duration_s'):
         raise APIError('invalid_generated_media', 'Generation returned no valid video')
     asset = context.register(video, metadata={**metadata, 'role': 'source', 'fixture': context.settings['fixture']})
-    manifest = deepcopy(context.manifest)
-    manifest.update(source_asset_id=asset['id'], preview_asset_id=asset['id'], layers=[],
-                    semantic={'status': 'pending'}, editor={},
-                    provenance={**output.get('provenance', {}), 'fixture': context.settings['fixture'],
-                                'generation_job_id': context.job_id})
-    manifest['assets'] = [context.media_entry(asset, 'video', extra=metadata)]
-    manifest['storyboard'] = {'schema_version': '0.1', 'brief_id': context.project_id,
-        'storyboard_id': context.job_id, 'duration_s': metadata['duration_s'],
-        'output': {'width': metadata['width'], 'height': metadata['height'], 'fps': metadata['fps']},
-        'shots': [{'shot_id': 'generated-cut', 'asset_id': asset['id'], 'duration_s': metadata['duration_s']}],
-        'audio': {'on_missing': 'silence'}}
-    if metadata.get('has_audio'):
-        audio_id = asset['id'] + '-source-audio'
-        manifest['assets'].append(context.media_entry(asset, 'audio', asset_id=audio_id))
-        manifest['storyboard']['audio']['music'] = {'asset_id': audio_id, 'gain_db': 0, 'loop': False,
-                                                   'fade_in_s': 0, 'fade_out_s': 0}
+    manifest = single_clip(context, asset, metadata, 'generated-cut')
+    manifest.update(editor={}, provenance={**output.get('provenance', {}), 'fixture': context.settings['fixture'],
+                                           'generation_job_id': context.job_id})
     # Preserve the creative owner's actual storyboard/assets when supplied; otherwise expose the
     # already-generated cut as one editable clip, not an invented shot/concept plan.
     if output.get('storyboard_path') and output.get('assets_path'):
@@ -194,6 +199,72 @@ def decomposed(context):
         'layer_asset_ids': [entry['asset_id'] for entry in owner_assets]}
     context.store.finish(context.job_id, context.lease, manifest=manifest,
                          result={'layers': len(ids), 'source_asset_id': source_id})
+
+
+def semantic_repaired(context):
+    """FE-033 typed scoped semantic repair: semantic.repair replaces only the background around the requested
+    locked layers of the base version's OWN decomposition (masks the decompose job verified against these exact
+    source bytes, frame count and FPS), using a registered background video. Local, unpaid, no new engine. The
+    result is a child version with the repaired cut as its source; the base version and its source stay intact."""
+    from types import SimpleNamespace
+
+    import numpy as np
+    from core.schemas import Candidate
+    from semantic.models import MaskSequence, SemanticLayer
+    from semantic.repair import bind_to_source, repair
+
+    manifest, options = context.manifest, context.job['request']['options']
+    semantic, source_id = manifest.get('semantic') or {}, manifest.get('source_asset_id')
+    if semantic.get('status') != 'ready' or not source_id or semantic.get('source_asset_id') != source_id:
+        raise APIError('semantic_layers_missing', 'Scoped repair needs a ready decomposition of the base source', 409)
+    source, path = context.verified_path(source_id, semantic.get('source_sha256'))
+    background, background_path = context.verified_path(options['background_asset_id'])
+    owner = {layer.get('layer_id'): layer for layer in (semantic.get('owner_manifest') or {}).get('layers', [])
+             if isinstance(layer, dict)}
+    entries = {entry.get('asset_id'): entry for entry in manifest.get('assets', []) if isinstance(entry, dict)}
+    layers = []
+    for layer_id in options['protected_layer_ids']:
+        layer = owner.get(layer_id)
+        if layer is None:
+            raise APIError('unknown_layer', 'protected_layer_ids must name layers of the base decomposition', 409)
+        mask_id = layer.get('mask_asset_id')
+        if layer.get('locked') is not True or mask_id not in (semantic.get('layer_asset_ids') or []) or mask_id not in entries:
+            raise APIError('semantic_masks_unsupported', 'Only locked layers with a decomposition frame-mask asset can be protected', 409)
+        _, mask_path = context.verified_path(entries[mask_id]['backend_asset_id'], entries[mask_id].get('sha256'))
+        try:
+            masks = np.load(mask_path, allow_pickle=False)
+        except (OSError, ValueError):
+            masks = None
+        if not isinstance(masks, np.ndarray) or masks.ndim != 3 or masks.shape[0] != semantic['owner_manifest'].get('frame_count'):
+            raise APIError('semantic_masks_unsupported', 'Layer masks must be one boolean frame per source frame', 409)
+        tracking = str(layer.get('tracking_id') or layer_id)
+        layers.append(SemanticLayer(tracking, str(layer.get('name') or tracking), MaskSequence(tracking, list(masks)), locked=True))
+    # the decompose job already proved these masks belong to exactly these bytes (sha256, frame count, fps)
+    layers = bind_to_source(layers, path)
+    candidate = Candidate(brief_id=context.project_id, plan_id='backend-semantic-repair', asset_uri=str(path),
+                          producer='backend.semantic_repair',
+                          params={'semantic_repair': {'protected_objects': [layer.tracking_id for layer in layers]}})
+    context.progress('semantic_repair', 'running', layers=len(layers), paid_calls=0)
+    try:
+        child = repair(candidate=candidate, report=None, action=SimpleNamespace(targets=['background']), plan=None,
+                       brief=None, workdir=context.workdir, layers=layers, background_asset_uri=str(background_path))
+    except ValueError as error:
+        raise APIError('semantic_repair_rejected', str(error)[:300], 409) from None
+    if sha256_file(path) != source['sha256'] or sha256_file(background_path) != background['sha256']:
+        raise APIError('source_modified', 'Semantic repair modified immutable input media')
+    video = context.file(child.asset_uri)
+    metadata = media_info(video)
+    asset = context.register(video, metadata={**metadata, 'role': 'semantic_repair', 'parent_source_asset_id': source_id})
+    repaired = single_clip(context, asset, metadata, 'semantic-repair')
+    repaired['provenance'] = {**(manifest.get('provenance') or {}), 'semantic_repair': {
+        'job_id': context.job_id, 'tool': 'semantic.repair', 'edit_targets': ['background'],
+        'parent_version': context.job['base_version'], 'parent_source_asset_id': source_id,
+        'parent_source_sha256': source['sha256'], 'background_asset_id': background['id'],
+        'protected_layer_ids': list(options['protected_layer_ids']), 'fixture': bool(semantic.get('fixture')),
+        'paid_calls': 0}}
+    context.store.finish(context.job_id, context.lease, manifest=repaired,
+                         result={'source_asset_id': asset['id'], 'preview_url': asset['url'],
+                                 'parent_source_asset_id': source_id, 'acceptance': 'pending_core'})
 
 
 QC_PROBE_KEYS = ('width', 'height', 'nb_frames', 'video_codec')
@@ -368,7 +439,8 @@ def main():
     done = threading.Event()
     threading.Thread(target=watchdog, args=(context, args.owner, done), daemon=True).start()
     try:
-        {'generate': generated, 'ingest': generated, 'decompose': decomposed, 'export': exported}[context.job['kind']](context)
+        {'generate': generated, 'ingest': generated, 'decompose': decomposed, 'export': exported,
+         'semantic_repair': semantic_repaired}[context.job['kind']](context)
     except APIError as error:
         if not context.cancelled():
             manifest = None

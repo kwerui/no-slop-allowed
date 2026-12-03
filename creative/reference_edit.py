@@ -120,7 +120,9 @@ async def build(out):
             '-an', '-c:v', 'libx264', '-threads', '1', '-pix_fmt', 'yuv420p', media / (name+'.mp4')], 30)
     await process([ffmpeg, '-nostdin', '-v', 'error', '-y', '-i', source,
         '-frames:v', '1', '-vf', 'crop=640:360:160:90,scale=960:540', media / 'detail.png'], 20)
-    compose_audio(media / 'score.wav')
+    from core import modules
+    # CR-003: synthesis runs on a Core-tracked worker, never on the event-loop thread
+    await modules.call(lambda: compose_audio(media / 'score.wav'))
     brief = read_brief(repo / 'creative/fixtures/flower_promotion.md')
     refs = [reference(media/'detail.png', 'flower-detail'), reference(media/'opening-a.mp4', 'flower-opening-a'),
             reference(media/'opening-b.mp4', 'flower-opening-b')]

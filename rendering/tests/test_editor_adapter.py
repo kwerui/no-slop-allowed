@@ -126,8 +126,11 @@ def test_real_backend_worker_consumes_native_adapter_and_preserves_base_version(
     assert result['result']['acceptance']=='pending_core'
     assert store.version(pid,version['id'])==snapshot
     assert store.asset(pid,asset['id'])['sha256']==sha256_file(s.source)
-    # Worker adapter integration is real; public readiness still belongs to A's
-    # verification allowlist, which this test does not patch or bypass in service.
+    # Worker adapter integration is real; public readiness belongs to A's verification allowlist, where A
+    # registered this callable (BE-030). Without the configured server font the public gate stays closed.
     service=Service(s.tmp_path/'gate',{'compositor_callable':'rendering.editor_adapter:compose'})
-    try:assert service.capabilities()['native_export']['reason']=='compositor_not_verified'
+    try:assert service.capabilities()['native_export']['reason']=='server_font_unconfigured'
+    finally:service.close()
+    service=Service(s.tmp_path/'ready',{'compositor_callable':'rendering.editor_adapter:compose','font_file':_font()})
+    try:assert service.capabilities()['native_export']=={'state':'ready'}
     finally:service.close()

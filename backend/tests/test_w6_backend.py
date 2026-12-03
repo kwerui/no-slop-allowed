@@ -789,14 +789,18 @@ def test_paid_server_requires_a_strong_token(tmp_path):
 # ── BE-016: the server mirrors the editor's own validation plus registered-asset and graph links ────
 def test_editor_project_validation_mirrors_frontend_and_checks_relations():
     from backend.editor_schema import validate_editor_project
-    clip = {'id': 'c1', 'type': 'video', 'assetId': 'a1', 'start': 0, 'in': 0, 'duration': 30, 'volume': 1,
+    flags = {'visible': True, 'locked': False}
+    clip = {'id': 'c1', 'type': 'video', 'assetId': 'a1', 'start': 0, 'in': 0, 'duration': 30, 'volume': 1, **flags,
             'transform': {'x': 640, 'y': 360, 'width': 1280, 'height': 720, 'rotation': 0}}
-    text = {'id': 't1', 'type': 'text', 'start': 0, 'in': 0, 'duration': 10, 'volume': 1, 'color': '#ffffff',
+    text = {'id': 't1', 'type': 'text', 'start': 0, 'in': 0, 'duration': 10, 'volume': 1, 'color': '#ffffff', **flags,
             'text': 'Hi', 'fontSize': 48, 'transform': {'x': 1, 'y': 1, 'width': 10, 'height': 10, 'rotation': 0}}
-    mask = {'id': 'm1', 'type': 'mask', 'assetId': 'a1', 'parentClipId': 'c1', 'start': 0, 'in': 0, 'duration': 1,
+    mask = {'id': 'm1', 'type': 'mask', 'assetId': 'a1', 'parentClipId': 'c1', 'maskId': 'k1', **flags,
+            'start': 0, 'in': 0, 'duration': 1,
             'volume': 1, 'transform': {'x': 1, 'y': 1, 'width': 1, 'height': 1, 'rotation': 0}}
-    good = {'schema': 'unflat.editor/1', 'width': 1280, 'height': 720, 'fps': 30, 'layers': [clip, text, mask]}
-    assert validate_editor_project(good, {'a1'})
+    good = {'schema': 'unflat.editor/1', 'id': 'p1', 'width': 1280, 'height': 720, 'fps': 30,
+            'layers': [clip, text, mask]}
+    assets = {'a1': {'id': 'a1', 'kind': 'video', 'duration': 10, 'hasAudio': False}}   # server-measured view
+    assert validate_editor_project(good, assets)
     bad = [
         {**good, 'schema': 'x'}, {**good, 'width': 4000}, {**good, 'fps': float('nan')},
         {**good, 'layers': [clip, dict(clip)]},                                                  # duplicate id
@@ -810,5 +814,5 @@ def test_editor_project_validation_mirrors_frontend_and_checks_relations():
     ]
     for project in bad:
         with pytest.raises(APIError) as e:
-            validate_editor_project(project, {'a1'})
+            validate_editor_project(project, assets)
         assert e.value.code == 'editor_schema'

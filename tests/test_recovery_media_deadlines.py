@@ -107,3 +107,31 @@ def test_cr003_cancelled_evaluator_counts_against_worker_limit(monkeypatch):
                 await asyncio.sleep(.005)
     asyncio.run(scenario())
     assert finished.is_set()
+
+
+def test_cr003_reference_edit_audio_synthesis_runs_off_the_event_loop(tmp_path, monkeypatch):
+    """CR-003 residual: offline reference-edit preparation synthesised its score on the event-loop thread.
+    It must run on a Core-tracked worker (core.modules.call), so the loop stays responsive and the thread
+    is counted against the shared worker caps."""
+    from creative import reference_edit
+
+    class Stop(Exception):
+        pass
+
+    loop_thread, seen = [], []
+
+    async def no_process(*args, **kwargs):
+        loop_thread.append(threading.get_ident())
+        return b""
+
+    def fake_audio(path):
+        seen.append(threading.get_ident())
+
+    def stop(*args, **kwargs):
+        raise Stop
+    monkeypatch.setattr(reference_edit, "process", no_process)
+    monkeypatch.setattr(reference_edit, "compose_audio", fake_audio)
+    monkeypatch.setattr(reference_edit, "read_brief", stop)
+    with pytest.raises(Stop):
+        asyncio.run(reference_edit.build(tmp_path / "out"))
+    assert seen and loop_thread and seen[0] != loop_thread[0]

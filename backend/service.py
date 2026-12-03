@@ -38,7 +38,13 @@ TERMINAL = {'completed', 'failed', 'blocked', 'cancelled', 'timed_out', 'interru
 # BE-030: native unflat.editor/1 export composes the job's immutable base version through B's renderer adapter
 # (`rendering.editor_adapter:compose(*, context, manifest, workdir, progress, cancelled)`). It stays unavailable
 # until an adapter is integrated AND verified; add its exact reference here only with that verification.
-VERIFIED_NATIVE_COMPOSITORS: tuple[str, ...] = ()
+# Registered by Agent A after reviewing B checkpoint 065cfb3 (rendering/NATIVE_EDITOR.md): real local pixels,
+# audio normalization, exact copy, source-hash recheck, parent immutability, cancellation, unsupported-layer
+# rejection and the real Backend worker with file-bound QC (rendering/tests/test_editor_adapter.py), plus the
+# public API path in backend/tests/test_native_export_registration.py. Export stays pending Core acceptance.
+JOB_KINDS = ('generate', 'ingest', 'decompose', 'export', 'semantic_repair')
+VERIFIED_NATIVE_COMPOSITORS: tuple[str, ...] = ('rendering.editor_adapter:compose',)
+SERVER_FONT_SUFFIXES = ('.ttf', '.otf', '.ttc')
 
 class Service:
     def __init__(self, root, settings=None):
@@ -74,6 +80,10 @@ class Service:
             value = self.settings[name]
             if value is not None and (not isinstance(value, str) or ':' not in value):
                 raise APIError('invalid_settings', 'Callables are server-configured module:function references')
+        font = self.settings['font_file']
+        if font is not None and (not isinstance(font, str) or Path(font).suffix.lower() not in SERVER_FONT_SUFFIXES
+                                 or not Path(font).is_file()):
+            raise APIError('invalid_settings', 'font_file must be an existing server .ttf/.otf/.ttc file')
         # AG-006/CR-006/CR-031: admit the approved creative configuration once; workers refuse other bytes.
         self.creative_admission = None
         if self.settings['creative_config'] is not None:
@@ -132,8 +142,8 @@ class Service:
     def submit(self, project_id, request, *, key=None):
         if not isinstance(request, dict) or set(request) - {'kind', 'base_version', 'source_asset_id', 'timeout_s', 'options'}:
             raise APIError('invalid_job', 'Unknown request fields; adapters and paths are server-owned')
-        if request.get('kind') not in ('generate', 'ingest', 'decompose', 'export'):
-            raise APIError('invalid_job', 'kind must be generate, ingest, decompose or export')
+        if request.get('kind') not in JOB_KINDS:
+            raise APIError('invalid_job', 'kind must be generate, ingest, decompose, export or semantic_repair')
         timeout = request.get('timeout_s', 360)
         if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or not 0 < timeout <= self.settings['max_timeout_s']:
             raise APIError('invalid_timeout', 'timeout_s exceeds the configured limit')
@@ -142,7 +152,9 @@ class Service:
         self.store.version(project_id, base)
         if request.get('source_asset_id'):
             self.store.asset(project_id, request['source_asset_id'])
-        if not isinstance(request.get('options', {}), dict) or set(request.get('options', {})) - {'output', 'loudness'}:
+        if request['kind'] == 'semantic_repair':
+            self._check_semantic_repair(project_id, base, request)
+        elif not isinstance(request.get('options', {}), dict) or set(request.get('options', {})) - {'output', 'loudness'}:
             raise APIError('invalid_options', 'Only renderer output/loudness overrides are accepted; no client callables or fonts')
         if request['kind'] == 'export':
             editor = self.store.version(project_id, base)['manifest'].get('editor') or {}
@@ -153,6 +165,33 @@ class Service:
         fingerprint = hashlib.sha256(encode(request).encode()).hexdigest()
         request = {**request, 'base_version': base, 'timeout_s': timeout}
         return self.store.job(self.store.enqueue(project_id, request, key=key, fingerprint=fingerprint))
+
+    def _check_semantic_repair(self, project_id, base, request):
+        """FE-033: the scoped repair is typed. It replaces only the background around locked layers of the base
+        version's own decomposition, with a registered background video; no paths, callables or free text."""
+        options = request.get('options')
+        if request.get('source_asset_id') is not None:
+            raise APIError('invalid_options', 'semantic_repair always repairs the base version source video')
+        if not isinstance(options, dict) or set(options) != {'background_asset_id', 'protected_layer_ids'}:
+            raise APIError('invalid_options', 'semantic_repair needs exactly background_asset_id and protected_layer_ids')
+        layer_ids = options['protected_layer_ids']
+        if (not isinstance(layer_ids, list) or not 1 <= len(layer_ids) <= 32 or len(set(map(str, layer_ids))) != len(layer_ids)
+                or not all(isinstance(item, str) and 0 < len(item) <= 128 for item in layer_ids)):
+            raise APIError('invalid_options', 'protected_layer_ids must be 1-32 unique layer ids')
+        background = self.store.asset(project_id, options['background_asset_id']) \
+            if isinstance(options['background_asset_id'], str) else None
+        if background is None or not str(background.get('mime') or '').startswith('video/'):
+            raise APIError('invalid_options', 'background_asset_id must be a registered video')
+        manifest = self.store.version(project_id, base)['manifest']
+        semantic = manifest.get('semantic') or {}
+        if semantic.get('status') != 'ready' or semantic.get('source_asset_id') != manifest.get('source_asset_id'):
+            raise APIError('semantic_layers_missing', 'Scoped repair needs a ready decomposition of the base source', 409)
+        if background['id'] == manifest.get('source_asset_id'):
+            raise APIError('invalid_options', 'The background must differ from the source video')
+        known = {layer.get('layer_id') for layer in (semantic.get('owner_manifest') or {}).get('layers', [])
+                 if isinstance(layer, dict)}
+        if set(layer_ids) - known:
+            raise APIError('unknown_layer', 'protected_layer_ids must name layers of the base decomposition', 409)
 
     def save(self, project_id, base_version, manifest):
         original = self.store.version(project_id, base_version)['manifest']
@@ -301,6 +340,9 @@ class Service:
                 return {'state': 'unavailable', 'reason': 'compositor_unconfigured'}
             if reference not in VERIFIED_NATIVE_COMPOSITORS:
                 return {'state': 'unavailable', 'reason': 'compositor_not_verified'}
+            if not s['font_file']:
+                # the verified compositor renders exact text only with a configured server font, never a fallback
+                return {'state': 'unavailable', 'reason': 'server_font_unconfigured'}
             return state(reference, None)
         return {
             'generation': state(s['generation_callable'], 'generate' if s['generation_requires_paid'] else None),
@@ -308,6 +350,8 @@ class Service:
                                    owner_package),
             'layer_compositing': state(s['compositor_callable'], None, compositor_owner),
             'native_export': native_export(),
+            # local and unpaid: semantic.repair on the base version's own source-bound masks (FE-033)
+            'semantic_repair': {'state': 'ready'},
         }
 
     def worker_env(self, source=None):
