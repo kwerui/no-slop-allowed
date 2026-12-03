@@ -5,7 +5,7 @@ Master source SHA256: `3e71cd44dc70f8a99f70488f63351b8750c66b3cd58e8eb20404cdcfb
 All 110 assigned observations are retained. The [JSON ledger](AGENT_B_RECOVERY.json) stores every required field for each ID.
 OPEN entries remain audit hypotheses. An unverified current line or unimplemented commit is null, not an invented anchor. No paid inference, uploads or live GX10 transfer has been executed.
 
-Status totals: LIMITATION=1, OPEN=37, PARTIAL=24, VERIFIED=48.
+Status totals: BLOCKED=3, OPEN=5, PARTIAL=41, VERIFIED=61.
 
 ## Checkpoints
 
@@ -280,6 +280,21 @@ Tested source SHA: `9b1e76c9fdd54e752acebcdaa4610d9d692fcc35`. Result: **Native 
 - Real local 24-frame exports, audio normalization, pixel boundaries, source hashes and original version preservation verified.
 - Callable and constraints: rendering/NATIVE_EDITOR.md. Public registration remains a genuine A integration dependency.
 
+### W3–W7 offline CLI, native compositor and connected Studio
+
+Tested source SHA: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`. Result: **PARTIAL**.
+- Starting production checkpoint 414c0e448fca3a76d2db776378ec4f2a23f2c768. Agent A A2 dependency 327f43989752edd7c0de1d95821a9e9918654beb.
+- Windows PowerShell, Python 3.11.15, Node 24.18, Edge and FFmpeg 9.1. Targeted Python 216 passed in 153.97 s. Node 78 passed. Combined Edge 15 passed in 45.3 s. Zero failures, skips or deselections in these final combined invocations.
+- CLI dry run and offline flower production succeeded with six simulated requests, zero real provider requests and zero external transfers. Two 640×360 cuts decoded to 336 frames at 24 fps and 14.0 seconds each, with technical QC passing. Both use the same authored fixture and bytes.
+- Pilot video SHA-256 be30c0373a2640c9f3be3874c2c948339287a3c5d71f4349d33668e32d65c864. Live exposure remains unverified. No live quality or acceptance is claimed.
+- Native adapter callable rendering.editor_adapter:compose. Agent A owns exact callable registration, public job readiness, and Python conformance changes. Existing gate remains closed.
+
+### W7 source-bound manual edit evidence
+
+Tested source SHA: `13d391ad5ffdcbcc163d77a8bbfdea4639e097c1`. Result: **PARTIAL**.
+- Targeted Edge mask workflows: 2 passed, zero failed, zero skipped. The supplied mask fixture used real compositing and decoded local output.
+- Source hashes and protected IDs are retained on the manual project graph. Stale graph revisions cannot receive an in-flight replacement. Public native semantic jobs still need the Agent A contract.
+
 ## Assigned observation status
 
 | ID | Status | Current location | Limitation / next action |
@@ -318,7 +333,7 @@ Tested source SHA: `9b1e76c9fdd54e752acebcdaa4610d9d692fcc35`. Result: **Native 
 | CR-028 | PARTIAL | `creative/research.py:37` | PARTIAL: autonomous approved-catalog discovery implemented; broader approved-domain/current-web discovery not implemented. Unknown products remain explicitly unavailable. Literal provenance is not contextual entity entailment or reference-image rights approval. |
 | CR-029 | VERIFIED | `creative/research.py:22` | Approved source discovery is still bounded supplied-source collection, not autonomous discovery. |
 | CR-030 | PARTIAL | `creative/route_selection.py:86` | No real action/identity qualifications or account-specific upper price records supplied. A1 lacks per-asset analyzer request topology/maxima; complete evaluation exposure remains unknown and paid production blocks before spending. No live readiness claimed. |
-| CR-031 | LIMITATION | `creative/experiments/run_flower_pilot.py:111` | No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0. |
+| CR-031 | BLOCKED | `creative/route_selection.py:13` | Verified FLUX edit upper bound and priced evaluator topology are absent. Live admission remains blocked. Dry run and real local fake-transport rendering completed. |
 | REN-NEW-001 | VERIFIED | `rendering/probe_cache.py:1` | Diagnostic animatics do not realize production visuals/audio. Concept reviews are advisory, not independently measured originality. Source cache is scoped to one validation invocation; final output remains independently checked. |
 | REN-NEW-002 | VERIFIED | `rendering/probe.py:113` | No live-model quality claim. Other renderer observations retain separate statuses. |
 | REN-NEW-003 | VERIFIED | `rendering/probe.py:102` | No live-model quality claim. Other renderer observations retain separate statuses. |
@@ -334,62 +349,62 @@ Tested source SHA: `9b1e76c9fdd54e752acebcdaa4610d9d692fcc35`. Result: **Native 
 | REN-NEW-013 | VERIFIED | `rendering/batch.py:90` | Historical starter assets must be supplied; no regeneration or relocation assumed. Actual execution tested on Windows, not claimed on Linux/macOS. |
 | BE-040 | VERIFIED | `backend/client.js:43` | Caller/UI must retain jobId and cursor to resume. This package does not provide durable server sessions or W6 production streaming. |
 | BE-041 | VERIFIED | `backend/client.js:50` | Caller/UI must retain jobId and cursor to resume. This package does not provide durable server sessions or W6 production streaming. |
-| BE-042 | OPEN | `backend/client.js` (line unverified) | Current source anchor and applicability require verification |
-| BE-043 | OPEN | `backend/client.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-001 | OPEN | `frontend/index.html` (line unverified) | Current source anchor and applicability require verification |
-| FE-002 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-003 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-004 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-005 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-006 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-007 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-008 | OPEN | `frontend/src/product.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-009 | OPEN | `frontend/src/contracts.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-010 | OPEN | `frontend/src/contracts.js` (line unverified) | Current source anchor and applicability require verification |
+| BE-042 | VERIFIED | `backend/client.js:44` | Ambiguous individual uploads stop for reconciliation. |
+| BE-043 | PARTIAL | `backend/client.js:60` | Actual Range bytes and local playback verified. Large-preview browser memory was not measured. |
+| FE-001 | VERIFIED | `frontend/src/product.js:94` | Local fixture exercises the real Backend lifecycle. |
+| FE-002 | PARTIAL | `frontend/src/backend-session.js:53` | Server semantic layers still need a registered source-bound package. |
+| FE-003 | PARTIAL | `frontend/src/backend-session.js:29` | Rejected diagnostics tested as data. A rejected real Core run was not rendered in the browser fixture. |
+| FE-004 | PARTIAL | `frontend/src/product.js:31` | Client distinguishes request acknowledgement from terminal state. Automatic terminal confirmation remains open. |
+| FE-005 | PARTIAL | `frontend/src/backend-session.js:6` | Complete coverage of all Core quality and route errors is not established. |
+| FE-006 | PARTIAL | `frontend/src/product.js:44` | Custom creator Blob ownership failure and active-media lifetime are not independently covered. |
+| FE-007 | PARTIAL | `frontend/src/reference-draft.js:15` | Reload recovery verified. Browser quota exhaustion was not directly injected. |
+| FE-008 | VERIFIED | `frontend/src/product.js:86` | Test transport uses authored local fixtures. |
+| FE-009 | OPEN | `frontend/src/contracts.js:30` | Stable Agent A Core report publishing and frontend EvaluationReport display remain incomplete. Evaluator migration is excluded from this assignment. |
+| FE-010 | OPEN | `frontend/src/contracts.js:103` | Rendered production timelines bind the registered video hash. Full evaluator subject/plan/fingerprint contract remains open. Evaluator migration remains an owner dependency. |
 | FE-011 | VERIFIED | `frontend/src/contracts.js:97` | Canonical Backend graph integration awaits Agent A W6. |
-| FE-012 | OPEN | `frontend/src/contracts.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-012 | PARTIAL | `frontend/src/editor-import.js:8` | Legacy trace-only file lookup has separate basename compatibility. |
 | FE-013 | VERIFIED | `frontend/src/contracts.js:13` | Legacy reports without explicit report IDs use candidate identity; revisions require new report IDs. |
 | FE-014 | PARTIAL | `frontend/src/editor-state.js:21` | PARTIAL: complete stale-mask source-hash/coverage checks and A-owned Backend schema mirror remain outstanding. |
 | FE-015 | PARTIAL | `frontend/src/editor-state.js:21` | PARTIAL: frontend validation and conformance fixtures published; Backend mirror is Agent A-owned and not yet consumed. |
 | FE-016 | VERIFIED | `frontend/src/editor-state.js:21` | Frontend boundary verified; Backend mirror/integration and native compositor remain separate requirements. No full G7 readiness claim. |
-| FE-017 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-017 | PARTIAL | `frontend/src/editor-state.js:57` | An explicit held interval has not been exhaustively verified under every trim gesture. |
 | FE-018 | VERIFIED | `frontend/src/editor-state.js:21` | Frontend boundary verified; Backend mirror/integration and native compositor remain separate requirements. No full G7 readiness claim. |
-| FE-019 | OPEN | `frontend/src/editor-state.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-020 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-021 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-022 | OPEN | `frontend/src/editor-import.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-019 | PARTIAL | `frontend/src/backend-session.js:103` | Server version restore works through the saved pointer. Undo history across reload is not reconstructed. |
+| FE-020 | VERIFIED | `frontend/src/editor-import.js:9` | Legacy-only fallback is labeled. |
+| FE-021 | PARTIAL | `frontend/src/editor-import.js:5` | Full crosswalk for all production fields and exact dissolve parity are not certified. |
+| FE-022 | BLOCKED | `frontend/src/editor-import.js:34` | Positive gain remains blocked by the published Python editor schema and needs a shared gain contract before parity can be claimed. |
 | FE-023 | PARTIAL | `rendering/editor_adapter.py:16` | Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance. |
 | FE-024 | VERIFIED | `frontend/src/editor-scene.js:101` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
-| FE-025 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-025 | OPEN | `frontend/src/editor-scene.js:100` | Manual semantic preview still allocates buffers per layer. Throughput and limits remain unverified. |
 | FE-026 | VERIFIED | `frontend/src/editor-scene.js:17` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
-| FE-027 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-028 | OPEN | `frontend/src/editor-scene.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-027 | PARTIAL | `frontend/src/editor-state.js:4` | Native export rejects declared frozen padding. Exhaustive rational-rate parity remains open. |
+| FE-028 | PARTIAL | `frontend/src/editor-scene.js:51` | A browser decode/autoplay rejection was not independently injected. |
 | FE-029 | PARTIAL | `rendering/editor_adapter.py:16` | Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance. |
 | FE-030 | VERIFIED | `frontend/src/editor-scene.js:83` | Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008. |
-| FE-031 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-031 | VERIFIED | `frontend/src/backend-session.js:109` | Conflict test uses an explicit contract mock. Actual version save and reload use Backend. |
 | FE-032 | VERIFIED | `frontend/src/editor.js:18` | Frontend boundary verified; Backend mirror/integration and native compositor remain separate requirements. No full G7 readiness claim. |
-| FE-033 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-034 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-035 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-036 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-037 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-038 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-033 | BLOCKED | `frontend/src/editor.js:90` | Agent A job API currently admits generate, ingest, decompose and export. No typed scoped semantic repair job is exposed. |
+| FE-034 | VERIFIED | `frontend/src/editor-state.js:41` | Applies to linked original audio and attached masks. |
+| FE-035 | VERIFIED | `frontend/src/editor-state.js:34` | Existing manually authored independent audio remains independent. |
+| FE-036 | OPEN | `frontend/src/editor.js:193` | Manual mask validation rejects mismatched sources. Upload and registration are still separate, so rollback of a rejected NPY remains open. |
+| FE-037 | PARTIAL | `frontend/src/editor.js:225` | Native server semantic versions are unavailable. |
+| FE-038 | PARTIAL | `frontend/src/editor.js:216` | Concurrent browser mutation fixture and server semantic editing remain unverified. |
 | FE-039 | PARTIAL | `frontend/src/editor-scene.js:63` | Concurrent media seek/audio synchronization still needs review; canonical Backend graph mapping awaits W6. |
-| FE-040 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-041 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-040 | VERIFIED | `frontend/src/pointer-gesture.js:2` | Cancellation dispatch is deterministic. Real drag and trim run in Edge. |
+| FE-041 | VERIFIED | `frontend/src/editor.js:26` | Legacy and connected editor commits share the validator. |
 | FE-042 | PARTIAL | `rendering/editor_adapter.py:16` | Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance. |
-| FE-043 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
-| FE-044 | OPEN | `frontend/src/editor.js` (line unverified) | Current source anchor and applicability require verification |
+| FE-043 | PARTIAL | `frontend/src/editor.js:274` | Public native export and terminal cancellation still depend on integrated registration and verification. |
+| FE-044 | PARTIAL | `frontend/src/editor.js:291` | Normal frames checked. A null encoder return was not directly injected. |
 | FE-045 | VERIFIED | `frontend/scripts/editor_server.py:20` | Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs. |
-| FE-046 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-046 | VERIFIED | `frontend/src/product.js:94` | The fixture advertises only configured capabilities. |
 | FE-047 | VERIFIED | `frontend/scripts/editor_server.py:58` | Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs. |
 | FE-048 | VERIFIED | `frontend/scripts/editor_server.py:66` | Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs. |
 | FE-049 | VERIFIED | `frontend/scripts/editor_server.py:94` | Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs. |
 | FE-050 | PARTIAL | `frontend/scripts/editor_server.py:134` | Actual model confidence evidence and standard Backend production browser workflow remain incomplete. |
-| FE-051 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
-| FE-052 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
-| FE-053 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
-| FE-054 | OPEN | `frontend/scripts/editor_server.py` (line unverified) | Current source anchor and applicability require verification |
+| FE-051 | OPEN | `frontend/scripts/editor_server.py:167` | Existing conformance fixtures expose remaining Backend/client schema differences. Agent A owns the Python Backend validator. |
+| FE-052 | VERIFIED | `frontend/scripts/legacy_exports.py:78` | An interrupted render requires a new export. |
+| FE-053 | VERIFIED | `frontend/scripts/legacy_exports.py:41` | Old unindexed render directories are preserved. |
+| FE-054 | VERIFIED | `frontend/scripts/legacy_exports.py:98` | The legacy frame route separately caps each encoded PNG at 16 MiB. |
 | FE-055 | PARTIAL | `rendering/editor_adapter.py:16` | Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance. |
 | FE-056 | PARTIAL | `rendering/editor_adapter.py:16` | Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance. |
 | FE-057 | VERIFIED | `frontend/scripts/editor_server.py:229` | Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs. |
@@ -737,15 +752,15 @@ Current source: `creative/route_selection.py:86`. Implementation commit: `1dd888
 - Actual result: Combined 207 passed, 0 failed/skipped/deselected in 105.37s; final qualification metadata/scalar guard: 28 passed, 78 deselected in 34.72s.
 - Remaining: No real action/identity qualifications or account-specific upper price records supplied. A1 lacks per-asset analyzer request topology/maxima; complete evaluation exposure remains unknown and paid production blocks before spending. No live readiness claimed.
 
-### CR-031 — LIMITATION
+### CR-031 — BLOCKED
 
-Current source: `creative/experiments/run_flower_pilot.py:111`. Implementation commit: `79bbcc8b18f4bca2b8af6be2c26584325e31584a`.
-- Reproduction: CR-005 reproduced before the fix: preparation wrote reference URIs for creative/fixtures despite writing the bytes into a different requested directory.; Actual CLI dry-run wrote six enumerated requests, requiring shared keyframes before four matched motion requests.; Offline fake transport submitted six requests through one W1 Gateway and produced two actual 336-frame, 14-second, 640x360 local cuts. Shared anchor hashes were preserved.; Public OpenAPI schemas retrieved without authentication/inference; full-response hashes recorded in creative/fixtures/provider-schema-snapshot.json.
+Current source: `creative/route_selection.py:13`. Implementation commit: `79bbcc8b18f4bca2b8af6be2c26584325e31584a`.
+- Reproduction: CR-005 reproduced before the fix: preparation wrote reference URIs for creative/fixtures despite writing the bytes into a different requested directory.; Actual CLI dry-run wrote six enumerated requests, requiring shared keyframes before four matched motion requests.; Offline fake transport submitted six requests through one W1 Gateway and produced two actual 336-frame, 14-second, 640x360 local cuts. Shared anchor hashes were preserved.; Public OpenAPI schemas retrieved without authentication/inference; full-response hashes recorded in creative/fixtures/provider-schema-snapshot.json.; Verified FLUX edit upper bound and priced evaluator topology are absent. Live admission remains blocked. Dry run and real local fake-transport rendering completed.
 - Root cause: Experiment was a specification without an executable control-flow runner; reference paths assumed one machine layout; API support/pricing evidence was insufficiently bound to actual inputs.
 - Implementation: Executable dry-run/offline-only runner consumes the existing production executor, Core configuration/gateway/deadline/journal and renderer. Explicit path bases and source hashes. Paid generation arguments validated against recorded public schemas; unknown paid routes refused. Stale H3 cost removed.
 - Regression: `tests/test_creative_pilot.py`, `tests/test_creative_production.py`
-- Actual result: 251 production/planning/I-O/pilot/rendering and W1/W2 integration tests passed in 54.53s; pilot-specific 12 passed in 23.21s.
-- Remaining: No live mode, paid inference or external transfer. Actual identity/action capability, account-specific price bounds and priced evaluation subrequest graph remain unverified. Maximum total cost is unknown; authorization is $0.
+- Actual result: Checkpoint inspection confirmed the cited behavior or missing dependency. Original acceptance criterion has no passing regression in this checkpoint.
+- Remaining: Verified FLUX edit upper bound and priced evaluator topology are absent. Live admission remains blocked. Dry run and real local fake-transport rendering completed.
 
 ### REN-NEW-001 — VERIFIED
 
@@ -897,6 +912,106 @@ Current source: `backend/client.js:50`. Implementation commit: `1149cd480e2ea744
 - Actual result: 33 Node client/editor contract/state tests passed; 9 are client tests.
 - Remaining: Caller/UI must retain jobId and cursor to resume. This package does not provide durable server sessions or W6 production streaming.
 
+### BE-042 — VERIFIED
+
+Current source: `backend/client.js:44`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Node suite 78 passed, including the local Backend protocol test.
+- Root cause: Retrying createCreator makes new project and random idempotency key.
+- Implementation: Stable operation identity and acknowledged cursors survive client reconstruction. Lost project responses reconcile before retry. Job requests reuse their idempotency key.
+- Regression: `backend/tests/client.test.mjs`
+- Actual result: Combined Node suite 78 passed, including the local Backend protocol test.
+- Remaining: Ambiguous individual uploads stop for reconciliation.
+
+### BE-043 — PARTIAL
+
+Current source: `backend/client.js:60`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Root cause: Preview entire video in browser memory.
+- Implementation: Scoped asset URLs and same-origin Range streaming replace full preview Blob downloads.
+- Regression: `backend/tests/client.test.mjs`, `frontend/tests/browser/backend.spec.js`
+- Actual result: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Remaining: Actual Range bytes and local playback verified. Large-preview browser memory was not measured.
+
+### FE-001 — VERIFIED
+
+Current source: `frontend/src/product.js:94`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Edge suite 15 passed at the Studio source checkpoint.
+- Root cause: creator defaults null; no automatic BackendClient binding.
+- Implementation: Normal entry checks Backend health and connects the same-origin creator.
+- Regression: `frontend/tests/browser/backend.spec.js`
+- Actual result: Combined Edge suite 15 passed at the Studio source checkpoint.
+- Remaining: Local fixture exercises the real Backend lifecycle.
+
+### FE-002 — PARTIAL
+
+Current source: `frontend/src/backend-session.js:53`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Edge suite 15 passed at the Studio source checkpoint. Combined Node suite 78 passed, including the local Backend protocol test.
+- Root cause: Without timeline opens only flattened video.
+- Implementation: Import the compiled timeline and registered assets, retaining measurable tracks and exact source references.
+- Regression: `frontend/tests/browser/backend.spec.js`, `frontend/tests/backend-session.test.mjs`
+- Actual result: Combined Edge suite 15 passed at the Studio source checkpoint. Combined Node suite 78 passed, including the local Backend protocol test.
+- Remaining: Server semantic layers still need a registered source-bound package.
+
+### FE-003 — PARTIAL
+
+Current source: `frontend/src/backend-session.js:29`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Root cause: No final Core acceptance check.
+- Implementation: Show accepted, rejected, unknown and degraded states separately from execution completion.
+- Regression: `frontend/tests/backend-session.test.mjs`, `frontend/tests/browser/backend.spec.js`
+- Actual result: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Remaining: Rejected diagnostics tested as data. A rejected real Core run was not rendered in the browser fixture.
+
+### FE-004 — PARTIAL
+
+Current source: `frontend/src/product.js:31`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Node suite 78 passed, including the local Backend protocol test.
+- Root cause: No AbortController or cancel UI.
+- Implementation: Expose cancellation and carry the AbortSignal through the client.
+- Regression: `backend/tests/client.test.mjs`
+- Actual result: Combined Node suite 78 passed, including the local Backend protocol test.
+- Remaining: Client distinguishes request acknowledgement from terminal state. Automatic terminal confirmation remains open.
+
+### FE-005 — PARTIAL
+
+Current source: `frontend/src/backend-session.js:6`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Root cause: Generic error hides actual blocker.
+- Implementation: Map known codes to safe messages and append only validated opaque identifiers.
+- Regression: `frontend/tests/backend-session.test.mjs`, `frontend/tests/browser/product.spec.js`
+- Actual result: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Remaining: Complete coverage of all Core quality and route errors is not established.
+
+### FE-006 — PARTIAL
+
+Current source: `frontend/src/product.js:44`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Edge suite 15 passed at the Studio source checkpoint.
+- Root cause: dispose not guaranteed if editor open fails.
+- Implementation: Release creator-owned resources in finally. Connected streams use scoped URLs.
+- Regression: `frontend/tests/browser/backend.spec.js`
+- Actual result: Combined Edge suite 15 passed at the Studio source checkpoint.
+- Remaining: Custom creator Blob ownership failure and active-media lifetime are not independently covered.
+
+### FE-007 — PARTIAL
+
+Current source: `frontend/src/reference-draft.js:15`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Edge suite 15 passed at the Studio source checkpoint.
+- Root cause: Draft loses attachments; storage failures ignored.
+- Implementation: Persist real attachment Files with IndexedDB and surface persistence failure.
+- Regression: `frontend/tests/browser/backend.spec.js`
+- Actual result: Combined Edge suite 15 passed at the Studio source checkpoint.
+- Remaining: Reload recovery verified. Browser quota exhaustion was not directly injected.
+
+### FE-008 — VERIFIED
+
+Current source: `frontend/src/product.js:86`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Root cause: Per-file size/extension only.
+- Implementation: Reject aggregate limits before admission and the request transport.
+- Regression: `backend/tests/client.test.mjs`, `frontend/tests/browser/backend.spec.js`
+- Actual result: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Remaining: Test transport uses authored local fixtures.
+
 ### FE-011 — VERIFIED
 
 Current source: `frontend/src/contracts.js:97`. Implementation commit: `f60a0e726c991cfed1cc9be60dee5e855d8555b0`.
@@ -906,6 +1021,16 @@ Current source: `frontend/src/contracts.js:97`. Implementation commit: `f60a0e72
 - Regression: `frontend/tests/contracts.test.mjs`
 - Actual result: Merged W1 checkpoint bbfb5d2: 102 Python planning/production tests and 26 Node client/editor tests passed. Frontend f60a0e7: all 10 existing browser tests passed.
 - Remaining: Canonical Backend graph integration awaits Agent A W6.
+
+### FE-012 — PARTIAL
+
+Current source: `frontend/src/editor-import.js:8`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Node suite 78 passed, including the local Backend protocol test.
+- Root cause: Basename fallback not content identity.
+- Implementation: Bind production timeline assets by exact ID and hash. Label legacy unique-hash fallback.
+- Regression: `frontend/tests/backend-session.test.mjs`
+- Actual result: Combined Node suite 78 passed, including the local Backend protocol test.
+- Remaining: Legacy trace-only file lookup has separate basename compatibility.
 
 ### FE-013 — VERIFIED
 
@@ -947,6 +1072,16 @@ Current source: `frontend/src/editor-state.js:21`. Implementation commit: `44256
 - Actual result: 55 frontend/client Node tests passed, 0 failed/skipped. Exact 44256b0: 13 actual Edge browser tests passed in 1.0m, 0 failed/skipped. Earlier exact b8f6294 browser run: 13 passed in 45.9s.
 - Remaining: Frontend boundary verified; Backend mirror/integration and native compositor remain separate requirements. No full G7 readiness claim.
 
+### FE-017 — PARTIAL
+
+Current source: `frontend/src/editor-state.js:57`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Node suite 78 passed, including the local Backend protocol test.
+- Root cause: Trim ignores allowed loop/hold semantics.
+- Implementation: Use explicit source and timeline ceilings for stills, loops and declared holds.
+- Regression: `frontend/tests/editor-state.test.mjs`
+- Actual result: Combined Node suite 78 passed, including the local Backend protocol test.
+- Remaining: An explicit held interval has not been exhaustively verified under every trim gesture.
+
 ### FE-018 — VERIFIED
 
 Current source: `frontend/src/editor-state.js:21`. Implementation commit: `44256b0dc87343de7e760ce20c7e0c92462cd28e`.
@@ -956,6 +1091,46 @@ Current source: `frontend/src/editor-state.js:21`. Implementation commit: `44256
 - Regression: `frontend/tests/editor-state.test.mjs`, `frontend/tests/browser/editor.spec.js`, `frontend/tests/fixtures/editor-validation-cases.json`
 - Actual result: 55 frontend/client Node tests passed, 0 failed/skipped. Exact 44256b0: 13 actual Edge browser tests passed in 1.0m, 0 failed/skipped. Earlier exact b8f6294 browser run: 13 passed in 45.9s.
 - Remaining: Frontend boundary verified; Backend mirror/integration and native compositor remain separate requirements. No full G7 readiness claim.
+
+### FE-019 — PARTIAL
+
+Current source: `frontend/src/backend-session.js:103`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Root cause: Undo/redo memory-only full snapshots.
+- Implementation: Persist immutable versions once a validated edit commits.
+- Regression: `frontend/tests/browser/backend.spec.js`, `frontend/tests/backend-session.test.mjs`
+- Actual result: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Remaining: Server version restore works through the saved pointer. Undo history across reload is not reconstructed.
+
+### FE-020 — VERIFIED
+
+Current source: `frontend/src/editor-import.js:9`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Node suite 78 passed, including the local Backend protocol test.
+- Root cause: Two assets same hash cause ambiguous match.
+- Implementation: Resolve exact registered identities even when bytes are equal. Reject conflicting hashes.
+- Regression: `frontend/tests/backend-session.test.mjs`
+- Actual result: Combined Node suite 78 passed, including the local Backend protocol test.
+- Remaining: Legacy-only fallback is labeled.
+
+### FE-021 — PARTIAL
+
+Current source: `frontend/src/editor-import.js:5`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Root cause: Incomplete timeline projection.
+- Implementation: Import actual trims, fit, backgrounds, opacity fades, measured type layout and authored graphics.
+- Regression: `frontend/tests/editor-state.test.mjs`, `frontend/tests/backend-session.test.mjs`, `frontend/tests/browser/backend.spec.js`
+- Actual result: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Remaining: Full crosswalk for all production fields and exact dissolve parity are not certified.
+
+### FE-022 — BLOCKED
+
+Current source: `frontend/src/editor-import.js:34`. Implementation commit: `not implemented`.
+- Reproduction: Positive gain remains blocked by the published Python editor schema and needs a shared gain contract before parity can be claimed.
+- Root cause: Audit hypothesis; not yet independently verified at W0
+- Implementation: none
+- Regression: No current regression.
+- Actual result: Checkpoint inspection confirmed the cited behavior or missing dependency. Original acceptance criterion has no passing regression in this checkpoint.
+- Remaining: Positive gain remains blocked by the published Python editor schema and needs a shared gain contract before parity can be claimed.
 
 ### FE-023 — PARTIAL
 
@@ -987,6 +1162,26 @@ Current source: `frontend/src/editor-scene.js:17`. Implementation commit: `adac9
 - Actual result: 40 Node client/editor tests passed; exact adac972 browser suite 10 passed in 34.7s.
 - Remaining: Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008.
 
+### FE-027 — PARTIAL
+
+Current source: `frontend/src/editor-state.js:4`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint. Combined Python suite 216 passed, including real native rendering and legacy lifecycle regressions.
+- Root cause: Preview honors loop but exact export time mapping differs.
+- Implementation: Use one frame mapper for browser preview and manual export. Native renderer independently verifies real loop frames.
+- Regression: `frontend/tests/backend-session.test.mjs`, `frontend/tests/browser/editor.spec.js`, `rendering/tests/test_editor_adapter.py`
+- Actual result: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint. Combined Python suite 216 passed, including real native rendering and legacy lifecycle regressions.
+- Remaining: Native export rejects declared frozen padding. Exhaustive rational-rate parity remains open.
+
+### FE-028 — PARTIAL
+
+Current source: `frontend/src/editor-scene.js:51`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Edge suite 15 passed at the Studio source checkpoint.
+- Root cause: play().catch swallows failures.
+- Implementation: Report playback errors and prevent obsolete async playback from starting after pause.
+- Regression: `frontend/tests/browser/editor.spec.js`
+- Actual result: Combined Edge suite 15 passed at the Studio source checkpoint.
+- Remaining: A browser decode/autoplay rejection was not independently injected.
+
 ### FE-029 — PARTIAL
 
 Current source: `rendering/editor_adapter.py:16`. Implementation commit: `9b1e76c9fdd54e752acebcdaa4610d9d692fcc35`.
@@ -1007,6 +1202,16 @@ Current source: `frontend/src/editor-scene.js:83`. Implementation commit: `adac9
 - Actual result: 40 Node client/editor tests passed; exact adac972 browser suite 10 passed in 34.7s.
 - Remaining: Cache byte accounting estimates RGBA payload and excludes browser decoder overhead; per-source admission limits remain FE-008.
 
+### FE-031 — VERIFIED
+
+Current source: `frontend/src/backend-session.js:109`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Root cause: localStorage only, no server versions.
+- Implementation: Serialize canonical graph saves against immutable base versions and retain edits on conflicts.
+- Regression: `frontend/tests/backend-session.test.mjs`, `frontend/tests/browser/backend.spec.js`
+- Actual result: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Remaining: Conflict test uses an explicit contract mock. Actual version save and reload use Backend.
+
 ### FE-032 — VERIFIED
 
 Current source: `frontend/src/editor.js:18`. Implementation commit: `44256b0dc87343de7e760ce20c7e0c92462cd28e`.
@@ -1016,6 +1221,56 @@ Current source: `frontend/src/editor.js:18`. Implementation commit: `44256b0dc87
 - Regression: `frontend/tests/editor-state.test.mjs`, `frontend/tests/browser/editor.spec.js`, `frontend/tests/fixtures/editor-validation-cases.json`
 - Actual result: 55 frontend/client Node tests passed, 0 failed/skipped. Exact 44256b0: 13 actual Edge browser tests passed in 1.0m, 0 failed/skipped. Earlier exact b8f6294 browser run: 13 passed in 45.9s.
 - Remaining: Frontend boundary verified; Backend mirror/integration and native compositor remain separate requirements. No full G7 readiness claim.
+
+### FE-033 — BLOCKED
+
+Current source: `frontend/src/editor.js:90`. Implementation commit: `not implemented`.
+- Reproduction: Agent A job API currently admits generate, ingest, decompose and export. No typed scoped semantic repair job is exposed.
+- Root cause: Audit hypothesis; not yet independently verified at W0
+- Implementation: none
+- Regression: No current regression.
+- Actual result: Checkpoint inspection confirmed the cited behavior or missing dependency. Original acceptance criterion has no passing regression in this checkpoint.
+- Remaining: Agent A job API currently admits generate, ingest, decompose and export. No typed scoped semantic repair job is exposed.
+
+### FE-034 — VERIFIED
+
+Current source: `frontend/src/editor-state.js:41`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Node suite 78 passed, including the local Backend protocol test.
+- Root cause: Parent deletion may delete locked child masks.
+- Implementation: Reject deleting a group when any affected layer is locked.
+- Regression: `frontend/tests/editor-state.test.mjs`
+- Actual result: Combined Node suite 78 passed, including the local Backend protocol test.
+- Remaining: Applies to linked original audio and attached masks.
+
+### FE-035 — VERIFIED
+
+Current source: `frontend/src/editor-state.js:34`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Root cause: Original audio not linked to video.
+- Implementation: Link exact source and timing pairs. Synchronize moves, trims and deletion with explicit unlink.
+- Regression: `frontend/tests/editor-state.test.mjs`, `frontend/tests/browser/editor.spec.js`
+- Actual result: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Remaining: Existing manually authored independent audio remains independent.
+
+### FE-037 — PARTIAL
+
+Current source: `frontend/src/editor.js:225`. Implementation commit: `13d391ad5ffdcbcc163d77a8bbfdea4639e097c1`.
+- Reproduction: Targeted real mask/compose workflow passed before adding the direct proof assertion.
+- Root cause: Preservation proof discarded after separation.
+- Implementation: Save preservation data with the manual edit graph and source hashes.
+- Regression: `frontend/tests/browser/editor.spec.js`
+- Actual result: Two targeted Edge tests passed in 9.8 s, including direct source/background SHA and protected-layer assertions plus real decoded local export.
+- Remaining: Native server semantic versions are unavailable.
+
+### FE-038 — PARTIAL
+
+Current source: `frontend/src/editor.js:216`. Implementation commit: `13d391ad5ffdcbcc163d77a8bbfdea4639e097c1`.
+- Reproduction: Actual local mask separation workflow passed.
+- Root cause: Project can change while async separation runs.
+- Implementation: Require the same immutable graph after async validation and before commit.
+- Regression: `frontend/tests/browser/editor.spec.js`
+- Actual result: Two targeted Edge tests passed in 9.8 s. The real local separation and export branch passed.
+- Remaining: Concurrent browser mutation fixture and server semantic editing remain unverified.
 
 ### FE-039 — PARTIAL
 
@@ -1027,6 +1282,26 @@ Current source: `frontend/src/editor-scene.js:63`. Implementation commit: `adac9
 - Actual result: 40 Node client/editor tests passed; exact adac972 browser suite 10 passed in 34.7s.
 - Remaining: Concurrent media seek/audio synchronization still needs review; canonical Backend graph mapping awaits W6.
 
+### FE-040 — VERIFIED
+
+Current source: `frontend/src/pointer-gesture.js:2`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Root cause: Drag lacks pointercancel handling.
+- Implementation: Capture the pointer, roll back cancellation and release listeners on completion, cancellation or lost capture.
+- Regression: `frontend/tests/browser/editor.spec.js`, `frontend/tests/pointer-gesture.test.mjs`
+- Actual result: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Remaining: Cancellation dispatch is deterministic. Real drag and trim run in Edge.
+
+### FE-041 — VERIFIED
+
+Current source: `frontend/src/editor.js:26`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Root cause: Canvas transform committed without validation.
+- Implementation: Validate before every committed transform and discard invalid geometry.
+- Regression: `frontend/tests/editor-state.test.mjs`, `frontend/tests/browser/editor.spec.js`
+- Actual result: Combined Node suite 78 passed, including the local Backend protocol test. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Remaining: Legacy and connected editor commits share the validator.
+
 ### FE-042 — PARTIAL
 
 Current source: `rendering/editor_adapter.py:16`. Implementation commit: `9b1e76c9fdd54e752acebcdaa4610d9d692fcc35`.
@@ -1037,6 +1312,26 @@ Current source: `rendering/editor_adapter.py:16`. Implementation commit: `9b1e76
 - Actual result: Native combined: 116 passed, 0 failed/skipped/deselected in 171.82s; actual Backend worker export and file-bound QC. Focused corrected 22 passed in 7.59s.
 - Remaining: Public native-export allowlist and approved font configuration are Agent A integration actions. Frontend wiring and semantic-mask/advanced typography parity remain incomplete; technical export remains pending Core acceptance.
 
+### FE-043 — PARTIAL
+
+Current source: `frontend/src/editor.js:274`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Node suite 78 passed, including the local Backend protocol test. Combined Python suite 216 passed, including real native rendering and legacy lifecycle regressions.
+- Root cause: Export cannot cancel or resume connection.
+- Implementation: Use Backend native jobs and persist job identity for reconnect. Verify artifact QC and reserve acceptance for Core.
+- Regression: `frontend/tests/backend-session.test.mjs`, `rendering/tests/test_editor_adapter.py`
+- Actual result: Combined Node suite 78 passed, including the local Backend protocol test. Combined Python suite 216 passed, including real native rendering and legacy lifecycle regressions.
+- Remaining: Public native export and terminal cancellation still depend on integrated registration and verification.
+
+### FE-044 — PARTIAL
+
+Current source: `frontend/src/editor.js:291`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Edge suite 15 passed at the Studio source checkpoint.
+- Root cause: canvas.toBlob may return null.
+- Implementation: Fail before uploading an empty encoded frame.
+- Regression: `frontend/tests/browser/editor.spec.js`
+- Actual result: Combined Edge suite 15 passed at the Studio source checkpoint.
+- Remaining: Normal frames checked. A null encoder return was not directly injected.
+
 ### FE-045 — VERIFIED
 
 Current source: `frontend/scripts/editor_server.py:20`. Implementation commit: `b05568c396c0b62d072bb0106bdb444dbc607192`.
@@ -1046,6 +1341,16 @@ Current source: `frontend/scripts/editor_server.py:20`. Implementation commit: `
 - Regression: `frontend/tests/test_editor_server.py`, `frontend/tests/browser/editor.spec.js`
 - Actual result: 7 adapter tests passed in 2.13s. Exact 53d99b1: 11 real Edge browser tests passed in 33.1s. W6 integration 9424683: 136 offline tests passed in 8.75s.
 - Remaining: Legacy editor is preserved, not the primary production API. VFR temporal mapping, native server export and full Backend/browser workflow remain tracked under their original IDs.
+
+### FE-046 — VERIFIED
+
+Current source: `frontend/src/product.js:94`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Edge suite 15 passed at the Studio source checkpoint. Combined Python suite 216 passed, including real native rendering and legacy lifecycle regressions.
+- Root cause: generation/regeneration explicitly False; second execution contour.
+- Implementation: Normal production page uses the same-origin Backend. Manual local editing remains an explicit separate compatibility path.
+- Regression: `frontend/tests/browser/backend.spec.js`, `frontend/tests/test_backend_proxy.py`
+- Actual result: Combined Edge suite 15 passed at the Studio source checkpoint. Combined Python suite 216 passed, including real native rendering and legacy lifecycle regressions.
+- Remaining: The fixture advertises only configured capabilities.
 
 ### FE-047 — VERIFIED
 
@@ -1086,6 +1391,36 @@ Current source: `frontend/scripts/editor_server.py:134`. Implementation commit: 
 - Regression: `frontend/tests/test_editor_server.py`, `frontend/tests/browser/editor.spec.js`
 - Actual result: 11 real local browser tests passed at 53d99b1; no live segmentation/provider quality result claimed.
 - Remaining: Actual model confidence evidence and standard Backend production browser workflow remain incomplete.
+
+### FE-052 — VERIFIED
+
+Current source: `frontend/scripts/legacy_exports.py:78`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Python suite 216 passed, including real native rendering and legacy lifecycle regressions. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Root cause: Frames can be overwritten during encoding.
+- Implementation: Seal all inputs before rendering, reject late writes and replay the completed result without rendering twice.
+- Regression: `frontend/tests/test_legacy_exports.py`, `frontend/tests/browser/editor.spec.js`
+- Actual result: Combined Python suite 216 passed, including real native rendering and legacy lifecycle regressions. Combined Edge suite 15 passed at the Studio source checkpoint.
+- Remaining: An interrupted render requires a new export.
+
+### FE-053 — VERIFIED
+
+Current source: `frontend/scripts/legacy_exports.py:41`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Python suite 216 passed, including real native rendering and legacy lifecycle regressions.
+- Root cause: Export sessions only RAM; temp files remain.
+- Implementation: Persist sessions and terminal results, cap active work and frame storage, and expire sessions without deleting registered media.
+- Regression: `frontend/tests/test_legacy_exports.py`
+- Actual result: Combined Python suite 216 passed, including real native rendering and legacy lifecycle regressions.
+- Remaining: Old unindexed render directories are preserved.
+
+### FE-054 — VERIFIED
+
+Current source: `frontend/scripts/legacy_exports.py:98`. Implementation commit: `06ca4f8c8ce82a963b91ad102d960db41d01ac57`.
+- Reproduction: Combined Python suite 216 passed, including real native rendering and legacy lifecycle regressions.
+- Root cause: Reads up to 256 MB in memory.
+- Implementation: Stream exact declared upload bytes in bounded chunks and remove truncated files. Cap active HTTP connections.
+- Regression: `frontend/tests/test_legacy_exports.py`, `frontend/tests/test_backend_proxy.py`
+- Actual result: Combined Python suite 216 passed, including real native rendering and legacy lifecycle regressions.
+- Remaining: The legacy frame route separately caps each encoded PNG at 16 MiB.
 
 ### FE-055 — PARTIAL
 
