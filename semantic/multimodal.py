@@ -222,10 +222,17 @@ def _detail_frames(path: Path, directory: Path, samples: list[dict[str, Any]]) -
 
 def analyze_video(*, candidate: Candidate, plan: Plan, brief: Brief, client: FalClient, samples: int = 6) -> tuple[dict[str, Any], ToolCall]:
     """Ask a VLM for JSON grounded in sampled frames; do not turn prose into a score locally."""
-    video = Path(candidate.asset_uri)
-    if not video.is_file():
+    from shutil import copyfile
+    from core.fileops import sha256_file
+    source = Path(candidate.asset_uri)
+    if not source.is_file():
         raise ValueError("multimodal evaluation requires a local candidate video")
+    original_hash = sha256_file(source)
     with tempfile.TemporaryDirectory(prefix="semantic-vlm-") as directory:
+        video = Path(directory) / ("source" + source.suffix)
+        copyfile(source, video)
+        if sha256_file(video) != original_hash:
+            raise ValueError("candidate source changed while preparing samples")
         sheet = Path(directory) / "frames.jpg"
         from core.rendered import rendered_spans
         sampled_frames = _shot_aware_contact_sheet(video, sheet, plan, rendered_spans(candidate)) if plan.shots else [
@@ -258,6 +265,13 @@ def analyze_video(*, candidate: Candidate, plan: Plan, brief: Brief, client: Fal
             "sampled_frames: " + json.dumps(sampled_frames) + ". Brief: " + brief.text + "; plan: " + plan.concept +
             "; must keep: " + json.dumps(plan.must_keep)
         )
+        from core.requirements import essential_visual_requirements
+        essentials = essential_visual_requirements(brief)
+        if essentials:
+            prompt += ("\nFor these explicit requirements, also return essential_visual_checks, an array of "
+                       "{id, holds: true|false|null, evidence: string, frame_indices: integer array}. "
+                       "Use only sampled frame indices. Use null if the samples are insufficient, including to "
+                       "establish an omission. Required visual evidence: " + json.dumps(essentials))
         started = time.perf_counter()
         args = vision_arguments(prompt=prompt, image_urls=["PENDING_UPLOAD"] * (1 + len(details)))
         require_transfer_preflight(getattr(client, "gw", None),
@@ -273,7 +287,9 @@ def analyze_video(*, candidate: Candidate, plan: Plan, brief: Brief, client: Fal
         analysis = json.loads(raw.removeprefix("```json").removesuffix("```").strip())
     else:
         raise ValueError("VLM response omitted JSON analysis")
-    analysis["source_sha256"] = __import__("hashlib").sha256(video.read_bytes()).hexdigest()
+    if not source.is_file() or sha256_file(source) != original_hash:
+        raise ValueError("candidate source changed during evaluation")
+    analysis["source_sha256"] = original_hash
     analysis["creative_sampled_frames"] = sampled_frames
     analysis["detail_frames"] = [d for d, _ in details]
     analysis["sampling_coverage"] = coverage            # SEM-017: what was NOT looked at is explicit

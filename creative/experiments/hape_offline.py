@@ -105,6 +105,11 @@ class FixtureEvaluator:
         if asset.stage != "motion":       # the real keyframe evaluator always asks these Vision questions
             families += [("composition:subject_visible@" + shot.shot_id, "composition"),
                          ("artifact:severe@" + shot.shot_id, "artifact")]
+        from core.requirements import keyframe_art_direction, subject_ending
+        if asset.stage == "motion" and subject_ending(shot):
+            families.append(("end_state:" + shot.shot_id, "action"))
+        if asset.stage != "motion" and keyframe_art_direction(plan, shot):
+            families.append(("composition:art_direction@" + shot.shot_id, "composition"))
         checks = []
         for cid, fam in families:
             state = overrides.get(cid, "PASS")
@@ -151,7 +156,8 @@ def cut_report(candidate, plan, *, states: dict, injected: str = ""):
     for need in inventory:
         if not any(a in scripted for a in need.split("|")):
             cid = need.split("|")[0]
-            fam = {"motion": "action"}.get(cid.split(":")[0].split("@")[0], cid.split(":")[0].split("@")[0])
+            prefix = cid.split(":")[0].split("@")[0]
+            fam = {"motion": "action", "delivered_end_state": "action"}.get(prefix, prefix)
             checks.append(CheckResult(check_id=cid, family=fam, mandatory=True,
                                       state="PASS", method="FIXTURE",
                                       evidence=["FIXTURE: scripted state, not a measurement"]))

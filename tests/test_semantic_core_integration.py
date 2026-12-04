@@ -48,6 +48,7 @@ def test_measure_uses_frame_bound_multimodal_evidence_and_real_mask_pixels(tmp_p
             "source_sha256": hashlib.sha256(Path(candidate.asset_uri).read_bytes()).hexdigest(),
             "coverage": 0.8,
             "evidence": "frame 0 and frame 8 identify a yellow product bottle",
+            "creative_sampled_frames": [{"frame_index": 0}, {"frame_index": 8}],
             "frame_observations": [{"frame_index": 0, "labels": ["yellow product bottle"]}, {"frame_index": 8, "labels": ["yellow product bottle"]}],
         },
     )
@@ -184,6 +185,7 @@ def test_evidence_based_report_is_compatible_with_core_acceptance_policy(tmp_pat
     plan = Plan(plan_id="p", brief_id="b", concept="product", format="film", duration_s=1, must_keep=[], shots=[])
     brief = Brief(brief_id="b", path="brief", title="brief", text="show product")
     analysis = {"source_sha256": hashlib.sha256(Path(candidate.asset_uri).read_bytes()).hexdigest(), "coverage": 0.9,
+                "creative_sampled_frames": [{"frame_index": 0}],
                 "engagement": 0.8, "evidence": "product visible", "frame_observations": [{"frame_index": 0, "labels": ["product"]}]}
     report = measure(candidate=candidate, plan=plan, brief=brief, workdir=tmp_path, multimodal_analysis=analysis)
     assert "creative_findings" not in (report.model_extra or {})
@@ -212,6 +214,7 @@ def test_measure_distinguishes_missing_mask_from_verified_loss(tmp_path: Path):
     brief = Brief(brief_id="b", path="brief", title="brief", text="product")
     report = measure(candidate=candidate, parent=parent, plan=plan, brief=brief, workdir=tmp_path, layers=[layer],
                      multimodal_analysis={"source_sha256": hashlib.sha256(changed.read_bytes()).hexdigest(), "coverage": 1,
+                                          "creative_sampled_frames": [{"frame_index": 0}],
                                           "evidence": "product seen", "frame_observations": [{"frame_index": 0, "labels": ["product"]}]})
 
     assert report.preservation[0].status in {"drifted", "lost"}

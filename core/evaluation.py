@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import math
+import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterable
@@ -326,9 +328,8 @@ def evaluate_keyframe(*, image_uri: str, shot: Shot, plan: Plan, workdir: str | 
                        "broken geometry", shot.shot_id)]
         # BUG-59: concrete, plan-derived art direction rides on the same image-inspection request. Only what the
         # approved plan states is asked; no universal aesthetic.
-        direction = [x for x in (f"overall style: {plan.style}" if (getattr(plan, "style", "") or "").strip() else "",
-                                 f"background/setting: {shot.background}" if (getattr(shot, "background", "") or "").strip() else "")
-                     if x]
+        from .requirements import keyframe_art_direction
+        direction = keyframe_art_direction(plan, shot)
         if direction:
             qs.append(Question(f"composition:art_direction@{shot.shot_id}", "composition",
                                "The frame clearly follows the approved art direction (" + "; ".join(direction) +
@@ -444,17 +445,17 @@ def evaluate_clip(*, video_uri: str, shot: Shot, plan: Plan, workdir: str | Path
                             usable_intervals=intervals, deadline_limited=limited)
 
 
-def advertisement_inventory(plan: Plan) -> list[str]:
+def advertisement_inventory(plan: Plan, brief=None) -> list[str]:
     """Every mandatory check id a complete-cut report must hold before it can PASS (CORE-030)."""
     from . import requirements
     intent = audio_intent(plan)
     return ["technical:decode", "delivery:aspect", "delivery:duration",
             *(check for shot in plan.shots for check in requirements.motion_inventory(shot)),
             *(["audio:present"] if intent == "required" else ["audio:silence"] if intent == "silence" else []),
-            *requirements.expected_inventory(plan)]                         # CORE-030: fact/overlay/identity/...
+              *requirements.expected_inventory(plan), *requirements.essential_visual_requirements(brief)]
 
 
-def validate_advertisement_report(rep: EvaluationReport, candidate, plan: Plan, *,
+def validate_advertisement_report(rep: EvaluationReport, candidate, plan: Plan, *, brief=None,
                                   evaluator_version: str = EVALUATOR_VERSION) -> str | None:
     """BUG-20: Core's own check that a report judges this candidate's exact bytes against this plan with the
     current evaluator and the complete mandatory inventory. Returns the reason it cannot be used, or None."""
@@ -471,13 +472,52 @@ def validate_advertisement_report(rep: EvaluationReport, candidate, plan: Plan, 
         return "evaluation is bound to another plan"
     if rep.evaluator_version != evaluator_version:
         return "evaluation is not from the evaluator configured for this run"
-    missing = [e for e in advertisement_inventory(plan) if e not in rep.expected_checks]
+    missing = [e for e in advertisement_inventory(plan, brief) if e not in rep.expected_checks]
     if missing:
         return "evaluation omits mandatory inventory: " + ", ".join(missing[:5])
     return None
 
 
 # ── complete advertisement ─────────────────────────────────────────────────────────────────────
+def delivered_end_states(*, candidate, plan, path, digest, analyzers, workdir, deadline):
+    """Inspect the last frame of each required shot in the actual, hash-bound delivered cut."""
+    from .clip_checks import sample_frames
+    from .rendered import rendered_spans
+    from .requirements import subject_ending
+
+    spans = rendered_spans(candidate) or []
+    hard_cuts = all(a["end_frame"] <= b["start_frame"] for a, b in zip(spans, spans[1:]))
+    checks = []
+    for shot in plan.shots:
+        if not subject_ending(shot):
+            continue
+        q = Question(f"delivered_end_state:{shot.shot_id}", "action",
+                     f"In this last delivered frame, the required end state is visible: {shot.end_state}", shot.shot_id)
+        span = next((row for row in spans if row["shot_id"] == shot.shot_id), None)
+        left = _time_left(deadline)
+        frames = []
+        if span and hard_cuts and analyzers.inspect_frames and (left is None or left >= MIN_ANALYZER_S):
+            index = span["end_frame"] - 1
+            time_s = math.floor(index / span["fps"] * 1000) / 1000
+            try:
+                frames = sample_frames(path, span["end_s"], Path(workdir or path.parent) / "delivered-endings", 0,
+                                       timeout_s=min(20.0, left) if left is not None else 20.0, times=[time_s])
+            except (ValueError, OSError, RuntimeError, subprocess.SubprocessError):
+                frames = []
+        if not frames:
+            checks.append(_from_judgement(q, None, missing_reason="last delivered frame could not be verified"))
+            continue
+        repair = CorrectionSuggestion(operation="regenerate_motion",
+                                      target=RepairTarget(shot_ids=[shot.shot_id], stage="motion"))
+        got, _ = _ask(analyzers.inspect_frames, frames, [q], deadline, suggestion_for=lambda _: repair,
+                      label="delivered end state")
+        checks.append(got[0].model_copy(update={"time_s": (time_s, time_s), "observed": {
+            **got[0].observed, "delivered_sha256": digest, "delivered_frame": index,
+            "delivered_span_frames": [span["start_frame"], span["end_frame"]],
+        }}))
+    return checks
+
+
 def evaluate_advertisement(*, candidate, plan: Plan, brief=None, workdir: str | Path | None = None,
                            visual=None, semantic=None, text_reads: Iterable[TextRead] | None = None,
                            text_error: str | None = None, deadline=None, analyzers: Analyzers | None = None,
@@ -505,7 +545,10 @@ def evaluate_advertisement(*, candidate, plan: Plan, brief=None, workdir: str | 
     checks += requirements.advertisement_checks(candidate=candidate, plan=plan, digest=digest, visual=visual, brief=brief,
                                                 semantic=semantic, text_reads=text_reads, text_error=text_error,
                                                 shot_reports=list(shot_reports))
-    expected = advertisement_inventory(plan)
+    checks += delivered_end_states(candidate=candidate, plan=plan, path=path, digest=digest, analyzers=analyzers,
+                                   workdir=workdir, deadline=deadline)
+    checks += requirements.essential_visual_checks(brief, candidate, digest, semantic)
+    expected = advertisement_inventory(plan, brief)
     return EvaluationReport(**base, subject_sha256=digest, plan_hash=plan_hash(plan), checks=checks,
                             expected_checks=expected)
 

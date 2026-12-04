@@ -282,11 +282,17 @@ def validate_report(raw,asset,shot,plan):
         required.append('identity@'+shot.shot_id)
     if asset.stage == 'motion' and shot.motion_requirement in {'subject','subject_and_camera'}:
         required.append('action:'+shot.shot_id)
+        from core.requirements import subject_ending
+        if subject_ending(shot):
+            required.append('end_state:'+shot.shot_id)
     if asset.stage == 'motion' and shot.motion_requirement in {'camera','subject_and_camera'}:
         required.append('camera:'+shot.shot_id)
     if asset.stage != 'motion':
         # BUG-18: mandatory visual coverage from the Vision family; an OCR read can never substitute for it.
         required += ['composition:subject_visible@'+shot.shot_id, 'artifact:severe@'+shot.shot_id]
+        from core.requirements import keyframe_art_direction
+        if keyframe_art_direction(plan,shot):
+            required.append('composition:art_direction@'+shot.shot_id)
     checks = {c.check_id:c for c in report.checks}
     ocr = lambda c: c.family == 'text' or str(c.method or '').lower().startswith(('ocr', 'textcheck'))
     missing = [rid for rid in required if rid not in checks or not checks[rid].mandatory

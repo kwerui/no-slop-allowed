@@ -589,6 +589,8 @@ class SemanticReport(Frozen):
     engagement: float | None = Field(default=None, ge=0, le=1)  # optional: would a viewer keep watching
     notes: str = ""
     local_edit_uri: str | None = None
+    essential_visual_sha256: str | None = None
+    essential_visual_evidence: dict[str, dict] = {}
     tool_calls: list[ToolCall] = []
     producer: str = "semantic"
     created_at: str = Field(default_factory=now_iso)

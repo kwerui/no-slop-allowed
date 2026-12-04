@@ -39,6 +39,12 @@ class FakeTransport:
 
 
 async def fake_evaluator(*, asset, shot, plan, **kw):
+    from core.requirements import keyframe_art_direction, subject_ending
+    extras = []
+    if asset.stage == 'motion' and subject_ending(shot):
+        extras.append(('end_state:'+shot.shot_id, 'action'))
+    if asset.stage != 'motion' and keyframe_art_direction(plan,shot):
+        extras.append(('composition:art_direction@'+shot.shot_id, 'composition'))
     checks=[CheckResult(check_id=cid,family=family,mandatory=True,state='PASS',shot_ids=[shot.shot_id],
         confidence=1,evidence=['mock:not-real-quality'],method='MOCK',
         time_s=(1,2) if family=='action' else None,
@@ -46,7 +52,7 @@ async def fake_evaluator(*, asset, shot, plan, **kw):
         for cid,family in [('technical:decode','technical'),('identity@'+shot.shot_id,'identity'),
                            ('action:'+shot.shot_id,'action'),('camera:'+shot.shot_id,'camera'),
                            # the real keyframe evaluator always asks these Vision questions (BUG-18)
-                           *([] if asset.stage=='motion' else [('composition:subject_visible@'+shot.shot_id,'composition'),
+                           *extras, *([] if asset.stage=='motion' else [('composition:subject_visible@'+shot.shot_id,'composition'),
                                                                ('artifact:severe@'+shot.shot_id,'artifact')])]]
     return EvaluationReport(kind='clip' if asset.stage=='motion' else 'keyframe',subject_uri=asset.uri,
         subject_sha256=asset.sha256,plan_id=plan.plan_id,shot_ids=[shot.shot_id],

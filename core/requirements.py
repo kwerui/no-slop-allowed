@@ -70,11 +70,47 @@ def expected_inventory(plan: Plan) -> list[str]:
     ids += [f"fact:coverage:{f.fact_id}" for f in _required_facts(plan)]
     ids += [f"preservation:{i}" for i in dict.fromkeys(plan.must_keep)]
     for s in plan.shots:
+        if subject_ending(s):
+            ids.append(f"delivered_end_state:{s.shot_id}")
         if s.identity_ids or s.reference_ids:
             ids.append(f"identity@{s.shot_id}")
         if s.modality in GENERATIVE:
             ids.append(f"text:unexpected@{s.shot_id}")
     return list(dict.fromkeys(ids))
+
+
+def subject_ending(shot) -> bool:
+    return shot.motion_requirement in {"subject", "subject_and_camera"} and bool((shot.end_state or "").strip())
+
+
+def keyframe_art_direction(plan, shot) -> list[str]:
+    direction = (("overall style", plan.style), ("background/setting", getattr(shot, "background", None)))
+    return [f"{label}: {value}" for label, value in direction if isinstance(value, str) and value.strip()]
+
+
+def essential_visual_requirements(brief) -> dict[str, str]:
+    """Only explicit visual directives are mandatory in the supervised pilot."""
+    values = re.findall(r"^\s*(?:Required visual\s*:\s*|The advertisement must communicate\s+)([^\n]+)",
+                        getattr(brief, "text", "") or "", re.I | re.M)
+    return {f"brief:visual:{i}": value.strip() for i, value in enumerate(dict.fromkeys(values), 1) if value.strip()}
+
+
+def essential_visual_checks(brief, candidate, digest, semantic) -> list[CheckResult]:
+    usable = (semantic is not None and semantic.candidate_id == candidate.candidate_id
+              and getattr(semantic, "essential_visual_sha256", None) == digest)
+    measured = getattr(semantic, "essential_visual_evidence", {}) if usable else {}
+    checks = []
+    for key, requirement in essential_visual_requirements(brief).items():
+        row = measured.get(key) or {}
+        holds, evidence = row.get("holds"), row.get("evidence", "")
+        verified = type(holds) is bool and isinstance(evidence, str) and bool(evidence.strip())
+        state = ("PASS" if holds else "FAIL") if verified else "NOT_VERIFIED"
+        checks.append(_c(key, "intent", state, expected={"requirement": requirement},
+                         observed={"frame_indices": row.get("frame_indices", [])},
+                         evidence=[evidence] if verified else [],
+                         defects=[evidence] if state == "FAIL" else [],
+                         reason="" if verified else "explicit brief requirement lacks frame-bound evidence"))
+    return checks
 
 
 def ocr_sample_plan(plan: Plan, max_frames: int) -> tuple[list[float], list[float]]:
@@ -339,7 +375,8 @@ def creative_finding_checks(semantic, plan: Plan) -> list[CheckResult]:
                       confidence=f.get("confidence"), method="vlm:creative_findings",
                       defects=[f.get("evidence", "")], evidence=[f.get("evidence", "")],
                       reason="model allegation of a factual/identity defect; needs corroborating evidence"
-                      if critical else "",
+                      if critical else ("manual craft review required; independent corroboration is unavailable"
+                                        if sev == "fail" else ""),
                       suggestion=CorrectionSuggestion(
                           operation="remeasure" if critical else "none",
                           instructions=f.get("suggested_correction", ""),

@@ -58,14 +58,21 @@ def _multimodal_evidence(candidate: Candidate, analysis: Any) -> tuple[float, st
     observations = analysis.get("frame_observations")
     evidence = analysis.get("evidence")
     coverage = analysis.get("coverage")
-    if (analysis.get("source_sha256") != hashlib.sha256(path.read_bytes()).hexdigest()
+    from core.fileops import sha256_file
+    if (analysis.get("source_sha256") != sha256_file(path)
             or not isinstance(observations, Sequence) or isinstance(observations, (str, bytes)) or not observations
             or not isinstance(evidence, str) or not evidence.strip()
-            or not isinstance(coverage, (int, float)) or not 0 <= coverage <= 1):
+            or type(coverage) not in (int, float) or not 0 <= coverage <= 1):
         raise MeasurementUnavailable("brief coverage unavailable: multimodal evidence is not frame-bound to this candidate")
-    cleaned = [dict(item) for item in observations if isinstance(item, Mapping) and isinstance(item.get("frame_index"), int)]
-    if not cleaned:
-        raise MeasurementUnavailable("brief coverage unavailable: multimodal analysis has no frame observations")
+    samples = analysis.get("creative_sampled_frames")
+    if not isinstance(samples, list):
+        raise MeasurementUnavailable("brief coverage unavailable: sampled frame manifest missing")
+    indexes = {item["frame_index"] for item in samples if isinstance(item, Mapping)
+               and type(item.get("frame_index")) is int and item["frame_index"] >= 0}
+    if any(not isinstance(item, Mapping) or type(item.get("frame_index")) is not int
+           or item["frame_index"] not in indexes for item in observations):
+        raise MeasurementUnavailable("brief coverage unavailable: observation does not identify a sampled frame")
+    cleaned = [dict(item) for item in observations]
     return float(coverage), evidence, cleaned
 
 
@@ -75,6 +82,30 @@ def _matching_layer(element: str, layers: Sequence[SemanticLayer]) -> SemanticLa
         if layer.locked and (layer.name.casefold().strip() == wanted or layer.tracking_id.casefold().strip() == wanted):
             return layer
     return None
+
+
+def _essential_visual_evidence(analysis, brief):
+    from core.requirements import essential_visual_requirements
+    rows = analysis.get("essential_visual_checks")
+    if not isinstance(rows, list):
+        return {}
+    known = essential_visual_requirements(brief)
+    samples = {row["frame_index"] for row in analysis["creative_sampled_frames"]
+               if isinstance(row, Mapping) and type(row.get("frame_index")) is int}
+    out, seen = {}, set()
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("id"), str) or row["id"] not in known:
+            continue
+        key = row["id"]
+        if key in seen:
+            out.pop(key, None)
+            continue
+        seen.add(key)
+        indices, evidence = row.get("frame_indices"), row.get("evidence")
+        if (type(row.get("holds")) is bool and isinstance(evidence, str) and evidence.strip()
+                and isinstance(indices, list) and indices and all(type(i) is int and i in samples for i in indices)):
+            out[key] = {"holds": row["holds"], "evidence": evidence, "frame_indices": indices}
+    return out
 
 
 # Same bound as semantic.apply's post-encode gate. Heuristic, not calibrated per codec/bitrate: a change within
@@ -242,6 +273,8 @@ def measure(
         tool_calls=[tool, *( [vlm_call] if vlm_call else [] ), ToolCall(tool="semantic.multimodal_analysis", arguments={"observed_frames": len(observations)},
                                    result={"brief_coverage": coverage, "evidence": coverage_evidence}), *creative_call, *preservation_calls],
         producer="semantic",
+        essential_visual_sha256=analysis["source_sha256"],
+        essential_visual_evidence=_essential_visual_evidence(analysis, brief),
     ).model_copy(update={"unavailable_preservation": unavailable})
     if "creative_findings" in analysis:
         report = report.model_copy(update={

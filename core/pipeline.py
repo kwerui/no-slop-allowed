@@ -87,6 +87,7 @@ class RunResult:
     state: str = "RUNNING"             # schemas.RunState
     success: bool = False              # True only for ACCEPTED
     degraded: list[str] = field(default_factory=list)
+    commercial_status: str = "not_assessed"
 
 
 @dataclass
@@ -752,7 +753,7 @@ async def _evaluate(modules: Modules, tracer: Tracer, entry: Entry, plan: Plan, 
             return None
         from .evaluation import EVALUATOR_VERSION, validate_advertisement_report
         # the configured evaluator's declared identity (the core evaluator unless it declares another)
-        unusable = validate_advertisement_report(rep, cand, plan,
+        unusable = validate_advertisement_report(rep, cand, plan, brief=brief,
                                                  evaluator_version=getattr(fn, "version", None) or EVALUATOR_VERSION)
         if unusable:
             s.fail("evaluation not accepted: " + unusable)
@@ -806,7 +807,8 @@ def _finish(brief: Brief, out_dir: Path, tracer: Tracer, lineage: list[Entry], f
     d = chosen.decision if chosen else None
     return RunResult(brief_id=brief.brief_id, final_video=dst, trace_path=trace_path, verdict=why,
                      score=d.score if d else None, rounds=len(lineage), state=state,
-                     success=tracer.doc["success"], degraded=list(tracer.doc["degraded"]))
+                     success=tracer.doc["success"], degraded=list(tracer.doc["degraded"]),
+                     commercial_status=d.commercial_status if d else "not_assessed")
 
 
 class PackageNotAdmitted(RuntimeError):
@@ -878,6 +880,7 @@ def _package(out_dir: Path, tracer: Tracer, lineage: list[Entry], final: Entry |
     tracer.doc["output_video"] = str(dst)
     tracer.note(final={"candidate_id": chosen.candidate.candidate_id, "why": why,
                        "verdict": chosen.decision.verdict if chosen.decision else None,
+                       "commercial_status": chosen.decision.commercial_status if chosen.decision else "not_assessed",
                        "score": chosen.decision.score if chosen.decision else None,
                        "rounds": len(lineage), "complete": step, "state": tracer.doc.get("state"),
                        "success": False, "degraded": list(tracer.doc["degraded"]),

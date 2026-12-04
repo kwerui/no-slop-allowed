@@ -36,19 +36,31 @@ def _parse(raw: str) -> dict[str, dict]:
         data = json.loads(m.group(0))
     except json.JSONDecodeError:
         return {}
-    out = {}
-    for a in data.get("answers", []) if isinstance(data, dict) else []:
-        if isinstance(a, dict) and "id" in a:
-            out[str(a["id"])] = a
+    answers = data.get("answers") if isinstance(data, dict) else None
+    if not isinstance(answers, list):
+        return {}
+    out, seen = {}, set()
+    for a in answers:
+        if isinstance(a, dict) and type(a.get("id")) in (int, str):
+            aid = str(a["id"])
+            if aid in seen:
+                out.pop(aid, None)
+            else:
+                out[aid] = a
+                seen.add(aid)
     return out
 
 
 def _judgement(a: dict | None, method: str, time_s=None) -> Judgement:
     if not a:
         return Judgement("NOT_VERIFIED", reason="model gave no answer", method=method)
-    holds, ev = a.get("holds"), str(a.get("evidence") or "").strip()
+    holds, ev = a.get("holds"), a.get("evidence")
     conf = a.get("confidence")
-    conf = float(conf) if isinstance(conf, (int, float)) and 0 <= conf <= 1 else None
+    if not isinstance(ev, str) or not ev.strip() or (conf is not None and
+            (type(conf) not in (int, float) or not 0 <= conf <= 1)):
+        return Judgement("NOT_VERIFIED", reason="malformed model evidence or confidence", method=method)
+    ev = ev.strip()
+    conf = float(conf) if conf is not None else None
     bbox = a.get("bbox") if isinstance(a.get("bbox"), list) and len(a["bbox"]) == 4 else None
     if holds is True and ev:
         return Judgement("PASS", conf, (ev,), method=method, time_s=time_s)

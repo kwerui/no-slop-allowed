@@ -86,6 +86,11 @@ def items(plan, candidate=None) -> list[dict]:
         out += [{"family": "textcheck", "kind": "evaluation", "route": OCR_ENDPOINT, "count": n},
                 {"family": "textcheck", "kind": "upload", "route": "upload", "count": n}]
     out += [{**it, "family": "eval"} for it in _clip_items(plan, candidate)]
+    from .requirements import subject_ending
+    endings = sum(subject_ending(shot) for shot in plan.shots)
+    if endings:
+        out += [{"family": "eval", "kind": "evaluation", "route": VLM_ENDPOINT, "count": endings},
+                {"family": "eval", "kind": "upload", "route": "upload", "count": endings}]
     if artistic_review_enabled():                    # advisory artistic VLM review of the cut (core.artistic)
         from .artistic import final_cut_review_items
         out += final_cut_review_items()

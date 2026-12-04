@@ -216,7 +216,8 @@ def main(argv=None) -> int:
         else:
             print(json.dumps({"brief": b, "video": str(res.final_video) if res.final_video else None,
                               "trace": str(res.trace_path), "state": res.state, "success": res.success,
-                              "certified": res.state == "ACCEPTED", "degraded": res.degraded,
+                              "certified": res.state == "ACCEPTED", "commercial_status": res.commercial_status,
+                              "degraded": res.degraded,
                               "result": res.verdict, "score": res.score, "rounds": res.rounds}))
     print(json.dumps({"exit_code": code, "meaning": {0: "all accepted", 2: "delivered, not all certified",
                                                      1: "failure"}[code]}))
