@@ -159,3 +159,19 @@ def test_q_can_pass_with_low_brief_coverage_and_craft_claim_stays_advisory():
                    suggested_correction="Restore the wide reveal.", must_remain_unchanged=["product identity"])
     item, = creative_finding_checks(SimpleNamespace(creative_findings=[finding]), p)
     assert not item.mandatory and item.suggestion.operation == "none"
+
+
+@pytest.mark.parametrize("modality,motion", [
+    ("title_card", "none"), ("source_photo", "none"), ("motion_graphic", "graphic"),
+])
+def test_intentional_still_or_graphic_has_bound_motion_exemption(modality, motion):
+    from core.requirements import motion_inventory, shot_evidence
+    from core.schemas import aggregate_state
+    from test_evaluation_contract import plan, shot
+    s = shot(modality=modality, motion_requirement=motion, action="")
+    checks = shot_evidence(plan(s), SimpleNamespace(assets=[]), [])
+    assert aggregate_state(checks, motion_inventory(s)) == "PASS"
+    assert aggregate_state([c for c in checks if c.family != "intent"], motion_inventory(s)) == "NOT_VERIFIED"
+    undeclared = s.model_copy(update={"modality": "unspecified"})
+    assert aggregate_state(shot_evidence(plan(undeclared), SimpleNamespace(assets=[]), []),
+                           motion_inventory(undeclared)) == "NOT_VERIFIED"

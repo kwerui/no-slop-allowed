@@ -622,8 +622,15 @@ def shot_evidence(plan: Plan, candidate, shot_reports: list[EvaluationReport]) -
     for s in plan.shots:
         mr = s.motion_requirement
         if mr in ("none", "graphic"):
+            cover = f"intent:declared@{s.shot_id}"
+            intentional = (mr == "none" and s.modality in ("generated_still", "source_photo", "title_card")
+                           or mr == "graphic" and s.modality == "motion_graphic")
+            if intentional:
+                out.append(_c(cover, "intent", "PASS", shot_ids=[s.shot_id], method="plan",
+                              observed={"modality": s.modality, "motion_requirement": mr}))
             out.append(_c(f"motion:{s.shot_id}", "action", "NOT_APPLICABLE", shot_ids=[s.shot_id],
-                          reason=f"declared {s.modality} / motion_requirement={mr}: stillness is intentional"))
+                          observed={"covered_by": [cover]},
+                          reason=f"{s.modality} / motion_requirement={mr} requires explicit non-video intent"))
             continue
         if mr == "unspecified":
             out.append(_c(f"motion:{s.shot_id}", "intent", "NOT_VERIFIED", shot_ids=[s.shot_id],
