@@ -105,6 +105,9 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
         from .color import conversion_filters
         color=(clip.get('asset') or {}).get('color_policy')
         chain += conversion_filters(color)
+        if (clip.get('asset') or {}).get('noncanonical_display_geometry'):
+            # BUG-32: fit the display geometry, not the stored pixels (non-square SAR would be stretched)
+            chain += ["scale='trunc(iw*sar/2)*2':ih", "setsar=1"]
         chain += (_fit_filters(clip["fit"], w, h, bg,color) if clip["kind"] != "card" else []) + [
             "format=yuv420p", "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709",
             "setsar=1","settb=AVTB"]
@@ -159,11 +162,12 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
             if tr["fade_out_ticks"]:
                 st = tr["duration_ticks"] - tr["fade_out_ticks"]
                 chain.append(f"afade=t=out:st={_sec(st, fps)}:d={_sec(tr['fade_out_ticks'], fps)}")
-            if tr["role"] == "music" and audio.get("ducking"):
-                chain.append(f"volume=volume='{_duck_expr(audio['ducking'], fps)}':eval=frame")
             if tr["timeline_in"]:
                 delay = ticks_to_samples(tr["timeline_in"], fps, sr)
                 chain.append(f"adelay=delays={delay}S:all=1")
+            if tr["role"] == "music" and audio.get("ducking"):
+                # BUG-33: ducking intervals are timeline ticks, so apply after placement on the timeline
+                chain.append(f"volume=volume='{_duck_expr(audio['ducking'], fps)}':eval=frame")
             chain.append(f"apad=whole_len={n_samples}")
             label = f"a{k}"
             graph.append(f"[{idx}:a:0]" + ",".join(chain) + f"[{label}]")

@@ -39,6 +39,9 @@ def validate_intent(value):
         raise ValueError('Required continuity needs an explicit visible expectation')
 
 
+BOUNDARY_BUDGET_S=20
+
+
 async def assess(*,plan,assets,shots,root,deadline,analyzers=None,gateway=None,paid_admission=None,delivery_fps=None):
     from rendering.tools import require_tool,media_arg
     from rendering.rational import frame_span,parse_fps,seconds_to_ticks,to_fraction
@@ -52,8 +55,9 @@ async def assess(*,plan,assets,shots,root,deadline,analyzers=None,gateway=None,p
         cursor+=to_fraction(shot['duration_s'])
         durations[shot['shot_id']]=frame_span(start,cursor,fps)
     indexed={a.asset_id:a for a in assets};checks=[]
-    stage=deadline.child(20,name='creative.continuity')
     for left,right in zip(shots,shots[1:]):
+        # NEW-08: each boundary gets its own bounded budget; one slow comparison cannot starve the others
+        stage=deadline.child(BOUNDARY_BUDGET_S,name='creative.continuity')
         intent=intent_by_id.get(right['shot_id']);validate_intent(intent)
         cid='continuity:'+left['shot_id']+':'+right['shot_id']
         mode=(intent or {}).get('mode')
@@ -125,7 +129,7 @@ async def assess(*,plan,assets,shots,root,deadline,analyzers=None,gateway=None,p
         except Exception as exc:
             from core.providers import redact
             checks.append(CheckResult(**common,state='NOT_VERIFIED',observed=observed,
-                reason=redact(str(exc),limit=250),method='boundary_comparison_unavailable'))
+                reason=redact(str(exc) or type(exc).__name__,limit=250),method='boundary_comparison_unavailable'))
     report=[c.model_dump(mode='json') for c in checks]
     await offload(write_json,deadline=deadline,operation='continuity.report',destination=Path(root)/'continuity.json',value=report)
     return report

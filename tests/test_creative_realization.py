@@ -195,3 +195,25 @@ def test_cr_023_actual_motion_boundary_detects_a_position_reset(tmp_path,boundar
         return good,bad
     good,bad=asyncio.run(execute())
     assert good[0]['state']=='PASS' and bad[0]['state']=='FAIL'
+
+
+def test_new08_slow_boundary_cannot_starve_the_next_one(tmp_path,monkeypatch):
+    import time
+    import creative.continuity as continuity
+    monkeypatch.setattr(continuity,'BOUNDARY_BUDGET_S',2)
+    red=tmp_path/'r.png';Image.new('RGB',(96,64),'red').save(red)
+    keep={'mode':'same_identity','expectation':'Same synthetic red subject'}
+    plan=Plan(brief_id='b',plan_id='p3',concept='c',format='fixture',duration_s=3,
+        shots=[Shot(shot_id=f's{i}',duration_s=1,description='fixture') for i in (1,2,3)],
+        creative_planning={'selected_concept':{'shots':[{'shot_id':'s1'},{'shot_id':'s2','continuity_from_previous':keep},
+            {'shot_id':'s3','continuity_from_previous':keep}]}},production_output={'fps':'4/1'})
+    assets=[MediaAsset(asset_id=f'a{i}',shot_id=f's{i}',stage='keyframe',uri=str(red),sha256=digest(red),
+        intended_media_type='image',actual_media_type='image') for i in (1,2,3)]
+    shots=[{'shot_id':f's{i}','asset_id':f'a{i}','duration_s':1} for i in (1,2,3)]
+    def inspector(path,questions,**kw):
+        if questions[0].question_id.endswith('s1:s2'):time.sleep(2.5)       # the first comparison is slow
+        return {questions[0].question_id:Judgement(state='PASS',evidence=('fixture',),method='fixture')}
+    result=asyncio.run(assess(plan=plan,assets=assets,shots=shots,root=tmp_path,deadline=Deadline.after(30),
+        analyzers=Analyzers(inspect_image=inspector)))
+    states={r['check_id']:r['state'] for r in result}
+    assert states['continuity:s2:s3']=='PASS', states

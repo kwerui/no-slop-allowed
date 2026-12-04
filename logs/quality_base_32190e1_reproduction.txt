@@ -1,0 +1,13 @@
+# baseline 32190e1 (clean worktree)
+>           raise RenderFailed("ffmpeg render failed", details=(res.stderr or "").splitlines()[-30:])
+E           rendering.errors.RenderFailed: ffmpeg render failed
+FAILED rendering/tests/test_display_geometry.py::DisplayGeometry::test_sar_2_source_is_not_squeezed
+FAILED rendering/tests/test_saved_timeline.py::SavedTimeline::test_edited_timeline_is_refused
+FAILED rendering/tests/test_saved_timeline.py::SavedTimeline::test_swapped_asset_bytes_are_refused
+FAILED rendering/tests/test_layer_alpha.py::LayerAlpha::test_converted_transparent_overlay_keeps_alpha
+4 failed, 2 passed in 16.40s
+tests/test_review_sampling.py: collection ERROR on baseline (review_times absent; baseline grid [2.5..27.5] s for 30 s, no hook/reveal)
+# NEW-08 baseline (21 s first comparison, real 20 s shared budget):
+E               pydantic_core._pydantic_core.ValidationError: 1 validation error for CheckResult
+E                 Value error, continuity:s1:s2: NOT_VERIFIED requires a reason [type=value_error, input_value={'check_id': 'continuity:...comparison_unavailable'}, input_type=dict]
+E                   For further information visit https://errors.pydantic.dev/2.14/v/value_error

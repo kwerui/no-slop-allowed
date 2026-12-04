@@ -80,10 +80,19 @@ def append_graph(timeline,args,graph,current,index,*,text_files=None):
                 args+=['-i',media_arg(layer['source']['path'])];source=f'[{index}:v:0]';index+=1
                 color=layer['source'].get('color_policy')
                 chain=([f"trim=start={_sec(layer['in'],fps)}"] if kind=='video' else [])+['setpts=PTS-STARTPTS',f"fps={timeline['fps']}",f'trim=end_frame={duration}']
-                chain+=conversion_filters(color)
                 opts='flags=lanczos:out_color_matrix=bt709:out_range=tv'
                 if color:opts+=f":in_color_matrix={color['input_matrix']}:in_range={color['input_range']}"
-                chain+=[f'scale={tw}:{th}:{opts}','format=rgba']
+                if conversion_filters(color):
+                    # NEW-09: the colour conversion outputs yuv420p, which has no alpha. Convert colour on one branch
+                    # and carry the alpha plane around it, so transparent overlay pixels stay transparent.
+                    graph.append(source+','.join(chain+['format=yuva444p',f'split[{label}c][{label}a]']))
+                    graph.append(f'[{label}a]alphaextract,scale={tw}:{th}:flags=lanczos[{label}al]')
+                    graph.append(f'[{label}c]format=yuv444p,'+','.join(conversion_filters(color))+
+                                 f',scale={tw}:{th}:{opts},format=rgb24[{label}cc]')
+                    graph.append(f'[{label}cc][{label}al]alphamerge,format=rgba[{label}m]')
+                    source,chain=f'[{label}m]',[]
+                else:
+                    chain+=[f'scale={tw}:{th}:{opts}','format=rgba']
             radians=tr['rotation']*math.pi/180
             if layer.get('opacityFadeIn'):chain.append(f"fade=t=in:d={_sec(layer['opacityFadeIn']-1,fps)}:alpha=1")
             chain += [f"rotate={radians:.12f}:ow=rotw({radians:.12f}):oh=roth({radians:.12f}):c=none",

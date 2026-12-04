@@ -224,9 +224,31 @@ def render_storyboard(*, storyboard, assets, out_dir, assets_base_dir=None, time
     )
 
 
+def verify_saved_timeline(tl: dict) -> None:
+    """BUG-34: a saved timeline is rendered only if its content still matches its id and every referenced asset
+    file still has the recorded bytes."""
+    from .timeline import timeline_id
+    if not isinstance(tl, dict) or tl.get("timeline_id") != timeline_id(tl):
+        raise CompileError("timeline.json content does not match its timeline_id (edited or corrupted)")
+    def refs(obj):
+        if isinstance(obj, dict):
+            if isinstance(obj.get("path"), str) and isinstance(obj.get("sha256"), str):
+                yield obj
+            for v in obj.values():
+                yield from refs(v)
+        elif isinstance(obj, list):
+            for v in obj:
+                yield from refs(v)
+    for ref in refs(tl):
+        p = Path(ref["path"])
+        if not p.is_file() or sha256_file(p) != ref["sha256"]:
+            raise CompileError("timeline asset missing or changed since compile: " + str(ref.get("asset_id") or p.name))
+
+
 def render_timeline_file(*, timeline, out_dir, timeout_s=None, loudness=None, video_name="final.mp4") -> dict:
     """Re-render an existing timeline.json (CLI `render`). Returns render.json content."""
     tl, _ = _load_json_arg(timeline, "timeline")
+    verify_saved_timeline(tl)
     out_dir = Path(out_dir).resolve()
     target = LoudnessTarget.from_dict(loudness) if loudness is not None else None
     tr = _trace.Trace(timeout_s)

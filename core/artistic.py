@@ -185,7 +185,27 @@ def final_cut_review_items() -> list[dict]:
     ]
 
 
-def _sample_review_frames(video: Path, directory: Path, *, deadline):
+def review_times(duration: float, plan: Plan | None = None, count: int = REVIEW_FRAME_COUNT) -> list[float]:
+    """BUG-50: the same frame budget, spent where an advert is judged: the opening hook, the closing frame, then
+    one frame per storyboard shot (evenly chosen if there are more shots than slots), then a uniform fill."""
+    edge = min(0.5, duration * 0.05)
+    picks = [edge, max(edge, duration - edge)]
+    shots, t = [], 0.0
+    planned = sum(s.duration_s for s in plan.shots) if plan is not None else 0.0
+    scale = duration / planned if planned > 0 else 1.0     # storyboard time -> delivered cut time
+    for s in (plan.shots if plan is not None else []):
+        shots.append(min(duration - edge, max(edge, (t + s.duration_s / 2) * scale))); t += s.duration_s
+    room = count - len(picks)
+    if shots and room > 0:
+        step = max(1, len(shots) / room)
+        picks += [shots[int(i * step)] for i in range(min(room, len(shots)))]
+    grid = [duration * (k + 0.5) / count for k in range(count)]
+    while len(set(round(p, 3) for p in picks)) < count and grid:
+        g = max(grid, key=lambda x: min(abs(x - p) for p in picks)); grid.remove(g); picks.append(g)
+    return sorted(set(round(p, 6) for p in picks))[:count]
+
+
+def _sample_review_frames(video: Path, directory: Path, *, deadline, plan: Plan | None = None):
     from rendering.probe import ffprobe_json, summarize
     from rendering.tools import media_arg, require_tool
     from .procs import run_bounded
@@ -194,7 +214,7 @@ def _sample_review_frames(video: Path, directory: Path, *, deadline):
     duration = float(info.duration or 0)
     if not info.has_video or not isfinite(duration) or duration <= 0:
         raise ValueError("artistic review needs a finite video duration")
-    times = [duration * (k + 0.5) / REVIEW_FRAME_COUNT for k in range(REVIEW_FRAME_COUNT)]
+    times = review_times(duration, plan)
     frames = []
     for i, t in enumerate(times):
         dest = directory / f"frame-{i:02d}.png"
@@ -246,7 +266,7 @@ def review_final_cut(report, plan: Plan, vlm, *, workdir: Path, deadline=None):
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix="artistic-", dir=workdir))
-    frames, times = _sample_review_frames(video, directory, deadline=budget)
+    frames, times = _sample_review_frames(video, directory, deadline=budget, plan=plan)
     if len(frames) != REVIEW_FRAME_COUNT or len(times) != REVIEW_FRAME_COUNT:
         raise ValueError("incomplete artistic sample")
     if sha256_file(video) != digest:
