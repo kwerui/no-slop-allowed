@@ -27,6 +27,10 @@ class PlannerUnconfigured(RuntimeError):
     """Live (paid) planning was required but no authorized planning model is configured."""
 
 
+class PaidJournalAlreadyExists(ValueError):
+    """A fresh paid run cannot safely use an existing approval journal."""
+
+
 @contextmanager
 def exclusive_pilot(journal: Path):
     """An OS-held lease on the paid workspace, including journal recovery, released on process exit."""
@@ -101,7 +105,7 @@ async def execute(brief, setup: RunSetup, out_root: str | Path, *, deadline: Dea
         if paid:
             deadline.admit("provider.journal.recovery", min_s=0)
             if require_new_journal and gateway.has_journal():
-                raise ValueError("Paid production journal already exists; use the configured resume path")
+                raise PaidJournalAlreadyExists("Paid production journal already exists; use the configured resume path")
             gateway.load_journal_if_present()
         return await run_brief(brief, planner or setup.planner, setup.modules, Path(out_root), setup.policy,
                                cfg.budget_s, cfg.seed, deadline=deadline,

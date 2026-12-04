@@ -2,7 +2,6 @@
 and for the generated motion anchor alike. Local files and fakes only, $0."""
 import asyncio
 import hashlib
-import time
 from types import SimpleNamespace
 
 import pytest
@@ -70,34 +69,28 @@ def test_expected_digest_mismatch_is_refused_before_transfer(tmp_path):
     assert ok.ok and called
 
 
-def test_upload_verification_spends_the_original_transfer_allowance(tmp_path, monkeypatch):
-    from core import providers
+def test_upload_verification_spends_the_original_transfer_allowance(tmp_path):
+    from core.deadline import Deadline
 
     source = tmp_path / "frame.png"
     source.write_bytes(PNG)
     transport = Paid()
     transmitted = []
+    now = [0.]
 
     async def upload(snapshot):
         transmitted.append(snapshot)
+        now[0] = 3.
         return "https://cdn/x"
 
     transport.upload = upload
-    original = providers._file_digest
-
-    def slow_post_transfer(path, deadline=None):
-        if transmitted:
-            time.sleep(.35)
-        return original(path, deadline)
-
-    monkeypatch.setattr(providers, "_file_digest", slow_post_transfer)
     kwargs = dict(spending=SpendingPolicy(**AUTH, uploads_authorized=True), journal=tmp_path / "j.jsonl")
     gateway = ProviderGateway(transport, **kwargs)
-    result = asyncio.run(gateway.upload(source, operation="eval.upload", timeout_s=.2))
+    result = asyncio.run(gateway.upload(source, operation="eval.upload", timeout_s=2,
+                                        deadline=Deadline(10., clock=lambda: now[0])))
     assert len(transmitted) == 1 and result.status == "unknown" and not result.output
-    monkeypatch.setattr(providers, "_file_digest", original)
     restarted = ProviderGateway(transport, **kwargs)
-    repeat = asyncio.run(restarted.upload(source, operation="eval.upload", timeout_s=.5))
+    repeat = asyncio.run(restarted.upload(source, operation="eval.upload", timeout_s=2))
     assert repeat.status == "unknown" and len(transmitted) == 1
 
 

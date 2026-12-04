@@ -192,7 +192,7 @@ def _keep_plan_checkpoint(tracer: Tracer, plan) -> None:
     by every (resumed) run; this file never is, so a further interruption cannot lose the validated plan."""
     if tracer.path is None or not isinstance(plan, Plan):
         return
-    if (plan.creative_planning or {}).get("planner_mode") == "grounded_fallback":
+    if (getattr(plan, "creative_planning", None) or {}).get("planner_mode") == "grounded_fallback":
         return
     path = tracer.path.with_name(PLAN_CHECKPOINT)
     if path.exists():
@@ -329,7 +329,7 @@ async def run_brief(brief: Brief, plan_fn: Callable, modules: Modules, out_root:
                 return await _run_claimed(brief, _validated_replay(plan_fn), modules, policy, budget_s, seed,
                                           deadline, b, None, gateway, config, env, scope, out_dir, binding)
             plan = Plan.model_validate(saved)
-            if (plan.creative_planning or {}).get("planner_mode") == "grounded_fallback":
+            if (getattr(plan, "creative_planning", None) or {}).get("planner_mode") == "grounded_fallback":
                 raise ValueError("No validated creative plan checkpoint to resume")
             ensure_generation_ready(plan, executor="modality-aware-v2")
             return await _run_claimed(brief, lambda **_: plan, modules, policy, budget_s, seed, deadline, b,
@@ -345,7 +345,7 @@ def _validated_replay(plan_fn: Callable) -> Callable:
     async def replay(**kw):
         from creative.planning import ensure_generation_ready
         plan = await call(plan_fn, **kw)
-        if (plan.creative_planning or {}).get("planner_mode") == "grounded_fallback":
+        if (getattr(plan, "creative_planning", None) or {}).get("planner_mode") == "grounded_fallback":
             raise ValueError("Persisted planner answer did not yield a validated creative plan")
         ensure_generation_ready(plan, executor="modality-aware-v2")
         return plan
@@ -508,7 +508,7 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
         return
     ctx = execution.current()
     if (ctx and ctx.gateway and ctx.gateway.paid
-            and (plan.creative_planning or {}).get("planner_mode") == "grounded_fallback"):
+            and (getattr(plan, "creative_planning", None) or {}).get("planner_mode") == "grounded_fallback"):
         out.state = "FAILED_PLAN"
         out.failure = {"stage": "plan", "error": "Production needs a validated creative concept"}
         return

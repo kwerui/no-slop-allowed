@@ -623,7 +623,8 @@ class ProviderGateway:
             aid = new_id("att")
             self._reservations[aid] = charge
             try:
-                last, output = await self._attempt({**base, "attempt_id": aid}, n, arguments, allowance)
+                last, output = await self._attempt({**base, "attempt_id": aid}, n, arguments, allowance,
+                                                   deadline=deadline, reserve_s=reserve_s)
             finally:
                 self._reservations.pop(aid, None)
             attempts.append(last)
@@ -1057,7 +1058,8 @@ class ProviderGateway:
                 raise
             return CancelOutcome.FAILED
 
-    async def _attempt(self, base: dict, n: int, arguments: dict, allowance: float | None
+    async def _attempt(self, base: dict, n: int, arguments: dict, allowance: float | None,
+                       *, deadline: Deadline | None, reserve_s: float
                        ) -> tuple[ProviderAttempt, dict | None]:
         t0 = self._clock()
         rec: dict[str, Any] = dict(base, attempt=n, state="not_started")
@@ -1067,6 +1069,10 @@ class ProviderGateway:
 
         def left() -> float | None:
             return None if allowance is None else max(0.0, allowance - (self._clock() - t0))
+
+        def cancel_left() -> float | None:
+            # A per-request poll may expire while its enclosing operation still has time for cancellation.
+            return deadline.clip(self.cancel_timeout_s, reserve_s) if deadline is not None else None
 
         def finish(**kw) -> ProviderAttempt:
             rec.update(kw)
@@ -1145,16 +1151,16 @@ class ProviderGateway:
             try:
                 raw = await asyncio.wait_for(self.transport.result(base["endpoint"], rid), left())
             except asyncio.TimeoutError:
-                return finish(**cancelled(await self._cancel(base["endpoint"], rid, left()), caller=False)), None
+                return finish(**cancelled(await self._cancel(base["endpoint"], rid, cancel_left()), caller=False)), None
             except asyncio.CancelledError:
-                finish(**cancelled(await self._cancel(base["endpoint"], rid, left()), caller=True))
+                finish(**cancelled(await self._cancel(base["endpoint"], rid, cancel_left()), caller=True))
                 raise
             except ProviderJobFailed as e:
                 saved = self._save_error_response(ProviderAttempt(**rec), e)
                 return finish(state="failed" if saved else "unknown", cost_at_risk_usd=at_risk, error=redact(e)), None
             except Exception as e:                    # noqa: BLE001 - polling failed: the job may still run
                 self._save_error_response(ProviderAttempt(**rec), e)
-                outcome = await self._cancel(base["endpoint"], rid, left())
+                outcome = await self._cancel(base["endpoint"], rid, cancel_left())
                 ok = outcome is CancelOutcome.CONFIRMED
                 return finish(state="cancelled" if ok else "unknown", cancel_requested=True, cancel_confirmed=ok,
                               cost_at_risk_usd=None if ok else at_risk,

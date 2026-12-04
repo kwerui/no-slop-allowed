@@ -163,9 +163,11 @@ def main(argv=None) -> int:
 
     # journal: submissions of this approval scope survive a restart and are never resubmitted (CORE-025)
     journal = Path(a.out) / ".provider-journal.jsonl" if spending.paid_authorized else None
-    if a.resume and (journal is None or not journal.is_file() or len(a.briefs) != 1):
+    has_journal = journal is not None and (journal.is_file() or
+        journal.with_name(journal.name + ".emergency").is_file())
+    if a.resume and (not has_journal or len(a.briefs) != 1):
         ap.error("--resume requires the original single-brief paid workspace and its journal")
-    if not a.resume and journal is not None and journal.exists():
+    if not a.resume and has_journal:
         ap.error("Paid workspace already has a journal; use the verified checkpoint with --resume")
     try:                                              # one Core entry point (AG-002): no silent production stub
         from core.fileops import sha256_file

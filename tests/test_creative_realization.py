@@ -12,7 +12,12 @@ from core.evaluation import Analyzers,Judgement
 from agent.planner import fallback_concept
 from creative.planning import ground_brief,select_concept,to_plan,compile_instructions,ensure_generation_ready
 from creative.media import digest,process
-from creative.continuity import assess
+from creative.continuity import LABEL_H, PANEL_H, PANEL_W, assess
+
+
+def panel_center(index):
+    return (index % 2 * PANEL_W + PANEL_W // 2,
+            index // 2 * (PANEL_H + LABEL_H) + LABEL_H + PANEL_H // 2)
 
 
 def directed_plan():
@@ -105,7 +110,7 @@ def boundary(tmp_path):
 def test_cr_023_boundary_identity_uses_actual_sampled_pixels_not_prompt_similarity(boundary):
     def synthetic_inspector(path,questions,**kw):
         with Image.open(path) as sheet:
-            left=sheet.getpixel((160,114));right=sheet.getpixel((160,322))
+            left=sheet.getpixel(panel_center(1));right=sheet.getpixel(panel_center(2))
         return {questions[0].question_id:Judgement(state='PASS' if left==right else 'FAIL',
             evidence=(f'Synthetic fixture center RGB: {left} vs {right}',),method='synthetic_pixel_fixture_not_general_identity')}
     result=asyncio.run(boundary.execute(inspector=synthetic_inspector))
@@ -137,7 +142,7 @@ def test_continuity_samples_the_quantized_outgoing_frame_from_local_video(bounda
            {'shot_id':'s2','asset_id':'right','duration_s':.18}]
     def inspect(path,questions,**_):
         with Image.open(path) as sheet:
-            r,_,b=sheet.getpixel((480,114))
+            r,_,b=sheet.getpixel(panel_center(1))
         return {questions[0].question_id:Judgement(state='PASS' if b>r else 'FAIL',evidence=('offline pixel fixture',))}
     result=asyncio.run(assess(plan=boundary.plan('same_identity'),assets=[left,right],shots=shots,
         root=boundary.tmp_path,deadline=Deadline.after(20),analyzers=Analyzers(inspect_image=inspect),delivery_fps='12/1'))[0]
@@ -181,10 +186,11 @@ def test_cr_023_actual_motion_boundary_detects_a_position_reset(tmp_path,boundar
         def inspect(path,questions,**kw):
             with Image.open(path) as sheet:
                 positions=[]
-                for x,y in [(320,24),(0,232)]:
-                    panel=sheet.crop((x,y,x+320,y+180));points=[px for py in range(180) for px in range(320)
+                for x,y in map(panel_center, (1, 2)):
+                    # The original 96x64 fixture is centered at native size, even in a large contact sheet.
+                    panel=sheet.crop((x-48,y-32,x+48,y+32));points=[px for py in range(64) for px in range(96)
                         if (lambda rgb:rgb[0]>150 and rgb[1]<100 and rgb[2]<100)(panel.getpixel((px,py)))]
-                    positions.append(sum(points)/len(points)/320)
+                    positions.append(sum(points)/len(points)/96)
             delta=positions[1]-positions[0]
             return {questions[0].question_id:Judgement(state='PASS' if 0<=delta<.1 else 'FAIL',
                 evidence=(f'Synthetic red-marker boundary delta {delta:.4f} canvas widths',),method='synthetic_action_fixture_only')}

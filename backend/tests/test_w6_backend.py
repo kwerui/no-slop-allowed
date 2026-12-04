@@ -319,6 +319,20 @@ def test_paid_generation_calls_the_configured_planner_route(tmp_path):
     assert out['provenance']['execution']['paid_authorized'] is True
 
 
+def test_paid_backend_attempt_with_existing_journal_requires_reconciliation(tmp_path):
+    _, context = _context(tmp_path, {**PAID, 'planning_model': 'vendor/model-x'})
+    journal = adapters.paid_journal_path(context)
+    journal.parent.mkdir(parents=True)
+    prior = journal.with_name(journal.name + '.emergency')
+    prior.write_text('retained provider evidence', encoding='utf-8')
+    with patch('core.modules.load', return_value=_fixture_modules()), patch('agent.planner.plan') as planner:
+        with pytest.raises(APIError) as error:
+            adapters.core_generation(context=context)
+    assert error.value.code == 'reconciliation_required'
+    planner.assert_not_called()
+    assert prior.read_text(encoding='utf-8') == 'retained provider evidence'
+
+
 # ── BE-032 / BE-024: references are the admitted snapshot, re-verified at use ───────────────────────
 def test_references_are_snapshotted_at_enqueue_and_verified(tmp_path):
     store = _store(tmp_path)

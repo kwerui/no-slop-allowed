@@ -14,7 +14,7 @@ def boundary_intents(planning):
 
 
 def required_boundaries(plan):
-    intents=boundary_intents(plan.creative_planning)
+    intents=boundary_intents(getattr(plan,'creative_planning',None) or {})
     return sum(intents.get(s.shot_id,{}).get('mode') in {'same_identity','continuous_action'} for s in plan.shots[1:])
 
 
@@ -49,7 +49,7 @@ async def assess(*,plan,assets,shots,root,deadline,analyzers=None,gateway=None,p
     from rendering.rational import frame_span,parse_fps,seconds_to_ticks,to_fraction
     from rendering.render import video_source_filters
     from fractions import Fraction
-    intent_by_id=boundary_intents(plan.creative_planning)
+    intent_by_id=boundary_intents(getattr(plan,'creative_planning',None) or {})
     fps=parse_fps(delivery_fps or getattr(plan,'production_output',{}).get('fps','24/1'))
     durations={};cursor=Fraction(0)
     for shot in shots:

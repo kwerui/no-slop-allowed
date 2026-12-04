@@ -100,7 +100,7 @@ def core_generation(*, context):
     """Use current Core through the one shared entry point (core.entry): the same configuration, gateway,
     modules and policy as the CLI. Progress describes actual calls, never estimated percentages."""
     from core import modules as core_modules
-    from core.entry import PlannerUnconfigured, execute, prepare
+    from core.entry import PaidJournalAlreadyExists, PlannerUnconfigured, execute, prepare
     from core.modules import call
     from core.schemas import Brief
 
@@ -122,8 +122,8 @@ def core_generation(*, context):
         raise APIError('generation_unavailable', 'Core could not load a required production module', 409) from None
     if modules.sources.get('creative.render', '').startswith('stub.'):
         raise APIError('generation_unavailable', 'Core did not load a real Creative implementation', 409)
-    # CR-022: ONE durable journal per job, shared by every attempt, so a retried or resumed attempt restores the
-    # earlier attempts' submissions and reconciles them instead of resubmitting (attempt dirs stay separate).
+    # Keep paid evidence per job. A new Backend attempt has a different output directory and run id,
+    # so it cannot safely reuse a previous attempt's approval as if it were a Core checkpoint resume.
     journal = paid_journal_path(context) if cfg.paid_authorized else None
     try:
         setup = prepare(cfg, modules=modules, journal=journal, require_live_planner=True)
@@ -147,7 +147,11 @@ def core_generation(*, context):
     modules.apply_visual = observed(modules.apply_visual, 'visual_edit')
     if hasattr(modules, 'repair_semantic'):
         modules.repair_semantic = observed(modules.repair_semantic, 'semantic_repair')
-    result = asyncio.run(execute(brief, setup, context.workdir / 'core', planner=observed(setup.planner, 'planning')))
+    try:
+        result = asyncio.run(execute(brief, setup, context.workdir / 'core',
+            planner=observed(setup.planner, 'planning'), require_new_journal=cfg.paid_authorized))
+    except PaidJournalAlreadyExists as error:
+        raise APIError('reconciliation_required', str(error), 409) from None
     if result.final_video is None:
         raise APIError('generation_failed', f'Core produced no final video (state {result.state})')
     trace = json.loads(result.trace_path.read_text(encoding='utf-8'))
