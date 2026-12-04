@@ -786,26 +786,24 @@ def _prepare_root(*, workdir, name):
     return root
 
 
-def _cached_stages(*, workdir, plan, generated, refs_by_shot):
-    """Shot stages whose validated asset is already cached for this plan with its exact references and whose
-    bytes still verify (BUG-10). Cache roots are scanned under this workdir only."""
+def _cached_stages(*, cache_path, generated, refs_by_shot):
+    """Quote reuse only from the exact production namespace the executor actually opens."""
     found = set()
     wanted = {(s.shot_id, st): [r.sha256 for r in refs_by_shot[s.shot_id]] for s in generated
               for st in (['keyframe', 'motion'] if s.modality == 'generated_video' else ['keyframe'])}
-    for path in Path(workdir).resolve().glob('creative-*/production.json'):
-        try:
-            assets = read_json(path).get('assets', [])
-        except (OSError, ValueError):
+    try:
+        assets = _read_cache(path=cache_path).get('assets', [])
+    except (OSError, ValueError):
+        return []
+    for a in assets:
+        key = (a.get('shot_id'), a.get('stage'))
+        if key not in wanted or key in found or a.get('validation') != 'PASS' or not a.get('cache_key'):
             continue
-        for a in assets:
-            key = (a.get('shot_id'), a.get('stage'))
-            if key not in wanted or key in found or a.get('validation') != 'PASS' or not a.get('cache_key'):
-                continue
-            if a.get('reference_hashes') != wanted[key]:
-                continue
-            uri = Path(a.get('uri') or '')
-            if uri.is_file() and a.get('sha256') and digest(uri) == a['sha256']:
-                found.add(key)
+        if a.get('reference_hashes') != wanted[key]:
+            continue
+        uri = Path(a.get('uri') or '')
+        if uri.is_file() and a.get('sha256') and digest(uri) == a['sha256']:
+            found.add(key)
     return sorted(found)
 
 
@@ -932,6 +930,12 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
             await inspect_media(ref.uri, 'image', deadline=deadline)
     admission = None
     repair_shots={s.shot_id for s in generated if hape is not None and parent is None and permits_asset_repair(plan,s)}
+    namespace=[plan.plan_id, parent.candidate_id if parent else None,
+               feedback.model_dump(mode='json') if feedback else None]
+    if replicate_id is not None:namespace.extend(['replicate',replicate_id])
+    root = await offload(_prepare_root,deadline=deadline,operation='creative.workspace',workdir=workdir,
+        name='creative-' + fingerprint(namespace)[:20])
+    cache_path = root / 'production.json'
     if paid and (generated or required_continuity or any(s.modality in {'source_video','generated_video'} for s in plan.shots)):
         from .route_selection import validate_paid_routes
         # BUG-12: settle what the journal can settle before admission judges unresolved requests.
@@ -939,20 +943,29 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         # BUG-10: quote the remaining generation only; stages with verified cached bytes are not re-generated
         # (they are re-evaluated, so their evaluation stays quoted). A cache miss on an unquoted stage stops.
         cached_stages = await offload(_cached_stages, deadline=deadline, operation='creative.cache.read',
-            workdir=workdir, plan=plan, generated=generated, refs_by_shot=refs_by_shot)
+            cache_path=cache_path, generated=generated, refs_by_shot=refs_by_shot)
         # A generation whose paid response is persisted replays at $0: unquoted, and served replay-only so a
         # request that no longer matches it is refused instead of spending outside the quote.
-        persisted = {op for op in gateway.persisted_operations() if op.startswith(('creative.keyframe:','creative.motion:'))}
+        persisted = ({op for op in gateway.persisted_operations()
+                      if op.startswith(('creative.keyframe:','creative.motion:'))}
+                     if parent is None and replicate_id is None else set())
         replayed = sorted({(op.split(':',1)[1], op.split(':',1)[0].split('.',1)[1]) for op in persisted}
                           - set(cached_stages))
         replayed = [k for k in replayed if any(s.shot_id == k[0] for s in generated)]
-        gateway.replay_only = tuple(sorted(set(gateway.replay_only) | {f'creative.{st}:{sid}' for sid, st in replayed}))
-        cached_stages = sorted(set(cached_stages) | set(replayed))
+        preserved = {(shot.shot_id, 'keyframe') for shot in generated
+                     if parent is not None and 'keyframe' not in scope.get(shot.shot_id, set())}
+        cached_stages = sorted(set(cached_stages) | set(replayed) | preserved)
         admission = await offload(validate_paid_routes,deadline=deadline,operation='creative.production_admission',
             plan=plan,routes=routes,generated=generated,repair_shots=repair_shots,cached_stages=cached_stages,
             pass_deadline=True)
         admit_paid_execution(gateway,admission,provider_authorized=provider_authorized,
                              allow_reference_upload=allow_reference_upload)
+        # Parent responses with the same stage label do not authorize replay or waive a child request.
+        replay_only = set(gateway.replay_only)
+        if parent is not None or replicate_id is not None:
+            replay_only.difference_update(f'creative.{st}:{shot.shot_id}' for shot in generated
+                                          for st in ('keyframe', 'motion'))
+        gateway.replay_only = tuple(sorted(replay_only | {f'creative.{st}:{sid}' for sid, st in replayed}))
         if analyzers is not None or evaluate_asset is not None:
             raise ValueError('A custom paid evaluator has no admitted request topology')
         from .evaluation_adapter import admitted_analyzers,asset_evaluator
@@ -963,18 +976,12 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         _hape_preflight(hape, plan, generated, scope, routes)
     if parent and any('audio' in stages for stages in scope.values()):
         raise ValueError('Mixed audio/visual repair must use separate scoped child operations')
-    namespace=[plan.plan_id, parent.candidate_id if parent else None,
-               feedback.model_dump(mode='json') if feedback else None]
-    if replicate_id is not None:namespace.extend(['replicate',replicate_id])
-    root = await offload(_prepare_root,deadline=deadline,operation='creative.workspace',workdir=workdir,
-        name='creative-' + fingerprint(namespace)[:20])
     old_attempts = {a.attempt_id for a in gateway.attempts} if gateway else set()
     initial_spend = gateway.spent_usd() if gateway else 0.0
     previous = {(a.shot_id, a.stage): a for a in parent.assets} if parent else {}
     parent_board=parent.params.get('storyboard_snapshot',{}) if parent else {}
     parent_shots={s['shot_id']:s for s in parent_board.get('shots',[])}
     assets, board_shots, shot_reports = [], [], []
-    cache_path = root / 'production.json'
     cache = await offload(_read_cache,deadline=deadline,operation='creative.cache.read',path=cache_path)
     cached = {a['cache_key']: MediaAsset.model_validate(a) for a in cache['assets'] if a.get('cache_key')}
     design = getattr(plan, 'production_design', {})

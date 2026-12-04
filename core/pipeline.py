@@ -605,7 +605,8 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
         # CR-031: a paid run prices and admits this round's final-cut evaluation before any evaluator starts
         allowance = await _final_cut_allowance(tracer, plan, cand, rnd, m_deadline)
         gateway = execution.current_gateway()
-        evaluation_admitted = gateway is None or not gateway.paid or allowance is not None
+        paid_evaluation = gateway is not None and gateway.paid and gateway.spending.paid_authorized
+        evaluation_admitted = not paid_evaluation or allowance is not None
         m_allow = m_deadline.clip()
         with final_cut.stage(allowance):
             text_checks: list = []
@@ -716,7 +717,7 @@ async def _final_cut_allowance(tracer: Tracer, plan: Plan, cand: Candidate, rnd:
     refusal leaves the evaluators unpriced, so production refuses them and the round stays NOT_VERIFIED."""
     ctx = execution.current()
     gateway = getattr(ctx, "gateway", None) if ctx is not None else None
-    if gateway is None or not gateway.paid:
+    if gateway is None or not gateway.paid or not gateway.spending.paid_authorized:
         return None
     deadline = deadline or ctx.deadline
     with tracer.step("final_cut_admission", {"candidate_id": cand.candidate_id, "round": rnd}) as s:

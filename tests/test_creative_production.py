@@ -1124,9 +1124,12 @@ def test_resume_admission_quotes_only_generation_that_is_not_already_verified(se
     media=root/'k.png';media.write_bytes(b'verified keyframe bytes')
     entry={'shot_id':shot.shot_id,'stage':'keyframe','uri':str(media),'sha256':digest(media),'validation':'PASS',
            'cache_key':'k1','reference_hashes':refs}
-    (root/'production.json').write_text(json.dumps({'assets':[entry]}),encoding='utf-8')
-    cached=_cached_stages(workdir=work,plan=p,generated=[shot],refs_by_shot={shot.shot_id:locked_references(plan=p,shot=shot)})
+    cache_path=root/'production.json'
+    cache_path.write_text(json.dumps({'assets':[entry]}),encoding='utf-8')
+    cache_inputs=dict(generated=[shot],refs_by_shot={shot.shot_id:locked_references(plan=p,shot=shot)})
+    cached=_cached_stages(cache_path=cache_path,**cache_inputs)
     assert cached==[(shot.shot_id,'keyframe')]
+    assert _cached_stages(cache_path=work/'creative-child'/'production.json',**cache_inputs)==[]
     resumed=validate_paid_routes(p,routes,[shot],Deadline.after(30),cached_stages=cached)
     gen=lambda a:[i for i in a['request_items'] if i['kind']=='generation']
     assert [i['route'] for i in gen(resumed)]==[motion.endpoint] and len(gen(full))==2
@@ -1134,10 +1137,10 @@ def test_resume_admission_quotes_only_generation_that_is_not_already_verified(se
     assert resumed['exposure']['usd_bound']==pytest.approx(full['exposure']['usd_bound']-.02*(1+0))
     # tampered bytes or a different reference lock are never treated as cached
     media.write_bytes(b'tampered')
-    assert _cached_stages(workdir=work,plan=p,generated=[shot],refs_by_shot={shot.shot_id:locked_references(plan=p,shot=shot)})==[]
+    assert _cached_stages(cache_path=cache_path,**cache_inputs)==[]
     media.write_bytes(b'verified keyframe bytes');entry['reference_hashes']=['other']
     (root/'production.json').write_text(json.dumps({'assets':[entry]}),encoding='utf-8')
-    assert _cached_stages(workdir=work,plan=p,generated=[shot],refs_by_shot={shot.shot_id:locked_references(plan=p,shot=shot)})==[]
+    assert _cached_stages(cache_path=cache_path,**cache_inputs)==[]
 
 
 @pytest.mark.parametrize('duration',[1.0,float('nan'),None])

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
+import tempfile
 from fractions import Fraction
 from pathlib import Path
 
@@ -201,6 +201,16 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
 def render_video(timeline: dict, out_path: Path, *, timeout: float = 3600,
                  copy_video_from: Path | None = None) -> dict:
     """Render to out_path atomically. Returns {"text_layout": [...]} (argv goes to the trace)."""
+    has_text = timeline.get("text") or any(layer["type"] == "text" for layer in timeline.get("editor_layers", []))
+    if has_text:
+        # FFmpeg's font library may not open a relative font from a deeply nested Windows
+        # working directory. Keep the already hash-checked font and text inputs in private scratch.
+        with tempfile.TemporaryDirectory(prefix="unflat-text-") as folder:
+            return _render_video(timeline, out_path, timeout, copy_video_from, Path(folder))
+    return _render_video(timeline, out_path, timeout, copy_video_from, None)
+
+
+def _render_video(timeline, out_path, timeout, copy_video_from, cwd):
     out_path = Path(out_path).resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = out_path.with_name(out_path.stem + ".partial.mp4")
@@ -209,13 +219,10 @@ def render_video(timeline: dict, out_path: Path, *, timeout: float = 3600,
         assert_not_alias(out_path,copy_video_from)
         assert_not_alias(tmp,copy_video_from)
     text = timeline.get("text")
-    cwd, layouts, text_filters = None, [], None
+    layouts, text_filters = [], None
     if text:
         from . import typography as T
 
-        cwd = out_path.parent / ".text_work"
-        if cwd.exists():
-            shutil.rmtree(cwd)
         font = T.prepare_workdir(cwd, {"font": text["font"]})
         style = text["style"]
         canvas = (timeline["canvas"]["width"], timeline["canvas"]["height"])
@@ -230,8 +237,6 @@ def render_video(timeline: dict, out_path: Path, *, timeout: float = 3600,
     native_text=[layer for layer in timeline.get('editor_layers',[]) if layer['type']=='text']
     if native_text:
         from . import typography as T
-        if cwd is None:
-            cwd=out_path.parent/'.text_work';cwd.mkdir(exist_ok=True)
         font=T.prepare_workdir(cwd,{'font':timeline['_editor_font']})
         for index,layer in enumerate(native_text):
             size=layer['fontSize']*layer['transform']['height']/layer.get('textBaseHeight',80)
@@ -249,8 +254,6 @@ def render_video(timeline: dict, out_path: Path, *, timeout: float = 3600,
             tmp.unlink()
         raise RenderFailed("ffmpeg render failed", details=(res.stderr or "").splitlines()[-30:])
     os.replace(tmp, out_path)
-    if cwd is not None:
-        shutil.rmtree(cwd, ignore_errors=True)
     return {"text_layout": [lay.to_json() for lay in layouts]}
 
 
