@@ -53,3 +53,10 @@ node --test frontend/tests/*.test.mjs backend/tests/client.test.mjs
 ```
 
 Keep production media, editable project files, traces and provider response journals in local evidence storage. Technical acceptance of fixture bytes does not establish live provider motion quality or commercial approval.
+
+## Observed integration evidence
+
+- The production CLI resumed from its recorded plan, provider journal, and cached media after a local FFmpeg failure. Round 0 was rejected for `text:unexpected@s2`. The repair requested one replacement motion clip and no keyframes or planner calls. The check changed FAIL → PASS and the only media identity changed was `s2:motion`. Both candidate cuts are retained.
+- The selected file matched the hash evaluated by Core (`758b4a5db91ba464c232b28db715edc8a6b29b33f6499c55e5da9639b774ff29`). FFmpeg fully decoded 900 video frames at 1920×1080 and 30 FPS. The stereo AAC soundtrack ran from 0 to 30 seconds at 48 kHz and was non-silent. The existing frontend session imported and reopened three video clips, one card, one title and one audio track through the Backend. Native export fully decoded and passed technical QC while keeping acceptance pending Core review.
+- The CLI trace shows $8.625 in conservative fixture-priced exposure and zero confirmed dollars. Actual local runs made no inference calls or external uploads and spent $0. The trace's paid-transport flag exercises authorization against the intercepted production SDK.
+- Verified groups on Windows: 86 affected Core/HAPE/continuity/Backend tests, 44 execution and export-integrity tests, and 79 frontend/JavaScript client tests including real loopback API and Range streaming. The first combined run reported 1,315 passed, 12 failed and 5 skipped before the follow-up fixes. Group counts overlap and do not constitute a claim of a clean full suite.
