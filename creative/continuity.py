@@ -5,6 +5,7 @@ from core.evaluation import Question
 from .media import digest,offload,process,write_json,fingerprint
 
 MODES={'same_identity','continuous_action','intentional_discontinuity'}
+PANEL_W,PANEL_H,LABEL_H=640,360,28
 
 
 def boundary_intents(planning):
@@ -18,14 +19,15 @@ def required_boundaries(plan):
 
 
 def contact_sheet(frames,destination):
-    from PIL import Image,ImageDraw,ImageOps
-    sheet=Image.new('RGB',(640,416),'#202020');draw=ImageDraw.Draw(sheet)
+    from PIL import Image,ImageDraw
+    sheet=Image.new('RGB',(2*PANEL_W,2*(PANEL_H+LABEL_H)),'#202020');draw=ImageDraw.Draw(sheet)
     for index,(_,path) in enumerate(frames):
         with Image.open(path) as source:
             if source.width*source.height>40_000_000:raise ValueError('Boundary image exceeds decoded pixel bound')
-            panel=ImageOps.contain(source.convert('RGB'),(320,180))
-        x=(index%2)*320;y=(index//2)*208
-        sheet.paste(panel,(x+(320-panel.width)//2,y+24+(180-panel.height)//2))
+            panel=source.convert('RGB')
+            panel.thumbnail((PANEL_W,PANEL_H),Image.Resampling.LANCZOS)
+        x=(index%2)*PANEL_W;y=(index//2)*(PANEL_H+LABEL_H)
+        sheet.paste(panel,(x+(PANEL_W-panel.width)//2,y+LABEL_H+(PANEL_H-panel.height)//2))
         draw.text((x+8,y+6),('LEFT END' if index<2 else 'RIGHT START')+' / '+str(index),fill='white')
     sheet.save(destination)
     return destination
@@ -64,7 +66,8 @@ async def assess(*,plan,assets,shots,root,deadline,analyzers=None,gateway=None,p
         if intent is None:
             checks.append(CheckResult(**common,state='NOT_VERIFIED',reason='No explicit boundary continuity requirement; no continuity success inferred',method='declared_intent'));continue
         observed={'mode':mode,'expectation':intent['expectation'],'source_hashes':{},'frames':[],
-                  'media_clock':str(fps),'sampling_basis':'pre-composite delivery frame clock'}
+                  'media_clock':str(fps),'sampling_basis':'pre-composite delivery frame clock',
+                  'panel_max_pixels':[PANEL_W,PANEL_H]}
         from core.evaluation import plan_hash
         observed.update(plan_hash=plan_hash(plan),reference_hashes={r.reference_id:r.sha256 for r in plan.references},
             confidence_basis='analyzer_self_report_uncalibrated')
@@ -91,7 +94,7 @@ async def assess(*,plan,assets,shots,root,deadline,analyzers=None,gateway=None,p
                     if asset.actual_media_type=='image':
                         frame=Path(asset.uri)  # intentional photography; no synthetic motion
                     else:
-                        filters=[*video_source_filters(start,fps),f"select='eq(n,{offset})'",'scale=320:-2']
+                        filters=[*video_source_filters(start,fps),f"select='eq(n,{offset})'",f"scale=w='min({PANEL_W},iw)':h='min({PANEL_H},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"]
                         await process([require_tool('ffmpeg'),'-nostdin','-v','error','-y','-i',media_arg(Path(asset.uri)),
                             '-frames:v','1','-vf',','.join(filters),media_arg(destination)],
                             stage.admit('continuity.frame',min_s=.1,cap_s=5),deadline=stage)

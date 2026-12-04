@@ -1192,3 +1192,24 @@ def test_bug41_scoped_keyframe_composition_is_allowed(setup):
     changed=to_plan(s.brief,concept,data['direction'],data['selection'],p.seed,
                     capabilities=data['capabilities'])
     verify_preservation(changed,parent,{'s1':{'keyframe'}})
+
+
+def test_bug62_contact_sheet_preserves_native_detail_and_does_not_upscale(tmp_path):
+    from creative.continuity import contact_sheet
+    # Adjacent single-pixel stripes disappear when 640x360 is reduced to 320x180.
+    from PIL import ImageDraw
+    detailed=Image.new('RGB',(640,360),'black')
+    draw=ImageDraw.Draw(detailed)
+    for x in range(0,640,2):
+        draw.line((x,0,x,359),fill='white')
+    path=tmp_path/'detail.png'
+    detailed.save(path)
+    small=tmp_path/'small.png'
+    Image.new('RGB',(32,32),'red').save(small)
+    dest=contact_sheet([(0,path),(1,small),(2,path),(3,path)],tmp_path/'sheet.png')
+    with Image.open(dest) as sheet:
+        assert sheet.size==(1280,776)
+        assert sheet.getpixel((0,28))==(255,255,255)
+        assert sheet.getpixel((1,28))==(0,0,0)
+        red=sum(1 for pixel in sheet.crop((640,28,1280,388)).getdata() if pixel==(255,0,0))
+        assert red==32*32

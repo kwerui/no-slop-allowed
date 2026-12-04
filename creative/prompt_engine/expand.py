@@ -98,6 +98,13 @@ def structure_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage: s
     motion = ". ".join(x for x in (shot.action.strip(), shot.end_state.strip() and f"ends with {shot.end_state.strip()}")
                        if x)
     if motion and stage == "motion":
+        if canon:
+            # The accepted keyframe defines the start; keep the action and
+            # required ending in narrative order without inventing time windows.
+            motion = ". ".join(x for x in ("Begin from the approved keyframe",
+                shot.action.strip().rstrip("."),
+                f"End with {shot.end_state.strip().rstrip('.')}" if shot.end_state.strip() else "",
+                "One continuous shot") if x)
         comps.append(PromptComponent(name="motion", text=motion, origin="planner",
                                      atom_ids=_ids(intent, shot, ("action", "event_order"))))
     globals_: list[PromptComponent] = []
