@@ -521,11 +521,20 @@ def test_exact_overlay_and_audio_normalization_settings(setup):
 
 
 def test_cr_017_required_music_uses_approved_catalog_and_visual_repair_preserves_it(setup):
-    s=setup;p=s.make('source_photo',music=True)
+    s=setup;p=s.make(music=True)
     catalog=[{'id':'quiet-score','path':str(s.audio),'sha256':digest(s.audio),'kind':'music',
         'approval':'approved','allowed_uses':['production'],'provenance':'Authored MOCK fixture',
         'license':'Test-only authored fixture','tags':['quiet','flower'] }]
-    parent=run(s.execute(p,approved_audio_sources=catalog))
+    from core.evaluation import plan_hash
+    async def bound_evaluator(**kwargs):
+        report = await fake_evaluator(**kwargs)
+        return report.model_copy(update={'plan_hash': plan_hash(kwargs['plan'])})
+    bound_evaluator.version = fake_evaluator.version
+
+    parent=run(s.execute(p,approved_audio_sources=catalog,evaluate_asset=bound_evaluator))
+    reports = parent.params['clip_reports']
+    assert reports and all(report['plan_hash']==plan_hash(p) for report in reports)
+    assert parent.params['plan_snapshot']['production_audio'] is not None
     assert any(a.stage=='audio' for a in parent.assets)
     assert parent.params['audio_selection']['id']=='quiet-score'
     assert parent.params['audio_selection']['artistic_suitability']=='NOT_VERIFIED'

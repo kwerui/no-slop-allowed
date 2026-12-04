@@ -813,6 +813,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
             if parent is None or evidence.subject_sha256 != parent.sha256 or evidence.plan_hash != plan_hash(plan):
                 raise HapeBlocked('stale or substituted evidence: the report is not bound to the parent candidate '
                                   'bytes and the current plan; remeasure before repairing')
+    # Visual reports bind to the admitted plan, before runtime soundtrack selection.
+    evaluation_plan = plan
     plan=await _resolve_audio_plan(plan,parent,scope,deadline,approved_audio_sources)
     await offload(verify_preservation, deadline=deadline, operation='creative.preservation',
         plan=plan,parent=parent,scope=scope,allow_full_cut=bool(feedback and any(
@@ -1038,9 +1040,9 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                         asset=hit, root=root, pass_deadline=True)
                     await inspect_media(hit.uri, 'video' if wanted == 'motion' else 'image', deadline=deadline)
                     # Cache never substitutes a stale quality decision for current evaluation.
-                    report = await evaluate(hit, shot, plan, evaluate_asset, deadline)
+                    report = await evaluate(hit, shot, evaluation_plan, evaluate_asset, deadline)
                     return hit.model_copy(update={'evaluation': report.model_dump(mode='json'),
-                        'evaluation_intent_hash':evaluation_intent(shot,plan)})
+                        'evaluation_intent_hash':evaluation_intent(shot,evaluation_plan)})
                 asset = await reuse(key)
                 if asset is None and admission is not None and (shot.shot_id, wanted) in admission.get('cached_stages', ())                         and f'creative.{wanted}:{shot.shot_id}' not in gateway.replay_only:
                     raise ValueError('Resume admission excluded cached '+shot.shot_id+':'+wanted+
@@ -1051,7 +1053,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                         shot=shot, stage=wanted, prompt=prompt, route=route, refs=refs,
                         source=source, root=root, gateway=gateway, deadline=deadline,
                         provider_authorized=provider_authorized, allow_reference_upload=allow_reference_upload,
-                        download_hosts=download_hosts, evaluate_asset=evaluate_asset, plan=plan,
+                        download_hosts=download_hosts, evaluate_asset=evaluate_asset, plan=evaluation_plan,
                         local_result_roots=local_result_roots,
                         compiled=prepared.compiled if prepared is not None else None,replicate_id=replicate_id,
                         interval=lambda sh, dur, rep: interval_check(sh, dur, rep, fps=float(delivery_fps),
@@ -1071,7 +1073,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     destination=cache_path,value={'assets':[a.model_dump(mode='json') for _,a in sorted(cached.items())]})
         meta = await inspect_media(final.uri, kind, deadline=deadline)
         if kind == 'video':
-            report = await evaluate(final, shot, plan, evaluate_asset, deadline)
+            report = await evaluate(final, shot, evaluation_plan, evaluate_asset, deadline)
             own_reports.append(report.model_dump(mode='json'))
             required_start=None
             if parent is not None and not {'edit','keyframe','motion'} & stages:
