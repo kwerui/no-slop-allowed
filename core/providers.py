@@ -30,6 +30,8 @@ import json
 import os
 import random
 import re
+import shutil
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -291,7 +293,7 @@ class ProviderGateway:
         self._open_endpoint: dict[str, str] = {}
         self._logical: dict[str, ProviderAttempt] = {}           # logical_id -> latest attempt
         self._results: dict[str, tuple[dict, str | None]] = {}   # logical_id -> (output, actual_model)
-        self._reserved_usd = 0.0                                  # admitted, not yet recorded
+        self._reservations: dict[str, float] = {}  # attempt ID -> admitted charge before a visible record
         self.inflight: dict[str, int] = {}
         self.max_inflight: dict[str, int] = {}
         self.admitted_requests = 0                                # billable submissions + uploads (CORE-024)
@@ -437,6 +439,13 @@ class ProviderGateway:
             return False
         return True
 
+    @property
+    def _reserved_usd(self) -> float:
+        # Once an attempt is visible in the ledger, charged_usd owns its cost.
+        # Count queued/in-flight admissions that have not yet acquired a visible record only.
+        recorded = {a.attempt_id for a in self.attempts}
+        return sum(cost for aid, cost in self._reservations.items() if aid not in recorded)
+
     def spend_breakdown(self) -> dict:
         """Separate confirmed, estimated, unknown-outcome and reserved cost; blocked requests cost 0 (CORE-035)."""
         latest = {a.attempt_id: a for a in self.attempts}.values()
@@ -531,11 +540,12 @@ class ProviderGateway:
             charge = self._charge(cost_estimate_usd)
             if self.paid:
                 self.admitted_requests += 1
-            self._reserved_usd += charge
+            aid = new_id("att")
+            self._reservations[aid] = charge
             try:
-                last, output = await self._attempt(base, n, arguments, allowance)
+                last, output = await self._attempt({**base, "attempt_id": aid}, n, arguments, allowance)
             finally:
-                self._reserved_usd -= charge
+                self._reservations.pop(aid, None)
             attempts.append(last)
             if last.state == "failed" and last.retryable and n < start_n + retry.max_attempts - 1:
                 backoff = self._rng() * min(retry.max_backoff_s, retry.base_backoff_s * 2 ** (n - start_n))
@@ -553,18 +563,17 @@ class ProviderGateway:
     async def upload(self, path: str | Path, *, operation: str, deadline: Deadline | None = None,
                      timeout_s: float = 120.0, expected_sha256: str | None = None) -> ProviderResult:
         digest = _file_digest(path)
-        if expected_sha256 is not None and digest != expected_sha256:     # BUG-26: refuse before any transfer
+        if digest is None or (expected_sha256 is not None and digest != expected_sha256):
             att = self._emit(ProviderAttempt(logical_id=new_id("upl"), operation=operation, endpoint="upload",
                                              endpoint_class="upload", state="failed", ended_at=now_iso(),
                                              error="upload bytes do not match the expected hash; not transferred"))
             return self._result(att, None, [att])
-        if digest is None:
-            return await self._upload(path, operation=operation, deadline=deadline, timeout_s=timeout_s)
         async with self._flight("upload:" + digest):     # same bytes: one upload, followers reuse it (BUG-09)
-            return await self._upload(path, operation=operation, deadline=deadline, timeout_s=timeout_s)
+            return await self._upload(path, operation=operation, deadline=deadline, timeout_s=timeout_s,
+                                      expected_sha256=digest)
 
     async def _upload(self, path: str | Path, *, operation: str, deadline: Deadline | None = None,
-                      timeout_s: float = 120.0) -> ProviderResult:
+                      timeout_s: float = 120.0, expected_sha256: str | None = None) -> ProviderResult:
         """Upload a local file to the provider (external exposure: needs uploads_authorized)."""
         ctx = execution.current()
         deadline = deadline or execution.current_deadline()
@@ -575,6 +584,15 @@ class ProviderGateway:
         if not self.spending.uploads_authorized:
             att = self._emit(ProviderAttempt(**base, state="skipped_unauthorized", ended_at=now_iso(),
                                              error="uploading assets to an external provider is not authorized"))
+            return self._result(att, None, [att])
+        if digest is None or (expected_sha256 is not None and digest != expected_sha256):
+            att = self._emit(ProviderAttempt(**base, state="failed", ended_at=now_iso(),
+                                             error="upload source changed before transfer; not transferred"))
+            return self._result(att, None, [att])
+        if self.paid and getattr(self, "journal_failure", None):
+            att = ProviderAttempt(**base, state="skipped_unauthorized", ended_at=now_iso(),
+                                  error="FINANCIAL PERSISTENCE FAILURE; no new upload")
+            self.attempts.append(att)
             return self._result(att, None, [att])
         if digest is not None and digest in self._uploaded:   # same bytes already uploaded in this scope (CORE-002)
             return ProviderResult(status="succeeded", output={"url": self._uploaded[digest], "reused": True,
@@ -610,49 +628,82 @@ class ProviderGateway:
         refused = self._final_cut(base, None)
         if refused is not None:
             return self._result(refused, None, [refused])
-        if self.paid:
-            self.admitted_requests += 1
-            # A crash inside the transport leaves a durable unknown outcome.
-            # An upload has no provider ID with which to reconcile the request.
-            base['attempt_id'] = new_id('att')
-            self._journal(ProviderAttempt(**base, state='unknown', error='upload in progress'))
-        t0 = self._clock()
+        # Upload a private, hash-checked snapshot, never the mutable source pathname.
+        # Keep the original basename for transports that infer the content type.
         try:
-            url = await asyncio.wait_for(up(str(path)), allowance)
-        except asyncio.TimeoutError:
-            att = ProviderAttempt(**base, state="unknown", error="upload timed out")
-        except asyncio.CancelledError:
-            self._emit(ProviderAttempt(**base, state="unknown", error="upload cancelled", ended_at=now_iso()), replace=True)
-            raise
-        except Exception as e:                        # noqa: BLE001
-            # Storage transports have no status lookup. An exception does not
-            # prove the remote request was rejected before transfer.
-            att = ProviderAttempt(**base, state="unknown" if self.paid else "failed",
-                                  error=redact(f"{type(e).__name__}: {e}"))
-            self._save_error_response(att, e)
-        else:
-            if digest is not None and _file_digest(path) != digest:
-                # BUG-26: the bytes the transport read are not the bytes hashed; the URL is never bound to the digest.
-                att = self._emit(ProviderAttempt(**base, state="failed", ended_at=now_iso(),
-                                                 duration_ms=int((self._clock() - t0) * 1000),
-                                                 error="file changed during upload; transferred bytes unverified"),
-                                 replace=True)
-                return self._result(att, None, [att])
-            att = ProviderAttempt(**base, state="succeeded", output_refs=[str(url).split("?", 1)[0]])
+            parent = self.journal.parent if self.journal is not None else None
+            if parent is not None:
+                parent.mkdir(parents=True, exist_ok=True)
+            temp = tempfile.TemporaryDirectory(prefix="unflat-upload-", dir=parent)
+        except OSError as exc:
+            att = self._emit(ProviderAttempt(**base, state="failed", ended_at=now_iso(),
+                                             error=redact(f"upload snapshot unavailable: {exc}")))
+            return self._result(att, None, [att])
+        with temp as folder:
+            snapshot = Path(folder) / Path(path).name
             try:
-                self._save_response(att, TransportResult({"url": str(url)}), upload_digest=digest)
-            except (OSError, ValueError, TypeError):
-                att = self._emit(att.model_copy(update={"state": "unknown", "ended_at": now_iso(),
-                                                       "error": "Upload response could not be persisted"}), replace=True)
+                shutil.copyfile(path, snapshot)
+                if _file_digest(snapshot) != digest or _file_digest(path) != digest:
+                    raise ValueError("upload snapshot does not match admitted bytes")
+            except (OSError, ValueError) as exc:
+                att = self._emit(ProviderAttempt(**base, state="failed", ended_at=now_iso(),
+                                                 error=redact(str(exc))))
                 return self._result(att, None, [att])
-            att = att.model_copy(update={"duration_ms": int((self._clock() - t0) * 1000), "ended_at": now_iso()})
-            self._emit(att, replace=True)
-            if digest is not None:                    # bytes verified unchanged across the transfer (BUG-26)
-                self._uploaded[digest] = str(url)
-            return ProviderResult(status="succeeded", output={"url": str(url), "sha256": digest}, attempts=[att])
-        att = self._emit(att.model_copy(update={"duration_ms": int((self._clock() - t0) * 1000),
-                                                "ended_at": now_iso()}), replace=True)
-        return self._result(att, None, [att])
+            allowance = self._allowance(deadline, timeout_s, 0.0)
+            if allowance is not None and allowance <= 0:
+                att = self._emit(ProviderAttempt(**base, state="skipped_no_time", ended_at=now_iso(),
+                                                 error="no admissible time after preparing upload snapshot"))
+                return self._result(att, None, [att])
+            if self.paid:
+                self.admitted_requests += 1
+                # A crash inside the transport leaves a durable unknown outcome.
+                # An upload has no provider ID with which to reconcile the request.
+                base['attempt_id'] = new_id('att')
+                try:
+                    self._journal(ProviderAttempt(**base, state='unknown', error='upload in progress'))
+                except OSError as exc:
+                    self.journal_failure = f'upload journal persistence failed: {exc}'
+                    att = ProviderAttempt(**base, state='skipped_unauthorized', ended_at=now_iso(),
+                                          error='FINANCIAL PERSISTENCE FAILURE; upload not sent')
+                    self.attempts.append(att)
+                    return self._result(att, None, [att])
+            t0 = self._clock()
+            try:
+                url = await asyncio.wait_for(up(str(snapshot)), allowance)
+            except asyncio.TimeoutError:
+                att = ProviderAttempt(**base, state="unknown", error="upload timed out")
+            except asyncio.CancelledError:
+                self._emit(ProviderAttempt(**base, state="unknown", error="upload cancelled", ended_at=now_iso()), replace=True)
+                raise
+            except Exception as e:                        # noqa: BLE001
+                # Storage transports have no status lookup. An exception does not
+                # prove the remote request was rejected before transfer.
+                att = ProviderAttempt(**base, state="unknown" if self.paid else "failed",
+                                      error=redact(f"{type(e).__name__}: {e}"))
+                self._save_error_response(att, e)
+            else:
+                if _file_digest(snapshot) != digest or _file_digest(path) != digest:
+                    # BUG-26: the bytes the transport read are not the bytes hashed; the URL is never bound to the digest.
+                    att = self._emit(ProviderAttempt(**base, state="failed", ended_at=now_iso(),
+                                                     duration_ms=int((self._clock() - t0) * 1000),
+                                                     error="file changed during upload; transferred bytes unverified"),
+                                     replace=True)
+                    return self._result(att, None, [att])
+                att = ProviderAttempt(**base, state="succeeded", output_refs=[str(url).split("?", 1)[0]])
+                try:
+                    self._save_response(att, TransportResult({"url": str(url)}), upload_digest=digest)
+                except (OSError, ValueError, TypeError):
+                    att = self._emit(att.model_copy(update={"state": "unknown", "ended_at": now_iso(),
+                                                           "error": "Upload response could not be persisted"}), replace=True)
+                    return self._result(att, None, [att])
+                att = att.model_copy(update={"duration_ms": int((self._clock() - t0) * 1000), "ended_at": now_iso()})
+                self._emit(att, replace=True)
+                if digest is not None:                    # bytes verified unchanged across the transfer (BUG-26)
+                    self._uploaded[digest] = str(url)
+                return ProviderResult(status="succeeded", output={"url": str(url), "sha256": digest}, attempts=[att])
+            att = self._emit(att.model_copy(update={"duration_ms": int((self._clock() - t0) * 1000),
+                                                    "ended_at": now_iso()}), replace=True)
+            return self._result(att, None, [att])
 
     def persisted_operations(self) -> set[str]:
         """Operations whose latest logical attempt succeeded with a locally saved response (replayable at $0)."""
@@ -894,7 +945,7 @@ class ProviderGateway:
     async def _attempt(self, base: dict, n: int, arguments: dict, allowance: float | None
                        ) -> tuple[ProviderAttempt, dict | None]:
         t0 = self._clock()
-        rec: dict[str, Any] = dict(base, attempt=n, attempt_id=new_id("att"), state="not_started")
+        rec: dict[str, Any] = dict(base, attempt=n, state="not_started")
         cls = base["endpoint_class"]
         sem = self._sem(cls)
         at_risk = self._charge(base["cost_estimate_usd"]) or base["cost_estimate_usd"]
@@ -933,6 +984,8 @@ class ProviderGateway:
         self.inflight[cls] = self.inflight.get(cls, 0) + 1
         self.max_inflight[cls] = max(self.max_inflight.get(cls, 0), self.inflight[cls])
         try:
+            if self.paid and getattr(self, "journal_failure", None):
+                return finish(state="skipped_unauthorized", error="FINANCIAL PERSISTENCE FAILURE; not sent"), None
             if self.paid:
                 pending=ProviderAttempt(**{**rec, 'state':'unknown',
                     'cost_at_risk_usd':at_risk,'error':'submission in progress'})
