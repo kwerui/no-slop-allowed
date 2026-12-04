@@ -1,5 +1,7 @@
 # Third-party extracts in this directory
 
+The pinned MIT creative strategy, Camera DSL and Shot Director adoption has a separate [provenance ledger](UPSTREAM.md) and retains its own licenses and notices.
+
 Licensed under the Apache License, Version 2.0. The license text is in `LICENSE-APACHE-2.0.txt`.
 
 The two upstream repositories have identical license bytes (sha256 `c71d239d…`). Neither has a NOTICE file at its pinned revision.

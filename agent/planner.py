@@ -14,6 +14,7 @@ import time
 from core.schemas import Brief
 from core.deadline import DeadlineExceeded
 from creative.planning import ConceptSelectionError, compile_instructions, ground_brief, select_concept, to_plan, validate_concept
+from creative.prompt_engine.vendor.direction_excerpts import CAMERA_FIELD, MARKETING, SHOT_DIRECTION
 
 SYSTEM = """Return JSON {concepts:[...],pair_reviews:[...]} with 1..3 distinct advertising ideas.
 Within this same bounded response, compare each unordered concept pair (at most three):
@@ -80,6 +81,7 @@ rendering: background/text_color exactly #RRGGBB, fit contain|cover, box_opacity
 caption_max_frac/end_card_max_frac .01..0.3, min_frac .001..0.3 and not above either max, overlay_size_scale .5..2,
 overlay_y_fraction .1..0.9, max_lines integer 1..8; omit rendering keys you do not need.
 """
+SYSTEM += "\n\n" + "\n\n".join((MARKETING, SHOT_DIRECTION, CAMERA_FIELD))
 
 def planning_contract(direction):
     """Exact values the validator binds to, sent with every planning request (not left for the model to guess)."""

@@ -142,7 +142,7 @@ def preflight(session: HapeSession, *, plan, shot, stage: str, route) -> None:
     try:
         profile = session.profile(route.endpoint, stage)
         version = structure_prompt(intent=session.intent, plan=plan, shot=shot, stage=stage, config=session.config,
-                                   run_id=session.run_id)
+                                   run_id=session.run_id, endpoint=route.endpoint)
         params = preflight_request(version=version, shot=shot, stage=stage, profile=profile,
                                    generation_duration_s=_duration(route, stage))
     except (CompileBlocked, ExpansionFailed, ValueError) as e:
@@ -191,7 +191,7 @@ async def prepare(session: HapeSession, *, plan, shot, stage: str, route, anchor
                 version = await expand_prompt(intent=session.intent, plan=plan, shot=shot, stage=stage, config=cfg,
                                               gateway=gateway, deadline=deadline, route=session.expand_route,
                                               run_id=session.run_id, run_scope=session.run_scope,
-                                              anchor_sha256=anchor_sha256, attempt=attempt)
+                                              anchor_sha256=anchor_sha256, attempt=attempt, endpoint=route.endpoint)
                 break
             except ExpansionFailed as e:
                 errors.append(str(e))
@@ -202,7 +202,7 @@ async def prepare(session: HapeSession, *, plan, shot, stage: str, route, anchor
         mode = "expanded"
     else:
         version = structure_prompt(intent=session.intent, plan=plan, shot=shot, stage=stage, config=cfg,
-                                   run_id=session.run_id)
+                                   run_id=session.run_id, endpoint=route.endpoint)
         mode = "structured"
     refs.append(history.save(version, workdir=store, deadline=deadline))
     if patch is not None:

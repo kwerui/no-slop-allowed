@@ -22,5 +22,9 @@ build-backend = "setuptools.build_meta"
 include = ["core*", "agent*", "textcheck*", "creative*", "rendering*", "vision*", "semantic*", "backend*"]
 exclude = ["*.tests", "*.tests.*", "tests*"]
 
+[tool.setuptools.package-data]
+"creative.prompt_engine.vendor" = ["marketing/LICENSE", "shot_director/LICENSE", "shot_director/NOTICE.md", "UPSTREAM.md"]
+"creative.prompt_engine.vendor.camera_dsl" = ["LICENSE", "registry/*.yaml", "models/*.md"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -275,6 +275,12 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
         if not any(required==o or required in o for o in overlays): add('MANDATORY_COPY',f'Mandatory exact copy missing: {required}')
     if len(shots)>1 and len({s.get('narrative_purpose') for s in shots})==1:
         add('NARRATIVE','Repeated identical purposes do not establish development')
+    if any('camera_dsl' in shot for shot in shots) and not any(i['state']=='FAIL' for i in issues):
+        from .camera_direction import camera_sequence
+        try:
+            camera_sequence(shots)
+        except ValueError as exc:
+            add('CAMERA_DSL', str(exc))
     return {'state':'FAIL' if any(i['state']=='FAIL' for i in issues) else 'NOT_VERIFIED' if issues else 'PASS',
             'preproduction_ready':not issues,'generation_ready':False,
             'execution_status':'NOT_VERIFIED: Round 2 modality-aware executor and admission are required','issues':issues,
@@ -344,6 +350,14 @@ def compile_instructions(concept, shot):
         motion += ' Preserve the approved subject shape, colour, proportions and materials throughout.'
     if motion:
         motion+=f" Maintain the selected palette {art['palette']}, scene lighting {shot['lighting']} and atmosphere {art['atmosphere']}. The explicit shot camera movement governs motion. Continuity intent: {art['continuity']}."
+    if any(s.get('camera_dsl') for s in concept.get('shots', ())):
+        from .camera_direction import camera_sequence, continuity_cues
+        shots = concept['shots']
+        parsed = camera_sequence(shots)
+        index = next(i for i, s in enumerate(shots) if s['shot_id'] == shot['shot_id'])
+        keyframe = ' '.join(filter(None, (keyframe, continuity_cues(shots, parsed, index, 'keyframe'))))
+        if motion:
+            motion = ' '.join(filter(None, (motion, continuity_cues(shots, parsed, index, 'motion'))))
     return {'keyframe':keyframe,'motion':motion,'overlays':deepcopy(shot.get('overlays',[])),
             'narrative_purpose':shot['narrative_purpose'],'duration_s':shot['duration_s'],
             'audio':{'mode':shot.get('audio_mode','unspecified'),'intent':shot.get('audio_intent','')},

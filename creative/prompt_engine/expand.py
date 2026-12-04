@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from core.lineage import canonical_hash
 from core.vlm_contract import llm_output
 from core.schemas import Plan, Shot
+from creative.camera_direction import camera_prompt
 
 from .intent import atoms_for
 from .schemas import IntentManifest, PromptComponent, PromptVersion, TemporalSegment
@@ -79,16 +80,20 @@ def _style_text(plan: Plan) -> str:
 
 
 def structure_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage: str, config, run_id: str,
-                     segments: list[TemporalSegment] = ()) -> PromptVersion:
+                     segments: list[TemporalSegment] = (), endpoint: str | None = None) -> PromptVersion:
     """Deterministic structured version from the canonical plan only (no LLM). With pre-production metadata the
     components come from the selected concept (shot composition/lighting, art-direction palette, materials,
     atmosphere, continuity); typography and identity titles stay with the deterministic overlays."""
     _require(config, shot, stage)
     canon = _canonical(plan, shot)
+    camera, boundary = ("", "")
+    if canon:
+        camera, boundary = camera_prompt(plan.creative_planning["selected_concept"], shot.shot_id, stage, endpoint)
     comps = [PromptComponent(name="subject", text=shot.description, origin="planner",
                              atom_ids=_ids(intent, shot, ("quantity", "attribute", "relation", "entity", "identity")))]
     if shot.camera.strip():
-        comps.append(PromptComponent(name="camera", text=shot.camera, origin="planner",
+        camera_text = " ".join((shot.camera.rstrip(".") + ".", camera)) if camera and stage == "motion" else shot.camera
+        comps.append(PromptComponent(name="camera", text=camera_text, origin="planner",
                                      atom_ids=_ids(intent, shot, ("camera",))))
     motion = ". ".join(x for x in (shot.action.strip(), shot.end_state.strip() and f"ends with {shot.end_state.strip()}")
                        if x)
@@ -100,7 +105,9 @@ def structure_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage: s
                    if a.kind == "prohibition" and a.origin == "user"]
     if canon:
         art, spec = canon
-        local = {"composition": "; ".join(x for x in (spec.get("composition"), art.get("composition")) if x),
+        opening = f"Opening framing: {camera}" if camera and stage == "keyframe" else ""
+        local = {"composition": "; ".join(x for x in (opening, spec.get("composition"), art.get("composition")) if x),
+                 "continuity": " ".join(filter(None, (art.get("continuity"), boundary))) if boundary else "",
                  "lighting": spec.get("lighting") or ""}
         for name, text in local.items():
             if text.strip():
@@ -161,8 +168,9 @@ def expansion_logical_id(run_scope: str, shot_id: str, stage: str, args: dict, a
 
 async def expand_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage: str, config, gateway, deadline,
                         route: ExpandRoute, run_id: str, run_scope: str, anchor_sha256: str | None = None,
-                        attempt: int = 0) -> PromptVersion:
-    base = structure_prompt(intent=intent, plan=plan, shot=shot, stage=stage, config=config, run_id=run_id)
+                        attempt: int = 0, endpoint: str | None = None) -> PromptVersion:
+    base = structure_prompt(intent=intent, plan=plan, shot=shot, stage=stage, config=config, run_id=run_id,
+                            endpoint=endpoint)
     cost = route.cost_estimate_usd
     if cost is None or isinstance(cost, bool) or not math.isfinite(cost) or cost < 0:
         raise ExpansionFailed("expansion route has no verified price; live expansion blocked")
