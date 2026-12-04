@@ -97,6 +97,9 @@ class RecordedWire:
         self.sources = {r["sha256"]: Path(r["path"]) for r in refs}
         self.title = TITLE
         if resume:
+            for path in sorted(work.glob("uploads/*/*")):
+                if path.is_file():
+                    self.uploads[f"{ORIGIN}/offline-upload/{path.parent.name}/{path.name}"] = path
             for path in work.glob("offline-*"):
                 self.serve(path)
                 if path.suffix == ".png":
@@ -120,8 +123,13 @@ class RecordedWire:
         path = Path(path)
         if not path.is_file():
             raise FileNotFoundError(path.name)
-        url = f"{ORIGIN}/offline-upload/{len(self.uploads) + 1}/{path.name}"
-        self.uploads[url] = path
+        # Retain fixture bytes independently of the Gateway's temporary snapshot.
+        sequence = len(self.uploads) + 1
+        stored = self.work / "uploads" / str(sequence) / path.name
+        stored.parent.mkdir(parents=True, exist_ok=False)
+        shutil.copyfile(path, stored)
+        url = f"{ORIGIN}/offline-upload/{sequence}/{stored.name}"
+        self.uploads[url] = stored
         return url
 
     async def result_async(self, endpoint, rid):
@@ -288,7 +296,12 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--saved-planner-response", type=Path)
     parser.add_argument("--saved-repair-response", type=Path)
-    parser.add_argument("--budget-usd", default="78.778")
+    parser.add_argument("--budget-usd", default=None)
+    parser.add_argument("--budget-min", type=float, default=None)
+    parser.add_argument("--max-requests", type=int, default=None)
+    parser.add_argument("--max-rounds", type=int, default=None)
+    parser.add_argument("--strict-pilot", action="store_true",
+                        help="rehearse the documented hard pilot caps; never enables real transport")
     parser.add_argument("--fault", choices=("malformed-json", "missing-metadata", "extra-field",
                         "inconsistent-motion", "invalid-duration", "unsupported-parameters", "truncated",
                         "media-download", "asset-text", "missing-capability", "evaluator-partial",
@@ -297,6 +310,13 @@ def main():
     parser.add_argument("--exercise-repair", action="store_true",
                         help="inject a visible stray-text defect in the fixture trunk motion until HAPE patches it")
     args = parser.parse_args()
+    limits = ("18", 20, 985, 1) if args.strict_pilot else ("78.778", 150, 6800, 6)
+    for name, default in zip(("budget_usd", "budget_min", "max_requests", "max_rounds"), limits):
+        supplied = getattr(args, name)
+        if args.strict_pilot and supplied is not None and float(supplied) != float(default):
+            parser.error("--strict-pilot cannot override its fixed limits")
+        if supplied is None:
+            setattr(args, name, default)
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=args.resume)
     fixture_dir = out / "transport-fixtures"
@@ -374,9 +394,9 @@ def main():
     ):
         result = production_cli([
             "run", "briefs/hidden/louis-vuitton.md", "--references", str(args.references.resolve()),
-            "--duration", "30", "--hape", "--candidates", "1", "--max-rounds", "6", "--budget-min", "150",
+            "--duration", "30", "--hape", "--candidates", "1", "--max-rounds", str(args.max_rounds), "--budget-min", str(args.budget_min),
             "--out", str(out), "--planning-model", "anthropic/claude-sonnet-5.5", "--authorize-paid",
-            "--authorize-uploads", "--max-spend-usd", args.budget_usd, "--max-call-usd", "1.60", "--max-requests", "6800",
+            "--authorize-uploads", "--max-spend-usd", args.budget_usd, "--max-call-usd", "1.60", "--max-requests", str(args.max_requests),
         ] + (["--resume"] if args.resume else []))
     complete(result)
 
