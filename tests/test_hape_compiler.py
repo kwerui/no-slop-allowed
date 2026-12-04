@@ -233,3 +233,20 @@ def test_expansion_word_limits_from_upstream_are_enforced():
     with pytest.raises(ExpansionFailed, match="i2v limit is 100"):
         parse_expansion(long, "i2v")
     assert parse_expansion(long, "t2v")["lighting"].startswith("soft")
+
+
+def test_bug60_declared_temporal_events_keep_start_order_and_end_without_motion_component():
+    from creative.prompt_engine.compiler import _sentences, I2V_ORDER
+    from creative.prompt_engine.schemas import TemporalSegment
+    m,p=manifest(),plan()
+    v=version(m,p)
+    v=v.model_copy(update={
+        'components':[c for c in v.components if c.name!='motion'],
+        'temporal_segments':[
+            TemporalSegment(segment_id='t2',start_s=2.5,end_s=5,event='petals close',end_state='petals closed'),
+            TemporalSegment(segment_id='t1',start_s=0,end_s=2.5,event='petals open',start_state='petals closed')]})
+    words=' '.join(_sentences(v,I2V_ORDER))
+    assert 'Start this event with petals closed' in words
+    assert words.index('petals open')<words.index('petals close, ending with petals closed')
+    assert 'Intended shot interval 0 to 2.5 seconds' in words
+    assert 'Intended shot interval 2.5 to 5 seconds' in words

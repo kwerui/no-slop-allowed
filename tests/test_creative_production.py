@@ -1138,3 +1138,78 @@ def test_resume_admission_quotes_only_generation_that_is_not_already_verified(se
     media.write_bytes(b'verified keyframe bytes');entry['reference_hashes']=['other']
     (root/'production.json').write_text(json.dumps({'assets':[entry]}),encoding='utf-8')
     assert _cached_stages(workdir=work,plan=p,generated=[shot],refs_by_shot={shot.shot_id:locked_references(plan=p,shot=shot)})==[]
+
+
+@pytest.mark.parametrize('duration',[1.0,float('nan'),None])
+def test_bug31_explicit_short_music_refused_before_generation(setup,monkeypatch,duration):
+    import creative.production as production
+    s=setup
+    p=s.make(music=True).model_copy(update={'production_audio':{
+        'path':str(s.audio),'sha256':digest(s.audio),'approval':'approved'}})
+    original=production.inspect_media
+    async def inspect(path,kind,**kw):
+        if kind=='audio':
+            return {'sha256':digest(path),'duration_s':duration}
+        return await original(path,kind,**kw)
+    monkeypatch.setattr(production,'inspect_media',inspect)
+    with pytest.raises(ValueError,match='too short'):
+        run(s.execute(p))
+    assert not s.transport.calls and not s.boards
+
+
+def test_bug31_full_length_explicit_music_still_accepted(setup):
+    s=setup
+    p=s.make(music=True).model_copy(update={'production_audio':{
+        'path':str(s.audio),'sha256':digest(s.audio),'approval':'approved'}})
+    result=run(s.execute(p))
+    assert result.asset_uri and any(a.stage=='audio' for a in result.assets)
+
+
+@pytest.mark.parametrize('target',['s1','s2'])
+def test_bug41_overlay_cannot_change_canonical_composition(setup,target):
+    from creative.production import verify_preservation
+    from core.schemas import thaw
+    s=setup;p=s.make()
+    parent=SimpleNamespace(params={'plan_snapshot':p.model_dump(mode='json')})
+    data=thaw(p.creative_planning)
+    concept=data['selected_concept']
+    original=concept['shots'][0]['composition']
+    concept['shots'][0]['composition']=original+'; different framing and negative space'
+    changed=to_plan(s.brief,concept,data['direction'],data['selection'],p.seed,
+                    capabilities=data['capabilities'])
+    with pytest.raises(ValueError,match='canonical shot intent'):
+        verify_preservation(changed,parent,{target:{'overlay'}})
+
+
+def test_bug41_scoped_keyframe_composition_is_allowed(setup):
+    from creative.production import verify_preservation
+    from core.schemas import thaw
+    s=setup;p=s.make()
+    parent=SimpleNamespace(params={'plan_snapshot':p.model_dump(mode='json')})
+    data=thaw(p.creative_planning)
+    concept=data['selected_concept']
+    concept['shots'][0]['composition']+='; more negative space'
+    changed=to_plan(s.brief,concept,data['direction'],data['selection'],p.seed,
+                    capabilities=data['capabilities'])
+    verify_preservation(changed,parent,{'s1':{'keyframe'}})
+
+
+def test_bug62_contact_sheet_preserves_native_detail_and_does_not_upscale(tmp_path):
+    from creative.continuity import contact_sheet
+    # Adjacent single-pixel stripes disappear when 640x360 is reduced to 320x180.
+    from PIL import ImageDraw
+    detailed=Image.new('RGB',(640,360),'black')
+    draw=ImageDraw.Draw(detailed)
+    for x in range(0,640,2):
+        draw.line((x,0,x,359),fill='white')
+    path=tmp_path/'detail.png'
+    detailed.save(path)
+    small=tmp_path/'small.png'
+    Image.new('RGB',(32,32),'red').save(small)
+    dest=contact_sheet([(0,path),(1,small),(2,path),(3,path)],tmp_path/'sheet.png')
+    with Image.open(dest) as sheet:
+        assert sheet.size==(1280,776)
+        assert sheet.getpixel((0,28))==(255,255,255)
+        assert sheet.getpixel((1,28))==(0,0,0)
+        red=sum(1 for pixel in sheet.crop((640,28,1280,388)).getdata() if pixel==(255,0,0))
+        assert red==32*32

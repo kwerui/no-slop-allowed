@@ -155,6 +155,32 @@ def verify_preservation(plan, parent, scope,*,allow_full_cut=False):
             raise ValueError('Repair cannot change mandatory creative intent of '+sid+': '+','.join(sorted(intent)))
     if [s['shot_id'] for s in previous['shots']] != [s.shot_id for s in plan.shots] and not all('edit' in scope.get(sid,set()) for sid in old) :
         raise ValueError('Reordering requires explicit edit scope')
+    # BUG-41: the HAPE compiler also consumes canonical shot metadata (lighting,
+    # composition, camera DSL, subject etc.) not represented in the typed Shot.
+    # Validate that source of intent too, or a scoped repair can silently redefine it.
+    if not allow_full_cut:
+        previous_concept=thaw(previous.get('creative_planning',{}).get('selected_concept',{}))
+        current_concept=thaw(plan.creative_planning.get('selected_concept',{}))
+        if {k:v for k,v in previous_concept.items() if k!='shots'} != {
+                k:v for k,v in current_concept.items() if k!='shots'}:
+            raise ValueError('Repair changes unrequested canonical concept intent')
+        old_specs={s['shot_id']:s for s in previous_concept.get('shots',[])}
+        new_specs={s['shot_id']:s for s in current_concept.get('shots',[])}
+        if set(old_specs)!=set(new_specs):
+            raise ValueError('Repair changes canonical shot identities')
+        allowed_by_stage={
+            'overlay':{'overlays'},
+            'motion':{'camera_movement','camera_dsl'},
+            'keyframe':{'keyframe','background','composition','lighting','camera_movement','camera_dsl'},
+            'edit':{'duration_s'},
+            'audio':{'audio_intent','audio_mode'},
+        }
+        for sid,before in old_specs.items():
+            after=new_specs[sid]
+            allowed=set().union(*(allowed_by_stage.get(stage,set()) for stage in scope.get(sid,set())))
+            changed={k for k in before.keys() | after.keys() if before.get(k)!=after.get(k)}
+            if not changed<=allowed:
+                raise ValueError('Repair changes unaffected canonical shot intent: '+sid)
 
 
 def stage_feedback(feedback, sid, stage):
@@ -454,13 +480,30 @@ async def _prepare_audio(plan,previous,root,deadline,*,replace=False):
     return asset,config
 
 
+async def _check_full_length_audio(plan, audio, deadline):
+    """Production music must cover the delivery; explicit and reused tracks obey the catalog rule."""
+    if audio.get('approval')!='approved' or not audio.get('sha256'):
+        raise ValueError('Audio not approved/hash-locked')
+    measured=await inspect_media(audio['path'],'audio',deadline=deadline)
+    duration=measured.get('duration_s')
+    if (type(duration) not in (int,float) or not math.isfinite(duration)
+            or duration<=0 or duration+1e-6<plan.duration_s):
+        raise ValueError('Approved music is too short or duration unavailable; silence padding/implicit looping is not permitted')
+    if measured.get('sha256')!=audio['sha256']:
+        raise ValueError('Audio not approved/hash-locked')
+    return measured
+
+
 async def _resolve_audio_plan(plan,parent,scope,deadline,sources):
     if getattr(plan,'production_audio',None):
-        return plan  # explicit approved source remains supported; _prepare_audio verifies its bytes
+        await _check_full_length_audio(plan,plan.production_audio,deadline)
+        return plan
     audio_repair=any('audio' in own for own in scope.values())
     if parent and not audio_repair and parent.params.get('audio_selection'):
         # Do not reselect on a visual repair, even if the catalog or ranking changed.
-        return plan.model_copy(update={'production_audio':thaw(parent.params['plan_snapshot']['production_audio']),
+        audio=thaw(parent.params['plan_snapshot']['production_audio'])
+        await _check_full_length_audio(plan,audio,deadline)
+        return plan.model_copy(update={'production_audio':audio,
             'production_audio_selection':thaw(parent.params['audio_selection'])})
     if not any(s.audio_intent=='music' for s in plan.shots):
         return plan
@@ -470,9 +513,7 @@ async def _resolve_audio_plan(plan,parent,scope,deadline,sources):
     if sources is None:
         sources=await offload(configured_sources,deadline=deadline,operation='creative.audio.catalog')
     audio,selection=await offload(select_music,deadline=deadline,operation='creative.audio.select',plan=plan,sources=sources)
-    measured=await inspect_media(audio['path'],'audio',deadline=deadline)
-    if not measured.get('duration_s') or measured['duration_s']+1e-6<plan.duration_s:
-        raise ValueError('Approved music is too short; silence padding/implicit looping is not permitted')
+    measured=await _check_full_length_audio(plan,audio,deadline)
     selection['measured_duration_s']=measured['duration_s']
     return plan.model_copy(update={'production_audio':audio,'production_audio_selection':selection})
 

@@ -294,7 +294,9 @@ class PromptVersion(PromptRecord):
     def text(self) -> str:
         """All prompt wording a generator could receive (used by verification)."""
         parts = [c.text for c in (*self.global_components, *self.components)]
-        parts += [s.event + (" " + s.end_state if s.end_state else "") for s in self.temporal_segments]
+        if self.stage == "motion":
+            parts += [s.start_state for s in self.temporal_segments if s.start_state]
+            parts += [s.event + (" " + s.end_state if s.end_state else "") for s in self.temporal_segments]
         parts += [s.relation for s in self.spatial_constraints]
         return "\n".join([*parts, *self.constraints])
 

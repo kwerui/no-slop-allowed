@@ -17,7 +17,7 @@ from creative.provider_schema import validate_arguments
 from .profiles import ModelProfile
 from .schemas import CompiledPrompt, IntentVerification, PromptVersion
 
-COMPILER_VERSION = "hape-compile/1"
+COMPILER_VERSION = "hape-compile/2"
 T2V_ORDER = ("subject", "materials", "environment", "composition", "lighting", "camera", "motion", "style", "palette",
              "continuity")
 I2V_ORDER = ("motion", "camera", "continuity", "subject", "lighting", "environment", "style", "palette", "composition")
@@ -34,13 +34,17 @@ def _sentences(version: PromptVersion, order: tuple[str, ...]) -> list[str]:
     comps.update({c.name: c for c in version.components})          # local overrides global of same name
     for name in order:
         c = comps.get(name)
-        if c is None:
-            continue
-        out.append(c.text.strip().rstrip("."))
-        if name == "motion":
+        if c is not None:
+            out.append(c.text.strip().rstrip("."))
+        if name == "motion" and version.stage == "motion":
+            # Declared segments remain part of the prompt even when a general
+            # motion component is absent. Timing is advisory, not a native control.
             for seg in sorted(version.temporal_segments, key=lambda s: (s.start_s, s.end_s)):
-                out.append(f"{seg.event.strip().rstrip('.')}" + (f", ending with {seg.end_state.strip()}"
-                                                                 if seg.end_state else ""))
+                if seg.start_state.strip():
+                    out.append(f"Start this event with {seg.start_state.strip().rstrip('.')}")
+                out.append(f"Intended shot interval {seg.start_s:g} to {seg.end_s:g} seconds: "
+                           + seg.event.strip().rstrip(".")
+                           + (f", ending with {seg.end_state.strip()}" if seg.end_state else ""))
     out += [s.relation.strip().rstrip(".") for s in version.spatial_constraints]
     out += [c.strip().rstrip(".") for c in version.constraints]
     seen, uniq = set(), []
