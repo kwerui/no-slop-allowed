@@ -159,7 +159,7 @@ def admitted_evaluation_prices():
     return prices,sources
 
 
-def validate_paid_routes(plan,routes,generated,deadline):
+def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=()):
     from core.admission import exposure_bound, evaluator_fingerprint
     from core.analyzers import VLM_ENDPOINT, OCR_ENDPOINT
     from core.clip_checks import IDENTITY_MAX_SAMPLES
@@ -178,13 +178,17 @@ def validate_paid_routes(plan,routes,generated,deadline):
             bound['schema_sha256']=validate_arguments(route.endpoint,args,required=True)
             if route.cost_estimate_usd!=bound['price']['usd']:raise ValueError('Route estimate differs from approved upper bound')
             bindings.append({'shot_id':shot.shot_id,**bound})
-            items.append({'kind':'generation','route':route.endpoint,'count':1,'usd_each':bound['price']['usd']})
+            items.append({'kind':'generation','route':route.endpoint,
+                          'count':1+int(shot.shot_id in repair_shots),'usd_each':bound['price']['usd']})
     # Count cold evaluations, including a renewed anchor check before motion
     # and a check on the final source before choosing its usable interval.
     keyframes=[len(s.reference_ids) for s in generated for _ in range(2 if s.modality=='generated_video' else 1)]
     motions=[len(s.reference_ids) for s in plan.shots
              for _ in range(2 if s.modality=='generated_video' else 1)
              if s.modality in {'generated_video','source_video'}]
+    keyframes.extend(len(s.reference_ids) for s in generated if s.shot_id in repair_shots)
+    motions.extend(len(s.reference_ids) for s in generated
+                   if s.shot_id in repair_shots and s.modality=='generated_video')
     checks=asset_items(keyframes=keyframes,motions=motions,identity_samples=IDENTITY_MAX_SAMPLES,
                        frame_samples=6,vlm_endpoint=VLM_ENDPOINT,ocr_endpoint=OCR_ENDPOINT)
     from .continuity import required_boundaries
