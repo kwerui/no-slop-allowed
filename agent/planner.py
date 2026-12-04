@@ -672,6 +672,16 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
             from creative.media import offload
             cost=await offload(_planning_request_cost,deadline=deadline,operation='creative.planning.admission',
                                endpoint=planning_endpoint,arguments=arguments)
+            if operation=='plan.concepts' and cost is not None:
+                # The same admitted upper price covers proposal, at most one repair, and optional critique.
+                requests=2+int(critique)
+                maximum=cost*requests
+                if tracer_step:
+                    tracer_step.set(planning_exposure={'requests_bound':requests,'usd_bound':maximum})
+                spending=gateway.spending
+                if (spending.max_total_usd is not None and gateway.spent_usd()+maximum>spending.max_total_usd+1e-9
+                    or spending.max_requests is not None and gateway.admitted_requests+requests>spending.max_requests):
+                    raise ValueError('Planning exposure for proposal, bounded repair and critique exceeds run budget')
         bound = deadline if limit is None else deadline.child(limit, name=operation)
         started = time.monotonic()
         result = await gateway.call(planning_endpoint, arguments,

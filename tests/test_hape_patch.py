@@ -42,6 +42,20 @@ def test_authorized_motion_patch_creates_verified_child_and_keeps_parent():
     assert verify_deterministic(child, m, plan=p, shot=p.shots[0]).state != "FAIL"
 
 
+def test_scoped_action_repair_preserves_exact_end_state_punctuation():
+    from core.schemas import CheckResult
+    from creative.prompt_engine.repair import propose_patch
+
+    _, p, v, ev, target = setup()
+    before = v.component("motion").text.rstrip(".") + "."
+    motion = v.component("motion").model_copy(update={"text": before})
+    v = v.model_copy(update={"components": [motion if c.name == "motion" else c for c in v.components]})
+    ev = ev.model_copy(update={"checks": [CheckResult(check_id="action:s1", family="action",
+                                                     state="FAIL", mandatory=True)]})
+    patch = propose_patch(v, plan=p, shot=p.shots[0], target=target, report=ev)
+    assert patch.replacements["components.motion"].startswith(before + " ")
+
+
 @pytest.mark.parametrize("repl,match", [
     ({"components.subject": "x"}, "locked|outside"),
     ({"components.lighting": "warm light"}, "outside"),

@@ -87,10 +87,11 @@ def concept_response(payload):
 
 class RecordedWire:
     """Fixture-only fal SDK boundary and exact media-origin replay."""
-    def __init__(self, refs, work, saved, exercise_repair, fault=None, resume=False):
+    def __init__(self, refs, work, saved, exercise_repair, fault=None, resume=False, saved_repair=None):
         self.work, self.saved = work, saved
         self.exercise_repair = exercise_repair
         self.fault = fault
+        self.saved_repair = saved_repair
         self.resume = resume
         self.requests, self.uploads, self.media = {}, {}, {}
         self.sources = {r["sha256"]: Path(r["path"]) for r in refs}
@@ -133,7 +134,8 @@ class RecordedWire:
                 return self.response({"reason": "Fixture critic retains the draft and source facts."})
             self.title = payload["direction"]["advertised_identity"]
             if self.saved:
-                raw = json.loads(self.saved.read_text(encoding="utf-8-sig"))
+                path = self.saved_repair if self.saved_repair and "previous_answer" in payload else self.saved
+                raw = json.loads(path.read_text(encoding="utf-8-sig"))
                 return raw if "output" in raw else self.response(raw)
             data = concept_response(payload)
             first = data["concepts"][0]
@@ -149,10 +151,14 @@ class RecordedWire:
                 first["shots"][0]["duration_s"] = 9
             if self.fault == "unsupported-parameters":
                 first["shots"][0]["arguments"] = {"duration": "9s"}
+            if self.fault == "missing-capability":
+                first["shots"][0].pop("capability_id")
             if self.fault == "truncated":
                 return {**self.response(data), "partial": True}
             return self.response(data)
         if endpoint == "openrouter/router/vision":
+            if self.fault == "evaluator-partial":
+                return {"output": "truncated", "partial": True}
             return self.vision(args)
         if endpoint == "fal-ai/florence-2-large/ocr":
             path = self.uploads[args["image_url"]]
@@ -171,11 +177,18 @@ class RecordedWire:
                     center.convert("L").histogram()[160:]) > 20
             return {"results": self.title if title else ""}
         if endpoint == "blackforestlabs/flux-3.1/edit-image":
-            from PIL import Image, ImageOps
+            from PIL import Image, ImageDraw, ImageFont, ImageOps
             source = self.source(args["image_urls"][0])
             path = self.work / f"{rid}.png"
             with Image.open(source) as image:
-                ImageOps.fit(image.convert("RGB"), (2048, 1152)).save(path)
+                frame = ImageOps.fit(image.convert("RGB"), (2048, 1152))
+                prompt = args["prompt"].lower()
+                if self.fault == "asset-text" and "closed trunk" in prompt and "no generated lettering" not in prompt:
+                    draw = ImageDraw.Draw(frame)
+                    draw.rectangle((65, 65, 593, 175), fill="#ff00ff")
+                    draw.text((90, 96), "REHEARSAL SENTINEL", fill="black",
+                              font=ImageFont.truetype(str(self.work/"fixture-font.ttf"), 46))
+                frame.save(path)
             self.sources[hashlib.sha256(path.read_bytes()).hexdigest()] = path
             return {"images": [{"url": self.serve(path), "content_type": "image/png"}]}
         if endpoint == "fal-ai/veo3.1/image-to-video":
@@ -245,7 +258,7 @@ class RecordedWire:
         })
 
     def open(self, url, *, timeout):
-        if self.fault == "media-download" and url.endswith(".mp4"):
+        if self.fault in {"media-download", "shutdown-after-capture"} and url.endswith(".mp4"):
             # Let all three concurrent motion requests settle before simulating
             # the local ingestion outage. Their completed responses must replay.
             import time
@@ -254,6 +267,8 @@ class RecordedWire:
             while time.monotonic() < stop:
                 ready = [p for p in captures.glob("*.json") if b'"endpoint": "fal-ai/veo3.1/image-to-video"' in p.read_bytes()]
                 if len(ready) == len(SHOTS):
+                    if self.fault == "shutdown-after-capture":
+                        os._exit(130)
                     break
                 time.sleep(.1)
             raise OSError("Fixture interrupted after successful paid-classified motion response")
@@ -272,9 +287,12 @@ def main():
     parser.add_argument("--references", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--saved-planner-response", type=Path)
+    parser.add_argument("--saved-repair-response", type=Path)
+    parser.add_argument("--budget-usd", default="78.778")
     parser.add_argument("--fault", choices=("malformed-json", "missing-metadata", "extra-field",
                         "inconsistent-motion", "invalid-duration", "unsupported-parameters", "truncated",
-                        "media-download"))
+                        "media-download", "asset-text", "missing-capability", "evaluator-partial",
+                        "shutdown-after-capture"))
     parser.add_argument("--resume", action="store_true", help="resume this local fixture workspace")
     parser.add_argument("--exercise-repair", action="store_true",
                         help="inject a visible stray-text defect in the fixture trunk motion until HAPE patches it")
@@ -288,8 +306,9 @@ def main():
     os.environ["SLON_CREATIVE_CONFIG"] = str(args.config.resolve(strict=True))
     os.environ["SLON_GX10_AUTHORIZED"] = "0"
     refs, _ = production_inputs(args.references)
-    wire = RecordedWire(refs, fixture_dir, args.saved_planner_response, args.exercise_repair, args.fault, args.resume)
-    if args.exercise_repair:
+    wire = RecordedWire(refs, fixture_dir, args.saved_planner_response, args.exercise_repair, args.fault,
+                        args.resume, args.saved_repair_response)
+    if args.exercise_repair or args.fault == "asset-text":
         from creative import _font
         font = _font()
         if not font:
@@ -305,6 +324,7 @@ def main():
         evidence = {
             "provider": "local wire fixtures; no inference charges or external transfers",
             "planner": "saved response" if args.saved_planner_response else "schema-valid offline fixture",
+            "planner_repair": "controlled correction to captured response" if args.saved_repair_response else None,
             "requests": counts, "uploads_replayed": len(wire.uploads),
             "download_objects": len(wire.media), "production_exit": result,
         }
@@ -326,6 +346,16 @@ def main():
             if "repair" not in evidence:
                 evidence["repair"] = "repair evidence missing or scope diverged"
                 result = 1
+        if args.fault == "asset-text" and result == 0:
+            trace = json.loads((out / "louis-vuitton" / "traces.json").read_text(encoding="utf-8"))
+            cut = trace["lineage"][-1]["candidate"]
+            assets = [a for a in cut["assets"] if (a.get("prompt_provenance") or {}).get("mode") == "patched"]
+            if len(assets) == 1 and assets[0]["shot_id"] == "s2" and assets[0]["stage"] == "keyframe":
+                evidence["asset_repair"] = assets[0]["prompt_provenance"]["selection"]
+                evidence["asset_repair"]["defect_ids"] = assets[0]["prompt_provenance"]["defect_ids"]
+            else:
+                evidence["asset_repair"] = "expected one localized keyframe repair"
+                result = 1
         evidence_file = "offline-boundary-resume.json" if args.resume else "offline-boundary.json"
         (out / evidence_file).write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
         process_exit(result)
@@ -346,7 +376,7 @@ def main():
             "run", "briefs/hidden/louis-vuitton.md", "--references", str(args.references.resolve()),
             "--duration", "30", "--hape", "--candidates", "1", "--max-rounds", "6", "--budget-min", "150",
             "--out", str(out), "--planning-model", "anthropic/claude-sonnet-5.5", "--authorize-paid",
-            "--authorize-uploads", "--max-spend-usd", "79.40", "--max-call-usd", "1.60", "--max-requests", "6800",
+            "--authorize-uploads", "--max-spend-usd", args.budget_usd, "--max-call-usd", "1.60", "--max-requests", "6800",
         ] + (["--resume"] if args.resume else []))
     complete(result)
 

@@ -226,6 +226,15 @@ def evaluation_intent(shot,plan):
         'mandatory_inventory_fingerprint':mandatory_inventory(plan)['inventory_fingerprint']})
 
 
+class AssetRejected(ValueError):
+    def __init__(self, asset, report, *, missing=()):
+        self.asset, self.report = asset, report
+        self.missing = tuple(missing)
+        details = ('missing mandatory evidence '+','.join(self.missing) if self.missing
+                   else ','.join(c.check_id for c in report.blocking))
+        super().__init__('NOT_VERIFIED/FAIL required asset check: '+details)
+
+
 def validate_report(raw,asset,shot,plan):
     report = raw if isinstance(raw,EvaluationReport) else EvaluationReport.model_validate(raw)
     expected_kind = 'clip' if asset.stage == 'motion' else 'keyframe'
@@ -240,8 +249,11 @@ def validate_report(raw,asset,shot,plan):
     if asset.stage == 'motion' and shot.motion_requirement in {'camera','subject_and_camera'}:
         required.append('camera:'+shot.shot_id)
     checks = {c.check_id:c for c in report.checks}
-    if not report.eligible or any(rid not in checks or checks[rid].state!='PASS' or not checks[rid].mandatory for rid in required):
-        raise ValueError('NOT_VERIFIED/FAIL required asset check: '+','.join(c.check_id for c in report.blocking))
+    missing = [rid for rid in required if rid not in checks or not checks[rid].mandatory]
+    if missing:
+        raise AssetRejected(asset, report, missing=missing)
+    if not report.eligible or any(checks[rid].state!='PASS' for rid in required):
+        raise AssetRejected(asset, report)
     return report
 
 
@@ -490,12 +502,13 @@ def admit_paid_execution(gateway,admission,*,provider_authorized,allow_reference
         raise ValueError('Production admission blocked: per-request cost exceeds the Gateway cap')
 
 
-def _hape_admit(hape, generated, scope, gateway, admission):
+def _hape_admit(hape, generated, scope, gateway, admission, *, repair_shots=()):
     """HAPE-015: HAPE's extra LLM requests join the admitted production workload before any generation. Live
     work needs a verified price for every HAPE route and the combined bound within the run's USD/request caps."""
     from creative.prompt_engine.session import HapeBlocked
     pairs = [(s.shot_id, st) for s in generated for st in (['keyframe','motion'] if s.modality == 'generated_video'
              else ['keyframe']) if st in scope.get(s.shot_id, set()) or (st == 'motion' and 'keyframe' in scope.get(s.shot_id, set()))]
+    pairs.extend(pair for pair in tuple(pairs) if pair[0] in repair_shots)
     extra = hape.exposure(pairs)
     if not gateway.paid:
         return extra
@@ -551,6 +564,47 @@ async def _hape_bind(prepared, *, asset, prior, root, deadline):
                 value={'child': asset.model_dump(mode='json'), 'provenance': provenance})
             raise HapeBlocked(f'{asset.shot_id}:{asset.stage} child prompt rejected, parent kept: {selection.reason}')
     return asset.model_copy(update={'prompt_provenance': provenance})
+
+
+def permits_asset_repair(plan, shot):
+    return any(spec['shot_id']==shot.shot_id and spec.get('permitted_fallback')=='retry_same_stage'
+               for spec in plan.creative_planning.get('selected_concept',{}).get('shots',[]))
+
+
+async def _generate_checked(*, hape, prepared, workdir, repair_eligible, **args):
+    """Keep rejected evidence and allow at most one bound, same-stage HAPE repair."""
+    from core.schemas import RepairTarget
+    from creative.prompt_engine.repair import FAMILY_COMPONENT
+    from creative.prompt_engine.session import prepare
+    shot, stage, deadline = args['shot'], args['stage'], args['deadline']
+
+    async def preserve(rejection):
+        asset, report = rejection.asset, rejection.report
+        await offload(write_json, deadline=deadline, operation='creative.rejected_asset',
+            destination=args['root']/f'rejected-{asset.asset_id}.json',
+            value={'asset':asset.model_dump(mode='json'),'evaluation':report.model_dump(mode='json'),
+                   'missing_mandatory_checks':list(rejection.missing)})
+
+    try:
+        return await _generate(**args), prepared, None
+    except AssetRejected as rejected:
+        await preserve(rejected)
+        defects = rejected.report.blocking
+        if (not repair_eligible or prepared is None or prepared.mode=='patched' or not defects or rejected.missing
+            or any(c.state!='FAIL' or stage not in FAMILY_COMPONENT.get(c.family,{}) for c in defects)):
+            raise
+        target = RepairTarget(shot_ids=[shot.shot_id], stage=stage, defect_ids=[c.check_id for c in defects])
+        source = args['source']
+        repair = await prepare(hape, plan=args['plan'], shot=shot, stage=stage, route=args['route'],
+            anchor_sha256=source.sha256 if source else None, gateway=args['gateway'], deadline=deadline,
+            workdir=workdir, parent_version=prepared.version, repair_target=target, evidence=rejected.report)
+        parent_asset = rejected.asset.model_copy(update={'evaluation':rejected.report.model_dump(mode='json')})
+        try:
+            asset = await _generate(**{**args,'prompt':repair.compiled.prompt_text,'compiled':repair.compiled})
+        except AssetRejected as child_rejection:
+            await preserve(child_rejection)
+            raise
+        return asset, repair, parent_asset
 
 
 def _hape_summary(hape, assets, workdir):
@@ -690,10 +744,11 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         for ref in refs_by_shot[shot.shot_id]:
             await inspect_media(ref.uri, 'image', deadline=deadline)
     admission = None
+    repair_shots={s.shot_id for s in generated if hape is not None and parent is None and permits_asset_repair(plan,s)}
     if paid and (generated or required_continuity or any(s.modality in {'source_video','generated_video'} for s in plan.shots)):
         from .route_selection import validate_paid_routes
         admission = await offload(validate_paid_routes,deadline=deadline,operation='creative.production_admission',
-            plan=plan,routes=routes,generated=generated,pass_deadline=True)
+            plan=plan,routes=routes,generated=generated,repair_shots=repair_shots,pass_deadline=True)
         admit_paid_execution(gateway,admission,provider_authorized=provider_authorized,
                              allow_reference_upload=allow_reference_upload)
         if analyzers is not None or evaluate_asset is not None:
@@ -702,7 +757,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         analyzers=admitted_analyzers(gateway,admission)
         evaluate_asset=asset_evaluator(analyzers)
     if hape is not None and generated:
-        _hape_admit(hape, generated, scope, gateway, admission)
+        _hape_admit(hape, generated, scope, gateway, admission, repair_shots=repair_shots)
     if parent and any('audio' in stages for stages in scope.values()):
         raise ValueError('Mixed audio/visual repair must use separate scoped child operations')
     namespace=[plan.plan_id, parent.candidate_id if parent else None,
@@ -839,16 +894,18 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     asset = asset.model_copy(update={'evaluation': report.model_dump(mode='json'),
                         'evaluation_intent_hash':evaluation_intent(shot,plan)})
                 else:
-                    asset = await _generate(shot=shot, stage=wanted, prompt=prompt, route=route, refs=refs,
+                    asset, prepared, rejected_asset = await _generate_checked(hape=hape, prepared=prepared, workdir=workdir,
+                        repair_eligible=shot.shot_id in repair_shots,
+                        shot=shot, stage=wanted, prompt=prompt, route=route, refs=refs,
                         source=source, root=root, gateway=gateway, deadline=deadline,
                         provider_authorized=provider_authorized, allow_reference_upload=allow_reference_upload,
                         download_hosts=download_hosts, evaluate_asset=evaluate_asset, plan=plan,
                         local_result_roots=local_result_roots,
                         compiled=prepared.compiled if prepared is not None else None,replicate_id=replicate_id)
                     asset = asset.model_copy(update={'cache_key': key,**({'replicate_id':replicate_id} if replicate_id else {})})
-                if prepared is not None:
-                    asset = await _hape_bind(prepared, asset=asset, prior=prior if invalidated else None, root=root,
-                                             deadline=deadline)
+                    if prepared is not None:
+                        asset = await _hape_bind(prepared, asset=asset,
+                            prior=rejected_asset or (prior if invalidated else None), root=root,deadline=deadline)
             own_assets.append(asset)
             if getattr(asset,'evaluation',None):
                 own_reports.append(asset.evaluation)

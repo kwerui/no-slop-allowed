@@ -84,13 +84,16 @@ def propose_patch(parent: PromptVersion, *, plan: Plan, shot: Shot, target: Repa
         if name in parent.locked_components or name not in STAGE_PATHS[target.stage]:
             continue                                   # e.g. a locked camera: never rewritten by a repair
         current = parent.component(name)
-        base = (replacements.get(f"components.{name}") or (current.text if current else "")).strip().rstrip(".")
+        base = (replacements.get(f"components.{name}") or (current.text if current else "")).strip()
         if name == "motion" and not base:
             base = shot.action.strip()
         addition = WORDING[family]
         if addition.lower() in base.lower():
             continue
-        replacements[f"components.{name}"] = (f"{base}; {addition}" if base else addition)[:2000]
+        separator = " " if base.endswith((".", "!", "?")) else "; "
+        expanded = f"{base}{separator}{addition}" if base else addition
+        if len(expanded) <= 2000:
+            replacements[f"components.{name}"] = expanded
     if not replacements:
         raise NoAdmissiblePatch("the measured defects map only to locked or already-stated components")
     return PromptPatch(base_hash=parent.content_hash(), shot_id=shot.shot_id, stage=target.stage,
