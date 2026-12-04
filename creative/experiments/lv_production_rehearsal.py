@@ -87,12 +87,19 @@ def concept_response(payload):
 
 class RecordedWire:
     """Fixture-only fal SDK boundary and exact media-origin replay."""
-    def __init__(self, refs, work, saved, exercise_repair):
+    def __init__(self, refs, work, saved, exercise_repair, fault=None, resume=False):
         self.work, self.saved = work, saved
         self.exercise_repair = exercise_repair
+        self.fault = fault
+        self.resume = resume
         self.requests, self.uploads, self.media = {}, {}, {}
         self.sources = {r["sha256"]: Path(r["path"]) for r in refs}
         self.title = TITLE
+        if resume:
+            for path in work.glob("offline-*"):
+                self.serve(path)
+                if path.suffix == ".png":
+                    self.sources[hashlib.sha256(path.read_bytes()).hexdigest()] = path
 
     def response(self, data):
         return {"output": json.dumps(data, ensure_ascii=False)}
@@ -103,7 +110,8 @@ class RecordedWire:
         return url
 
     async def submit_async(self, endpoint, *, arguments):
-        rid = f"offline-{len(self.requests) + 1:05}"
+        prefix = "offline-resume" if self.resume else "offline"
+        rid = f"{prefix}-{len(self.requests) + 1:05}"
         self.requests[rid] = endpoint, arguments
         return SimpleNamespace(request_id=rid)
 
@@ -127,7 +135,23 @@ class RecordedWire:
             if self.saved:
                 raw = json.loads(self.saved.read_text(encoding="utf-8-sig"))
                 return raw if "output" in raw else self.response(raw)
-            return self.response(concept_response(payload))
+            data = concept_response(payload)
+            first = data["concepts"][0]
+            if self.fault == "malformed-json":
+                return {"output": '{"concepts":[broken'}
+            if self.fault == "missing-metadata":
+                first.pop("art_direction")
+            if self.fault == "extra-field":
+                first["art_direction"]["rendering"]["font_size_px"] = 74
+            if self.fault == "inconsistent-motion":
+                first["shots"][0]["permitted_fallback"] = "hold_as_designed"
+            if self.fault == "invalid-duration":
+                first["shots"][0]["duration_s"] = 9
+            if self.fault == "unsupported-parameters":
+                first["shots"][0]["arguments"] = {"duration": "9s"}
+            if self.fault == "truncated":
+                return {**self.response(data), "partial": True}
+            return self.response(data)
         if endpoint == "openrouter/router/vision":
             return self.vision(args)
         if endpoint == "fal-ai/florence-2-large/ocr":
@@ -221,6 +245,18 @@ class RecordedWire:
         })
 
     def open(self, url, *, timeout):
+        if self.fault == "media-download" and url.endswith(".mp4"):
+            # Let all three concurrent motion requests settle before simulating
+            # the local ingestion outage. Their completed responses must replay.
+            import time
+            captures = self.work.parent / ".provider-journal.jsonl.responses"
+            stop = time.monotonic() + min(20, timeout)
+            while time.monotonic() < stop:
+                ready = [p for p in captures.glob("*.json") if b'"endpoint": "fal-ai/veo3.1/image-to-video"' in p.read_bytes()]
+                if len(ready) == len(SHOTS):
+                    break
+                time.sleep(.1)
+            raise OSError("Fixture interrupted after successful paid-classified motion response")
         path = self.media.get(url)
         if path is None:
             raise AssertionError("Rehearsal refused an unrecorded HTTPS download")
@@ -236,19 +272,23 @@ def main():
     parser.add_argument("--references", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--saved-planner-response", type=Path)
+    parser.add_argument("--fault", choices=("malformed-json", "missing-metadata", "extra-field",
+                        "inconsistent-motion", "invalid-duration", "unsupported-parameters", "truncated",
+                        "media-download"))
+    parser.add_argument("--resume", action="store_true", help="resume this local fixture workspace")
     parser.add_argument("--exercise-repair", action="store_true",
                         help="inject a visible stray-text defect in the fixture trunk motion until HAPE patches it")
     args = parser.parse_args()
     out = args.out.resolve()
-    out.mkdir(parents=True, exist_ok=False)
+    out.mkdir(parents=True, exist_ok=args.resume)
     fixture_dir = out / "transport-fixtures"
-    fixture_dir.mkdir()
+    fixture_dir.mkdir(exist_ok=args.resume)
     from agent.cli import main as production_cli, production_inputs
 
     os.environ["SLON_CREATIVE_CONFIG"] = str(args.config.resolve(strict=True))
     os.environ["SLON_GX10_AUTHORIZED"] = "0"
     refs, _ = production_inputs(args.references)
-    wire = RecordedWire(refs, fixture_dir, args.saved_planner_response, args.exercise_repair)
+    wire = RecordedWire(refs, fixture_dir, args.saved_planner_response, args.exercise_repair, args.fault, args.resume)
     if args.exercise_repair:
         from creative import _font
         font = _font()
@@ -286,7 +326,8 @@ def main():
             if "repair" not in evidence:
                 evidence["repair"] = "repair evidence missing or scope diverged"
                 result = 1
-        (out / "offline-boundary.json").write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
+        evidence_file = "offline-boundary-resume.json" if args.resume else "offline-boundary.json"
+        (out / evidence_file).write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
         process_exit(result)
 
     with (
@@ -306,7 +347,7 @@ def main():
             "--duration", "30", "--hape", "--candidates", "1", "--max-rounds", "6", "--budget-min", "150",
             "--out", str(out), "--planning-model", "anthropic/claude-sonnet-5.5", "--authorize-paid",
             "--authorize-uploads", "--max-spend-usd", "79.40", "--max-call-usd", "1.60", "--max-requests", "6800",
-        ])
+        ] + (["--resume"] if args.resume else []))
     complete(result)
 
 

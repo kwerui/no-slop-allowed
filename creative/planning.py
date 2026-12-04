@@ -124,6 +124,9 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
     if not isinstance(concept,dict):raise ValueError('Concept must be a structured object')
     issues = []
     def add(code, message, state='FAIL', sid=None): issues.append(_issue(code,message,state,sid))
+    route_overrides={'endpoint','model','model_id','provider','parameters','arguments','model_parameters'}
+    if route_overrides.intersection(concept):
+        add('PROVIDER_OVERRIDE','Production route controls must come from the approved configuration')
     source_records={s['id']:s for s in direction['sources']}
     if len(source_records)!=len(direction['sources']) or len({f['id'] for f in direction['facts']})!=len(direction['facts']):
         add('FACT_PROVENANCE','Duplicate fact/source identity')
@@ -181,6 +184,8 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
     for shot in shots:
         if not isinstance(shot,dict):raise ValueError('Shot must be a structured object')
         sid=shot.get('shot_id'); ids.append(sid)
+        if route_overrides.intersection(shot):
+            add('PROVIDER_OVERRIDE','Production route controls must come from the approved configuration',sid=sid)
         controls=shot.get('rendering',{})
         if not isinstance(controls,dict) or set(controls)-{'transition_in','graphics','protected_regions','protected_regions_required'}:
             add('RENDERING_INTENT','Unsupported explicit shot rendering controls',sid=sid)
@@ -276,26 +281,44 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
             'artistic_quality':'NOT_VERIFIED; deterministic structure checks are not proof of originality or audience response'}
 
 
+class ConceptSelectionError(ValueError):
+    def __init__(self, assessments):
+        super().__init__('No valid concept')
+        self.assessments = assessments
+
+
 def select_concept(concepts, direction, *, capabilities=None, purpose='production', pair_reviews=None):
     if not isinstance(concepts,list) or not 1<=len(concepts)<=3:
         raise ValueError('Bounded competition requires 1..3 concepts')
-    if any(not isinstance(c,dict) for c in concepts):raise ValueError('Concepts must be structured objects')
     assessed=[]
     for i,concept in enumerate(concepts):
-        result=validate_concept(concept,direction,capabilities=capabilities,purpose=purpose)
+        if not isinstance(concept,dict):
+            concept={}
+        try:
+            result=validate_concept(concept,direction,capabilities=capabilities,purpose=purpose)
+        except (ValueError, TypeError, KeyError, AttributeError) as error:
+            result={'state':'FAIL','preproduction_ready':False,'generation_ready':False,
+                    'issues':[_issue('CONCEPT_SCHEMA',str(error)[:400])]}
         scores=concept.get('assessment',{})
-        if not isinstance(scores,dict):raise ValueError('Assessment must be a structured object')
+        if not isinstance(scores,dict):
+            result['issues'].append(_issue('ASSESSMENT','Assessment must be a structured object'))
+            result.update(state='FAIL',preproduction_ready=False,generation_ready=False)
+            scores={}
         values=[scores.get(k,0) for k in RATINGS]
         if any(isinstance(v,bool) or not isinstance(v,(float,int)) or not math.isfinite(v) or not 0<=v<=5 for v in values):
             result['issues'].append(_issue('ASSESSMENT','Ratings must be bounded 0..5')); result.update(state='FAIL',preproduction_ready=False,generation_ready=False)
             values=[0]*len(RATINGS)
         assessed.append({'index':i,'name':concept.get('name'),'validation':result,'advisory_ratings':dict(zip(RATINGS,values)),
-                         'rating_status':'model_or_fixture_advisory_not_calibrated','reference_ids':sorted({r for s in concept.get('shots',[]) for r in s.get('reference_ids',[])}),
+                         'rating_status':'model_or_fixture_advisory_not_calibrated',
+                         'reference_ids':sorted({r for s in (concept.get('shots') or []) if isinstance(s,dict)
+                                                for r in (s.get('reference_ids') or []) if isinstance(r,str)})
+                         if result['preproduction_ready'] else [],
                          'production_complexity':concept.get('production_complexity','unspecified')})
     # Structural eligibility is checked before deduplication or advisory ranking.
-    retained, rejected = diverse_representatives(concepts, assessed, pair_reviews)
+    safe_concepts=[c if isinstance(c,dict) else {} for c in concepts]
+    retained, rejected = diverse_representatives(safe_concepts, assessed, pair_reviews)
     if not retained:
-        raise ValueError('No valid concept: '+json.dumps(assessed))
+        raise ConceptSelectionError(assessed)
     for index, basis in rejected.items():
         item = assessed[index]
         item['duplicate_evidence'] = basis

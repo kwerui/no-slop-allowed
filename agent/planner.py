@@ -11,7 +11,7 @@ from pathlib import Path
 import re
 from core.schemas import Brief
 from core.deadline import DeadlineExceeded
-from creative.planning import compile_instructions, ground_brief, select_concept, to_plan, validate_concept
+from creative.planning import ConceptSelectionError, compile_instructions, ground_brief, select_concept, to_plan, validate_concept
 
 SYSTEM = """Return JSON {concepts:[...],pair_reviews:[...]} with 1..3 distinct advertising ideas.
 Within this same bounded response, compare each unordered concept pair (at most three):
@@ -31,6 +31,10 @@ art_direction {identity,palette,materials,lighting,composition,camera_language,t
 art_direction may also contain rendering {background,text_color,fit:contain|cover,box_opacity,
 caption_max_frac,end_card_max_frac,min_frac,title_safe,max_lines,overlay_size_scale,overlay_y_fraction,font_id}.
 Use exact #RRGGBB colors and bounded typography controls when deterministic realization matters.
+Omit optional controls unless needed. rendering accepts only the named keys, with fit contain or cover,
+title_safe .5..1, box_opacity 0..1, max_lines 1..8 (integer), caption_max_frac and end_card_max_frac .01.. .3,
+min_frac .001.. .3 (no greater than either maximum), overlay_size_scale .5..2, and overlay_y_fraction .1.. .9.
+Do not put typography prose, alignment, font names, size in pixels or camera parameters in rendering.
 Only select a font_id if explicitly supplied as an approved configured option; never invent a font approval or path.
 assessment {brand_specificity,originality,message_clarity,emotional_potential,visual_storytelling,technical_feasibility} (0..5 advisory),
 shots (2..8). Each shot: shot_id,narrative_purpose,subject,subject_identity,brand_link,fact_ids,
@@ -40,6 +44,8 @@ audio_intent (description),audio_mode (music|voice|sound|silence|unspecified),
 permitted_text (exact approved lettering allowed inside generated imagery; otherwise []),
 complexity (1..2),permitted_fallback (fail|retry_same_stage|hold_as_designed),
 overlays [{text,role: factual|brand|creative_label,fact_id?}]. Sum shot durations to delivery exactly.
+Every shot lasts .5 to 8 seconds. Use literal hold for a still or static title card.
+Use hold_as_designed only when no subject or camera motion is required.
 Every generative_motion shot needs capability_id from the supplied capabilities map. Copy its
 supported camera_movement and subject_actions values exactly; describe the specific staging and
 visible change in keyframe and end_state. Use only approved reference IDs from direction.references.
@@ -52,6 +58,8 @@ width/height and at least two frames per fade. Never force graphics/transitions 
 Overlay animation may be {type:fade_in,duration_s}, fitting its exact visible interval.
 Do not invent protected-region boxes, source hashes or usable video handles. Missing evidence stays unavailable.
 Facts and factual overlays must be literal source spans. Keep every mandatory copy item exact.
+For dates, prices, quantities and specifications, retain the whole source sentence establishing
+the entity, relation and value. Omit optional quantitative copy if that source sentence is unsuitable.
 Keyframes describe START images; motion describes change to a visible end state.
 Never request generated readable interfaces/text. Required lettering is deterministic.
 Reference/capability gaps stay unverified. No forced hook/reveal/CTA or universal photographic style.
@@ -312,6 +320,8 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
         if not result.ok:
             raise ValueError('Planning request outcome: ' + result.status)
         output = result.output or {}
+        if not isinstance(output,dict) or output.get('partial') or output.get('error'):
+            raise ValueError('Provider returned a partial, errored or invalid planning envelope')
         return _parse(output.get('output', output.get('text', output)))
     try:
         from creative.media import offload
@@ -321,15 +331,19 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
                    'render_canvas':canvas, 'variation_seed': seed}
         if kw.get('soundtrack'):payload['soundtrack'] = SCORE_RULE
         response = await request(SYSTEM, payload, 'plan.concepts')
-        selected, _ = select_concept(response.get('concepts'), direction,
+        selected, selection = select_concept(response.get('concepts'), direction,
             capabilities=kw.get('capabilities'), purpose=kw.get('purpose', 'production'),
             pair_reviews=response.get('pair_reviews'))
+        if kw.get('purpose','production')=='production' and not selection['concepts'][selection['selected_index']]['validation']['preproduction_ready']:
+            raise ConceptSelectionError(selection['concepts'])
     except (ValueError, TypeError, KeyError, DeadlineExceeded, TimeoutError) as exc:
         from core.providers import redact
         fallback=template_plan(brief,seed,**kw)
+        assessments=exc.assessments if isinstance(exc,ConceptSelectionError) else []
         return fallback.model_copy(update={'creative_planning':{**fallback.creative_planning,
             'research_limitations':limitations,'research_discovery':discovery,'research_state':research_state,
             'planner_failure':{'state':'NOT_VERIFIED','reason':redact(str(exc),limit=300),
+                'rejections':[{'index': row['index'],'issues': row['validation']['issues']} for row in assessments],
                 'attempt_ids':[a.attempt_id for a in gateway.attempts if a.operation.startswith('plan.')]}}})
     review = None
     if critique and not deadline.expired():

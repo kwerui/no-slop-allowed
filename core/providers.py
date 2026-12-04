@@ -304,11 +304,15 @@ class ProviderGateway:
     def _load_journal(self) -> None:
         """Previous submissions of this approval scope: unknown/submitted/succeeded logical requests are
         never resubmitted after a restart; they are reconciled through the transport instead."""
-        for line in self.journal.read_text(encoding="utf-8").splitlines():
+        raw = self.journal.read_text(encoding="utf-8")
+        lines = raw.splitlines()
+        for index, line in enumerate(lines):
             try:
                 att = ProviderAttempt.model_validate_json(line)
-            except Exception:                         # noqa: BLE001 - a torn last line is ignored
-                continue
+            except ValueError as exc:
+                if index == len(lines) - 1 and not raw.endswith("\n"):
+                    break  # the last append may have been interrupted
+                raise ValueError("Provider journal is corrupt; refusing paid restart") from exc
             self.attempts = [a for a in self.attempts if a.attempt_id != att.attempt_id] + [att]
             if att.endpoint_class != "upload":
                 self._logical[att.logical_id] = att
@@ -320,6 +324,15 @@ class ProviderGateway:
         latest = {a.attempt_id: a for a in self.attempts}
         self.admitted_requests = sum(1 for a in latest.values() if a.state not in (
             "not_started", "skipped_no_time", "skipped_unauthorized", "skipped_budget"))
+        for att in latest.values():
+            if att.state not in ("submitted", "unknown"):
+                continue
+            try:
+                record = self._read_response(att)
+            except (OSError, ValueError, TypeError):
+                continue
+            if record is not None and "output" in record:
+                self._restore_response(att, record)
 
     def _journal(self, att: ProviderAttempt) -> None:
         if self.journal is None:
@@ -329,6 +342,63 @@ class ProviderGateway:
             f.write(att.model_dump_json() + "\n")
             f.flush()
             os.fsync(f.fileno())
+
+    def _response_path(self, att):
+        if not self.paid or self.journal is None:
+            return None
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", att.attempt_id):
+            raise ValueError("Invalid provider attempt ID")
+        return self.journal.with_name(self.journal.name + ".responses") / (att.attempt_id + ".json")
+
+    def _save_response(self, att, result=None, *, error=None, upload_digest=None):
+        """Local transport envelope, kept separate from redacted traces and written before use."""
+        path = self._response_path(att)
+        if path is None:
+            return
+        from .fileops import publish, temp_beside
+        record = {"version": 1, "attempt_id": att.attempt_id, "logical_id": att.logical_id,
+                  "run_id": att.run_id, "request_id": att.provider_request_id,
+                  "endpoint": att.endpoint, "operation": att.operation,
+                  "upload_sha256": upload_digest}
+        if error is None:
+            record.update(output=result.output, actual_model=result.actual_model, cost_usd=result.cost_usd)
+        else:
+            source = error.__cause__ or error
+            response = getattr(source, "response", None)
+            record["transport_error"] = type(error).__name__
+            if response is not None:
+                record.update(http_status=response.status_code, body=response.text)
+            elif isinstance(source, json.JSONDecodeError):
+                record["body"] = source.doc
+        tmp = temp_beside(path, suffix=".part")
+        try:
+            with tmp.open("w", encoding="utf-8") as stream:
+                json.dump(record, stream, ensure_ascii=True, allow_nan=False)
+                stream.flush()
+                os.fsync(stream.fileno())
+            publish(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    def _read_response(self, att):
+        path = self._response_path(att)
+        if path is None or not path.exists():
+            return None
+        record = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(record, dict):
+            raise ValueError("Invalid saved provider response")
+        expected = (1, att.attempt_id, att.logical_id, att.provider_request_id, att.endpoint, att.operation)
+        actual = tuple(record.get(key) for key in ("version", "attempt_id", "logical_id", "request_id", "endpoint", "operation"))
+        if actual != expected:
+            raise ValueError("Provider response does not match its journal attempt")
+        return record
+
+    def _save_error_response(self, att, error):
+        try:
+            self._save_response(att, error=error)
+        except (OSError, ValueError, TypeError):
+            return False
+        return True
 
     def spend_breakdown(self) -> dict:
         """Separate confirmed, estimated, unknown-outcome and reserved cost; blocked requests cost 0 (CORE-035)."""
@@ -423,16 +493,30 @@ class ProviderGateway:
         """Upload a local file to the provider (external exposure: needs uploads_authorized)."""
         ctx = execution.current()
         deadline = deadline or execution.current_deadline()
-        base = dict(logical_id=new_id("upl"), run_id=ctx.run_id if ctx else None, operation=operation,
+        digest = _file_digest(path)
+        base = dict(logical_id="upload:" + digest if self.paid and digest else new_id("upl"),
+                    run_id=ctx.run_id if ctx else None, operation=operation,
                     endpoint="upload", endpoint_class="upload")
         if not self.spending.uploads_authorized:
             att = self._emit(ProviderAttempt(**base, state="skipped_unauthorized", ended_at=now_iso(),
                                              error="uploading assets to an external provider is not authorized"))
             return self._result(att, None, [att])
-        digest = _file_digest(path)
         if digest is not None and digest in self._uploaded:   # same bytes already uploaded in this scope (CORE-002)
             return ProviderResult(status="succeeded", output={"url": self._uploaded[digest], "reused": True,
                                                               "sha256": digest}, attempts=[])
+        if self.paid and digest:
+            prior = next((a for a in reversed(self.attempts) if a.logical_id == base["logical_id"]), None)
+            if prior and prior.state in ("unknown", "succeeded"):
+                try:
+                    record = self._read_response(prior)
+                    url = record["output"]["url"] if record and record.get("upload_sha256") == digest else None
+                except (OSError, ValueError, KeyError, TypeError):
+                    url = None
+                if isinstance(url, str) and url:
+                    self._uploaded[digest] = url
+                    return ProviderResult(status="succeeded", output={"url": url, "reused": True, "sha256": digest},
+                                          attempts=[prior])
+                return ProviderResult(status="unknown", attempts=[prior], error="Earlier upload has no usable local response")
         if self.paid and self.spending.max_requests is not None \
                 and self.admitted_requests >= self.spending.max_requests:
             att = self._emit(ProviderAttempt(**base, state="skipped_budget", ended_at=now_iso(),
@@ -470,8 +554,15 @@ class ProviderGateway:
             # prove the remote request was rejected before transfer.
             att = ProviderAttempt(**base, state="unknown" if self.paid else "failed",
                                   error=redact(f"{type(e).__name__}: {e}"))
+            self._save_error_response(att, e)
         else:
             att = ProviderAttempt(**base, state="succeeded", output_refs=[str(url).split("?", 1)[0]])
+            try:
+                self._save_response(att, TransportResult({"url": str(url)}), upload_digest=digest)
+            except (OSError, ValueError, TypeError):
+                att = self._emit(att.model_copy(update={"state": "unknown", "ended_at": now_iso(),
+                                                       "error": "Upload response could not be persisted"}), replace=True)
+                return self._result(att, None, [att])
             att = att.model_copy(update={"duration_ms": int((self._clock() - t0) * 1000), "ended_at": now_iso()})
             self._emit(att, replace=True)
             if digest is not None and _file_digest(path) == digest:   # bytes unchanged while uploading
@@ -574,6 +665,14 @@ class ProviderGateway:
             out, model = self._results[lid]
             return ProviderResult(status="succeeded", output=out, actual_model=model,
                                   request_id=prev.provider_request_id, attempts=[prev])
+        if prev.state in ("submitted", "unknown", "succeeded") and prev.provider_request_id:
+            try:
+                record = self._read_response(prev)
+                if record is not None and "output" in record:
+                    return self._restore_response(prev, record)
+            except (OSError, ValueError, TypeError):
+                return ProviderResult(status="unknown", request_id=prev.provider_request_id, attempts=[prev],
+                                      error="Saved provider response unreadable or inconsistent; no resubmission")
         if prev.state not in ("submitted", "unknown", "succeeded"):
             return None                                   # definite outcome: a new attempt is allowed
         rid = prev.provider_request_id
@@ -589,6 +688,7 @@ class ProviderGateway:
                     raw = await asyncio.wait_for(self.transport.result(prev.endpoint, rid),
                                                  min(allowance or 30.0, 30.0))
                     res = raw if isinstance(raw, TransportResult) else TransportResult(output=raw)
+                    self._save_response(prev, res)
                     att = self._emit(prev.model_copy(update={
                         "state": "succeeded", "actual_model": res.actual_model, "cost_confirmed_usd": res.cost_usd,
                         "cost_at_risk_usd": None, "output_refs": _output_refs(res.output), "ended_at": now_iso(),
@@ -613,6 +713,19 @@ class ProviderGateway:
         return ProviderResult(status="unknown", request_id=rid, attempts=[prev],
                               error="an earlier attempt of this request has an unknown outcome; "
                                     "not resubmitting (duplicate paid work)")
+
+    def _restore_response(self, prev, record):
+        output = record["output"]
+        att = self._emit(prev.model_copy(update={
+            "state": "succeeded", "actual_model": record.get("actual_model"),
+            "cost_confirmed_usd": record.get("cost_usd"), "cost_at_risk_usd": None,
+            "output_refs": _output_refs(output), "ended_at": prev.ended_at or now_iso(), "error": None,
+        }), replace=True) if prev.state != "succeeded" else prev
+        self.open_requests.pop(att.attempt_id, None)
+        if att.endpoint_class != "upload":
+            self._logical[att.logical_id], self._results[att.logical_id] = att, (output, att.actual_model)
+        return ProviderResult(status="succeeded", output=output, actual_model=att.actual_model,
+                              request_id=att.provider_request_id, attempts=[att])
 
     @staticmethod
     def _result(last: ProviderAttempt, output, attempts) -> ProviderResult:
@@ -718,8 +831,10 @@ class ProviderGateway:
                 return finish(state="unknown", cancel_confirmed=False, cost_at_risk_usd=at_risk,
                               error="submit timed out; remote state unknown"), None
             except TransientProviderError as e:
-                return finish(state="failed", retryable=True, error=redact(e)), None
+                saved = self._save_error_response(ProviderAttempt(**rec), e)
+                return finish(state="failed" if saved else "unknown", retryable=saved, error=redact(e)), None
             except ProviderOutcomeUnknown as e:
+                self._save_error_response(ProviderAttempt(**rec), e)
                 return finish(state="unknown", cost_at_risk_usd=at_risk,
                               error=redact(f"submit outcome unknown: {e}")), None
             except asyncio.CancelledError:
@@ -727,7 +842,8 @@ class ProviderGateway:
                        error="cancelled during submit")
                 raise
             except Exception as e:                    # rejected before running (validation, auth, 4xx)
-                return finish(state="failed", error=redact(f"{type(e).__name__}: {e}")), None
+                saved = self._save_error_response(ProviderAttempt(**rec), e)
+                return finish(state="failed" if saved else "unknown", error=redact(f"{type(e).__name__}: {e}")), None
 
             rec.update(provider_request_id=str(rid), state="submitted")
             self._emit(ProviderAttempt(**rec), replace=True)           # visible while in flight
@@ -742,8 +858,10 @@ class ProviderGateway:
                 finish(**cancelled(await asyncio.shield(self._cancel(base["endpoint"], rid)), caller=True))
                 raise
             except ProviderJobFailed as e:
-                return finish(state="failed", cost_at_risk_usd=at_risk, error=redact(e)), None
+                saved = self._save_error_response(ProviderAttempt(**rec), e)
+                return finish(state="failed" if saved else "unknown", cost_at_risk_usd=at_risk, error=redact(e)), None
             except Exception as e:                    # noqa: BLE001 - polling failed: the job may still run
+                self._save_error_response(ProviderAttempt(**rec), e)
                 outcome = await self._cancel(base["endpoint"], rid)
                 ok = outcome is CancelOutcome.CONFIRMED
                 return finish(state="cancelled" if ok else "unknown", cancel_requested=True, cancel_confirmed=ok,
@@ -751,6 +869,11 @@ class ProviderGateway:
                               error=redact(f"result polling failed ({type(e).__name__}: {e}); "
                                            f"cancel {outcome.value}")), None
             res = raw if isinstance(raw, TransportResult) else TransportResult(output=raw)
+            try:
+                self._save_response(ProviderAttempt(**rec), res)
+            except (OSError, ValueError, TypeError):
+                return finish(state="unknown", cost_at_risk_usd=at_risk,
+                              error="Provider response could not be persisted; no resubmission"), None
             return finish(state="succeeded", actual_model=res.actual_model, cost_confirmed_usd=res.cost_usd,
                           output_refs=_output_refs(res.output)), res.output
         finally:

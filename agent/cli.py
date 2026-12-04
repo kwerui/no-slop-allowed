@@ -108,6 +108,7 @@ def main(argv=None) -> int:
     r = sub.add_parser("run")
     r.add_argument("briefs", nargs="+")
     r.add_argument("--out", default="outputs")
+    r.add_argument("--resume", action="store_true", help="resume a validated single-brief checkpoint in the same paid workspace")
     r.add_argument("--budget-min", type=float, default=15.0, help="wall-clock budget per brief (all run in parallel)")
     r.add_argument("--stub", default="", help="comma list of modules to force to the stub")
     r.add_argument("--offline-planner", action="store_true", help="template plan, no LLM call")
@@ -154,7 +155,16 @@ def main(argv=None) -> int:
 
     # journal: submissions of this approval scope survive a restart and are never resubmitted (CORE-025)
     journal = Path(a.out) / ".provider-journal.jsonl" if spending.paid_authorized else None
+    if a.resume and (journal is None or not journal.is_file() or len(a.briefs) != 1):
+        ap.error("--resume requires the original single-brief paid workspace and its journal")
+    if not a.resume and journal is not None and journal.exists():
+        ap.error("Paid workspace already has a journal; use the verified checkpoint with --resume")
     try:                                              # one Core entry point (AG-002): no silent production stub
+        from core.fileops import sha256_file
+        config_path=os.environ.get('SLON_CREATIVE_CONFIG')
+        binding = {"creative_config": sha256_file(config_path) if config_path else None,
+                   "reference_manifest": sha256_file(a.references) if a.references else None,
+                   "duration_s": a.duration} if journal is not None else None
         setup = prepare(cfg, allow_stubs=a.allow_stubs, journal=journal,require_live_planner=cfg.paid_authorized)
         if inputs is not None:
             setup.planner=partial(setup.planner,references=inputs[0],capabilities=inputs[1])
@@ -168,13 +178,14 @@ def main(argv=None) -> int:
         print(json.dumps({"error": str(e), "hint": "install the module dependencies, or --allow-stubs for a "
                                                      "diagnostic run"}))
         return 1
-    except (RuntimeError,ValueError) as e:
+    except (RuntimeError,ValueError,OSError) as e:
         ap.error(str(e))
     mods = setup.modules
 
     async def go():
         run_env(mods)                                 # provenance probes (git) before the clock starts
-        return await run_briefs(a.briefs, setup, Path(a.out), deadline=cfg.deadline())
+        executor=partial(execute,resume=a.resume,resume_binding=binding)
+        return await run_briefs(a.briefs, setup, Path(a.out), deadline=cfg.deadline(), executor=executor)
 
     # Not asyncio.run(): it waits for worker threads at shutdown, and a hung provider call in a thread
     # would hold the process past the deadline even though every result is already written. Abandoned

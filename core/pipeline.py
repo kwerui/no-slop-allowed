@@ -14,11 +14,13 @@ from __future__ import annotations
 import asyncio
 import inspect
 import contextlib
+import hashlib
 import json
 import importlib.metadata
 import logging
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -252,15 +254,42 @@ async def run_brief(brief: Brief, plan_fn: Callable, modules: Modules, out_root:
                     policy: pol.Policy = pol.Policy(), budget_s: float = 15 * 60, seed: int | None = None, *,
                     deadline: Deadline | None = None, budgets: StageBudgets | None = None,
                     fallback_plan_fn: Callable | None = None, gateway: ProviderGateway | None = None,
-                    config: dict | None = None) -> RunResult:
+                    config: dict | None = None, resume: bool = False, resume_binding: dict | None = None) -> RunResult:
     env = run_env(modules)                                # git/package probes run before the clock starts
     deadline = deadline or Deadline.from_env(budget_s, clock=time.monotonic)
     b = (budgets or StageBudgets(measure_cap=MEASURE_TIMEOUT_S)).scaled(budget_s)
     run_id = new_id("run")
     out_dir, lock = _claim_output(out_root / brief.brief_id, run_id)
     try:
+        if gateway is not None and gateway.paid and gateway.journal is not None and lock is None:
+            raise ValueError("Another process owns this paid brief workspace")
+        binding = {"brief": hashlib.sha256(brief.text.encode("utf-8")).hexdigest(),
+                   "config": config, "production_inputs": resume_binding}
+        if resume:
+            from creative.planning import ensure_generation_ready
+            trace_path = out_dir / "traces.json"
+            previous = json.loads(trace_path.read_text(encoding="utf-8"))
+            if previous.get("resume_binding") != binding:
+                raise ValueError("Resume requires the original brief and admitted production configuration")
+            if previous["state"] == "ACCEPTED":
+                raise ValueError("This workspace already has an accepted cut")
+            scope = previous["run_id"]
+            if not re.fullmatch(r"run_[a-zA-Z0-9]+", scope):
+                raise ValueError("Invalid saved run ID")
+            saved = next((s.get("outputs", {}).get("plan") for s in previous["steps"]
+                          if s["name"] == "plan" and s.get("outputs", {}).get("plan")), None)
+            if saved is None:
+                raise ValueError("No validated creative plan checkpoint to resume")
+            plan = Plan.model_validate(saved)
+            if (plan.creative_planning or {}).get("planner_mode") == "grounded_fallback":
+                raise ValueError("No validated creative plan checkpoint to resume")
+            ensure_generation_ready(plan, executor="modality-aware-v2")
+            from .trace import atomic_write_text
+            atomic_write_text(out_dir / f"trace-before-{run_id}.json", trace_path.read_text(encoding="utf-8"))
+            return await _run_claimed(brief, lambda **_: plan, modules, policy, budget_s, seed, deadline, b,
+                                      None, gateway, config, env, scope, out_dir, binding)
         return await _run_claimed(brief, plan_fn, modules, policy, budget_s, seed, deadline, b, fallback_plan_fn,
-                                  gateway, config, env, run_id, out_dir)
+                                  gateway, config, env, run_id, out_dir, binding)
     finally:
         _release_output(lock, run_id)
 
@@ -322,7 +351,7 @@ def _release_output(lock: Path | None, run_id: str) -> None:
 
 
 async def _run_claimed(brief, plan_fn, modules, policy, budget_s, seed, deadline, b, fallback_plan_fn, gateway,
-                       config, env, run_id, out_dir: Path) -> RunResult:
+                       config, env, run_id, out_dir: Path, resume_binding=None) -> RunResult:
     work = out_dir / "work" / run_id
     work.mkdir(parents=True, exist_ok=True)
     tracer = Tracer(brief.path, run_id=run_id, path=out_dir / "traces.json")
@@ -332,6 +361,8 @@ async def _run_claimed(brief, plan_fn, modules, policy, budget_s, seed, deadline
                 deadline=deadline.snapshot(), run_env=env,
                 spending=gateway.spending.as_dict() if gateway is not None else {"provider_gateway": None},
                 config=config or {"source": "caller defaults"}, out_dir=str(out_dir))
+    if resume_binding is not None:
+        tracer.note(resume_binding=resume_binding)
     tracer.checkpoint()                                   # EXE-005: a trace exists before anything can fail
 
     lineage: list[Entry] = []
@@ -416,6 +447,12 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
         timed = any(f in tracer.doc["degraded"] for f in ("plan:timeout", "plan:skipped_no_time"))
         out.state = "DEADLINE_EXCEEDED" if timed else "FAILED_PLAN"
         out.failure = {"stage": "plan", "error": "no plan produced" + (" within the deadline" if timed else "")}
+        return
+    ctx = execution.current()
+    if (ctx and ctx.gateway and ctx.gateway.paid
+            and (plan.creative_planning or {}).get("planner_mode") == "grounded_fallback"):
+        out.state = "FAILED_PLAN"
+        out.failure = {"stage": "plan", "error": "Production needs a validated creative concept"}
         return
     if plan.is_legacy:
         tracer.note(plan_intent="legacy: no declared shot intent or brief facts; intent unknown, not verified")
