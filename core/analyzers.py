@@ -11,6 +11,7 @@ labelled as such (`method`), not a calibrated probability.
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
 
@@ -105,6 +106,8 @@ class GatewayVLM:
     def inspect_frames(self, frames, questions: list[Question], *, deadline=None) -> dict[str, Judgement]:
         times = ", ".join(f"{t:.2f}s" for t, _ in frames)
         st = [(str(i), q.prompt + (
+            " Return subject_motion:true only if the named subject itself performs the stated action."
+            " Return false for background or camera movement alone, and null if uncertain."
             " For holds=true also return frame_range:[first,last] using zero-based indices into these frames."
             " Bracket the complete subject action; exclude background movement, parallax and camera motion."
             if q.question_id.startswith("action:") else "")) for i, q in enumerate(questions)]
@@ -115,13 +118,21 @@ class GatewayVLM:
             judgement = _judgement(raw, f"vlm:{VLM_MODEL}:frames")
             if q.question_id.startswith("action:") and judgement.state == "PASS":
                 bounds = raw.get("frame_range")
-                if (not isinstance(bounds, list) or len(bounds) != 2 or any(type(n) is not int for n in bounds)
+                if raw.get("subject_motion") is not True:
+                    judgement = Judgement("NOT_VERIFIED", reason="named subject action was not positively verified",
+                                          method=judgement.method)
+                elif (not isinstance(bounds, list) or len(bounds) != 2 or any(type(n) is not int for n in bounds)
                         or not 0 <= bounds[0] < bounds[1] < len(frames)):
                     judgement = Judgement("NOT_VERIFIED", reason="complete subject action was not located in sampled frames",
                                           method=judgement.method)
                 else:
                     from dataclasses import replace
-                    judgement = replace(judgement, time_s=(frames[bounds[0]][0], frames[bounds[1]][0]))
+                    start, end = frames[bounds[0]][0], frames[bounds[1]][0]
+                    if math.isfinite(start) and math.isfinite(end) and 0 <= start < end:
+                        judgement = replace(judgement, time_s=(start, end))
+                    else:
+                        judgement = Judgement("NOT_VERIFIED", reason="invalid sample times for subject action",
+                                              method=judgement.method)
             result[q.question_id] = judgement
         return result
 

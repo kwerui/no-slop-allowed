@@ -17,6 +17,7 @@ def admitted_analyzers(gateway, admission):
     """Use the exact shared run gateway and the prices from production admission."""
     from core.analyzers import GatewayVLM, OCR_ENDPOINT, VLM_ENDPOINT
     from core.evaluation import Analyzers
+    from core.final_cut import admitted_assets
     from core.providers import SyncGateway
     sync=SyncGateway.current()
     if sync.ctx.gateway is not gateway:
@@ -26,11 +27,13 @@ def admitted_analyzers(gateway, admission):
     class ProductionSyncGateway(SyncGateway):
         def call(self, endpoint, arguments, **kw):
             require_known_outcomes(self.ctx.gateway)
-            return super().call(endpoint,arguments,**kw)
+            with admitted_assets(self.ctx.gateway):
+                return super().call(endpoint,arguments,**kw)
 
         def upload(self, path, **kw):
             require_known_outcomes(self.ctx.gateway)
-            return super().upload(path,**kw)
+            with admitted_assets(self.ctx.gateway):
+                return super().upload(path,**kw)
 
     vlm=GatewayVLM(ProductionSyncGateway(sync.ctx),cost_estimate_usd=prices.get(VLM_ENDPOINT),
                    ocr_cost_estimate_usd=prices.get(OCR_ENDPOINT))

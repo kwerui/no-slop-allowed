@@ -1,6 +1,5 @@
 """BUG-34: re-rendering a saved timeline.json verifies its content id and the bytes of every referenced asset."""
 import json
-import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,15 +15,13 @@ class SavedTimeline(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         from rendering.fixtures.make_fixtures import DEFAULT_DIR_NAME, make_fixture
-        cls.tmp = Path(tempfile.mkdtemp(dir="K:/no-slop-wt/.tmp"))
+        work = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(work.cleanup)
+        cls.tmp = Path(work.name)
         fx = make_fixture(cls.tmp / DEFAULT_DIR_NAME)
         cls.out = cls.tmp / "out"
         run_all(fx["storyboard"], fx["assets"], cls.out)
         cls.tl = json.loads((cls.out / "timeline.json").read_text(encoding="utf-8"))
-
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def _write(self, tl, name):
         p = self.tmp / name

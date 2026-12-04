@@ -17,7 +17,9 @@ from .errors import RenderFailed,CompileError
 from .rational import fmt_decimal, parse_fps, ticks_to_samples, ticks_to_seconds
 from .tools import media_arg, require_tool, run
 
-VIDEO_ARGS = ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
+# x264's automatic thread count scales with host CPUs and buffers extra frames per
+# thread. Bound that memory on shared render hosts without changing quality settings.
+VIDEO_ARGS = ["-c:v", "libx264", "-threads:v", "4", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
               "-profile:v", "high", "-tune", "film"]
 AUDIO_ARGS = ["-c:a", "aac", "-b:a", "192k"]
 

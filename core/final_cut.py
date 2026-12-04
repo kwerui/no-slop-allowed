@@ -12,14 +12,15 @@ artistic VLM review (core.artistic.review_final_cut; on unless SLON_ARTISTIC_REV
 - `stage(allowance)`: while the round's measure/evaluate stage runs, the ProviderGateway prices each evaluator
   request from the admitted table and counts it against its family's admitted allowance. A request beyond its
   family's allowance, or to a route that was not admitted (e.g. Vision's optional MoGe geometry), is refused
-  before transfer at $0. Outside a stage nothing changes; without an admitted allowance evaluators stay unpriced
-  and production refuses them (fail closed, as before).
+  before transfer at $0. The production Gateway requires the stage even when an adapter provides a price.
+  Creative's separate pre-admitted asset checks retain their existing prices and request identities.
 
 No engine is added and no evaluator's logic changes; the counts below are read from the evaluators' code.
 """
 from __future__ import annotations
 
 import contextlib
+from contextvars import ContextVar
 from collections import Counter
 from dataclasses import dataclass, field
 from types import SimpleNamespace
@@ -30,6 +31,26 @@ VISION_VLM_REQUESTS = 2     # vision.engine: shot-slop critic, contact-sheet cri
 VISION_UPLOADS = 2          # one contact sheet per critic
 SEMANTIC_UPLOADS = 1 + 6    # semantic.multimodal: contact sheet + MAX_DETAILS detail frames in ONE VLM request
 FAMILIES = ("vision", "semantic", "textcheck", "eval")
+_asset_gateway = ContextVar("admitted_asset_gateway", default=None)
+
+
+@contextlib.contextmanager
+def admitted_assets(gateway):
+    """Bind the already-admitted Creative asset evaluator to this gateway and worker call."""
+    token = _asset_gateway.set(gateway)
+    try:
+        yield
+    finally:
+        _asset_gateway.reset(token)
+
+
+def requires_allowance(gateway, operation: str) -> bool:
+    name = operation.split(":", 1)[0]
+    if name in {"eval.upload", "eval.vlm", "eval.ocr"} and _asset_gateway.get() is gateway:
+        return False
+    return name.startswith("eval.") or name in {
+        "vision.remote", "vision.vlm_critic", "vision.moge", "semantic.vlm", "textcheck.ocr",
+    }
 
 
 class FinalCutNotAdmitted(RuntimeError):

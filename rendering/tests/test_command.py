@@ -1,16 +1,35 @@
 """FFmpeg argv construction: no shell, paths isolated, no external text in the graph."""
 
 import copy
+import json
 import os
 import sys
 import unittest
 from unittest import mock
+
+import pytest
 
 from rendering import render
 from rendering.timeline import compile_timeline
 from rendering.tests.test_timeline import BASE_ASSETS, BASE_SB, _asset, report
 
 EVIL = 's2; echo pwned && del /q * $(whoami) `id` "quote\' [x],;'
+
+
+def test_failed_encode_retains_stderr_and_tool_exit(tmp_path):
+    from rendering.errors import RenderFailed
+    from rendering.trace import Trace, activate
+
+    path = tmp_path / "render_failure.json"
+    trace = Trace()
+    with pytest.raises(RenderFailed, match="encoder failed"):
+        with activate(trace, failure_path=path), trace.step("encode"):
+            trace.tool_call(["ffmpeg", "-i", "file:/private/clip.mp4"], 1, 2, "allocation failed")
+            raise RenderFailed("encoder failed")
+    step = json.loads(path.read_text(encoding="utf-8"))["steps"][0]
+    assert step["status"] == "error"
+    assert step["tool_calls"][0]["arguments"]["argv"][-1] == "file:clip.mp4"
+    assert step["tool_calls"][0]["result"] == {"returncode": 1, "stderr_tail": ["allocation failed"]}
 
 
 class CommandTests(unittest.TestCase):
@@ -60,6 +79,8 @@ class CommandTests(unittest.TestCase):
         args = render.build_command(tl, render.Path("C:/o/final.mp4"))
         self.assertIn("libx264", args)
         self.assertIn("aac", args)
+        self.assertGreater(args.index("-threads:v"), args.index("-c:v"))
+        self.assertEqual(args[args.index("-threads:v") + 1], "4")
         # Per-clip trim bounds video. A mux-level frame cap can stop audio early.
         self.assertNotIn('-frames:v',args)
         graph=args[args.index('-filter_complex')+1]

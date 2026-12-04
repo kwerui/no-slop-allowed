@@ -85,7 +85,8 @@ def prepare(cfg: ExecutionConfig, *, allow_stubs: bool = False, journal: str | P
     pol = dataclasses.replace(pol, min_candidates=cfg.candidates)
     gateway = ProviderGateway(transport if transport is not None else FalTransport(), limits=cfg.provider_limits,
                               default_limit=4, spending=cfg.spending(),
-                              journal=Path(journal) if journal is not None else None, defer_journal=True)
+                              journal=Path(journal) if journal is not None else None, defer_journal=True,
+                              enforce_evaluator_admission=cfg.purpose == "production")
     return RunSetup(config=cfg, modules=mods, planner=planner, fallback_plan=fallback_plan, policy=pol,
                     gateway=gateway)
 

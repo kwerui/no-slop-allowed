@@ -871,6 +871,8 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
     eligible = [row for row in selection['concepts'] if _eligible(row, purpose)]
     order = sorted(eligible, key=lambda row: (row['index'] == selection['selected_index'], advisory_rank(row)),
                    reverse=True)
+    log['independent_selection'] = {'state': 'NOT_VERIFIED', 'reason':
+        'fewer than two eligible concepts' if len(order) < 2 else 'independent review unavailable'}
     if independent_selection and len(order) > 1:
         time_left = window(_observed(log) * REPAIR_SHARE)
         log['independent_selection'] = {'state': 'NOT_VERIFIED', 'reason': 'no admitted comparison or invalid response'}

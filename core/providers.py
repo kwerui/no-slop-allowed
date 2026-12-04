@@ -294,10 +294,11 @@ class ProviderGateway:
                  default_limit: int = 4, cancel_timeout_s: float = 10.0, spending: SpendingPolicy | None = None,
                  clock: Callable[[], float] = time.monotonic, sleep=asyncio.sleep,
                  rng: Callable[[], float] = random.random, journal: str | Path | None = None,
-                 defer_journal: bool = False):
+                 defer_journal: bool = False, enforce_evaluator_admission: bool = False):
         self.transport = transport
         self.paid = bool(getattr(transport, "paid", True))
         self.spending = spending or SpendingPolicy()
+        self.enforce_evaluator_admission = enforce_evaluator_admission
         self.limits = dict(limits or {})
         self.default_limit = default_limit
         self.cancel_timeout_s = cancel_timeout_s
@@ -578,6 +579,9 @@ class ProviderGateway:
         base = dict(logical_id=lid, run_id=run_id, operation=operation, endpoint=endpoint,
                     endpoint_class=endpoint_class, requested_model=requested_model,
                     cost_estimate_usd=cost_estimate_usd)
+        refused = self._missing_evaluation_admission(base)
+        if refused is not None:
+            return self._result(refused, None, [refused])
         prior = await self._idempotent(lid, deadline, timeout_s, reserve_s)
         if prior is not None:
             return prior
@@ -643,6 +647,10 @@ class ProviderGateway:
 
     async def upload(self, path: str | Path, *, operation: str, deadline: Deadline | None = None,
                      timeout_s: float = 120.0, expected_sha256: str | None = None) -> ProviderResult:
+        refused = self._missing_evaluation_admission(dict(logical_id=new_id("upl"), operation=operation,
+                                                           endpoint="upload", endpoint_class="upload"))
+        if refused is not None:
+            return self._result(refused, None, [refused])
         parent = deadline or execution.current_deadline()
         budget = parent.child(timeout_s, name=operation) if parent else Deadline.after(timeout_s)
         if not self.spending.uploads_authorized:
@@ -877,11 +885,21 @@ class ProviderGateway:
             return 0.0
         return estimate if estimate is not None else self.spending.unknown_cost_usd
 
+    def _missing_evaluation_admission(self, base: dict) -> ProviderAttempt | None:
+        if self.paid and self.enforce_evaluator_admission:
+            from .final_cut import requires_allowance
+            ctx = execution.current()
+            if requires_allowance(self, base["operation"]) and (
+                    ctx is None or ctx.gateway is not self or ctx.final_cut is None):
+                return self._emit(ProviderAttempt(**base, state="skipped_budget", ended_at=now_iso(),
+                    error="final-cut evaluation needs an admitted run allowance"))
+        return None
+
     def _final_cut(self, base: dict, n: int | None) -> ProviderAttempt | None:
         """CR-031: inside an admitted final-cut stage every evaluator request is priced from the admitted table
         and counted against its family's allowance; beyond it (or on a route not admitted) it is refused, $0."""
         ctx = execution.current()
-        allowance = getattr(ctx, "final_cut", None) if ctx is not None else None
+        allowance = ctx.final_cut if ctx is not None and ctx.gateway is self else None
         if allowance is None or not self.paid:
             return None
         route = base["endpoint"]

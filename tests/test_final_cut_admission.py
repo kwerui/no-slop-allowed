@@ -29,6 +29,27 @@ def _png(tmp_path, name="cut.png"):
     return p
 
 
+def test_prepared_production_gateway_refuses_priced_final_cut_without_context(tmp_path):
+    import asyncio
+    from core.config import ExecutionConfig
+    from core.entry import prepare
+    from core.modules import Modules
+
+    wire = Recording({})
+    config = ExecutionConfig(paid_authorized=True, uploads_authorized=True, max_spend_usd=1, max_requests=60)
+    modules = Modules(render=None, measure_visual=None, apply_visual=None, measure_semantic=None, sources={})
+    gateway = prepare(config, transport=wire, modules=modules).gateway
+
+    async def exercise():
+        upload = await gateway.upload(_png(tmp_path), operation="eval.upload")
+        request = await gateway.call(VLM_ENDPOINT, {}, operation="eval.vlm", cost_estimate_usd=.01, timeout_s=2)
+        return upload, request
+
+    upload, request = asyncio.run(exercise())
+    assert upload.status == request.status == "skipped_budget"
+    assert not wire.uploads and not wire.calls
+
+
 def test_items_cover_every_final_cut_family_including_unexpected_text(monkeypatch):
     fams = {(i["family"], i["route"]) for i in final_cut.items(_plan())}
     assert {("vision", VLM_ENDPOINT), ("semantic", VLM_ENDPOINT), ("eval", VLM_ENDPOINT)} <= fams  # artistic on
@@ -112,16 +133,22 @@ def test_adapter_quote_cannot_override_the_admitted_price():
     assert gateway.spent_usd() == pytest.approx(.01)
 
 
-@pytest.mark.parametrize("bounds,state", [(None, "NOT_VERIFIED"), ([0, 4], "NOT_VERIFIED"), ([0, 2], "PASS")])
-def test_subject_motion_requires_explicit_localized_evidence(monkeypatch, bounds, state):
+@pytest.mark.parametrize("bounds,subject,end,state", [
+    (None, True, 1.5, "NOT_VERIFIED"), ([0, 4], True, 1.5, "NOT_VERIFIED"),
+    ([0, 2], False, 1.5, "NOT_VERIFIED"), ([0, 2], None, 1.5, "NOT_VERIFIED"),
+    ([0, 2], True, float("nan"), "NOT_VERIFIED"), ([0, 2], True, 0.2, "NOT_VERIFIED"),
+    ([0, 2], True, 1.5, "PASS"),
+])
+def test_subject_motion_requires_explicit_localized_evidence(monkeypatch, bounds, subject, end, state):
     from core.analyzers import GatewayVLM
     analyzer = GatewayVLM(None)
     def answer(paths, statements, context, deadline):
         assert "exclude background movement" in statements[0][1]
-        return {"0": {"holds": True, "evidence": "The named subject opens", "frame_range": bounds}}
+        return {"0": {"holds": True, "evidence": "The named subject opens" if subject else "Background moved",
+                      "frame_range": bounds, "subject_motion": subject}}
 
     monkeypatch.setattr(analyzer, "_ask", answer)
-    result = analyzer.inspect_frames([(0.25, "a"), (0.5, "b"), (1.5, "c")],
+    result = analyzer.inspect_frames([(0.25, "a"), (0.5, "b"), (end, "c")],
                                      [Question("action:s1", "action", "The trunk lid opens")])["action:s1"]
     assert result.state == state
     assert result.time_s == ((0.25, 1.5) if state == "PASS" else None)

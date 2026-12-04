@@ -108,10 +108,18 @@ def current() -> Trace | None:
 
 
 @contextmanager
-def activate(trace: Trace):
+def activate(trace: Trace, *, failure_path: Path | None = None):
     token = _current.set(trace)
     try:
         yield trace
+    except Exception:
+        if failure_path is not None:
+            from .render import write_json
+            try:
+                write_json(failure_path, trace.fragment())
+            except OSError:
+                pass  # Reporting must preserve the original failure.
+        raise
     finally:
         _current.reset(token)
 

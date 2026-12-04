@@ -40,7 +40,9 @@ class LayerAlpha(unittest.TestCase):
         return np.asarray(Image.open(png).convert("RGB")).astype(int), policy
 
     def test_converted_transparent_overlay_keeps_alpha(self):
-        d = Path(tempfile.mkdtemp(dir="K:/no-slop-wt/.tmp"))
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        d = Path(work.name)
         tags = ["-color_primaries", "smpte170m", "-color_trc", "smpte170m", "-colorspace", "smpte170m"]
         px, policy = self._render(self._overlay(d, tags))
         self.assertTrue(policy["conversion"])                        # the conversion path is exercised

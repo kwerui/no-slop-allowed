@@ -16,7 +16,9 @@ from rendering.tools import require_tool
 class SourceTiming(unittest.TestCase):
     def test_video_source_in_ignores_container_start_offset(self):
         ff = require_tool("ffmpeg")
-        d = Path(tempfile.mkdtemp(dir="K:/no-slop-wt/.tmp"))
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        d = Path(work.name)
         src = d / "offset.mp4"   # 1 s red then 1 s blue, stored with timestamps starting at 1.0 s
         subprocess.run([ff, "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=64x64:r=25:d=1",
                         "-f", "lavfi", "-i", "color=blue:s=64x64:r=25:d=1", "-filter_complex",

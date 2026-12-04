@@ -100,7 +100,7 @@ def render_storyboard(*, storyboard, assets, out_dir, assets_base_dir=None, time
             raise CompileError('Audio repair output cannot contain or overwrite the parent video/reports')
     out_dir.mkdir(parents=True, exist_ok=True)
     tr = _trace.Trace(timeout_s)
-    with _trace.activate(tr):
+    with _trace.activate(tr, failure_path=out_dir / "render_failure.json"):
         require_tool("ffmpeg")
         require_tool("ffprobe")
         target = LoudnessTarget.from_dict(loudness) if loudness is not None else None
@@ -252,7 +252,7 @@ def render_timeline_file(*, timeline, out_dir, timeout_s=None, loudness=None, vi
     out_dir = Path(out_dir).resolve()
     target = LoudnessTarget.from_dict(loudness) if loudness is not None else None
     tr = _trace.Trace(timeout_s)
-    with _trace.activate(tr):
+    with _trace.activate(tr, failure_path=out_dir / "render_failure.json"):
         video = out_dir / video_name
         enc = render_video(tl, video)
         if target is not None:

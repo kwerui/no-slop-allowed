@@ -13,7 +13,9 @@ from rendering.tools import require_tool
 class DisplayGeometry(unittest.TestCase):
     def test_sar_2_source_is_not_squeezed(self):
         ff = require_tool("ffmpeg")
-        d = Path(tempfile.mkdtemp(dir="K:/no-slop-wt/.tmp"))
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        d = Path(work.name)
         src = d / "sar2.mp4"     # 320x240 stored, SAR 2:1 => 640x240 displayed (8:3)
         subprocess.run([ff, "-v", "error", "-y", "-f", "lavfi", "-i", "color=white:s=320x240:r=25:d=3",
                         "-vf", "setsar=2", "-pix_fmt", "yuv420p", str(src)], check=True)

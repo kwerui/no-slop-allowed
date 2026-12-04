@@ -216,7 +216,10 @@ class Service:
         if job['state'] not in TERMINAL - {'completed'}:
             raise APIError('retry_not_allowed', 'Only an unsuccessful terminal job may be retried', 409)
         resume_key = 'generation_resume_safe' if job['kind'] == 'generate' else 'decomposition_resume_safe'
-        if job['kind'] in ('generate', 'decompose') and job['started'] and not self.settings[resume_key]:
+        core_paid_generation = (job['kind'] == 'generate' and self._needs_paid(job) and
+                                self.settings['generation_callable'] == 'backend.adapters:core_generation')
+        if (job['kind'] in ('generate', 'decompose') and job['started'] and
+                (core_paid_generation or not self.settings[resume_key])):
             raise APIError('reconciliation_required', 'Reconcile provider request IDs before retrying potentially paid work', 409)
         with self.store.db(write=True) as db:
             try:

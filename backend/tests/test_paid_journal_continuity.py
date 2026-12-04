@@ -110,3 +110,22 @@ def test_paid_retry_stays_operator_gated(tmp_path):
         assert service.settings['generation_resume_safe'] is False        # automatic paid restart stays off
     finally:
         service.close()
+
+
+def test_resume_setting_cannot_requeue_started_paid_core_job(tmp_path):
+    service = Service(tmp_path / 'root', {**PAID, 'generation_resume_safe': True})
+    try:
+        store = service.store
+        project = store.create_project({'text': 'Paid Core pilot'})
+        job_id = store.enqueue(project['id'], {'kind': 'generate', 'base_version': project['current_version'],
+                                               'timeout_s': 60})
+        store.claim(job_id, spend=(PAID['approval_id'], 5, 1))
+        store.stop(job_id, 'failed', 'reconciliation_required')
+        before = store.spend_summary(PAID['approval_id'])
+        with pytest.raises(APIError) as refused:
+            service.retry(job_id)
+        assert refused.value.code == 'reconciliation_required'
+        assert store.job(job_id)['state'] == 'failed'
+        assert store.spend_summary(PAID['approval_id']) == before
+    finally:
+        service.close()

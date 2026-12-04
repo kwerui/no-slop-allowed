@@ -244,6 +244,7 @@ def test_one_broken_proposal_does_not_invalidate_a_valid_concept(lv):
     p, transport = plan_with(lv, [{'concepts': ['garbage', {'name': 'no fields'}, valid]}])
     assert len(transport.calls) == 1
     assert p.creative_planning['selected_concept']['name'] == 'First Light'
+    assert p.creative_planning['planner_resolution']['independent_selection']['state'] == 'NOT_VERIFIED'
 
 
 def test_a_concept_that_fails_to_compile_yields_to_the_next_eligible_one(lv, monkeypatch):
