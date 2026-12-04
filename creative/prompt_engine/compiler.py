@@ -75,6 +75,41 @@ def _duration(profile: ModelProfile, shot: Shot, requested: float | None = None)
     return {"duration": float(want)}
 
 
+def request_parameters(profile: ModelProfile, shot: Shot, generation_duration_s: float | None = None) -> dict:
+    """The profile's pinned control parameters for this shot (raises CompileBlocked)."""
+    return {**profile.fixed, **profile.expansion_off, **_duration(profile, shot, generation_duration_s)}
+
+
+def _schema_probe(profile: ModelProfile, params: dict, text: str) -> None:
+    probe = {**params, "prompt": text}
+    if profile.conditioning == "image":
+        field_ = profile.anchor_field()
+        probe[field_] = [ANCHOR_PLACEHOLDER] if field_.endswith("s") else ANCHOR_PLACEHOLDER
+    try:
+        validate_arguments(profile.endpoint, probe)
+    except (ValueError, KeyError, TypeError) as e:
+        raise CompileBlocked(f"compiled request does not match the pinned schema: {e}") from e
+
+
+def preflight_request(*, version: PromptVersion, shot: Shot, stage: str, profile: ModelProfile,
+                      generation_duration_s: float | None = None) -> dict:
+    """BUG-27: every compile requirement that does not depend on a provider answer or a generated anchor, checked
+    on the deterministic structured version before any spend: profile/stage match, pinned schema, generation
+    duration, length of the structured floor (expansion only adds), and the schema shape of the request."""
+    if not (version.stage == stage == profile.stage) or version.shot_id != shot.shot_id:
+        raise CompileBlocked("version, stage, profile and shot do not match")
+    if profile.schema_sha256() is None:
+        raise CompileBlocked(f"no pinned schema for {profile.endpoint}")
+    order = I2V_ORDER if (profile.conditioning == "image" and stage == "motion") else T2V_ORDER
+    text = ". ".join(_sentences(version, order)) + "."
+    if profile.max_prompt_chars is not None and len(text) > profile.max_prompt_chars:
+        raise CompileBlocked(f"structured prompt {len(text)} chars already exceeds documented limit "
+                             f"{profile.max_prompt_chars}")
+    params = request_parameters(profile, shot, generation_duration_s)
+    _schema_probe(profile, params, text)
+    return params
+
+
 def compile_prompt(*, version: PromptVersion, verification: IntentVerification, plan: Plan, shot: Shot, stage: str,
                    profile: ModelProfile, anchor_sha256: str | None = None,
                    generation_duration_s: float | None = None) -> CompiledPrompt:
@@ -100,15 +135,8 @@ def compile_prompt(*, version: PromptVersion, verification: IntentVerification, 
             and v.evidence and v.evidence.strip().rstrip(".") not in text]
     if lost:
         raise CompileBlocked(f"compilation would drop preserved requirements: {lost}")
-    params = {**profile.fixed, **profile.expansion_off, **_duration(profile, shot, generation_duration_s)}
-    probe = {**params, "prompt": text}
-    if profile.conditioning == "image":
-        field_ = profile.anchor_field()
-        probe[field_] = [ANCHOR_PLACEHOLDER] if field_.endswith("s") else ANCHOR_PLACEHOLDER
-    try:
-        validate_arguments(profile.endpoint, probe)
-    except (ValueError, KeyError, TypeError) as e:
-        raise CompileBlocked(f"compiled request does not match the pinned schema: {e}") from e
+    params = request_parameters(profile, shot, generation_duration_s)
+    _schema_probe(profile, params, text)
     temporal = "soft" if version.temporal_segments else "unsupported"
     spatial = "soft" if version.spatial_constraints else "unsupported"
     limitations = list(profile.limitations)

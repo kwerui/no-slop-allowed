@@ -313,9 +313,18 @@ def aggregate_state(checks: "list[CheckResult]", expected: "list[str] | tuple" =
     mandatory check passed at all, or an expected mandatory check id is absent (CORE-030: a partial list
     cannot pass a complete inventory); else PASS. Diagnostic checks and artistic observations never count."""
     mandatory = [c for c in checks if c.mandatory]
+    passed = {c.check_id for c in mandatory if c.state == "PASS"}
+
+    def satisfies(c) -> bool:
+        # BUG-19: an expected requirement is met by PASS, or by NOT_APPLICABLE that names the alternative
+        # checks covering it (observed.covered_by), every one of them present and PASS.
+        if c.state != "NOT_APPLICABLE":
+            return True
+        cover = (c.observed or {}).get("covered_by")
+        return isinstance(cover, list) and bool(cover) and all(isinstance(i, str) and i in passed for i in cover)
     for e in expected:
         alts = e.split("|")              # "a|b": either id satisfies the requirement
-        if not any(c.check_id == a or c.check_id.startswith(a + "@") for a in alts for c in mandatory):
+        if not any((c.check_id == a or c.check_id.startswith(a + "@")) and satisfies(c) for a in alts for c in mandatory):
             return "FAIL" if any(c.state == "FAIL" for c in mandatory) else "NOT_VERIFIED"
     if any(c.state == "FAIL" for c in mandatory):
         return "FAIL"

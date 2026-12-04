@@ -159,7 +159,7 @@ def admitted_evaluation_prices():
     return prices,sources
 
 
-def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=()):
+def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=(),cached_stages=()):
     from core.admission import exposure_bound, evaluator_fingerprint
     from core.analyzers import VLM_ENDPOINT, OCR_ENDPOINT
     from core.clip_checks import IDENTITY_MAX_SAMPLES
@@ -178,6 +178,8 @@ def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=()):
             bound['schema_sha256']=validate_arguments(route.endpoint,args,required=True)
             if route.cost_estimate_usd!=bound['price']['usd']:raise ValueError('Route estimate differs from approved upper bound')
             bindings.append({'shot_id':shot.shot_id,**bound})
+            if (shot.shot_id,stage) in {tuple(c) for c in cached_stages}:
+                continue                                   # verified cached bytes: no generation request (BUG-10)
             items.append({'kind':'generation','route':route.endpoint,
                           'count':1+int(shot.shot_id in repair_shots),'usd_each':bound['price']['usd']})
     # Count cold evaluations, including a renewed anchor check before motion
@@ -211,6 +213,6 @@ def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=()):
         items.append(item)
     exposure=exposure_bound(items)
     if exposure['usd_bound'] is None:raise ValueError('NOT_VERIFIED: unknown complete production exposure: '+','.join(exposure['unknown_price_routes']))
-    return {'bindings':bindings,'exposure':exposure,'evaluator_fingerprint':fingerprint_,
+    return {'bindings':bindings,'exposure':exposure,'cached_stages':[tuple(c) for c in cached_stages],'evaluator_fingerprint':fingerprint_,
             'evaluation_prices':costs,'evaluation_price_sources':price_sources,'request_items':items,
             'config_sha256':configuration['_route_admission']['sha256']}

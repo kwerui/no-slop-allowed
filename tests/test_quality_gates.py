@@ -55,7 +55,10 @@ CLIP_SHA = "c" * 64            # the clip report is bound to the candidate's mot
 
 
 def clip_pass():
+    from core.evaluation import EVALUATOR_VERSION, plan_hash
+    # bound to the requirements and evaluator it judged (BUG-21)
     return EvaluationReport(kind="clip", subject_uri="clip.mp4", shot_ids=["s1"], plan_id="p",
+                            plan_hash=plan_hash(PLAN), evaluator_version=EVALUATOR_VERSION,
                             subject_sha256=CLIP_SHA, checks=[
         CheckResult(check_id="action:s1", family="action", mandatory=True, state="PASS"),
         CheckResult(check_id="deformation:s1", family="deformation", mandatory=True, state="PASS")])

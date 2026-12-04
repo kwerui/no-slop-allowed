@@ -6,6 +6,7 @@ becomes a typed CheckResult; absence of evidence is NOT_VERIFIED, never a passin
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Iterable
 
 from . import textmatch
@@ -236,8 +237,20 @@ def must_keep_kind(item: str, plan: Plan) -> str:
 
 
 def _identity_covered(item: str, plan: Plan) -> bool:
+    return bool(_identity_cover(item, plan))
+
+
+def _identity_cover(item: str, plan: Plan) -> list[str]:
+    """The identity checks that verify a must_keep item against its approved reference."""
     low = item.casefold().strip()
-    return any(low in (i.casefold() for i in (s.identity_ids + s.reference_ids)) for s in plan.shots)
+    return [f"identity@{s.shot_id}" for s in plan.shots
+            if low in (i.casefold() for i in (s.identity_ids + s.reference_ids))]
+
+
+def _text_cover(item: str, plan: Plan) -> list[str]:
+    """The exact OCR overlay checks that verify a text/fact must_keep item."""
+    return [f"text:rendered:{o.overlay_id}@{s.shot_id}" for s, o, *_ in overlays(plan)
+            if item.casefold() in o.text.casefold() or textmatch.match(item, o.text)[0]]
 
 
 def preservation_checks(semantic, plan: Plan, candidate_id: str, candidate=None) -> list[CheckResult]:
@@ -256,18 +269,19 @@ def preservation_checks(semantic, plan: Plan, candidate_id: str, candidate=None)
     for i in items:
         rid = [f"preservation:{i}"]
         if must_keep_kind(i, plan) == "text":
-            covered = any(i.casefold() in o.text.casefold() or textmatch.match(i, o.text)[0]
-                          for _, o, *_ in overlays(plan))
+            cover = _text_cover(i, plan)
+            covered = bool(cover)
             out_typed.append(_c(f"preservation:{i}", "preservation", "NOT_APPLICABLE" if covered else "NOT_VERIFIED",
-                                requirement_ids=rid, method="routing",
+                                requirement_ids=rid, method="routing", observed={"covered_by": cover},
                                 reason=("text/fact requirement: verified by the exact OCR overlay checks" if covered
                                         else "text/fact requirement is not rendered by any planned overlay"),
                                 suggestion=None if covered else CorrectionSuggestion(
                                     operation="none", instructions=f"plan an overlay that states: {i}")))
         elif initial:
-            covered = _identity_covered(i, plan)
+            cover = _identity_cover(i, plan)
+            covered = bool(cover)
             out_typed.append(_c(f"preservation:{i}", "preservation", "NOT_APPLICABLE" if covered else "NOT_VERIFIED",
-                                requirement_ids=rid, method="routing",
+                                requirement_ids=rid, method="routing", observed={"covered_by": cover},
                                 reason=("initial candidate (no parent): compliance with the approved reference is "
                                         "checked by the identity requirements" if covered else
                                         "initial candidate: no identity/reference requirement covers this item"),
@@ -426,12 +440,58 @@ def fact_coverage_checks(plan: Plan) -> list[CheckResult]:
     return out
 
 
-def _permitted_tokens(plan: Plan, shot) -> set[str]:
-    words: set[str] = set()
-    for s in [*plan.must_keep, *(f.value for f in plan.facts), *getattr(shot, "permitted_text", []),
-              *(r.reference_id.split(":")[-1] for r in plan.references)]:
-        words |= textmatch.tokens(s)
-    return {textmatch._fold(w) for w in words}
+_TEXT_TOKEN = re.compile(r"[$€£¥]?\d+(?:[.,]\d+)*%?|\w+", re.UNICODE)
+
+
+def _text_tokens(text: str) -> list[str]:
+    """Ordered tokens with numbers kept whole, including currency and percent ("$499", "50%", "2024")."""
+    grouped = textmatch._group(textmatch.canon(text))
+    return [textmatch._fold(t).casefold() for t in _TEXT_TOKEN.findall(grouped) if t.strip("_")]
+
+
+def shot_permitted_text(shot, plan: Plan | None = None) -> list[str]:
+    """Lettering this shot itself permits (BUG-16): its permitted_text and its own references' names. Facts,
+    must_keep items and other shots' references are not blanket permission for generated lettering."""
+    refs = set(getattr(shot, "reference_ids", []) or [])
+    names = [r.reference_id.split(":")[-1] for r in (plan.references if plan is not None else [])
+             if r.reference_id in refs]
+    return [*getattr(shot, "permitted_text", []), *names]
+
+
+def stray_text(text: str, phrases, rendered=()) -> list[str]:
+    """Unauthorized spans of an OCR read (BUG-16). A permitted phrase present in full is accepted. Any other run
+    of words must be a fragment of ONE permitted phrase and carry no number; a price, year or percentage is
+    accepted only inside its whole permitted phrase, and fragments of different phrases may not combine."""
+    seqs = sorted({tuple(_text_tokens(p)) for p in phrases if _text_tokens(p)}, key=len, reverse=True)
+    toks = _text_tokens(text)
+    covered = [False] * len(toks)
+    for seq in seqs:
+        n = len(seq)
+        for i in range(len(toks) - n + 1):
+            if not any(covered[i:i + n]) and tuple(toks[i:i + n]) == seq:
+                covered[i:i + n] = [True] * n
+    # A read aligned word for word with an overlay on screen, differing only in its numbers, is that overlay
+    # misrendered: the exact text:rendered check owns (and fails) it, not the generated picture.
+    digit = lambda t: any(c.isdigit() for c in t)
+    for seq in sorted({tuple(_text_tokens(p)) for p in rendered if _text_tokens(p)}, key=len, reverse=True):
+        n = len(seq)
+        for i in range(len(toks) - n + 1):
+            window = toks[i:i + n]
+            if not any(covered[i:i + n]) and all(a == b or (digit(a) and digit(b)) for a, b in zip(window, seq)):
+                covered[i:i + n] = [True] * n
+    def fragment(run):
+        return any(any(tuple(seq[j:j + len(run)]) == tuple(run) for j in range(len(seq) - len(run) + 1))
+                   for seq in seqs)
+    stray, run = [], []
+    for tok, ok in [*zip(toks, covered), (None, True)]:
+        if not ok:
+            run.append(tok)
+            continue
+        meaningful = [t for t in run if len(t) >= 2 or any(c.isdigit() for c in t)]
+        if meaningful and (any(any(c.isdigit() for c in t) for t in run) or not fragment(run)):
+            stray.append(" ".join(run))
+        run = []
+    return stray
 
 
 def unexpected_text_checks(plan: Plan, text_reads, text_error: str | None) -> list[CheckResult]:
@@ -457,14 +517,11 @@ def unexpected_text_checks(plan: Plan, text_reads, text_error: str | None) -> li
                           reason="no OCR sample inside this generative shot"
                                  + (f" ({text_error})" if text_error else "")))
             continue
-        base = _permitted_tokens(plan, s)
+        base = shot_permitted_text(s, plan)
         stray = []
         for r in reads:
-            allowed = set(base)
-            for _, o, oa, ob in ovs:
-                if oa - 0.05 <= r.time_s <= ob + 0.05:
-                    allowed |= {textmatch._fold(w) for w in textmatch.tokens(o.text)}
-            extra = sorted(w for w in textmatch.tokens(r.text) if len(w) >= 2 and textmatch._fold(w) not in allowed)
+            on_screen = [o.text for sh, o, oa, ob in ovs if sh.shot_id == s.shot_id and oa - 0.05 <= r.time_s <= ob + 0.05]
+            extra = stray_text(r.text, [*base, *on_screen], rendered=on_screen)
             if extra:
                 stray.append((r, extra))
         if not stray:
@@ -494,6 +551,17 @@ def motion_inventory(shot) -> list[str]:
     return [f"motion:{shot.shot_id}|action:{shot.shot_id}"]
 
 
+def _bound_evidence(report: EvaluationReport, plan: Plan, sid: str) -> bool:
+    """Reusable shot evidence names the plan requirements it judged (plan_hash), the exact approved reference
+    bytes it compared against, and the current evaluator; anything else is stale."""
+    from .evaluation import EVALUATOR_VERSION, plan_hash
+    shot = next((s for s in plan.shots if s.shot_id == sid), None)
+    if shot is None or report.evaluator_version != EVALUATOR_VERSION or report.plan_hash != plan_hash(plan):
+        return False
+    refs = {r.reference_id: r.sha256 for r in plan.references}
+    return report.reference_hashes == {rid: refs.get(rid) for rid in shot.reference_ids}
+
+
 def shot_evidence(plan: Plan, candidate, shot_reports: list[EvaluationReport]) -> list[CheckResult]:
     """Motion / identity per shot from clip reports bound to this candidate's assets (QUA-003)."""
     asset_sha = {(a.shot_id, a.stage): a.sha256 for a in getattr(candidate, "assets", []) if a.sha256}
@@ -505,6 +573,8 @@ def shot_evidence(plan: Plan, candidate, shot_reports: list[EvaluationReport]) -
         if r.plan_id and r.plan_id != plan.plan_id:
             continue                                   # about another plan
         sid = r.shot_ids[0]
+        if not _bound_evidence(r, plan, sid):
+            continue                                   # BUG-21: stale requirement/reference/evaluator binding
         stages = ("motion",) if r.kind == "clip" else ("keyframe", "still", "image")
         want = next((asset_sha[(sid, st)] for st in stages if (sid, st) in asset_sha), None)
         # CORE-027: evidence must name the exact bytes; a hashless or unbound report satisfies nothing

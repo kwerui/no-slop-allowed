@@ -209,8 +209,11 @@ def test_missing_expected_mandatory_check_is_not_pass():
 
 
 # ── CORE-027 / CORE-028 / CORE-001: hash-bound shot evidence ─────────────────────────────────────
-def _clip(sha, kind="clip", plan_id="p", checks=None):
+def _clip(sha, kind="clip", plan_id="p", checks=None, plan=None):
+    # bound to the plan requirements and evaluator it judged (BUG-21); default: the plan of _motion_plan()
+    from core.evaluation import EVALUATOR_VERSION, plan_hash
     return EvaluationReport(kind=kind, subject_uri="x", shot_ids=["s1"], plan_id=plan_id, subject_sha256=sha,
+                            plan_hash=plan_hash(plan or _motion_plan()), evaluator_version=EVALUATOR_VERSION,
                             checks=checks or [CheckResult(check_id="action:s1", family="action", mandatory=True, state="PASS")])
 
 
@@ -247,18 +250,18 @@ def test_cut_requires_the_bound_camera_check_for_camera_only_and_combined_motion
         camera = CheckResult(check_id="camera:s1", family="camera", mandatory=True, state="PASS")
         action = CheckResult(check_id="action:s1", family="action", mandatory=True, state="PASS")
         assert motion_inventory(shot) == required
-        assert aggregate_state(shot_evidence(p, _cand(), [_clip("AAA", checks=[action])]), required) == "NOT_VERIFIED"
-        camera_evidence = shot_evidence(p, _cand(), [_clip("AAA", checks=[camera])])
+        assert aggregate_state(shot_evidence(p, _cand(), [_clip("AAA", checks=[action], plan=p)]), required) == "NOT_VERIFIED"
+        camera_evidence = shot_evidence(p, _cand(), [_clip("AAA", checks=[camera], plan=p)])
         assert aggregate_state(camera_evidence, required) == ("PASS" if intent == "camera" else "NOT_VERIFIED")
-        assert aggregate_state(shot_evidence(p, _cand(), [_clip("AAA", checks=[camera, action])]), required) == "PASS"
+        assert aggregate_state(shot_evidence(p, _cand(), [_clip("AAA", checks=[camera, action], plan=p)]), required) == "PASS"
 
 
 def test_still_shot_identity_uses_hash_bound_keyframe_evidence():
     plan = Plan(plan_id="p", brief_id="b", concept="c", format="ad", duration_s=1, shots=[
         Shot(shot_id="s1", duration_s=1, description="d", modality="generated_still", motion_requirement="none",
              identity_ids=["product"])])
-    kf = _clip("KKK", kind="keyframe", checks=[CheckResult(check_id="identity:product@s1", family="identity", mandatory=True,
-                                                           state="FAIL", defects=["wrong bottle"])])
+    kf = _clip("KKK", kind="keyframe", plan=plan, checks=[CheckResult(check_id="identity:product@s1", family="identity",
+                                                                      mandatory=True, state="FAIL", defects=["wrong bottle"])])
     st = {c.check_id: c.state for c in shot_evidence(plan, _cand(stage="keyframe", sha="KKK"), [kf])}
     assert st["identity:product@s1"] == "FAIL"
     st = {c.check_id: c.state for c in shot_evidence(plan, _cand(stage="keyframe", sha="KKK"), [])}

@@ -40,14 +40,14 @@ def _run(tmp_path, *, scores, eligible, min_candidates, max_rounds):
         i = len([r for r in renders]) - 1
         digest = hashlib.sha256(Path(candidate.asset_uri).read_bytes()).hexdigest()
         state = "PASS" if eligible[i] else "FAIL"
-        return EvaluationReport(
-            kind="advertisement", subject_uri=candidate.asset_uri, subject_sha256=digest,
-            candidate_id=candidate.candidate_id, plan_id=plan.plan_id, plan_hash=plan_hash(plan),
-            evaluator_version="fixture-1",
-            checks=[CheckResult(check_id="action:s1", family="action", mandatory=True, state=state)],
+        from eval_fixtures import bound_report
+        assert digest
+        return bound_report(
+            candidate, plan, state=state, evaluator_version="fixture-1",
             artistic=[ArtisticObservation(dimension=d, score=scores[i], source="model_prediction",
                                           rationale="fixture") for d in ("originality", "visual_composition")])
 
+    evaluate.version = "fixture-1"          # the run's configured evaluator identity (BUG-20)
     mods = Modules(render=render, measure_visual=lambda candidate, **kw: VisualReport(
                        candidate_id=candidate.candidate_id, checks=[VisualCheck(name="composition", score=0.95)]),
                    measure_semantic=lambda candidate, **kw: SemanticReport(

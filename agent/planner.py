@@ -507,7 +507,12 @@ def complete_plan(brief, seed, direction, selected, selection, review, *, capabi
             if validation['state']=='FAIL' or (old and old['preproduction_ready'] and not validation['preproduction_ready']):
                 critique={'state':'rejected_rewrite','issues':validation['issues']}
             else:
-                improved,reason=supported_rewrite(selected,rewrite,review,direction,capabilities=capabilities,purpose=purpose)
+                # The comparison and the rewrite's compilation are optional critique work: any failure there
+                # rejects the rewrite and never counts against the validated draft (BUG-13).
+                try:
+                    improved,reason=supported_rewrite(selected,rewrite,review,direction,capabilities=capabilities,purpose=purpose)
+                except Exception as error:   # noqa: BLE001 - e.g. ConceptSelectionError on malformed advisory ratings
+                    improved,reason=False,f'rewrite comparison failed: {type(error).__name__}: {str(error)[:200]}'
                 if improved:
                     try:
                         result=to_plan(brief,rewrite,direction,selection,seed,capabilities=capabilities,purpose=purpose)
@@ -515,7 +520,7 @@ def complete_plan(brief, seed, direction, selected, selection, review, *, capabi
                                   'quality_status':'advisory_comparison_not_empirical_artistic_quality'}
                         return result.model_copy(update={'creative_planning':{**result.creative_planning,
                             'critique':critique,'planner_mode':'bounded_competition'}})
-                    except (ValueError,TypeError,KeyError) as error:
+                    except Exception as error:   # noqa: BLE001 - optional rewrite only
                         critique={'state':'rejected_rewrite','reason':f'rewrite did not compile: {str(error)[:200]}'}
                 else:
                     critique={'state':'rejected_rewrite','reason':reason}

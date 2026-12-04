@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from core.lineage import canonical_hash
 from core.schemas import Plan, Shot
+from core.vlm_contract import llm_output
 
 from .intent import COLOURS, MOVING_CAMERA, NEGATION, NUMBER_WORDS, STATIC_CAMERA, atoms_for, facts_pattern_hits
 from .schemas import AtomVerdict, DeterministicCheck, IntentAtom, IntentManifest, IntentVerification, PromptVersion
@@ -64,7 +65,7 @@ def _asks_to_render(value: str, prompt: str) -> bool:
     v = re.escape(value)
     if re.search(rf"[\"“'‘«]\s*{v}\s*[\"”'’»]", prompt):
         return True
-    return bool(re.search(rf"(?i){RENDER_CUE}\W+(?:\w+\W+){{0,3}}{v}", prompt))
+    return bool(re.search(rf"(?i)\b{RENDER_CUE}\b\W+(?:\w+\W+){{0,3}}{v}", prompt))
 
 
 def _seconds(text: str) -> float | None:
@@ -79,6 +80,48 @@ def expected_atoms(manifest: IntentManifest, shot: Shot, stage: str) -> list[Int
     if stage == "keyframe" and shot.modality == "generated_video":
         atoms = [a for a in atoms if a.kind not in MOTION_ONLY]
     return atoms
+
+
+_CONTRAST = re.compile(r"(?i)\b(no|not|never|without|avoid|don't|do not|doesn't|does not|mustn't|must not|"
+                       r"nothing|instead of|rather than|except|unlike|remove|exclude|neither|nor)\b")
+
+
+def _clause_prefix(low: str, i: int) -> str:
+    return low[max(low.rfind(ch, 0, i) for ch in ".;!?\n,") + 1:i]
+
+
+def _occurrences(low: str, needle: str) -> list[int]:
+    out, i = [], low.find(needle)
+    while needle and i != -1:
+        out.append(i)
+        i = low.find(needle, i + 1)
+    return out
+
+
+def _polar_containment(a: IntentAtom, prompt: str) -> tuple[str, str, int] | None:
+    """BUG-24: literal containment checked for polarity and contradiction. Returns (verdict, reason, index) or
+    None when the wording is absent. An affirmative requirement is PRESERVED only if every occurrence is asserted
+    (none negated or contrasted in its clause); a prohibition is CONTRADICTED when its clause is itself negated
+    or its prohibited content is asserted anywhere else in the prompt."""
+    low, needle = prompt.lower(), a.source_text.lower().strip()
+    hits = _occurrences(low, needle)
+    if not hits:
+        return None
+    negated = [i for i in hits if _CONTRAST.search(_clause_prefix(low, i))]
+    if a.polarity != "negative":
+        if negated:
+            return "CONTRADICTED", "requirement appears negated or contrasted in the prompt", negated[0]
+        return "PRESERVED", "exact wording present and asserted", hits[0]
+    if negated:
+        return "CONTRADICTED", "prohibition is itself negated in the prompt", negated[0]
+    core = (a.value or "").lower().strip()
+    if core:
+        spans = [(i, i + len(needle)) for i in hits]
+        for j in _occurrences(low, core):
+            inside = any(s <= j < e for s, e in spans)
+            if not inside and not _CONTRAST.search(_clause_prefix(low, j)):
+                return "CONTRADICTED", "prohibited content is asserted elsewhere in the prompt", j
+    return "PRESERVED", "exact prohibition present and not contradicted", hits[0]
 
 
 def _check_atom(a: IntentAtom, version: PromptVersion, plan: Plan, shot: Shot, prompt: str) -> AtomVerdict:
@@ -141,18 +184,20 @@ def _check_atom(a: IntentAtom, version: PromptVersion, plan: Plan, shot: Shot, p
     if not a.shot_ids and a.kind not in ("identity", "camera"):
         # Global non-copy atoms are a plan-level responsibility. This prompt must not contradict them (checked
         # above for colours/counts); they are PRESERVED here only when the prompt or an overlay carries them.
-        if a.source_text.lower() in low:
-            i = low.find(a.source_text.lower())
-            return _verdict(a, "PRESERVED", "prompt", prompt[i:i + len(a.source_text)], "exact wording present")
+        polar = _polar_containment(a, prompt)
+        if polar is not None:
+            verdict, why, i = polar
+            return _verdict(a, verdict, "prompt", prompt[i:i + len(a.source_text)], why)
         hit = next((t for t in everywhere if a.source_text.lower() in t.lower()), None)
         if hit:
             return _verdict(a, "PRESERVED", "overlay", a.source_text, "carried by a deterministic overlay in the plan")
     if a.kind == "delegation":
         return _verdict(a, "PRESERVED", "none", reason="delegation grants freedom; nothing to preserve")
-    # actions, relations, order, prohibitions, end states: containment establishes PRESERVED, otherwise UNKNOWN
-    if a.source_text.lower() in low:
-        i = low.find(a.source_text.lower())
-        return _verdict(a, "PRESERVED", "prompt", prompt[i:i + len(a.source_text)], "exact wording present")
+    # actions, relations, order, prohibitions, end states: polarity-checked containment, otherwise UNKNOWN
+    polar = _polar_containment(a, prompt)
+    if polar is not None:
+        verdict, why, i = polar
+        return _verdict(a, verdict, "prompt", prompt[i:i + len(a.source_text)], why)
     need = _words(a.source_text)
     if need and need <= _words(prompt) and a.kind not in ("prohibition", "relation", "event_order"):
         return _verdict(a, "UNKNOWN", reason="all content words present but relation not proven; semantic check needed")
@@ -297,6 +342,10 @@ async def verify_semantic(version: PromptVersion, manifest: IntentManifest, *, p
                                     cost_estimate_usd=cost, logical_id=logical)
     except Exception:                                    # gateway refusal / deadline: nothing established
         return base
-    output = getattr(result, "output", None) if getattr(result, "ok", False) else None
-    raw = output.get("output") if isinstance(output, dict) and "verdicts" not in output else output
+    if not getattr(result, "ok", False):
+        return base
+    try:                                                 # BUG-25: a partial or errored envelope establishes nothing
+        raw = llm_output(getattr(result, "output", None), direct=("verdicts",))
+    except ValueError:
+        return base
     return merge(base, parse_judgement(raw, pending, version.text()), mandatory)

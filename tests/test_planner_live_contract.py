@@ -432,3 +432,18 @@ def test_replayed_answer_is_admitted_on_its_original_provider_latency(lv, origin
     expected = planner.PLANNING_TIMEOUT_S if original_ms is None else original_ms / 1000
     assert log['requests'][0]['duration_s'] == expected and log['requests'][0]['latency_source'] in (
         'provider_attempt', 'unknown_replay')
+
+
+@pytest.mark.parametrize('assessment', ['excellent', {'originality': 9}, {'originality': 'high'}, [5, 5]])
+def test_a_rewrite_with_a_malformed_assessment_never_costs_the_validated_concept(lv, assessment):
+    """BUG-13: a critique rewrite that passes validate_concept but carries unusable advisory ratings made
+    select_concept raise inside the comparison; the planner then treated it as the draft failing to compile."""
+    _, _, direction = lv
+    valid = apply_edits(resolve_concept(live()['concepts'][0], direction, CAPS)[0], message_edit()['edits'],
+                        {'concept_fields': ['message'], 'shots': {}})[0]
+    rewrite = {**copy.deepcopy(valid), 'assessment': assessment, 'central_idea': valid['central_idea'] + ' Sharper.'}
+    p, _ = plan_with(lv, [{'concepts': [valid]}, {'concept': rewrite, 'comparison': {'evidence': []}}], critique=True)
+    cp = p.creative_planning
+    assert cp['planner_mode'] == 'bounded_competition' and cp['selected_concept']['name'] == valid['name']
+    assert cp['planner_resolution']['compile_failures'] == []
+    assert cp['critique']['state'] == 'rejected_rewrite'

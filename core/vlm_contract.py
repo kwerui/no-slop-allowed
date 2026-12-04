@@ -62,6 +62,33 @@ def vision_output(response, *, allow_mapping=False):
     raise ValueError("Vision response omitted bounded output")
 
 
+def ocr_output(response):
+    """The OCR text of a complete provider envelope (BUG-15). A missing, partial or errored envelope, or one
+    without a string `results`, is an evaluation failure, never an empty successful read. An empty string
+    under `results` is a genuine read of no text."""
+    if not isinstance(response, Mapping) or response.get("error") or response.get("partial"):
+        raise ValueError("OCR response missing, incomplete or errored")
+    value = response.get("results")
+    if not isinstance(value, str) or len(value) > MAX_RESPONSE_CHARS:
+        raise ValueError("OCR response omitted bounded text results")
+    return value
+
+
+def llm_output(response, *, direct=()):
+    """The answer of a complete LLM envelope (BUG-25). An errored or partial envelope, or one without bounded output,
+    raises even when it carries plausible content. A mapping that already is the structured answer (it has one of the
+    `direct` keys; injected clients) is returned as-is, subject to the same error/partial rejection."""
+    if isinstance(response, Mapping):
+        if response.get("error") or response.get("partial"):
+            raise ValueError("LLM response errored or incomplete")
+        if any(k in response for k in direct):
+            return dict(response)
+        response = response.get("output")
+    if isinstance(response, (str, bytes)) and response.strip() and len(response) <= MAX_RESPONSE_CHARS:
+        return response
+    raise ValueError("LLM response omitted bounded output")
+
+
 def require_transfer_preflight(sync_gateway, *, cost_estimate_usd, image_count):
     """Early refusal before transfer; Gateway still owns authoritative admission."""
     if os.environ.get("SLON_VLM_APP", VLM_ENDPOINT) != VLM_ENDPOINT:

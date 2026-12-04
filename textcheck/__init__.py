@@ -58,7 +58,8 @@ def _fal_ocr(png: Path) -> str:
     require_priced_transfer(getattr(client, "gw", None), cost_estimate_usd=cost, image_count=1, endpoint=FAL_OCR)
     url = client.upload_file(str(png))
     res = client.subscribe(FAL_OCR, arguments={"image_url": url})
-    return str(res.get("results", "")) if isinstance(res, dict) else str(res)
+    from core.vlm_contract import ocr_output
+    return ocr_output(res)
 
 
 def available(timeout: float = 3) -> bool:

@@ -13,6 +13,7 @@ import math
 from dataclasses import dataclass
 
 from core.lineage import canonical_hash
+from core.vlm_contract import llm_output
 from core.schemas import Plan, Shot
 
 from .intent import atoms_for
@@ -122,8 +123,11 @@ def structure_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage: s
 
 
 def parse_expansion(raw, mode: str = "t2v") -> dict[str, str]:
-    if isinstance(raw, dict) and "components" not in raw and isinstance(raw.get("output"), str):
-        raw = raw["output"]
+    if isinstance(raw, dict):                            # BUG-25: never consume a partial or errored envelope
+        try:
+            raw = llm_output(raw, direct=("components",))
+        except ValueError as e:
+            raise ExpansionFailed(f"expansion envelope rejected: {e}") from e
     if isinstance(raw, (str, bytes)):
         if len(raw) > MAX_EXPANSION_BYTES:
             raise ExpansionFailed("expansion output exceeds the bounded size")
@@ -148,9 +152,16 @@ def parse_expansion(raw, mode: str = "t2v") -> dict[str, str]:
     return {k: v.strip() for k, v in comps.items()}
 
 
+def expansion_logical_id(run_scope: str, shot_id: str, stage: str, args: dict, attempt: int) -> str:
+    """Restart-safe ID of one expansion attempt (BUG-22): the same attempt of the same request replays its
+    persisted answer; a revision attempt is a distinct request, never a replay of the rejected answer."""
+    base = f"{run_scope}:{shot_id}:{stage}:hape.expand:{canonical_hash(args)[:16]}"
+    return base if attempt == 0 else f"{base}:revision{attempt}"
+
+
 async def expand_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage: str, config, gateway, deadline,
-                        route: ExpandRoute, run_id: str, run_scope: str, anchor_sha256: str | None = None
-                        ) -> PromptVersion:
+                        route: ExpandRoute, run_id: str, run_scope: str, anchor_sha256: str | None = None,
+                        attempt: int = 0) -> PromptVersion:
     base = structure_prompt(intent=intent, plan=plan, shot=shot, stage=stage, config=config, run_id=run_id)
     cost = route.cost_estimate_usd
     if cost is None or isinstance(cost, bool) or not math.isfinite(cost) or cost < 0:
@@ -163,7 +174,7 @@ async def expand_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage
     delegated = any(a.kind == "delegation" for a in intent.atoms)
     args = expansion_payload(shot=shot, fixed={c.name: c.text for c in base.components}, atoms=atoms,
                              delegated=delegated, mode=mode, max_tokens=config.hape_max_output_tokens, model=route.model)
-    logical = f"{run_scope}:{shot.shot_id}:{stage}:hape.expand:{canonical_hash(args)[:16]}"
+    logical = expansion_logical_id(run_scope, shot.shot_id, stage, args, attempt)
     result = await gateway.call(route.endpoint, args, operation="hape.expand", deadline=deadline,
                                 timeout_s=route.timeout_s, endpoint_class="llm", requested_model=route.model,
                                 cost_estimate_usd=cost, logical_id=logical)

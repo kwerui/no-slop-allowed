@@ -87,8 +87,9 @@ def test_small_visual_issue_goes_to_vision_when_it_suggested_an_edit():
     assert d.next_action.route_to == "vision"
 
 
-def _pass_eval(*, candidate, **kw):
-    return ok_eval(candidate.candidate_id)
+def _pass_eval(*, candidate, plan, **kw):
+    from eval_fixtures import bound_report
+    return bound_report(candidate, plan)
 
 
 def _mods(**over):

@@ -102,6 +102,9 @@ class FixtureEvaluator:
         overrides = (self.script.get(key) or [{}])[min(i, len(self.script.get(key) or [{}]) - 1)]
         families = [("technical:decode", "technical"), ("identity@" + shot.shot_id, "identity"),
                     ("action:" + shot.shot_id, "action"), ("camera:" + shot.shot_id, "camera")]
+        if asset.stage != "motion":       # the real keyframe evaluator always asks these Vision questions
+            families += [("composition:subject_visible@" + shot.shot_id, "composition"),
+                         ("artifact:severe@" + shot.shot_id, "artifact")]
         checks = []
         for cid, fam in families:
             state = overrides.get(cid, "PASS")
@@ -141,9 +144,21 @@ def cut_report(candidate, plan, *, states: dict, injected: str = ""):
             suggestion=CorrectionSuggestion(operation=operation, instructions=injected,
                                             target=RepairTarget(shot_ids=[shot], stage=stage, instructions=injected))
             if state == "FAIL" else None))
+    # The complete mandatory inventory: entries the scenario does not script are FIXTURE PASS (never measured).
+    from core.evaluation import advertisement_inventory
+    inventory = advertisement_inventory(plan)
+    scripted = {c.check_id for c in checks}
+    for need in inventory:
+        if not any(a in scripted for a in need.split("|")):
+            cid = need.split("|")[0]
+            fam = {"motion": "action"}.get(cid.split(":")[0].split("@")[0], cid.split(":")[0].split("@")[0])
+            checks.append(CheckResult(check_id=cid, family=fam, mandatory=True,
+                                      state="PASS", method="FIXTURE",
+                                      evidence=["FIXTURE: scripted state, not a measurement"]))
     return EvaluationReport(kind="advertisement", subject_uri=candidate.asset_uri, subject_sha256=candidate.sha256,
                             plan_id=plan.plan_id, plan_hash=plan_hash(plan), candidate_id=candidate.candidate_id,
-                            shot_ids=[s.shot_id for s in plan.shots], checks=checks, evaluator_version=EVAL_VERSION)
+                            shot_ids=[s.shot_id for s in plan.shots], checks=checks, evaluator_version=EVAL_VERSION,
+                            expected_checks=inventory)
 
 
 def fixture(root: Path):

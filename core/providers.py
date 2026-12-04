@@ -296,6 +296,8 @@ class ProviderGateway:
         self.max_inflight: dict[str, int] = {}
         self.admitted_requests = 0                                # billable submissions + uploads (CORE-024)
         self._uploaded: dict[str, str] = {}   # sha256 of uploaded bytes -> provider URL, this approval scope (CORE-002)
+        self._flight_locks: dict[str, asyncio.Lock] = {}   # one in-flight check+submit per logical key (BUG-09)
+        self.replay_only: tuple[str, ...] = ()   # operations ('x.' = prefix) served only from persisted answers
         self.journal = Path(journal) if journal else None         # restart-safe submission record (CORE-025)
         if self.journal is not None and self.journal.exists():
             self._load_journal()
@@ -467,7 +469,23 @@ class ProviderGateway:
         latest = {a.attempt_id: a for a in self.attempts}
         return sum(charged_usd(a, self.spending.unknown_cost_usd) for a in latest.values()) + self._reserved_usd
 
-    async def call(self, endpoint: str, arguments: dict, *, operation: str, deadline: Deadline | None = None,
+    def _flight(self, key: str) -> asyncio.Lock:
+        """Concurrent requests for one logical key run the idempotency check and submission one at a time, so
+        a follower sees the leader's recorded outcome instead of passing the same check (BUG-09)."""
+        lock = self._flight_locks.get(key)
+        if lock is None:
+            lock = self._flight_locks[key] = asyncio.Lock()
+        return lock
+
+    async def call(self, endpoint: str, arguments: dict, *, operation: str, logical_id: str | None = None,
+                   **kw) -> ProviderResult:
+        ctx = execution.current()
+        lid = logical_id or (default_logical_id(ctx.run_id if ctx else None, operation, endpoint, arguments)
+                             if self.paid else new_id("op"))
+        async with self._flight(lid):
+            return await self._call(endpoint, arguments, operation=operation, logical_id=lid, **kw)
+
+    async def _call(self, endpoint: str, arguments: dict, *, operation: str, deadline: Deadline | None = None,
                    timeout_s: float | None = None, reserve_s: float = 0.0, endpoint_class: str = "default",
                    requested_model: str | None = None, cost_estimate_usd: float | None = None,
                    retry: RetryPolicy = RetryPolicy(), logical_id: str | None = None) -> ProviderResult:
@@ -485,6 +503,10 @@ class ProviderGateway:
         prior = await self._idempotent(lid, deadline, timeout_s, reserve_s)
         if prior is not None:
             return prior
+        if any(operation == p or (p.endswith(".") and operation.startswith(p)) for p in self.replay_only):
+            att = self._emit(ProviderAttempt(**base, state="skipped_unauthorized", ended_at=now_iso(),
+                                             error="replay only: no persisted answer for this request; not submitted"))
+            return self._result(att, None, [att])
         attempts: list[ProviderAttempt] = []
         last: ProviderAttempt | None = None
         output: dict | None = None
@@ -524,7 +546,20 @@ class ProviderGateway:
         return self._result(last, output, attempts)
 
     async def upload(self, path: str | Path, *, operation: str, deadline: Deadline | None = None,
-                     timeout_s: float = 120.0) -> ProviderResult:
+                     timeout_s: float = 120.0, expected_sha256: str | None = None) -> ProviderResult:
+        digest = _file_digest(path)
+        if expected_sha256 is not None and digest != expected_sha256:     # BUG-26: refuse before any transfer
+            att = self._emit(ProviderAttempt(logical_id=new_id("upl"), operation=operation, endpoint="upload",
+                                             endpoint_class="upload", state="failed", ended_at=now_iso(),
+                                             error="upload bytes do not match the expected hash; not transferred"))
+            return self._result(att, None, [att])
+        if digest is None:
+            return await self._upload(path, operation=operation, deadline=deadline, timeout_s=timeout_s)
+        async with self._flight("upload:" + digest):     # same bytes: one upload, followers reuse it (BUG-09)
+            return await self._upload(path, operation=operation, deadline=deadline, timeout_s=timeout_s)
+
+    async def _upload(self, path: str | Path, *, operation: str, deadline: Deadline | None = None,
+                      timeout_s: float = 120.0) -> ProviderResult:
         """Upload a local file to the provider (external exposure: needs uploads_authorized)."""
         ctx = execution.current()
         deadline = deadline or execution.current_deadline()
@@ -591,6 +626,13 @@ class ProviderGateway:
                                   error=redact(f"{type(e).__name__}: {e}"))
             self._save_error_response(att, e)
         else:
+            if digest is not None and _file_digest(path) != digest:
+                # BUG-26: the bytes the transport read are not the bytes hashed; the URL is never bound to the digest.
+                att = self._emit(ProviderAttempt(**base, state="failed", ended_at=now_iso(),
+                                                 duration_ms=int((self._clock() - t0) * 1000),
+                                                 error="file changed during upload; transferred bytes unverified"),
+                                 replace=True)
+                return self._result(att, None, [att])
             att = ProviderAttempt(**base, state="succeeded", output_refs=[str(url).split("?", 1)[0]])
             try:
                 self._save_response(att, TransportResult({"url": str(url)}), upload_digest=digest)
@@ -600,12 +642,38 @@ class ProviderGateway:
                 return self._result(att, None, [att])
             att = att.model_copy(update={"duration_ms": int((self._clock() - t0) * 1000), "ended_at": now_iso()})
             self._emit(att, replace=True)
-            if digest is not None and _file_digest(path) == digest:   # bytes unchanged while uploading
+            if digest is not None:                    # bytes verified unchanged across the transfer (BUG-26)
                 self._uploaded[digest] = str(url)
             return ProviderResult(status="succeeded", output={"url": str(url), "sha256": digest}, attempts=[att])
         att = self._emit(att.model_copy(update={"duration_ms": int((self._clock() - t0) * 1000),
                                                 "ended_at": now_iso()}), replace=True)
         return self._result(att, None, [att])
+
+    def persisted_operations(self) -> set[str]:
+        """Operations whose latest logical attempt succeeded with a locally saved response (replayable at $0)."""
+        found = set()
+        for att in self._logical.values():
+            if att.state != "succeeded" or att.endpoint_class == "upload":
+                continue
+            try:
+                record = self._read_response(att)
+            except (OSError, ValueError, TypeError):
+                continue
+            if record is not None and "output" in record:
+                found.add(att.operation)
+        return found
+
+    async def reconcile_unresolved(self, deadline: Deadline | None = None, timeout_s: float = 30.0) -> list:
+        """Settle submitted/unknown requests that carry a provider ID, from the saved response or the provider's
+        status, before an admission decides on them (BUG-12). Never resubmits; what cannot be settled stays
+        unresolved (and admission still refuses it). Returns the attempts that were examined."""
+        latest = {a.attempt_id: a for a in self.attempts}
+        pending = [a for a in latest.values() if a.state in ("submitted", "unknown") and a.provider_request_id
+                   and a.endpoint_class != "upload" and self._logical.get(a.logical_id) is a]
+        for att in pending:
+            async with self._flight(att.logical_id):
+                await self._idempotent(att.logical_id, deadline, timeout_s, 0.0)
+        return pending
 
     async def cancel_open(self, run_id: str | None = None) -> list[ProviderAttempt]:
         """Request cancellation of every open (in flight or unknown) request, optionally only one run's.

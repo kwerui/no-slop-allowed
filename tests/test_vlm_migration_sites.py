@@ -30,7 +30,10 @@ class Recording(VLMTransport):
         return await super().upload(path)
 
     async def result(self, endpoint, rid):
+        from core.analyzers import OCR_ENDPOINT
         from core.providers import TransportResult
+        if endpoint == OCR_ENDPOINT:              # the OCR provider answers {"results": "<text>"} at top level
+            return TransportResult(output=dict(self.output))
         return TransportResult(output={"output": json.dumps(self.output)})
 
 

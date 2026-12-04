@@ -1,0 +1,38 @@
+# BUG-22..28 regressions run against base 9a00185 (new test files copied into a temporary worktree of HEAD)
+>               raise HapeBlocked(f"expansion failed after {len(errors)} attempt(s): " + " | ".join(errors)[:600])
+E               creative.prompt_engine.session.HapeBlocked: expansion failed after 2 attempt(s): expansion output is not JSON | expansion output is not JSON
+        with pytest.raises(HapeBlocked, match="expansion failed after"):
+___ test_no_usable_interval_is_repaired_locally_not_failed_after_acceptance ___
+    def test_no_usable_interval_is_repaired_locally_not_failed_after_acceptance(tmp_path):
+FAILED tests/test_hape_prelaunch.py::test_expansion_retry_is_a_distinct_request_not_a_replay_of_the_invalid_answer
+FAILED tests/test_hape_prelaunch.py::test_expansion_retry_ids_are_deterministic_so_a_restart_replays_rather_than_resubmits
+FAILED tests/test_hape_prelaunch.py::test_expansion_retries_stay_bounded - as...
+FAILED tests/test_hape_prelaunch.py::test_resumed_repair_reuses_its_prepared_version_instead_of_calling_it_rejected
+FAILED tests/test_hape_prelaunch.py::test_a_version_whose_asset_was_rejected_is_not_offered_again
+FAILED tests/test_hape_prelaunch.py::test_negated_or_contrasted_requirement_is_not_certified[Do not show: the bag opens slowly.]
+FAILED tests/test_hape_prelaunch.py::test_negated_or_contrasted_requirement_is_not_certified[Avoid the bag opens slowly]
+FAILED tests/test_hape_prelaunch.py::test_negated_or_contrasted_requirement_is_not_certified[The bag opens slowly. Never mind, never the bag opens slowly]
+FAILED tests/test_hape_prelaunch.py::test_negated_or_contrasted_requirement_is_not_certified[Instead of the bag opens slowly, keep it shut]
+FAILED tests/test_hape_prelaunch.py::test_prohibition_contradicted_elsewhere_in_the_prompt_is_not_certified
+FAILED tests/test_hape_prelaunch.py::test_unquoted_render_cue_for_exact_copy_is_caught
+FAILED tests/test_hape_prelaunch.py::test_semantic_judge_never_certifies_from_a_partial_or_errored_envelope[<lambda>0]
+FAILED tests/test_hape_prelaunch.py::test_semantic_judge_never_certifies_from_a_partial_or_errored_envelope[<lambda>1]
+FAILED tests/test_hape_prelaunch.py::test_semantic_judge_never_certifies_from_a_partial_or_errored_envelope[<lambda>2]
+FAILED tests/test_hape_prelaunch.py::test_semantic_judge_never_certifies_from_a_partial_or_errored_envelope[<lambda>3]
+FAILED tests/test_hape_prelaunch.py::test_expansion_never_consumes_a_partial_or_errored_envelope[envelope0]
+FAILED tests/test_hape_prelaunch.py::test_expansion_never_consumes_a_partial_or_errored_envelope[envelope1]
+FAILED tests/test_hape_prelaunch.py::test_expansion_never_consumes_a_partial_or_errored_envelope[envelope2]
+FAILED tests/test_hape_prelaunch.py::test_motion_compile_blocker_stops_the_run_before_the_keyframe_is_paid_for[change0]
+FAILED tests/test_hape_prelaunch.py::test_motion_compile_blocker_stops_the_run_before_the_keyframe_is_paid_for[change1]
+FAILED tests/test_hape_prelaunch.py::test_no_usable_interval_is_repaired_locally_not_failed_after_acceptance
+FAILED tests/test_hape_prelaunch.py::test_no_usable_interval_twice_stops_inside_the_bounded_repair
+FAILED tests/test_hape_prelaunch.py::test_no_usable_interval_without_repair_permission_is_an_acceptance_rejection
+FAILED tests/test_transfer_integrity.py::test_reference_swapped_after_locking_is_never_encoded
+FAILED tests/test_transfer_integrity.py::test_motion_anchor_bytes_are_verified_against_the_accepted_keyframe
+FAILED tests/test_transfer_integrity.py::test_upload_whose_bytes_change_in_transfer_is_not_bound_to_the_digest
+FAILED tests/test_transfer_integrity.py::test_expected_digest_mismatch_is_refused_before_transfer
+27 failed, 4 passed, 1 warning in 45.58s
+
+# BUG-27 pre-fix: submissions made before the motion compile blocker fired
+raised: HapeBlocked s1:motion compile blocked: generation duration 5s is not a supported value ('10',); changi
+submitted before the block: ['fal-ai/flux-2/edit']

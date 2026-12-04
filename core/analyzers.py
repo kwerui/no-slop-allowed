@@ -112,7 +112,8 @@ class GatewayVLM:
                             timeout_s=self.timeout_s, cost_estimate_usd=self.ocr_cost, deadline=deadline)
         if not res.ok:
             raise RuntimeError(f"ocr {res.status}: {res.error}")
-        text = str((res.output or {}).get("results", ""))
+        from .vlm_contract import ocr_output
+        text = ocr_output(res.output)
         return [TextRead(text=re.sub(r"\s+", " ", text).strip())] if text.strip() else []
 
 

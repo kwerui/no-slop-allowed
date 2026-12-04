@@ -170,9 +170,17 @@ def semantic_report(status="kept", score=0.9, delay_v: float = 0.0, never: bool 
 async def eval_pass(*, candidate, **kw):
     """Execution tests are about time and lifecycle: mandatory evaluation is stubbed to PASS here and
     covered for real in test_evaluation_contract.py / test_quality_gates.py."""
+    from core.evaluation import EVALUATOR_VERSION, advertisement_inventory, plan_hash, sha256_file
     from core.schemas import CheckResult, EvaluationReport
+    plan = kw["plan"]
+    inventory = advertisement_inventory(plan)
+    # bound like a real report (BUG-20): exact bytes, plan, evaluator and the complete inventory, all PASS
+    checks = [CheckResult(check_id=c.split("|")[0], family="technical", mandatory=True, state="PASS")
+              for c in inventory]
     return EvaluationReport(kind="advertisement", subject_uri=candidate.asset_uri, candidate_id=candidate.candidate_id,
-                            checks=[CheckResult(check_id="stub", family="technical", mandatory=True, state="PASS")])
+                            subject_sha256=sha256_file(candidate.asset_uri), plan_id=plan.plan_id,
+                            plan_hash=plan_hash(plan), evaluator_version=EVALUATOR_VERSION,
+                            expected_checks=inventory, checks=checks)
 
 
 def modules(render, mv=None, ms=None, repair=None, evaluate=eval_pass) -> Modules:

@@ -112,6 +112,8 @@ async def mock_evaluator(*,asset,shot,plan,**kw):
     """Control-flow double; identity/action judgements are invented test values, never quality evidence."""
     families=[('technical:decode','technical'),('identity@'+shot.shot_id,'identity'),
               ('action:'+shot.shot_id,'action'),('camera:'+shot.shot_id,'camera')]
+    if asset.stage!='motion':   # the real keyframe evaluator always asks these Vision questions (BUG-18)
+        families+=[('composition:subject_visible@'+shot.shot_id,'composition'),('artifact:severe@'+shot.shot_id,'artifact')]
     checks=[CheckResult(check_id=cid,family=family,mandatory=True,state='PASS',shot_ids=[shot.shot_id],
         method='MOCK_NOT_MEASURED',evidence=['Explicit offline control-flow fixture'],
         observed={'action_range_s':[0,4]} if family in {'action','camera'} else {}) for cid,family in families]

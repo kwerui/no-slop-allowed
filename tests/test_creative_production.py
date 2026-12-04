@@ -44,7 +44,10 @@ async def fake_evaluator(*, asset, shot, plan, **kw):
         time_s=(1,2) if family=='action' else None,
         observed={'action_range_s':[1,2]} if family in {'action','camera'} else {})
         for cid,family in [('technical:decode','technical'),('identity@'+shot.shot_id,'identity'),
-                           ('action:'+shot.shot_id,'action'),('camera:'+shot.shot_id,'camera')]]
+                           ('action:'+shot.shot_id,'action'),('camera:'+shot.shot_id,'camera'),
+                           # the real keyframe evaluator always asks these Vision questions (BUG-18)
+                           *([] if asset.stage=='motion' else [('composition:subject_visible@'+shot.shot_id,'composition'),
+                                                               ('artifact:severe@'+shot.shot_id,'artifact')])]]
     return EvaluationReport(kind='clip' if asset.stage=='motion' else 'keyframe',subject_uri=asset.uri,
         subject_sha256=asset.sha256,plan_id=plan.plan_id,shot_ids=[shot.shot_id],
         reference_hashes={r.reference_id:r.sha256 for r in plan.references if r.reference_id in shot.reference_ids},
@@ -1077,3 +1080,46 @@ def test_delivery_canvas_comes_from_the_approved_configuration():
     for bad in ({'width':1920,'height':1080,'fps':'90/1'},{'width':1080,'height':1920,'fps':'30/1'},
                 {'width':1921,'height':1080,'fps':'30/1'},{'width':1920,'height':1080}):
         with pytest.raises(ValueError):delivery_output({'production_output':bad},'16:9')
+
+
+def test_resume_admission_quotes_only_generation_that_is_not_already_verified(setup,monkeypatch,tmp_path):
+    """BUG-10: a resumed production does not re-quote stages whose validated bytes are cached; their
+    evaluation stays quoted (cached assets are re-evaluated). Tampered or re-referenced bytes are not cached."""
+    from core.admission import evaluator_fingerprint
+    from core.analyzers import OCR_ENDPOINT,VLM_ENDPOINT
+    from creative.production import _cached_stages
+    from creative.route_selection import select,validate_paid_routes
+    from creative.media import digest
+    from dataclasses import replace
+    s=setup
+    image=replace(s.routes['keyframe'],endpoint='fal-ai/flux-2/edit')
+    motion=replace(s.routes['motion'],endpoint='fal-ai/kling-video/v2.5-turbo/pro/image-to-video',arguments={'duration':'5'})
+    config=route_catalog_fixture(s,monkeypatch,[(image,{},.02),(motion,{},.1)])
+    data=json.loads(config.read_text())
+    for endpoint,usd in [(VLM_ENDPOINT,.01),(OCR_ENDPOINT,.002),('upload',0)]:
+        data['pricing'][endpoint]={'endpoint':endpoint,'unit':'request_upper_bound','source':'OFFLINE TEST',
+            'usd':usd,'basis':'conservative_request_upper_bound','evaluator_fingerprint':evaluator_fingerprint()['fingerprint']}
+    config.write_text(json.dumps(data),encoding='utf-8')
+    p=s.make();routes=select(p,Deadline.after(30));shot=p.shots[0]
+    full=validate_paid_routes(p,routes,[shot],Deadline.after(30))
+    # a workspace with the keyframe's verified bytes cached
+    from creative.production import locked_references
+    refs=[r.sha256 for r in locked_references(plan=p,shot=shot)]
+    work=tmp_path/'resume';root=work/'creative-x';root.mkdir(parents=True)
+    media=root/'k.png';media.write_bytes(b'verified keyframe bytes')
+    entry={'shot_id':shot.shot_id,'stage':'keyframe','uri':str(media),'sha256':digest(media),'validation':'PASS',
+           'cache_key':'k1','reference_hashes':refs}
+    (root/'production.json').write_text(json.dumps({'assets':[entry]}),encoding='utf-8')
+    cached=_cached_stages(workdir=work,plan=p,generated=[shot],refs_by_shot={shot.shot_id:locked_references(plan=p,shot=shot)})
+    assert cached==[(shot.shot_id,'keyframe')]
+    resumed=validate_paid_routes(p,routes,[shot],Deadline.after(30),cached_stages=cached)
+    gen=lambda a:[i for i in a['request_items'] if i['kind']=='generation']
+    assert [i['route'] for i in gen(resumed)]==[motion.endpoint] and len(gen(full))==2
+    assert [i for i in resumed['request_items'] if i['kind']!='generation']==[i for i in full['request_items'] if i['kind']!='generation']
+    assert resumed['exposure']['usd_bound']==pytest.approx(full['exposure']['usd_bound']-.02*(1+0))
+    # tampered bytes or a different reference lock are never treated as cached
+    media.write_bytes(b'tampered')
+    assert _cached_stages(workdir=work,plan=p,generated=[shot],refs_by_shot={shot.shot_id:locked_references(plan=p,shot=shot)})==[]
+    media.write_bytes(b'verified keyframe bytes');entry['reference_hashes']=['other']
+    (root/'production.json').write_text(json.dumps({'assets':[entry]}),encoding='utf-8')
+    assert _cached_stages(workdir=work,plan=p,generated=[shot],refs_by_shot={shot.shot_id:locked_references(plan=p,shot=shot)})==[]

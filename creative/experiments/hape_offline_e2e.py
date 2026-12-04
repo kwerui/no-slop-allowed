@@ -66,6 +66,7 @@ async def run_scenario(out: Path, name: str, fx: dict | None = None, *, with_sou
         rep = cut_report(candidate, plan, states=SCENARIOS[name][min(candidate.round, 1)])
         evaluations[candidate.candidate_id] = rep
         return rep
+    evaluate.version = EVAL_VERSION        # the offline fixture evaluator's own identity, never the core one
 
     def plan_fn(**kw):
         return plan

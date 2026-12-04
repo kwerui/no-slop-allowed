@@ -24,7 +24,7 @@ from typing import Any, Mapping
 from core.lineage import canonical_hash
 
 from . import history
-from .compiler import COMPILER_VERSION, CompileBlocked, compile_prompt
+from .compiler import COMPILER_VERSION, CompileBlocked, compile_prompt, preflight_request
 from .expand import ExpandRoute, ExpansionFailed, HapeDisabled, expand_prompt, structure_prompt
 from .intent import extract_atoms, validate_intent_manifest
 from .patch import PatchRejected, apply_patch
@@ -133,6 +133,29 @@ def _duration(route, stage: str) -> float | None:
         raise HapeBlocked("motion route duration is not numeric") from None
 
 
+def preflight(session: HapeSession, *, plan, shot, stage: str, route) -> None:
+    """BUG-27: the deterministic part of `prepare` for one generation stage, run for every stage before the first
+    paid submission so a stage that can never compile stops the run while nothing has been spent. Checks the
+    profile, pinned schema, generation duration, route-parameter compatibility and request shape, and that the
+    deterministic intent verification of the structured prompt does not already FAIL."""
+    where = f"{shot.shot_id}:{stage} preflight"
+    try:
+        profile = session.profile(route.endpoint, stage)
+        version = structure_prompt(intent=session.intent, plan=plan, shot=shot, stage=stage, config=session.config,
+                                   run_id=session.run_id)
+        params = preflight_request(version=version, shot=shot, stage=stage, profile=profile,
+                                   generation_duration_s=_duration(route, stage))
+    except (CompileBlocked, ExpansionFailed, ValueError) as e:
+        raise HapeBlocked(f"{where}: {e}") from e
+    clash = {k: (v, route.arguments[k]) for k, v in params.items() if k in route.arguments and route.arguments[k] != v}
+    if clash:
+        raise HapeBlocked(f"{where}: compiled parameters conflict with the approved route: {clash}")
+    det = verify_deterministic(version, session.intent, plan=plan, shot=shot)
+    if det.state == "FAIL":
+        failed = [c.check_id for c in det.checks if c.state == "FAIL"]
+        raise HapeBlocked(f"{where}: deterministic intent verification FAIL: " + ", ".join(failed)[:400])
+
+
 def _versions(store: Path, shot_id: str, stage: str) -> list[dict]:
     return [e for e in history.index(store) if e["kind"] == "version" and e.get("shot_id") == shot_id
             and e.get("stage") == stage]
@@ -150,7 +173,7 @@ async def prepare(session: HapeSession, *, plan, shot, stage: str, route, anchor
         if repairs >= cfg.hape_max_prompt_repairs_per_shot:
             raise HapeBlocked(f"{shot.shot_id}:{stage} reached hape_max_prompt_repairs_per_shot "
                               f"({cfg.hape_max_prompt_repairs_per_shot})")
-        tried = frozenset(e["content_hash"] for e in _versions(store, shot.shot_id, stage)) - {parent_version.content_hash()}
+        tried = history.rejected_versions(store, shot.shot_id, stage) - {parent_version.content_hash()}
         try:
             bound = bind_target(repair_target, evidence, shot_id=shot.shot_id, stage=stage)
             patch = propose_patch(parent_version, plan=plan, shot=shot, target=bound, report=evidence)
@@ -163,12 +186,12 @@ async def prepare(session: HapeSession, *, plan, shot, stage: str, route, anchor
         version, mode = parent_version, "reused"
     elif session.expand_route is not None:
         version, errors = None, []
-        for _ in range(1 + cfg.hape_max_prompt_revisions):       # each attempt is one priced Gateway call
+        for attempt in range(1 + cfg.hape_max_prompt_revisions):   # each attempt is one priced Gateway call
             try:
                 version = await expand_prompt(intent=session.intent, plan=plan, shot=shot, stage=stage, config=cfg,
                                               gateway=gateway, deadline=deadline, route=session.expand_route,
                                               run_id=session.run_id, run_scope=session.run_scope,
-                                              anchor_sha256=anchor_sha256)
+                                              anchor_sha256=anchor_sha256, attempt=attempt)
                 break
             except ExpansionFailed as e:
                 errors.append(str(e))

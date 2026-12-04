@@ -266,15 +266,6 @@ def _image_technical(path: Path, plan: Plan, shot: Shot) -> tuple[list[CheckResu
     return out, np.asarray(img)
 
 
-def _allowed_tokens(plan: Plan, shot: Shot) -> set[str]:
-    from .textmatch import tokens
-    words: set[str] = set()
-    for s in [*plan.must_keep, *(f.value for f in plan.facts), *getattr(shot, "permitted_text", []),
-              *(r.reference_id.split(":")[-1] for r in plan.references)]:
-        words |= tokens(s)
-    return words
-
-
 def _keyframe_text_check(path: Path, plan: Plan, shot: Shot, analyzers: Analyzers, deadline) -> CheckResult:
     """Keyframes must not carry model-drawn text: exact text is a deterministic overlay (OverlaySpec)."""
     cid = f"text:unintended@{shot.shot_id}"
@@ -287,9 +278,9 @@ def _keyframe_text_check(path: Path, plan: Plan, shot: Shot, analyzers: Analyzer
         return _check(cid, "text", "NOT_VERIFIED", shot_ids=[shot.shot_id],
                       reason=f"OCR failed: {type(e).__name__}: {e}"[:300],
                       suggestion=CorrectionSuggestion(operation="remeasure"))
-    from .textmatch import tokens
-    allowed = _allowed_tokens(plan, shot)
-    stray = [r for r in reads if tokens(r.text) - allowed]
+    from .requirements import shot_permitted_text, stray_text
+    allowed = shot_permitted_text(shot, plan)
+    stray = [r for r in reads if stray_text(r.text, allowed)]
     if not stray:
         return _check(cid, "text", "PASS", shot_ids=[shot.shot_id], method="ocr",
                       observed={"reads": [r.text for r in reads]})
@@ -311,7 +302,7 @@ def evaluate_keyframe(*, image_uri: str, shot: Shot, plan: Plan, workdir: str | 
     analyzers = analyzers or Analyzers()
     path = _local(image_uri)
     base = dict(kind="keyframe", subject_uri=image_uri, plan_id=plan.plan_id, shot_ids=[shot.shot_id],
-                candidate_id=candidate_id, evaluator_version=EVALUATOR_VERSION)
+                candidate_id=candidate_id, evaluator_version=EVALUATOR_VERSION, plan_hash=plan_hash(plan))
     if path is None:
         return EvaluationReport(**base, checks=[_check("technical:available", "technical", "NOT_VERIFIED",
                                                        shot_ids=[shot.shot_id], reason="keyframe not available locally",
@@ -415,7 +406,7 @@ def evaluate_clip(*, video_uri: str, shot: Shot, plan: Plan, workdir: str | Path
     analyzers = analyzers or Analyzers()
     path = _local(video_uri)
     base = dict(kind="clip", subject_uri=video_uri, plan_id=plan.plan_id, shot_ids=[shot.shot_id],
-                candidate_id=candidate_id, evaluator_version=EVALUATOR_VERSION)
+                candidate_id=candidate_id, evaluator_version=EVALUATOR_VERSION, plan_hash=plan_hash(plan))
     if path is None:
         return EvaluationReport(**base, checks=[_check("technical:available", "technical", "NOT_VERIFIED",
                                                        shot_ids=[shot.shot_id], reason="clip not available locally",
@@ -442,6 +433,39 @@ def evaluate_clip(*, video_uri: str, shot: Shot, plan: Plan, workdir: str | Path
         limited |= lim
     return EvaluationReport(**base, subject_sha256=sha256_file(path), reference_hashes=ref_hashes, checks=checks,
                             usable_intervals=intervals, deadline_limited=limited)
+
+
+def advertisement_inventory(plan: Plan) -> list[str]:
+    """Every mandatory check id a complete-cut report must hold before it can PASS (CORE-030)."""
+    from . import requirements
+    intent = audio_intent(plan)
+    return ["technical:decode", "delivery:aspect", "delivery:duration",
+            *(check for shot in plan.shots for check in requirements.motion_inventory(shot)),
+            *(["audio:present"] if intent == "required" else ["audio:silence"] if intent == "silence" else []),
+            *requirements.expected_inventory(plan)]                         # CORE-030: fact/overlay/identity/...
+
+
+def validate_advertisement_report(rep: EvaluationReport, candidate, plan: Plan, *,
+                                  evaluator_version: str = EVALUATOR_VERSION) -> str | None:
+    """BUG-20: Core's own check that a report judges this candidate's exact bytes against this plan with the
+    current evaluator and the complete mandatory inventory. Returns the reason it cannot be used, or None."""
+    if rep.kind != "advertisement":
+        return "not a complete-cut evaluation"
+    if rep.candidate_id != candidate.candidate_id:
+        return "evaluation is for another candidate"
+    path = _local(candidate.asset_uri)
+    actual = sha256_file(path) if path is not None else None
+    if not rep.subject_sha256 or rep.subject_sha256 != (candidate.sha256 or actual) or (
+            actual is not None and rep.subject_sha256 != actual):
+        return "evaluated bytes are not this candidate's bytes"
+    if rep.plan_hash != plan_hash(plan) or rep.plan_id != plan.plan_id:
+        return "evaluation is bound to another plan"
+    if rep.evaluator_version != evaluator_version:
+        return "evaluation is not from the evaluator configured for this run"
+    missing = [e for e in advertisement_inventory(plan) if e not in rep.expected_checks]
+    if missing:
+        return "evaluation omits mandatory inventory: " + ", ".join(missing[:5])
+    return None
 
 
 # ── complete advertisement ─────────────────────────────────────────────────────────────────────
@@ -472,10 +496,7 @@ def evaluate_advertisement(*, candidate, plan: Plan, brief=None, workdir: str | 
     checks += requirements.advertisement_checks(candidate=candidate, plan=plan, digest=digest, visual=visual, brief=brief,
                                                 semantic=semantic, text_reads=text_reads, text_error=text_error,
                                                 shot_reports=list(shot_reports))
-    expected = ["technical:decode", "delivery:aspect", "delivery:duration",
-                *(check for shot in plan.shots for check in requirements.motion_inventory(shot)),
-                *(["audio:present"] if intent == "required" else ["audio:silence"] if intent == "silence" else []),
-                *requirements.expected_inventory(plan)]                     # CORE-030: fact/overlay/identity/...
+    expected = advertisement_inventory(plan)
     return EvaluationReport(**base, subject_sha256=digest, plan_hash=plan_hash(plan), checks=checks,
                             expected_checks=expected)
 

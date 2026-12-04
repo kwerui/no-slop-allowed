@@ -125,9 +125,37 @@ def _index(root: Path, ref: PromptArtifactRef, record) -> None:
         return
     entry = {"kind": ref.kind, "content_hash": ref.content_hash, "relpath": ref.relpath}
     if isinstance(record, PromptVersion):
-        entry.update(parent_hash=record.parent_hash, shot_id=record.shot_id, stage=record.stage)
+        # BUG-23: explicit lifecycle; saving a version only makes it PREPARED, never rejected
+        entry.update(parent_hash=record.parent_hash, shot_id=record.shot_id, stage=record.stage, state="prepared")
     _atomic_write(path, json.dumps({"schema_version": "unflat.prompt/1", "entries": [*entries, entry]},
                                    indent=1, sort_keys=True).encode("utf-8"))
+
+
+VERSION_STATES = ("prepared", "rejected")
+
+
+def set_version_state(content_hash: str, state: str, *, workdir, reason: str = "") -> None:
+    """Record a version's lifecycle transition (BUG-23), durably and append-only in its transitions."""
+    if state not in VERSION_STATES:
+        raise HistoryError(f"unknown version state {state!r}")
+    root = Path(workdir).resolve()
+    path = root / INDEX
+    entries = json.loads(path.read_text(encoding="utf-8"))["entries"] if path.exists() else []
+    hit = [e for e in entries if e["kind"] == "version" and e["content_hash"] == content_hash]
+    if not hit:
+        raise HistoryError(f"version {content_hash[:12]} is not in the history index")
+    for e in hit:
+        e["state"] = state
+        e.setdefault("transitions", []).append({"state": state, "reason": str(reason)[:300]})
+    _atomic_write(path, json.dumps({"schema_version": "unflat.prompt/1", "entries": entries},
+                                   indent=1, sort_keys=True).encode("utf-8"))
+
+
+def rejected_versions(workdir, shot_id: str, stage: str) -> frozenset[str]:
+    """Versions explicitly rejected for this shot stage. A version without a state predates the lifecycle and
+    was only prepared: it is reusable, never presumed rejected."""
+    return frozenset(e["content_hash"] for e in index(workdir) if e["kind"] == "version" and
+                     e.get("shot_id") == shot_id and e.get("stage") == stage and e.get("state") == "rejected")
 
 
 def index(workdir) -> list[dict]:

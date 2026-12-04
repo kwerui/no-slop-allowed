@@ -182,6 +182,44 @@ async def _text(tracer: Tracer, cand: Candidate, plan: Plan, work: Path, timeout
         return checks
 
 
+# ── plan checkpoint ─────────────────────────────────────────────────────────────────────────────
+PLAN_CHECKPOINT = "plan-checkpoint.json"
+
+
+def _keep_plan_checkpoint(tracer: Tracer, plan) -> None:
+    """Write-once copy of the first validated creative plan of a workspace (BUG-14). traces.json is rewritten
+    by every (resumed) run; this file never is, so a further interruption cannot lose the validated plan."""
+    if tracer.path is None or not isinstance(plan, Plan):
+        return
+    if (plan.creative_planning or {}).get("planner_mode") == "grounded_fallback":
+        return
+    path = tracer.path.with_name(PLAN_CHECKPOINT)
+    if path.exists():
+        return
+    from .trace import atomic_write_text
+    atomic_write_text(path, json.dumps({"run_id": tracer.run_id, "resume_binding": tracer.doc.get("resume_binding"),
+                                        "plan": plan.model_dump(mode="json")}, ensure_ascii=False))
+
+
+def _resume_plan(out_dir: Path, binding: dict, scope: str):
+    """The validated plan to resume from: the immutable checkpoint, else the current trace, else the trace
+    backups each earlier resume kept (newest first). Each source must carry the same run and binding."""
+    sources = [out_dir / PLAN_CHECKPOINT, out_dir / "traces.json",
+               *sorted(out_dir.glob("trace-before-run_*.json"), key=lambda p: p.stat().st_mtime, reverse=True)]
+    for path in sources:
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if doc.get("run_id") != scope or doc.get("resume_binding") != binding:
+            continue
+        saved = doc.get("plan") or next((st.get("outputs", {}).get("plan") for st in doc.get("steps", [])
+                                         if st.get("name") == "plan" and st.get("outputs", {}).get("plan")), None)
+        if saved is not None:
+            return saved
+    return None
+
+
 # ── stages ──────────────────────────────────────────────────────────────────────────────────────
 async def _plan_stage(brief: Brief, plan_fn: Callable, fallback_plan_fn: Callable | None, seed: int | None,
                       deadline: Deadline, b: StageBudgets, tracer: Tracer) -> Plan | None:
@@ -198,6 +236,7 @@ async def _plan_stage(brief: Brief, plan_fn: Callable, fallback_plan_fn: Callabl
                 plan = await asyncio.wait_for(call(plan_fn, brief=brief, seed=seed, tracer_step=s,
                                                    deadline=deadline.child(allowance, name="plan")), allowance)
                 s.set(plan=plan)
+                _keep_plan_checkpoint(tracer, plan)
             except asyncio.TimeoutError:
                 s.fail(f"timed out after {allowance:.1f}s", "timeout")
                 tracer.degrade("plan:timeout")
@@ -276,22 +315,40 @@ async def run_brief(brief: Brief, plan_fn: Callable, modules: Modules, out_root:
             scope = previous["run_id"]
             if not re.fullmatch(r"run_[a-zA-Z0-9]+", scope):
                 raise ValueError("Invalid saved run ID")
-            saved = next((s.get("outputs", {}).get("plan") for s in previous["steps"]
-                          if s["name"] == "plan" and s.get("outputs", {}).get("plan")), None)
+            from .trace import atomic_write_text
+            atomic_write_text(out_dir / f"trace-before-{run_id}.json", trace_path.read_text(encoding="utf-8"))
+            saved = _resume_plan(out_dir, binding, scope)
             if saved is None:
-                raise ValueError("No validated creative plan checkpoint to resume")
+                # BUG-11: the paid planner answer may be persisted although no plan was saved. Re-plan in the
+                # original scope with planning replay-only: persisted answers are reused, nothing is resubmitted.
+                if gateway is None or not any(a.run_id == scope and a.operation == "plan.concepts"
+                                              and a.state == "succeeded" for a in gateway.attempts):
+                    raise ValueError("No validated creative plan checkpoint to resume")
+                gateway.replay_only = ("plan.",)
+                return await _run_claimed(brief, _validated_replay(plan_fn), modules, policy, budget_s, seed,
+                                          deadline, b, None, gateway, config, env, scope, out_dir, binding)
             plan = Plan.model_validate(saved)
             if (plan.creative_planning or {}).get("planner_mode") == "grounded_fallback":
                 raise ValueError("No validated creative plan checkpoint to resume")
             ensure_generation_ready(plan, executor="modality-aware-v2")
-            from .trace import atomic_write_text
-            atomic_write_text(out_dir / f"trace-before-{run_id}.json", trace_path.read_text(encoding="utf-8"))
             return await _run_claimed(brief, lambda **_: plan, modules, policy, budget_s, seed, deadline, b,
                                       None, gateway, config, env, scope, out_dir, binding)
         return await _run_claimed(brief, plan_fn, modules, policy, budget_s, seed, deadline, b, fallback_plan_fn,
                                   gateway, config, env, run_id, out_dir, binding)
     finally:
         _release_output(lock, run_id)
+
+
+def _validated_replay(plan_fn: Callable) -> Callable:
+    """A replayed plan must still be a validated, generation-ready creative plan (never the fallback)."""
+    async def replay(**kw):
+        from creative.planning import ensure_generation_ready
+        plan = await call(plan_fn, **kw)
+        if (plan.creative_planning or {}).get("planner_mode") == "grounded_fallback":
+            raise ValueError("Persisted planner answer did not yield a validated creative plan")
+        ensure_generation_ready(plan, executor="modality-aware-v2")
+        return plan
+    return replay
 
 
 def _claim_output(brief_dir: Path, run_id: str) -> tuple[Path, Path | None]:
@@ -693,6 +750,14 @@ async def _evaluate(modules: Modules, tracer: Tracer, entry: Entry, plan: Plan, 
         if rep is None or (rep.candidate_id not in (None, cand.candidate_id)):
             s.fail("evaluation missing or for another candidate")
             return None
+        from .evaluation import EVALUATOR_VERSION, validate_advertisement_report
+        # the configured evaluator's declared identity (the core evaluator unless it declares another)
+        unusable = validate_advertisement_report(rep, cand, plan,
+                                                 evaluator_version=getattr(fn, "version", None) or EVALUATOR_VERSION)
+        if unusable:
+            s.fail("evaluation not accepted: " + unusable)
+            tracer.degrade(f"unevaluated:invalid_report:r{cand.round}")
+            return None
         s.set(verdict=rep.verdict, subject_sha256=rep.subject_sha256,
               blocking=[{"check_id": c.check_id, "state": c.state, "reason": c.reason, "defects": c.defects[:3]}
                         for c in rep.blocking], checks=len(rep.checks))
@@ -748,6 +813,25 @@ class PackageNotAdmitted(RuntimeError):
     pass
 
 
+def _verify_export(tmp: Path, chosen: Entry, *, accepted: bool) -> None:
+    """BUG-17: the bytes about to be published must be the bytes that were evaluated. An accepted cut needs
+    its evaluation's subject hash; any other export is checked against the candidate's recorded hash."""
+    expected = chosen.evaluation.subject_sha256 if chosen.evaluation is not None else None
+    if accepted and not expected:
+        tmp.unlink(missing_ok=True)
+        raise PackageNotAdmitted("accepted cut has no evaluated subject hash; final.mp4 not published")
+    expected = expected or chosen.candidate.sha256
+    if expected is None:
+        return
+    h = hashlib.sha256()
+    with open(tmp, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    if h.hexdigest() != expected:
+        tmp.unlink(missing_ok=True)
+        raise PackageNotAdmitted("exported bytes differ from the evaluated candidate; final.mp4 not published")
+
+
 def _download(src: str, dst: Path, timeout_s: float, *, clock=time.monotonic, chunk: int = 1 << 16):
     """Download with a TOTAL time bound (urlopen's timeout is per socket operation only)."""
     if timeout_s <= 0:
@@ -787,6 +871,7 @@ def _package(out_dir: Path, tracer: Tracer, lineage: list[Entry], final: Entry |
             _download(src, tmp, allow)
         else:
             shutil.copyfile(src, tmp)
+        _verify_export(tmp, chosen, accepted=final is not None)
         os.replace(tmp, dst)                          # atomic: never a half-written final.mp4
         if s is not None:
             s.set(path=str(dst), bytes=dst.stat().st_size)

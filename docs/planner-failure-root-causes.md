@@ -128,3 +128,43 @@ persistence, restart, envelope checks). No paid inference was run for this work.
   still refuses a paid restart.
 - **BUG-08:** reconciliation makes no provider call with a zero allowance. The status and result waits are each
   recomputed from the deadline when they start.
+
+## Pre-launch fixes BUG-09..28: Codex-owned files touched (please review on integration)
+
+- `core/providers.py`:
+  - BUG-09: single-flight per logical ID and per upload digest;
+  - BUG-10/11: `replay_only`, `persisted_operations`;
+  - BUG-12: `reconcile_unresolved`;
+  - BUG-26: `upload(expected_sha256=)`, and an upload whose file changed in transfer is never bound to the digest.
+- `core/pipeline.py`:
+  - BUG-14: write-once `plan-checkpoint.json` and `_resume_plan`;
+  - BUG-11: replay-only planner recovery;
+  - BUG-17: `_verify_export` before atomic publication;
+  - BUG-20: `_evaluate` validates the report.
+- `core/evaluation.py`:
+  - BUG-16: shot-scoped keyframe text;
+  - BUG-20: `plan_hash` on stage reports, `advertisement_inventory`, `validate_advertisement_report`.
+- `core/requirements.py`:
+  - BUG-16: `shot_permitted_text`, `stray_text`;
+  - BUG-19: `covered_by` on preservation NOT_APPLICABLE;
+  - BUG-21: `_bound_evidence`.
+- `core/schemas.py`: BUG-19, NOT_APPLICABLE satisfies inventory only through verified PASS coverage.
+- `core/vlm_contract.py`: BUG-15 `ocr_output`, BUG-25 `llm_output`.
+- `core/analyzers.py`, `textcheck/__init__.py`: BUG-15, strict OCR envelopes.
+- `creative/production.py`:
+  - BUG-10: cached-stage admission;
+  - BUG-12: reconcile before admission;
+  - BUG-18: keyframe Vision coverage;
+  - BUG-23: version lifecycle on rejection;
+  - BUG-26: hash of the exact encoded reference/anchor bytes;
+  - BUG-27: `_hape_preflight`;
+  - BUG-28: `interval_check` in clip acceptance.
+- `creative/route_selection.py`: BUG-10, `cached_stages`.
+- `creative/prompt_engine/*`:
+  - BUG-22: `expansion_logical_id` revisions;
+  - BUG-23: `history.set_version_state`;
+  - BUG-24: polarity-checked containment, plus the backspace byte in `_asks_to_render`'s regex;
+  - BUG-25: judge/expansion envelopes;
+  - BUG-27: `preflight`, `preflight_request`.
+- `creative/experiments/hape_offline*.py`, `creative/experiments/run_flower_pilot.py`: fixture evaluators emit the
+  complete inventory and their own declared identity. They are labelled FIXTURE/MOCK and make no quality claim.
