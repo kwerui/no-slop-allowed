@@ -99,6 +99,34 @@ def test_route_not_admitted_is_refused_at_zero_and_nothing_changes_outside_a_sta
     assert transport.calls == [] and gw.spent_usd() == 0
 
 
+def test_adapter_quote_cannot_override_the_admitted_price():
+    transport = Recording({})
+
+    def work():
+        with final_cut.stage(final_cut.admit(_plan(), _gateway(), PRICES)):
+            return SyncGateway.current().call(VLM_ENDPOINT, {}, operation="eval.vlm",
+                                              timeout_s=5, cost_estimate_usd=.001)
+
+    result, gateway = _in_run(transport, SpendingPolicy(**POLICY), work)
+    assert result.ok and len(transport.calls) == 1
+    assert gateway.spent_usd() == pytest.approx(.01)
+
+
+@pytest.mark.parametrize("bounds,state", [(None, "NOT_VERIFIED"), ([0, 4], "NOT_VERIFIED"), ([0, 2], "PASS")])
+def test_subject_motion_requires_explicit_localized_evidence(monkeypatch, bounds, state):
+    from core.analyzers import GatewayVLM
+    analyzer = GatewayVLM(None)
+    def answer(paths, statements, context, deadline):
+        assert "exclude background movement" in statements[0][1]
+        return {"0": {"holds": True, "evidence": "The named subject opens", "frame_range": bounds}}
+
+    monkeypatch.setattr(analyzer, "_ask", answer)
+    result = analyzer.inspect_frames([(0.25, "a"), (0.5, "b"), (1.5, "c")],
+                                     [Question("action:s1", "action", "The trunk lid opens")])["action:s1"]
+    assert result.state == state
+    assert result.time_s == ((0.25, 1.5) if state == "PASS" else None)
+
+
 def test_final_cut_ocr_uses_the_admitted_price_without_operator_env(tmp_path, monkeypatch):
     import textcheck
     monkeypatch.delenv("SLON_OCR_COST_USD", raising=False)

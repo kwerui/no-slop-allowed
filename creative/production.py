@@ -113,6 +113,7 @@ def verify_preservation(plan, parent, scope,*,allow_full_cut=False):
     previous = parent.params.get('plan_snapshot')
     if not previous:
         raise ValueError('Parent lacks an immutable production plan snapshot')
+    origin = parent.params.get('origin_plan_snapshot') or previous
     if previous.get('production_audio') != getattr(plan,'production_audio',None) and not all(
         'audio' in scope.get(shot.shot_id,set()) for shot in plan.shots):
         raise ValueError('Visual repair cannot change or add unaffected audio')
@@ -130,6 +131,7 @@ def verify_preservation(plan, parent, scope,*,allow_full_cut=False):
         raise ValueError('Repair cannot change the existing boundary continuity requirements')
     old = {s['shot_id']: s for s in previous['shots']}
     current = {s.shot_id: s.model_dump(mode='json') for s in plan.shots}
+    original = {s['shot_id']: s for s in origin['shots']}
     if set(old) != set(current):
         raise ValueError('Targeted repair cannot add/drop unrequested shots')
     for sid, shot in current.items():
@@ -153,6 +155,11 @@ def verify_preservation(plan, parent, scope,*,allow_full_cut=False):
         intent = changed & {'action','end_state','motion_requirement','reference_ids','identity_ids'}
         if intent and not allow_full_cut:
             raise ValueError('Repair cannot change mandatory creative intent of '+sid+': '+','.join(sorted(intent)))
+        if not allow_full_cut and sid in original:
+            drift = {k for k in changed & {'description','camera','background','duration_s'}
+                     if old[sid].get(k) != original[sid].get(k) and shot.get(k) != original[sid].get(k)}
+            if drift:
+                raise ValueError('Sequential repair drifts from original shot intent: '+sid+': '+','.join(sorted(drift)))
     if [s['shot_id'] for s in previous['shots']] != [s.shot_id for s in plan.shots] and not all('edit' in scope.get(sid,set()) for sid in old) :
         raise ValueError('Reordering requires explicit edit scope')
     # BUG-41: the HAPE compiler also consumes canonical shot metadata (lighting,
@@ -166,6 +173,8 @@ def verify_preservation(plan, parent, scope,*,allow_full_cut=False):
             raise ValueError('Repair changes unrequested canonical concept intent')
         old_specs={s['shot_id']:s for s in previous_concept.get('shots',[])}
         new_specs={s['shot_id']:s for s in current_concept.get('shots',[])}
+        original_specs={s['shot_id']:thaw(s) for s in
+                        origin.get('creative_planning',{}).get('selected_concept',{}).get('shots',[])}
         if set(old_specs)!=set(new_specs):
             raise ValueError('Repair changes canonical shot identities')
         allowed_by_stage={
@@ -181,6 +190,10 @@ def verify_preservation(plan, parent, scope,*,allow_full_cut=False):
             changed={k for k in before.keys() | after.keys() if before.get(k)!=after.get(k)}
             if not changed<=allowed:
                 raise ValueError('Repair changes unaffected canonical shot intent: '+sid)
+            first=original_specs.get(sid,before)
+            visual_fields=allowed_by_stage['keyframe'] | allowed_by_stage['edit']
+            if any(before.get(k)!=first.get(k) and after.get(k)!=first.get(k) for k in changed & visual_fields):
+                raise ValueError('Sequential repair drifts from original canonical shot intent: '+sid)
 
 
 def stage_feedback(feedback, sid, stage):
@@ -576,6 +589,7 @@ async def _audio_only(plan,brief,parent,scope,root,deadline,render_fn=None):
         replaced_assets=replacement,removed_asset_ids=[prior.asset_id] if prior and audio is None else [],
         duration_s=result['duration_s'],geometric=False,params={'creative_dir':str(root),'render':result,
             'plan_snapshot':plan.model_dump(mode='json'),'storyboard_snapshot':board,'repair_scope':{k:sorted(v) for k,v in scope.items()},
+            'origin_plan_snapshot':thaw(parent.params.get('origin_plan_snapshot') or parent.params['plan_snapshot']),
             'clip_reports':thaw(parent.params.get('clip_reports',[])),'audio_only':True,
             'preserved_video_source_sha256':parent.sha256,'evaluation_checkpoint':EVALUATION_CHECKPOINT})
 
@@ -1180,6 +1194,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     hape_params = _hape_summary(hape, assets, workdir) if hape is not None else None
     params={'creative_dir':str(root),'repair_scope':{k:sorted(v) for k,v in scope.items()},
         'plan_snapshot':plan.model_dump(mode='json'),'storyboard_snapshot':board,
+        'origin_plan_snapshot':thaw(parent.params.get('origin_plan_snapshot') or parent.params['plan_snapshot'])
+            if parent is not None else evaluation_plan.model_dump(mode='json'),
         'audio_selection':getattr(plan,'production_audio_selection',None),'configured_parallel_shots':max_parallel_shots,
         'clip_reports':list({r['report_id']:r for r in shot_reports}.values()),
         'continuity_checks':continuity_checks,'art_direction_realized':{'design':design,

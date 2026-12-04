@@ -34,7 +34,7 @@ from . import execution
 from . import final_cut
 from . import policy as pol
 from . import analyzers as an          # imported here, not inside a run: its cold import would spend the deadline
-from .deadline import Deadline, StageBudgets
+from .deadline import Deadline, DeadlineExceeded, StageBudgets
 from .modules import Modules, call
 from .providers import ProviderGateway, redact
 from .schemas import (CONTRACT_VERSION, Brief, Candidate, Decision, EvaluationReport, NextAction, Plan,
@@ -433,17 +433,17 @@ async def _run_claimed(brief, plan_fn, modules, policy, budget_s, seed, deadline
     except asyncio.CancelledError:
         out.state = "INTERRUPTED"
         out.failure = {"stage": out.stage, "error": "cancelled (interrupted)"}
-        await _cancel_open(gateway, tracer.run_id)
+        await _cancel_open(gateway, tracer.run_id, deadline)
         _finish(brief, out_dir, tracer, lineage, final[0], out, ctx, deadline)
         raise
     except BaseException as e:
         out.failure = out.failure or {"stage": out.stage, "error": redact(f"{type(e).__name__}: {e}")}
         if not lineage:
             out.state = out.state or "FAILED_NO_CANDIDATE"
-        await _cancel_open(gateway, tracer.run_id)
+        await _cancel_open(gateway, tracer.run_id, deadline)
         _finish(brief, out_dir, tracer, lineage, final[0], out, ctx, deadline)
         raise
-    await _cancel_open(gateway, tracer.run_id)
+    await _cancel_open(gateway, tracer.run_id, deadline)
     return _finish(brief, out_dir, tracer, lineage, final[0], out, ctx, deadline)
 
 
@@ -601,13 +601,17 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
 
         # 2. measure in parallel within ONE shared allowance (vision, semantic, OCR if reachable)
         out.stage = "measure"
-        m_allow = deadline.clip(b.measure_cap, b.package_reserve)
-        m_deadline = deadline.child(max(0.0, m_allow), name="measure")
+        m_deadline = deadline.child(b.measure_cap, reserve_s=b.package_reserve, name="measure")
         # CR-031: a paid run prices and admits this round's final-cut evaluation before any evaluator starts
-        allowance = await _final_cut_allowance(tracer, plan, cand, rnd)
+        allowance = await _final_cut_allowance(tracer, plan, cand, rnd, m_deadline)
+        gateway = execution.current_gateway()
+        evaluation_admitted = gateway is None or not gateway.paid or allowance is not None
+        m_allow = m_deadline.clip()
         with final_cut.stage(allowance):
             text_checks: list = []
-            if m_allow <= 0 or m_allow < b.measure_min:
+            if not evaluation_admitted:
+                entry.errors.append("not measured: paid final-cut evaluation was not admitted")
+            elif m_allow <= 0 or m_allow < b.measure_min:
                 entry.errors.append(f"not measured: {m_allow:.1f}s admissible < {b.measure_min:.1f}s minimum")
                 tracer.degrade(f"measure:skipped_no_time:r{rnd}")
             else:
@@ -621,8 +625,8 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
                 base = entry.visual or VisualReport(candidate_id=cand.candidate_id, checks=[], producer="textcheck")
                 entry.visual = base.model_copy(update={"checks": list(base.checks) + text_checks})
             # 2b. mandatory evaluation of the exact candidate bytes (contract 2.1)
-            if policy.require_evaluation:
-                entry.evaluation = await _evaluate(modules, tracer, entry, plan, brief, work, deadline, b)
+            if policy.require_evaluation and evaluation_admitted:
+                entry.evaluation = await _evaluate(modules, tracer, entry, plan, brief, work, m_deadline, b)
         if allowance is not None and allowance.refused:
             tracer.degrade(f"final_cut:refused:r{rnd}")
             tracer.note(**{f"final_cut_refused_r{rnd}": allowance.refused[:8]})
@@ -706,7 +710,7 @@ def _select_final(tracer: Tracer, accepted: list[Entry]) -> Entry:
     return chosen
 
 
-async def _final_cut_allowance(tracer: Tracer, plan: Plan, cand: Candidate, rnd: int):
+async def _final_cut_allowance(tracer: Tracer, plan: Plan, cand: Candidate, rnd: int, deadline: Deadline | None = None):
     """Admit this round's final-cut evaluation (Vision, Semantic, OCR, artistic, clip checks) against what is
     left of the run caps, priced from the admitted fingerprint-bound configuration. Only for a paid Gateway; a
     refusal leaves the evaluators unpriced, so production refuses them and the round stays NOT_VERIFIED."""
@@ -714,11 +718,13 @@ async def _final_cut_allowance(tracer: Tracer, plan: Plan, cand: Candidate, rnd:
     gateway = getattr(ctx, "gateway", None) if ctx is not None else None
     if gateway is None or not gateway.paid:
         return None
+    deadline = deadline or ctx.deadline
     with tracer.step("final_cut_admission", {"candidate_id": cand.candidate_id, "round": rnd}) as s:
         try:
-            allowance = await call(lambda: final_cut.admit(plan, gateway, final_cut.admitted_prices(),
-                                                           candidate=cand))
-        except final_cut.FinalCutNotAdmitted as e:
+            remaining = deadline.admit("final_cut.admission", min_s=.01)
+            allowance = await asyncio.wait_for(call(lambda: final_cut.admit(
+                plan, gateway, final_cut.admitted_prices(), candidate=cand)), remaining)
+        except (final_cut.FinalCutNotAdmitted, DeadlineExceeded, asyncio.TimeoutError) as e:
             s.fail(str(e), "skipped_budget")
             tracer.degrade(f"final_cut:not_admitted:r{rnd}")
             return None
@@ -732,7 +738,7 @@ async def _evaluate(modules: Modules, tracer: Tracer, entry: Entry, plan: Plan, 
     """Mandatory-check evaluation within what is left of the measure allowance. Failure = None, which the
     policy treats as NOT_VERIFIED (never as a pass)."""
     fn = modules.evaluate or an.default_evaluate
-    allow = deadline.clip(b.measure_cap, b.package_reserve)
+    allow = deadline.clip()
     cand = entry.candidate
     with tracer.step("evaluate", {"candidate_id": cand.candidate_id, "allowance_s": round(allow, 3)}) as s:
         if allow <= 1.0:
@@ -765,11 +771,12 @@ async def _evaluate(modules: Modules, tracer: Tracer, entry: Entry, plan: Plan, 
         return rep
 
 
-async def _cancel_open(gateway: ProviderGateway | None, run_id: str):
-    if gateway is None:
+async def _cancel_open(gateway: ProviderGateway | None, run_id: str, deadline: Deadline):
+    limit = deadline.clip(CANCEL_OPEN_TIMEOUT_S)
+    if gateway is None or not limit:
         return
     try:
-        await asyncio.wait_for(asyncio.shield(gateway.cancel_open(run_id)), CANCEL_OPEN_TIMEOUT_S)
+        await asyncio.wait_for(gateway.cancel_open(run_id), limit)
     except BaseException:                             # never mask the run's own outcome
         pass
 
@@ -815,7 +822,7 @@ class PackageNotAdmitted(RuntimeError):
     pass
 
 
-def _verify_export(tmp: Path, chosen: Entry, *, accepted: bool) -> None:
+def _verify_export(tmp: Path, chosen: Entry, *, accepted: bool, deadline: Deadline | None = None) -> None:
     """BUG-17: the bytes about to be published must be the bytes that were evaluated. An accepted cut needs
     its evaluation's subject hash; any other export is checked against the candidate's recorded hash."""
     expected = chosen.evaluation.subject_sha256 if chosen.evaluation is not None else None
@@ -828,6 +835,8 @@ def _verify_export(tmp: Path, chosen: Entry, *, accepted: bool) -> None:
     h = hashlib.sha256()
     with open(tmp, "rb") as f:
         for block in iter(lambda: f.read(1 << 20), b""):
+            if deadline is not None:
+                deadline.admit("package.integrity", min_s=0)
             h.update(block)
     if h.hexdigest() != expected:
         tmp.unlink(missing_ok=True)
@@ -865,18 +874,28 @@ def _package(out_dir: Path, tracer: Tracer, lineage: list[Entry], final: Entry |
         from contextlib import nullcontext
         ctx = nullcontext()
     with ctx as s:
-        if src.startswith(("http://", "https://")):
-            # bounded by what is left of the run (the package reserve), never a fixed 60 s
-            allow = DOWNLOAD_TIMEOUT_S if deadline is None else deadline.clip(DOWNLOAD_TIMEOUT_S)
+        try:
+            if deadline is not None:
+                deadline.admit("package", min_s=0)
+            if src.startswith(("http://", "https://")):
+                allow = DOWNLOAD_TIMEOUT_S if deadline is None else deadline.clip(DOWNLOAD_TIMEOUT_S)
+                if s is not None:
+                    s.set(download_allowance_s=round(allow, 3))
+                _download(src, tmp, allow)
+            else:
+                with open(src, "rb") as media, open(tmp, "wb") as export:
+                    for block in iter(lambda: media.read(1 << 20), b""):
+                        if deadline is not None:
+                            deadline.admit("package.copy", min_s=0)
+                        export.write(block)
+            _verify_export(tmp, chosen, accepted=final is not None, deadline=deadline)
+            if deadline is not None:
+                deadline.admit("package.publish", min_s=0)
+            os.replace(tmp, dst)
             if s is not None:
-                s.set(download_allowance_s=round(allow, 3))
-            _download(src, tmp, allow)
-        else:
-            shutil.copyfile(src, tmp)
-        _verify_export(tmp, chosen, accepted=final is not None)
-        os.replace(tmp, dst)                          # atomic: never a half-written final.mp4
-        if s is not None:
-            s.set(path=str(dst), bytes=dst.stat().st_size)
+                s.set(path=str(dst), bytes=dst.stat().st_size)
+        finally:
+            tmp.unlink(missing_ok=True)
     tracer.doc["output_video"] = str(dst)
     tracer.note(final={"candidate_id": chosen.candidate.candidate_id, "why": why,
                        "verdict": chosen.decision.verdict if chosen.decision else None,

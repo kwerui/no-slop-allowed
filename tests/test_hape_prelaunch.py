@@ -47,10 +47,10 @@ from test_hape_integration import motion_fix                                    
 
 
 class Interrupted(FakeMediaTransport):
-    """The process dies when the repaired motion is submitted: the prepared version is saved, nothing else."""
+    """The CLI's interruption cancels the in-flight operation at submission."""
     async def submit(self, endpoint, arguments):
         if endpoint == KLING:
-            raise KeyboardInterrupt("process interrupted")
+            raise asyncio.CancelledError("run interrupted")
         return await super().submit(endpoint, arguments)
 
 
@@ -65,7 +65,7 @@ def test_resumed_repair_reuses_its_prepared_version_instead_of_calling_it_reject
     from creative.prompt_engine.session import HISTORY_DIR
     e = _parent(tmp_path)
     report, fb = motion_fix(e)
-    with pytest.raises(KeyboardInterrupt):
+    with pytest.raises(asyncio.CancelledError):
         e.render(parent=e.parent, feedback=fb, evidence=report, transport=Interrupted(tmp_path / "p1"))
     prepared = {x["content_hash"] for x in history.index(e.work / HISTORY_DIR) if x["kind"] == "version"}
     child, t, _ = e.render(parent=e.parent, feedback=fb, evidence=report)             # resume, same evidence

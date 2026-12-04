@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import os
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -23,6 +25,29 @@ from .providers import FalTransport, ProviderGateway
 
 class PlannerUnconfigured(RuntimeError):
     """Live (paid) planning was required but no authorized planning model is configured."""
+
+
+@contextmanager
+def exclusive_pilot(journal: Path):
+    """An OS-held lease on the paid workspace, including journal recovery, released on process exit."""
+    journal = journal.resolve()
+    path = journal.with_name(journal.name + ".lock")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+b") as guard:
+        if path.stat().st_size == 0:
+            guard.write(b"\0")
+            guard.flush()
+        guard.seek(0)
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(guard.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(guard.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise ValueError("Another process owns this paid production journal") from exc
+        yield
 
 
 @dataclass
@@ -56,17 +81,29 @@ def prepare(cfg: ExecutionConfig, *, allow_stubs: bool = False, journal: str | P
     pol = dataclasses.replace(pol, min_candidates=cfg.candidates)
     gateway = ProviderGateway(transport if transport is not None else FalTransport(), limits=cfg.provider_limits,
                               default_limit=4, spending=cfg.spending(),
-                              journal=Path(journal) if journal is not None else None)
+                              journal=Path(journal) if journal is not None else None, defer_journal=True)
     return RunSetup(config=cfg, modules=mods, planner=planner, fallback_plan=fallback_plan, policy=pol,
                     gateway=gateway)
 
 
 async def execute(brief, setup: RunSetup, out_root: str | Path, *, deadline: Deadline | None = None,
-                  planner: Callable | None = None, resume: bool = False, resume_binding: dict | None = None):
+                  planner: Callable | None = None, resume: bool = False, resume_binding: dict | None = None,
+                  require_new_journal: bool = False):
     """Run one brief with `setup` (same pipeline, policy, gateway and recorded configuration everywhere)."""
     from .pipeline import run_brief
     cfg = setup.config
-    return await run_brief(brief, planner or setup.planner, setup.modules, Path(out_root), setup.policy,
-                           cfg.budget_s, cfg.seed, deadline=deadline or cfg.deadline(),
-                           fallback_plan_fn=setup.fallback_plan, gateway=setup.gateway, config=cfg.manifest(),
-                           resume=resume, resume_binding=resume_binding)
+    deadline = deadline or cfg.deadline()
+    gateway = setup.gateway
+    paid = gateway.paid and cfg.paid_authorized
+    if paid and gateway.journal is None:
+        raise ValueError("Paid production requires a durable journal")
+    with exclusive_pilot(gateway.journal) if paid else nullcontext():
+        if paid:
+            deadline.admit("provider.journal.recovery", min_s=0)
+            if require_new_journal and gateway.has_journal():
+                raise ValueError("Paid production journal already exists; use the configured resume path")
+            gateway.load_journal_if_present()
+        return await run_brief(brief, planner or setup.planner, setup.modules, Path(out_root), setup.policy,
+                               cfg.budget_s, cfg.seed, deadline=deadline,
+                               fallback_plan_fn=setup.fallback_plan, gateway=gateway, config=cfg.manifest(),
+                               resume=resume, resume_binding=resume_binding)

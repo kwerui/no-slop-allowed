@@ -81,7 +81,8 @@ class Deadline:
         """A sub-deadline for one stage: at most cap_s from now and never past parent minus reserve."""
         _seconds("cap_s", cap_s, allow_inf=True)
         _seconds("reserve_s", reserve_s)
-        return Deadline(self._clock() + self.clip(cap_s, reserve_s), clock=self._clock, budget_s=cap_s, name=name)
+        now = self._clock()
+        return Deadline(min(now + cap_s, self._end - reserve_s), clock=self._clock, budget_s=cap_s, name=name)
 
     # queries -----------------------------------------------------------------------------------
     @property

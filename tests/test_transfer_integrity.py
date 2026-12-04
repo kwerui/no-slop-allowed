@@ -2,6 +2,7 @@
 and for the generated motion anchor alike. Local files and fakes only, $0."""
 import asyncio
 import hashlib
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -67,3 +68,58 @@ def test_expected_digest_mismatch_is_refused_before_transfer(tmp_path):
     assert not r.ok and not called
     ok = asyncio.run(gw.upload(f, operation="eval.upload", expected_sha256=sha(SWAPPED)))
     assert ok.ok and called
+
+
+def test_upload_verification_spends_the_original_transfer_allowance(tmp_path, monkeypatch):
+    from core import providers
+
+    source = tmp_path / "frame.png"
+    source.write_bytes(PNG)
+    transport = Paid()
+    transmitted = []
+
+    async def upload(snapshot):
+        transmitted.append(snapshot)
+        return "https://cdn/x"
+
+    transport.upload = upload
+    original = providers._file_digest
+
+    def slow_post_transfer(path, deadline=None):
+        if transmitted:
+            time.sleep(.35)
+        return original(path, deadline)
+
+    monkeypatch.setattr(providers, "_file_digest", slow_post_transfer)
+    kwargs = dict(spending=SpendingPolicy(**AUTH, uploads_authorized=True), journal=tmp_path / "j.jsonl")
+    gateway = ProviderGateway(transport, **kwargs)
+    result = asyncio.run(gateway.upload(source, operation="eval.upload", timeout_s=.2))
+    assert len(transmitted) == 1 and result.status == "unknown" and not result.output
+    monkeypatch.setattr(providers, "_file_digest", original)
+    restarted = ProviderGateway(transport, **kwargs)
+    repeat = asyncio.run(restarted.upload(source, operation="eval.upload", timeout_s=.5))
+    assert repeat.status == "unknown" and len(transmitted) == 1
+
+
+def test_parallel_uploads_cannot_overrun_the_last_request_slot(tmp_path):
+    sources = [tmp_path / "a.png", tmp_path / "b.png"]
+    for source, body in zip(sources, (PNG, SWAPPED)):
+        source.write_bytes(body)
+    transport = Paid()
+    sent = []
+
+    async def upload(path):
+        sent.append(path)
+        await asyncio.sleep(.05)
+        return "https://cdn/x"
+
+    transport.upload = upload
+    gateway = ProviderGateway(transport,
+        spending=SpendingPolicy(**{**AUTH, "max_requests": 1}, uploads_authorized=True),
+        journal=tmp_path / "j.jsonl")
+
+    async def run():
+        return await asyncio.gather(*(gateway.upload(source, operation="eval.upload") for source in sources))
+
+    assert {result.status for result in asyncio.run(run())} == {"succeeded", "skipped_budget"}
+    assert len(sent) == gateway.admitted_requests == 1

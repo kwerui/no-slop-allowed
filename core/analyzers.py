@@ -104,10 +104,26 @@ class GatewayVLM:
 
     def inspect_frames(self, frames, questions: list[Question], *, deadline=None) -> dict[str, Judgement]:
         times = ", ".join(f"{t:.2f}s" for t, _ in frames)
-        st = [(str(i), q.prompt) for i, q in enumerate(questions)]
+        st = [(str(i), q.prompt + (
+            " For holds=true also return frame_range:[first,last] using zero-based indices into these frames."
+            " Bracket the complete subject action; exclude background movement, parallax and camera motion."
+            if q.question_id.startswith("action:") else "")) for i, q in enumerate(questions)]
         ans = self._ask([p for _, p in frames], st, f"Frames of one shot in time order at {times}.", deadline)
-        return {q.question_id: _judgement(ans.get(str(i)), f"vlm:{VLM_MODEL}:frames")
-                for i, q in enumerate(questions)}
+        result = {}
+        for i, q in enumerate(questions):
+            raw = ans.get(str(i))
+            judgement = _judgement(raw, f"vlm:{VLM_MODEL}:frames")
+            if q.question_id.startswith("action:") and judgement.state == "PASS":
+                bounds = raw.get("frame_range")
+                if (not isinstance(bounds, list) or len(bounds) != 2 or any(type(n) is not int for n in bounds)
+                        or not 0 <= bounds[0] < bounds[1] < len(frames)):
+                    judgement = Judgement("NOT_VERIFIED", reason="complete subject action was not located in sampled frames",
+                                          method=judgement.method)
+                else:
+                    from dataclasses import replace
+                    judgement = replace(judgement, time_s=(frames[bounds[0]][0], frames[bounds[1]][0]))
+            result[q.question_id] = judgement
+        return result
 
     def identity(self, subject, refs: dict, *, deadline=None, time_s=None) -> Judgement:
         ids = sorted(refs)

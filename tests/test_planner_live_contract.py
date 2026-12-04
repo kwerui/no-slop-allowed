@@ -320,7 +320,30 @@ class PaidScripted(Scripted):
     paid = True
 
 
-@pytest.mark.parametrize('critique,requests', [(False, 3), (True, 4)])
+@pytest.mark.parametrize("valid", [True, False])
+def test_independent_comparison_only_ranks_admissible_blinded_concepts(lv, monkeypatch, valid):
+    from core.providers import SpendingPolicy
+    brief, refs, direction = lv
+    concepts = [apply_edits(resolve_concept(c, direction, CAPS)[0], message_edit()['edits'],
+                            {'concept_fields': ['message'], 'shots': {}})[0] for c in live()['concepts']]
+    ranking = [{'index': 1, 'reason': 'Clearer product story'}, {'index': 0 if valid else 1,
+                                                               'reason': 'Weaker progression'}]
+    transport = PaidScripted([{'concepts': concepts}, {'ranking': ranking}])
+    gateway = ProviderGateway(transport, spending=SpendingPolicy(paid_authorized=True, max_total_usd=10,
+                                                                 max_requests=4))
+    monkeypatch.setattr(planner, '_planning_request_cost', lambda **_: 0.64)
+    result = asyncio.run(async_plan(brief=brief, gateway=gateway, deadline=Deadline.after(400),
+                                    provider_authorized=True, planning_model='fixture/llm', critique=False,
+                                    references=refs, capabilities=CAPS, duration_s=30))
+    comparison = result.creative_planning['planner_resolution']['independent_selection']
+    assert [item['index'] for item in ops(transport)[1]['eligible']] == [0, 1]
+    assert all('assessment' not in item['concept'] for item in ops(transport)[1]['eligible'])
+    assert comparison['state'] == ('ADVISORY' if valid else 'NOT_VERIFIED')
+    if valid:
+        assert result.creative_planning['selected_concept']['name'] == concepts[1]['name']
+
+
+@pytest.mark.parametrize('critique,requests', [(False, 4), (True, 5)])
 def test_planning_exposure_counts_retry_repair_and_critique_before_any_spend(lv, monkeypatch, critique, requests):
     """BUG-03: concepts + one retry + one repair (+ critique) can all be sent; all are admitted up front."""
     from core.providers import SpendingPolicy

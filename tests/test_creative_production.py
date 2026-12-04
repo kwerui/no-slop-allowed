@@ -1192,6 +1192,14 @@ def test_bug41_scoped_keyframe_composition_is_allowed(setup):
     changed=to_plan(s.brief,concept,data['direction'],data['selection'],p.seed,
                     capabilities=data['capabilities'])
     verify_preservation(changed,parent,{'s1':{'keyframe'}})
+    parent = SimpleNamespace(params={'plan_snapshot': changed.model_dump(mode='json'),
+                                     'origin_plan_snapshot': p.model_dump(mode='json')})
+    concept['shots'][0]['composition'] += '; remove all remaining product context'
+    drifted = to_plan(s.brief, concept, data['direction'], data['selection'], p.seed,
+                      capabilities=data['capabilities'])
+    with pytest.raises(ValueError, match='original canonical shot intent'):
+        verify_preservation(drifted, parent, {'s1': {'keyframe'}})
+    verify_preservation(p, parent, {'s1': {'keyframe'}})
 
 
 def test_bug62_contact_sheet_preserves_native_detail_and_does_not_upscale(tmp_path):

@@ -2,11 +2,14 @@
 BUG-08: restart reconciliation never waits past the deadline, and every provider operation gets the time
 actually left when it starts. Local fake transports only (no network, no paid work)."""
 import asyncio
+import subprocess
+import sys
 import time
 
 import pytest
 
 from core.deadline import Deadline
+from core.entry import exclusive_pilot
 from core.providers import ProviderGateway, SpendingPolicy
 from core.schemas import ProviderAttempt
 from tests.test_w1_contracts import AUTH, Paid
@@ -84,3 +87,52 @@ def test_result_fetch_gets_only_the_time_left_after_the_status_check(tmp_path):
     r = go(gw.call('fal-ai/x', {'p': 1}, operation='op', deadline=deadline, cost_estimate_usd=0.5, logical_id='L1'))
     assert deadline.remaining() > -0.15                       # never overran the deadline by the result wait
     assert r.status == 'unknown' and t.statuses == 1 and t.submits == 0
+
+
+def test_emergency_request_id_is_recovered_before_new_paid_work(tmp_path):
+    journal = tmp_path / 'journal.jsonl'
+    att = ProviderAttempt(logical_id='recovery', operation='op', endpoint='fal-ai/x',
+                          state='unknown', provider_request_id='durable-rid', cost_estimate_usd=.5)
+    emergency = tmp_path / 'journal.jsonl.emergency'
+    evidence = att.model_dump_json() + '\n'
+    emergency.write_text(evidence, encoding='utf-8')
+    transport = Slow()
+    gw = ProviderGateway(transport, spending=SpendingPolicy(**AUTH), journal=journal)
+    assert gw.open_requests[att.attempt_id].provider_request_id == 'durable-rid'
+    assert gw.spend_breakdown()['unknown_outcome_usd'] == .5
+    result = go(gw.call('fal-ai/x', {}, operation='op', logical_id='recovery', timeout_s=2))
+    assert result.ok and transport.submits == 0 and transport.statuses == 1
+    restarted = ProviderGateway(Slow(), spending=SpendingPolicy(**AUTH), journal=journal)
+    assert restarted._logical['recovery'].state == 'succeeded'
+    assert emergency.read_text(encoding='utf-8') == evidence
+
+
+def test_pilot_lease_excludes_second_process_and_releases_on_exit(tmp_path):
+    journal = tmp_path / 'journal.jsonl'
+    child_code = ('import sys; from pathlib import Path; from core.entry import exclusive_pilot\n'
+                  'with exclusive_pilot(Path(sys.argv[1])): print("acquired")')
+    command = [sys.executable, '-c', child_code, str(journal)]
+    with exclusive_pilot(journal):
+        refused = subprocess.run(command, capture_output=True, text=True, timeout=20)
+        assert refused.returncode and 'Another process owns' in refused.stderr
+    acquired = subprocess.run(command, capture_output=True, text=True, timeout=20)
+    assert not acquired.returncode and acquired.stdout.strip() == 'acquired'
+
+
+def test_child_deadline_has_one_clock_read_and_keeps_expired_parent_end():
+    times = iter((9.0, 11.0))
+    parent = Deadline(10.0, clock=lambda: next(times))
+    child = parent.child(30)
+    assert child.end_monotonic == parent.end_monotonic
+    assert child.expired()
+
+
+def test_waiting_for_an_existing_logical_request_obeys_own_deadline():
+    async def run():
+        gw = ProviderGateway(Paid(), spending=SpendingPolicy(**AUTH))
+        async with gw._flight('in-flight'):
+            result = await gw.call('fal-ai/x', {}, operation='op', logical_id='in-flight',
+                                   deadline=Deadline.after(.03))
+        assert result.status == 'unknown' and gw.admitted_requests == 0
+
+    go(asyncio.wait_for(run(), .5))

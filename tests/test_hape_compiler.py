@@ -214,7 +214,15 @@ def test_vendored_extracts_are_verbatim_licensed_and_locked():
     for sid in ("U04", "U05", "U06"):
         assert by[sid]["license"] == "LICENSE_UNCONFIRMED" and not any(f.get("copied") for f in by[sid]["files"])
     assert sorted(p.name for p in vendor.iterdir() if p.suffix == ".py") == [
-        "__init__.py", "ltx_prompt_enhance.py", "wan_system_prompt.py"]
+        "__init__.py", "direction_excerpts.py", "ltx_prompt_enhance.py", "wan_system_prompt.py"]
+    # The MIT adoption has its own provenance and must not be mistaken for an Apache verbatim extract.
+    provenance = (vendor / "UPSTREAM.md").read_text(encoding="utf-8")
+    for pin in ("8e467a3547dcd2118e4d08fa58099553677d52ff",
+                "7cbc087dabe0d4a8ec7a4ecf5b24d786783806d3",
+                "0e5b3fe575740cd022d9ffdec7b7568684c885a5"):
+        assert pin in provenance
+    for name in ("marketing", "camera_dsl", "shot_director"):
+        assert (vendor / name / "LICENSE").read_text(encoding="utf-8").startswith("MIT License")
 
 
 def test_adapted_templates_exclude_intent_overriding_upstream_rules():

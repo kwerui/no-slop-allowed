@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 
 from core.schemas import BriefFact, ReferenceAsset, OverlaySpec, Plan, Shot
+from core.fileops import sha256_file
 from .concept_selection import advisory_rank, diverse_representatives, local_duplicate_basis
 
 SHARED_CHECKPOINT = '39bfb7517daa902a77f9364ab2ac1aaeaa08dc0b'
@@ -27,7 +28,7 @@ RISK = re.compile(r'\b(?:award[- ]winning|endorsed by|waterproof|clinically prov
 
 
 def digest(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    return sha256_file(path)
 
 
 def ground_brief(brief, *, references=(), approved_sources=(), duration_s=None, aspect_ratio=None):

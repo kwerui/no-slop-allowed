@@ -152,6 +152,8 @@ def main(argv=None) -> int:
             offline_planner=a.offline_planner or None, stub=a.stub, seed=a.seed,
             max_concurrent_runs=a.max_concurrent_runs,hape_enabled=a.hape,candidates=a.candidates)
         if a.references and len(a.briefs)!=1:raise ValueError('--references binds to exactly one brief')
+        if cfg.paid_authorized and len(a.briefs) != 1:
+            raise ValueError('Paid pilot execution binds one process and journal to exactly one brief')
         inputs=production_inputs(a.references) if a.references else None
         if a.duration is not None and not 6<=a.duration<=30:raise ValueError('--duration must be within 6..30 seconds')
     except (ConfigError, ValueError, OSError) as e:
@@ -190,7 +192,7 @@ def main(argv=None) -> int:
 
     async def go():
         run_env(mods)                                 # provenance probes (git) before the clock starts
-        executor=partial(execute,resume=a.resume,resume_binding=binding)
+        executor=partial(execute,resume=a.resume,resume_binding=binding,require_new_journal=not a.resume)
         return await run_briefs(a.briefs, setup, Path(a.out), deadline=cfg.deadline(), executor=executor)
 
     # Not asyncio.run(): it waits for worker threads at shutdown, and a hung provider call in a thread

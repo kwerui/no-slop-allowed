@@ -30,7 +30,6 @@ import json
 import os
 import random
 import re
-import shutil
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -38,7 +37,7 @@ from pathlib import Path
 from typing import Any, Callable, Literal, Protocol, runtime_checkable
 
 from . import execution
-from .deadline import Deadline
+from .deadline import Deadline, DeadlineExceeded
 from .schemas import ProviderAttempt, new_id, now_iso
 
 ResultStatus = Literal["succeeded", "failed", "timeout", "cancelled", "unknown", "skipped_no_time",
@@ -263,23 +262,39 @@ def default_logical_id(run_id: str | None, operation: str, endpoint: str, argume
 
 
 # ── gateway ─────────────────────────────────────────────────────────────────────────────────────
-def _file_digest(path) -> str | None:
+def _file_digest(path, deadline=None) -> str | None:
     """Streaming SHA-256 of a local file, or None when it cannot be read (then nothing is cached)."""
     try:
         h = hashlib.sha256()
         with open(path, "rb") as f:
             for chunk in iter(lambda: f.read(1 << 20), b""):
+                if deadline is not None:
+                    deadline.admit("upload.hash", min_s=0)
                 h.update(chunk)
         return h.hexdigest()
     except OSError:
         return None
 
 
+async def _upload_io(fn, deadline, **kwargs):
+    from .modules import call
+    limit = deadline.admit("upload.local_io", min_s=0)
+    return await asyncio.wait_for(call(fn, deadline=deadline, **kwargs), limit)
+
+
+def _copy_snapshot(path, snapshot, deadline):
+    with open(path, "rb") as source, open(snapshot, "xb") as target:
+        for chunk in iter(lambda: source.read(1 << 20), b""):
+            deadline.admit("upload.snapshot", min_s=0)
+            target.write(chunk)
+
+
 class ProviderGateway:
     def __init__(self, transport: ProviderTransport, *, limits: dict[str, int] | None = None,
                  default_limit: int = 4, cancel_timeout_s: float = 10.0, spending: SpendingPolicy | None = None,
                  clock: Callable[[], float] = time.monotonic, sleep=asyncio.sleep,
-                 rng: Callable[[], float] = random.random, journal: str | Path | None = None):
+                 rng: Callable[[], float] = random.random, journal: str | Path | None = None,
+                 defer_journal: bool = False):
         self.transport = transport
         self.paid = bool(getattr(transport, "paid", True))
         self.spending = spending or SpendingPolicy()
@@ -301,15 +316,24 @@ class ProviderGateway:
         self._flight_locks: dict[str, asyncio.Lock] = {}   # one in-flight check+submit per logical key (BUG-09)
         self.replay_only: tuple[str, ...] = ()   # operations ('x.' = prefix) served only from persisted answers
         self.journal = Path(journal) if journal else None         # restart-safe submission record (CORE-025)
-        if self.journal is not None and self.journal.exists():
+        if not defer_journal:
+            self.load_journal_if_present()
+
+    def has_journal(self) -> bool:
+        return self.journal is not None and (self.journal.exists() or self._emergency_path().exists())
+
+    def load_journal_if_present(self) -> None:
+        if self.has_journal():
             self._load_journal()
 
     # journal -----------------------------------------------------------------------------------
     def _load_journal(self) -> None:
         """Previous submissions of this approval scope: unknown/submitted/succeeded logical requests are
         never resubmitted after a restart; they are reconciled through the transport instead."""
-        self._recover_torn_tail()
-        raw = self.journal.read_text(encoding="utf-8")
+        if self.journal.exists():
+            self._recover_torn_tail()
+        raw = self.journal.read_text(encoding="utf-8") if self.journal.exists() else ""
+        entries = {}
         lines = raw.splitlines()
         for index, line in enumerate(lines):
             try:
@@ -318,7 +342,32 @@ class ProviderGateway:
                 if index == len(lines) - 1 and not raw.endswith("\n"):
                     break  # the last append may have been interrupted
                 raise ValueError("Provider journal is corrupt; refusing paid restart") from exc
-            self.attempts = [a for a in self.attempts if a.attempt_id != att.attempt_id] + [att]
+            entries[att.attempt_id] = att
+        emergency = self._emergency_path()
+        if emergency.exists():
+            # This can contain the only durable copy of a provider request ID. Preserve the
+            # original emergency evidence and append only records absent from the main ledger.
+            recovered = {}
+            for line in emergency.read_text(encoding="utf-8").splitlines():
+                att = ProviderAttempt.model_validate_json(line)
+                old = recovered.get(att.attempt_id) or entries.get(att.attempt_id)
+                if old is not None:
+                    identity = ("logical_id", "run_id", "operation", "endpoint", "endpoint_class", "attempt")
+                    if any(getattr(att, k) != getattr(old, k) for k in identity) or (
+                        att.provider_request_id and old.provider_request_id and att.provider_request_id != old.provider_request_id
+                    ):
+                        raise ValueError("Conflicting provider journal recovery evidence; refusing paid restart")
+                    if old.state not in ("not_started", "submitted", "unknown"):
+                        continue
+                    if old.provider_request_id and not att.provider_request_id:
+                        continue
+                recovered[att.attempt_id] = att
+            for aid, att in recovered.items():
+                if entries.get(aid) != att:
+                    self._journal(att)
+                    entries[aid] = att
+        self.attempts = list(entries.values())
+        for att in sorted(self.attempts, key=lambda item: item.attempt):
             if att.endpoint_class != "upload":
                 self._logical[att.logical_id] = att
                 if att.state in ("submitted", "unknown"):
@@ -381,6 +430,9 @@ class ProviderGateway:
             f.write(att.model_dump_json() + "\n")
             f.flush()
             os.fsync(f.fileno())
+
+    def _emergency_path(self) -> Path:
+        return self.journal.with_name(self.journal.name + ".emergency")
 
     def _response_path(self, att):
         if not self.paid or self.journal is None:
@@ -487,12 +539,29 @@ class ProviderGateway:
         return lock
 
     async def call(self, endpoint: str, arguments: dict, *, operation: str, logical_id: str | None = None,
-                   **kw) -> ProviderResult:
+                   deadline: Deadline | None = None, timeout_s: float | None = None,
+                   reserve_s: float = 0.0, **kw) -> ProviderResult:
         ctx = execution.current()
         lid = logical_id or (default_logical_id(ctx.run_id if ctx else None, operation, endpoint, arguments)
                              if self.paid else new_id("op"))
-        async with self._flight(lid):
-            return await self._call(endpoint, arguments, operation=operation, logical_id=lid, **kw)
+        deadline = deadline or execution.current_deadline()
+        lock = self._flight(lid)
+        if lock.locked():
+            limit = self._allowance(deadline, timeout_s, reserve_s)
+            try:
+                if limit is None:
+                    await lock.acquire()
+                else:
+                    await asyncio.wait_for(lock.acquire(), limit)
+            except asyncio.TimeoutError:
+                return ProviderResult(status="unknown", error="Existing logical request still in flight")
+        else:
+            await lock.acquire()
+        try:
+            return await self._call(endpoint, arguments, operation=operation, logical_id=lid,
+                                    deadline=deadline, timeout_s=timeout_s, reserve_s=reserve_s, **kw)
+        finally:
+            lock.release()
 
     async def _call(self, endpoint: str, arguments: dict, *, operation: str, deadline: Deadline | None = None,
                    timeout_s: float | None = None, reserve_s: float = 0.0, endpoint_class: str = "default",
@@ -573,22 +642,36 @@ class ProviderGateway:
 
     async def upload(self, path: str | Path, *, operation: str, deadline: Deadline | None = None,
                      timeout_s: float = 120.0, expected_sha256: str | None = None) -> ProviderResult:
-        digest = _file_digest(path)
-        if digest is None or (expected_sha256 is not None and digest != expected_sha256):
-            att = self._emit(ProviderAttempt(logical_id=new_id("upl"), operation=operation, endpoint="upload",
-                                             endpoint_class="upload", state="failed", ended_at=now_iso(),
-                                             error="upload bytes do not match the expected hash; not transferred"))
-            return self._result(att, None, [att])
-        async with self._flight("upload:" + digest):     # same bytes: one upload, followers reuse it (BUG-09)
-            return await self._upload(path, operation=operation, deadline=deadline, timeout_s=timeout_s,
+        parent = deadline or execution.current_deadline()
+        budget = parent.child(timeout_s, name=operation) if parent else Deadline.after(timeout_s)
+        if not self.spending.uploads_authorized:
+            return await self._upload(path, operation=operation, deadline=budget, timeout_s=timeout_s)
+        lock = None
+        try:
+            digest = await _upload_io(_file_digest, budget, path=path)
+            if digest is None or (expected_sha256 is not None and digest != expected_sha256):
+                raise ValueError("upload bytes do not match the expected hash; not transferred")
+            flight = self._flight("upload:" + digest)
+            await asyncio.wait_for(flight.acquire(), budget.admit(operation, min_s=0))
+            lock = flight
+            return await self._upload(path, operation=operation, deadline=budget, timeout_s=timeout_s,
                                       expected_sha256=digest)
+        except (asyncio.TimeoutError, DeadlineExceeded, ValueError) as exc:
+            state = "failed" if isinstance(exc, ValueError) else "skipped_no_time"
+            att = self._emit(ProviderAttempt(logical_id=new_id("upl"), operation=operation, endpoint="upload",
+                                             endpoint_class="upload", state=state, ended_at=now_iso(),
+                                             error=redact(str(exc) or "upload allowance expired")))
+            return self._result(att, None, [att])
+        finally:
+            if lock is not None:
+                lock.release()
 
     async def _upload(self, path: str | Path, *, operation: str, deadline: Deadline | None = None,
                       timeout_s: float = 120.0, expected_sha256: str | None = None) -> ProviderResult:
         """Upload a local file to the provider (external exposure: needs uploads_authorized)."""
         ctx = execution.current()
         deadline = deadline or execution.current_deadline()
-        digest = _file_digest(path)
+        digest = await _upload_io(_file_digest, deadline, path=path) if self.spending.uploads_authorized else None
         base = dict(logical_id="upload:" + digest if self.paid and digest else new_id("upl"),
                     run_id=ctx.run_id if ctx else None, operation=operation,
                     endpoint="upload", endpoint_class="upload")
@@ -636,16 +719,13 @@ class ProviderGateway:
             att = self._emit(ProviderAttempt(**base, state="skipped_no_time", ended_at=now_iso(),
                                              error="no admissible time remaining before the deadline"))
             return self._result(att, None, [att])
-        refused = self._final_cut(base, None)
-        if refused is not None:
-            return self._result(refused, None, [refused])
         # Upload a private, hash-checked snapshot, never the mutable source pathname.
         # Keep the original basename for transports that infer the content type.
         try:
             parent = self.journal.parent if self.journal is not None else None
             if parent is not None:
                 parent.mkdir(parents=True, exist_ok=True)
-            temp = tempfile.TemporaryDirectory(prefix="unflat-upload-", dir=parent)
+            temp = tempfile.TemporaryDirectory(prefix="unflat-upload-", dir=parent, ignore_cleanup_errors=True)
         except OSError as exc:
             att = self._emit(ProviderAttempt(**base, state="failed", ended_at=now_iso(),
                                              error=redact(f"upload snapshot unavailable: {exc}")))
@@ -653,8 +733,9 @@ class ProviderGateway:
         with temp as folder:
             snapshot = Path(folder) / Path(path).name
             try:
-                shutil.copyfile(path, snapshot)
-                if _file_digest(snapshot) != digest or _file_digest(path) != digest:
+                await _upload_io(_copy_snapshot, deadline, path=path, snapshot=snapshot)
+                if (await _upload_io(_file_digest, deadline, path=snapshot) != digest or
+                        await _upload_io(_file_digest, deadline, path=path) != digest):
                     raise ValueError("upload snapshot does not match admitted bytes")
             except (OSError, ValueError) as exc:
                 att = self._emit(ProviderAttempt(**base, state="failed", ended_at=now_iso(),
@@ -665,8 +746,16 @@ class ProviderGateway:
                 att = self._emit(ProviderAttempt(**base, state="skipped_no_time", ended_at=now_iso(),
                                                  error="no admissible time after preparing upload snapshot"))
                 return self._result(att, None, [att])
+            if self.paid and (getattr(self, "journal_failure", None) or (
+                    self.spending.max_requests is not None and self.admitted_requests >= self.spending.max_requests)):
+                health = getattr(self, "journal_failure", None)
+                att = self._emit(ProviderAttempt(**base, state="skipped_unauthorized" if health else "skipped_budget",
+                    ended_at=now_iso(), error="Financial journal unavailable" if health else "Request limit reached"))
+                return self._result(att, None, [att])
+            refused = self._final_cut(base, None)
+            if refused is not None:
+                return self._result(refused, None, [refused])
             if self.paid:
-                self.admitted_requests += 1
                 # A crash inside the transport leaves a durable unknown outcome.
                 # An upload has no provider ID with which to reconcile the request.
                 base['attempt_id'] = new_id('att')
@@ -678,6 +767,12 @@ class ProviderGateway:
                                           error='FINANCIAL PERSISTENCE FAILURE; upload not sent')
                     self.attempts.append(att)
                     return self._result(att, None, [att])
+                allowance = deadline.clip()
+                if not allowance:
+                    att = self._emit(ProviderAttempt(**base, state="skipped_no_time", ended_at=now_iso(),
+                        error="no admissible time after recording upload intent"), replace=True)
+                    return self._result(att, None, [att])
+                self.admitted_requests += 1
             t0 = self._clock()
             try:
                 url = await asyncio.wait_for(up(str(snapshot)), allowance)
@@ -693,9 +788,16 @@ class ProviderGateway:
                                       error=redact(f"{type(e).__name__}: {e}"))
                 self._save_error_response(att, e)
             else:
-                if _file_digest(snapshot) != digest or _file_digest(path) != digest:
+                try:
+                    verified = (await _upload_io(_file_digest, deadline, path=snapshot) == digest and
+                                await _upload_io(_file_digest, deadline, path=path) == digest)
+                except (asyncio.TimeoutError, DeadlineExceeded):
+                    att = self._emit(ProviderAttempt(**base, state="unknown", ended_at=now_iso(),
+                        error="upload completed but byte verification exceeded the allowance"), replace=True)
+                    return self._result(att, None, [att])
+                if not verified:
                     # BUG-26: the bytes the transport read are not the bytes hashed; the URL is never bound to the digest.
-                    att = self._emit(ProviderAttempt(**base, state="failed", ended_at=now_iso(),
+                    att = self._emit(ProviderAttempt(**base, state="unknown" if self.paid else "failed", ended_at=now_iso(),
                                                      duration_ms=int((self._clock() - t0) * 1000),
                                                      error="file changed during upload; transferred bytes unverified"),
                                      replace=True)
@@ -786,8 +888,8 @@ class ProviderGateway:
         if reason:
             extra = {} if n is None else {"attempt": n}
             return self._emit(ProviderAttempt(**base, **extra, state="skipped_budget", ended_at=now_iso(), error=reason))
-        if route != "upload" and base.get("cost_estimate_usd") is None and route in allowance.prices:
-            base["cost_estimate_usd"] = allowance.prices[route]
+        # The admitted price is authoritative even if an adapter supplies its own estimate.
+        base["cost_estimate_usd"] = allowance.prices[route]
         return None
 
     def _authorize(self, base: dict, n: int) -> ProviderAttempt | None:
@@ -930,7 +1032,7 @@ class ProviderGateway:
                 # paid work, keep the record in memory, and try an emergency copy next to the journal.
                 self.journal_failure = f"journal persistence failed for {att.attempt_id} ({att.state}): {exc}"
                 try:
-                    with open(str(self.journal) + ".emergency", "a", encoding="utf-8") as f:
+                    with open(self._emergency_path(), "a", encoding="utf-8") as f:
                         f.write(att.model_dump_json() + chr(10)); f.flush(); os.fsync(f.fileno())
                 except OSError:
                     pass
@@ -942,12 +1044,14 @@ class ProviderGateway:
                 pass
         return att
 
-    async def _cancel(self, endpoint: str, request_id: str | None) -> CancelOutcome:
+    async def _cancel(self, endpoint: str, request_id: str | None, allowance: float | None = None) -> CancelOutcome:
         if not request_id or not getattr(self.transport, "supports_cancel", False):
             return CancelOutcome.FAILED
         try:
-            return _cancel_outcome(await asyncio.wait_for(self.transport.cancel(endpoint, request_id),
-                                                          self.cancel_timeout_s))
+            limit = self.cancel_timeout_s if allowance is None else min(self.cancel_timeout_s, allowance)
+            if limit <= 0:
+                return CancelOutcome.FAILED
+            return _cancel_outcome(await asyncio.wait_for(self.transport.cancel(endpoint, request_id), limit))
         except BaseException as e:                    # noqa: BLE001 - includes a second cancellation
             if isinstance(e, asyncio.CancelledError):
                 raise
@@ -1041,16 +1145,16 @@ class ProviderGateway:
             try:
                 raw = await asyncio.wait_for(self.transport.result(base["endpoint"], rid), left())
             except asyncio.TimeoutError:
-                return finish(**cancelled(await self._cancel(base["endpoint"], rid), caller=False)), None
+                return finish(**cancelled(await self._cancel(base["endpoint"], rid, left()), caller=False)), None
             except asyncio.CancelledError:
-                finish(**cancelled(await asyncio.shield(self._cancel(base["endpoint"], rid)), caller=True))
+                finish(**cancelled(await self._cancel(base["endpoint"], rid, left()), caller=True))
                 raise
             except ProviderJobFailed as e:
                 saved = self._save_error_response(ProviderAttempt(**rec), e)
                 return finish(state="failed" if saved else "unknown", cost_at_risk_usd=at_risk, error=redact(e)), None
             except Exception as e:                    # noqa: BLE001 - polling failed: the job may still run
                 self._save_error_response(ProviderAttempt(**rec), e)
-                outcome = await self._cancel(base["endpoint"], rid)
+                outcome = await self._cancel(base["endpoint"], rid, left())
                 ok = outcome is CancelOutcome.CONFIRMED
                 return finish(state="cancelled" if ok else "unknown", cancel_requested=True, cancel_confirmed=ok,
                               cost_at_risk_usd=None if ok else at_risk,

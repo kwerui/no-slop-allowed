@@ -449,7 +449,7 @@ def temporal_checks(path: Path, shot: Shot, plan, *, analyzers, ref_paths: dict,
                             label="frame inspection")
         else:
             got, lim = [_from_judgement(q, None, missing_reason="frames could not be sampled") for q in qs], False
-        got = [localize_action(c, s) if c.check_id == f"action:{sid}" else c for c in got]
+        got = [localize_action(c, s, c.time_s) if c.check_id == f"action:{sid}" else c for c in got]
         checks += got
         limited |= lim
         for c in got:
@@ -514,7 +514,9 @@ def temporal_checks(path: Path, shot: Shot, plan, *, analyzers, ref_paths: dict,
                                  suggestion=CorrectionSuggestion(operation="remeasure")))
     # An interval's action_state is the state of the shot's REQUIRED motion (subject action, camera move or
     # both), and its range the union of their localized ranges (Agent B's select_interval contract, CORE-003/007).
-    motion_state, motion_range = action_state, (action_range(s) if action_state == "PASS" else None)
+    motion_state = action_state
+    motion_range = next((c.observed.get("action_range_s") for c in checks
+                         if c.check_id == f"action:{sid}" and c.state == "PASS"), None)
     if need_camera:
         req = [c for c in checks if c.check_id in ({f"camera:{sid}"} | ({f"action:{sid}"} if need_subject else set()))]
         states = [c.state for c in req]
@@ -525,5 +527,9 @@ def temporal_checks(path: Path, shot: Shot, plan, *, analyzers, ref_paths: dict,
         rngs = [c.observed.get("action_range_s") for c in req]
         motion_range = ((min(r[0] for r in rngs), max(r[1] for r in rngs))
                         if motion_state == "PASS" and all(rngs) else None)
-    intervals = usable_intervals(s, len(frames), shot, motion_state, subject_motion, cam_label, motion_range)
+    # Residual optical flow is global. It can reject a motionless clip but cannot
+    # prove that the intended subject moved instead of the background.
+    localized_subject = True if need_subject and action_state == "PASS" else (
+        False if need_subject and subject_motion is False else None)
+    intervals = usable_intervals(s, len(frames), shot, motion_state, localized_subject, cam_label, motion_range)
     return checks, intervals, limited
