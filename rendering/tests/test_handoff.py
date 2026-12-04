@@ -1,7 +1,6 @@
 """Integration check on agent 1's (creative/) real offline handoff, read-only.
 
-The handoff folder is taken from RENDERING_HANDOFF_DIR, else the last public-API Candidate of agent 1's
-worktree on this machine; the test is skipped where neither exists. Its media are agent 1's offline mock
+The handoff folder is supplied through RENDERING_HANDOFF_DIR. Its media are offline mock
 outputs (test tones / placeholder frames): this checks plumbing, not AI generation, music or speech.
 Nothing is written into the handoff folder; the render goes to a temporary directory.
 """
@@ -21,10 +20,10 @@ from rendering import render_storyboard
 from rendering.batch import load_jobs, run_batch
 from rendering.tools import find_tool
 
-DEFAULT_HANDOFF = Path(r"K:\Nostr-a2a\.venv\no-slop-creative\.venv\core-adapter-public-api\creative"
-                       r"\753a16391908323dba90\df1bf17a7ac990db926305a8")
-HANDOFF = Path(os.environ.get("RENDERING_HANDOFF_DIR") or DEFAULT_HANDOFF)
-FONT = Path(os.environ.get("RENDERING_TEST_FONT") or r"C:\Windows\Fonts\arial.ttf")
+from creative import _font
+
+HANDOFF = Path(os.environ["RENDERING_HANDOFF_DIR"]) if os.environ.get("RENDERING_HANDOFF_DIR") else None
+FONT = os.environ.get("RENDERING_TEST_FONT") or _font()
 TEST_LOUDNESS = {"target_lufs": -23.0, "true_peak_dbtp": -2.0}  # test-only values, not a delivery spec
 
 
@@ -33,10 +32,10 @@ def _tree_digest(folder: Path) -> dict:
             for p in sorted(folder.rglob("*")) if p.is_file()}
 
 
-@unittest.skipUnless((HANDOFF / "storyboard.json").is_file() and (HANDOFF / "assets.json").is_file(),
-                     f"creative handoff not found at {HANDOFF}")
+@unittest.skipUnless(HANDOFF is not None and (HANDOFF / "storyboard.json").is_file()
+                     and (HANDOFF / "assets.json").is_file(), "set RENDERING_HANDOFF_DIR to a complete offline handoff")
 @unittest.skipUnless(find_tool("ffmpeg") and find_tool("ffprobe"), "ffmpeg/ffprobe not installed")
-@unittest.skipUnless(FONT.is_file(), f"test font not found: {FONT}")
+@unittest.skipUnless(FONT and Path(FONT).is_file(), "set RENDERING_TEST_FONT to a local font")
 class CreativeHandoffTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

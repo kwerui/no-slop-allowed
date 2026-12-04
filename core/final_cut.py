@@ -46,7 +46,9 @@ def admitted_assets(gateway):
 
 def requires_allowance(gateway, operation: str) -> bool:
     name = operation.split(":", 1)[0]
-    if name in {"eval.upload", "eval.vlm", "eval.ocr"} and _asset_gateway.get() is gateway:
+    ctx = execution.current()
+    if (name in {"eval.upload", "eval.vlm", "eval.ocr"} and _asset_gateway.get() is gateway
+            and ctx is not None and ctx.gateway is gateway):
         return False
     return name.startswith("eval.") or name in {
         "vision.remote", "vision.vlm_critic", "vision.moge", "semantic.vlm", "textcheck.ocr",

@@ -45,8 +45,12 @@ def test_prepared_production_gateway_refuses_priced_final_cut_without_context(tm
         request = await gateway.call(VLM_ENDPOINT, {}, operation="eval.vlm", cost_estimate_usd=.01, timeout_s=2)
         return upload, request
 
-    upload, request = asyncio.run(exercise())
-    assert upload.status == request.status == "skipped_budget"
+    for use_asset_scope in (False, True):
+        from contextlib import nullcontext
+        scope = final_cut.admitted_assets(gateway) if use_asset_scope else nullcontext()
+        with scope:
+            upload, request = asyncio.run(exercise())
+        assert upload.status == request.status == "skipped_budget"
     assert not wire.uploads and not wire.calls
 
 
