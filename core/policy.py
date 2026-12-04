@@ -227,8 +227,13 @@ def decide(policy: Policy, plan: Plan, candidate_id: str, visual: VisualReport |
     if ok and q >= policy.accept_at:
         reasons.insert(0, f"Q={q:.3f} >= {policy.accept_at}" + (", mandatory checks PASS" if policy.require_evaluation
                                                                else ""))
+        art = [o.score for o in (getattr(evaluation, "artistic", None) or []) if o.score is not None]
+        commercial = ("not_assessed" if not art else "weak_artistic_evidence" if min(art) <= 2
+                      else "pending_human_approval")
+        if commercial != "pending_human_approval":
+            reasons.append("commercial quality: " + commercial + "; technical acceptance only")
         return Decision(candidate_id=candidate_id, verdict="accept", score=q, gates=g, dimensions=dims,
-                        reasons=reasons, policy_version=policy.version)
+                        reasons=reasons, policy_version=policy.version, commercial_status=commercial)
     reasons.insert(0, f"Q={q:.3f} < {policy.accept_at}" if ok else "hard gate failed")
     action: NextAction | None = None
     unmeasured = policy.require_evaluation and (evaluation is None or evaluation.verdict == "NOT_VERIFIED")

@@ -121,7 +121,10 @@ def summarize(pairs: list[dict], width_px: int = PROXY_W) -> dict:
     # Subject motion is judged over pairs that CHANGE (CORE-009): identical holds are measured by the frozen check
     # and must not dilute the median, or a short real action inside a longer clip reads as "no subject motion".
     res = [p["residual_p90"] for p in moving if p["i"] not in frozen]
+    changed = [p for p in real if p["i"] not in cuts and p["i"] not in frozen]
     return {
+        # BUG-58: changed pairs vs pairs whose motion was actually measured (missing tracks are not zero motion)
+        "changed_pairs": len(changed), "measured_pairs": len(res),
         "pairs": len(real), "frozen_pairs": len(frozen), "frozen_idx": frozen, "cuts": cuts, "flicker_idx": spikes,
         # pairs whose non-camera residual shows clear subject motion: where the action can be (CORE-003)
         "moving_idx": [p["i"] for p in moving if p["residual_p90"] >= BANDS.residual_clear_px],
@@ -263,10 +266,11 @@ def sample_frames(path: Path, duration_s: float, workdir: Path, n: int, *, timeo
     out = []
     for t in (times if times is not None else [duration_s * (k + 0.5) / n for k in range(n)]):
         p = workdir / f"{path.stem}_t{t:06.2f}.png"
-        subprocess.run([require_tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-ss", f"{t:.3f}",
+        p.unlink(missing_ok=True)              # BUG-57: never return a frame left by an earlier extraction
+        r = subprocess.run([require_tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-ss", f"{t:.3f}",
                         "-i", media_arg(path), "-frames:v", "1", "-vf", "scale=768:-2", str(p)],
                        capture_output=True, timeout=timeout_s, check=False)
-        if p.exists():
+        if r.returncode == 0 and p.exists() and p.stat().st_size > 0:
             out.append((round(t, 3), p))
     return out
 
@@ -370,6 +374,10 @@ def temporal_checks(path: Path, shot: Shot, plan, *, analyzers, ref_paths: dict,
     # subject motion (camera movement alone never satisfies a required subject action)
     res_med, res_max = s["residual_p90_median"], s["residual_p90_max"]
     subject_motion = True if res_med >= BANDS.residual_clear_px else (False if res_med < BANDS.residual_none_px else None)
+    # BUG-58: when most changed pairs had no reliable tracks, "no motion" / "static camera" is not established
+    unmeasured = s.get("changed_pairs", 0) > 0 and s.get("measured_pairs", 0) * 2 < s.get("changed_pairs", 0)
+    if unmeasured and subject_motion is False:
+        subject_motion = None
     action_state = "NOT_APPLICABLE"
     if need_subject:
         if subject_motion is False or all_frozen:
@@ -392,6 +400,8 @@ def temporal_checks(path: Path, shot: Shot, plan, *, analyzers, ref_paths: dict,
         elif want == "static":
             state = "PASS" if cam_mag < BANDS.camera_none else ("FAIL" if cam_mag > BANDS.camera_clear else "NOT_VERIFIED")
             why = "" if state != "NOT_VERIFIED" else f"camera drift {cam_mag:.4f} between bands"
+            if unmeasured and state == "PASS":
+                state, why = "NOT_VERIFIED", "too few reliable feature tracks on changed frames to confirm a static camera"
         elif cam_label == want and cam_mag > BANDS.camera_clear:
             state, why = "PASS", ""
         elif cam_mag < BANDS.camera_none or (cam_label != want and cam_mag > BANDS.camera_clear):
@@ -425,6 +435,10 @@ def temporal_checks(path: Path, shot: Shot, plan, *, analyzers, ref_paths: dict,
         qs.append(Question(f"action:{sid}", "action",
                            f"Across these frames the subject itself performs: {shot.action or shot.description} "
                            f"(camera movement alone does not count)", sid))
+    if need_subject and (getattr(shot, "end_state", "") or "").strip():
+        # BUG-54: the required end state is asked independently of the action (same frame-inspection request)
+        qs.append(Question(f"end_state:{sid}", "action",
+                           f"In the last frames the required end state is clearly reached: {shot.end_state}", sid))
     if not still_ok:
         qs.append(Question(f"deformation:{sid}", "deformation",
                            "No critical deformation across frames: no melting/morphing product, extra or missing "

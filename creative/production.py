@@ -148,6 +148,11 @@ def verify_preservation(plan, parent, scope,*,allow_full_cut=False):
             allowed |= {'audio','audio_intent'}
         if not changed <= allowed:
             raise ValueError('Repair changes unaffected shot/layers: ' + sid)
+        # BUG-56: a targeted repair may re-express a shot, never weaken what it must show. Changing the required
+        # action, end state, motion requirement or approved references/identities is a new creative revision.
+        intent = changed & {'action','end_state','motion_requirement','reference_ids','identity_ids'}
+        if intent and not allow_full_cut:
+            raise ValueError('Repair cannot change mandatory creative intent of '+sid+': '+','.join(sorted(intent)))
     if [s['shot_id'] for s in previous['shots']] != [s.shot_id for s in plan.shots] and not all('edit' in scope.get(sid,set()) for sid in old) :
         raise ValueError('Reordering requires explicit edit scope')
 

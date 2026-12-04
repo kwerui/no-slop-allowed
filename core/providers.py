@@ -503,6 +503,11 @@ class ProviderGateway:
         prior = await self._idempotent(lid, deadline, timeout_s, reserve_s)
         if prior is not None:
             return prior
+        if self.paid and getattr(self, "journal_failure", None):
+            att = ProviderAttempt(**base, state="skipped_unauthorized", ended_at=now_iso(),
+                                  error="FINANCIAL PERSISTENCE FAILURE; no new paid submission: " + self.journal_failure)
+            self.attempts.append(att)
+            return self._result(att, None, [att])
         if any(operation == p or (p.endswith(".") and operation.startswith(p)) for p in self.replay_only):
             att = self._emit(ProviderAttempt(**base, state="skipped_unauthorized", ended_at=now_iso(),
                                              error="replay only: no persisted answer for this request; not submitted"))
@@ -857,8 +862,16 @@ class ProviderGateway:
         self.attempts.append(att)
         try:
             self._journal(att)
-        except OSError:
-            pass
+        except OSError as exc:
+            if self.paid:
+                # BUG-44: a paid record (possibly holding the provider request id) is not durable. Stop admitting
+                # paid work, keep the record in memory, and try an emergency copy next to the journal.
+                self.journal_failure = f"journal persistence failed for {att.attempt_id} ({att.state}): {exc}"
+                try:
+                    with open(str(self.journal) + ".emergency", "a", encoding="utf-8") as f:
+                        f.write(att.model_dump_json() + chr(10)); f.flush(); os.fsync(f.fileno())
+                except OSError:
+                    pass
         ctx = execution.current()
         if ctx and ctx.on_attempt and (att.run_id is None or att.run_id == ctx.run_id):
             try:
@@ -1125,7 +1138,9 @@ class FalTransport:
                 return ProviderOutcomeUnknown(f"HTTP {status}: {e}")
             if 400 <= status < 500:
                 return ProviderJobFailed(f"HTTP {status}: {e}") if phase == "result" else e
-        return ProviderOutcomeUnknown(f"{name}: {e}") if phase == "result" else e
+        # BUG-46: an unclassified local failure after submit_async started does not prove the provider rejected the
+        # request (it may have been accepted before the response failed to decode): the outcome is unknown.
+        return ProviderOutcomeUnknown(f"{name}: {e}")
 
     async def submit(self, endpoint: str, arguments: dict) -> str:
         try:

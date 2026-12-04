@@ -612,4 +612,7 @@ class Decision(Frozen):
     reasons: list[str]
     next_action: NextAction | None = None
     policy_version: str
+    # BUG-49: technical acceptance is not commercial approval. "accept" certifies technical/mandatory correctness;
+    # commercial publication always needs a human decision (pilot), informed by the artistic evidence status.
+    commercial_status: Literal["not_assessed", "weak_artistic_evidence", "pending_human_approval"] = "not_assessed"
     created_at: str = Field(default_factory=now_iso)

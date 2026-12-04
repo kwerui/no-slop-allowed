@@ -324,6 +324,15 @@ def evaluate_keyframe(*, image_uri: str, shot: Shot, plan: Plan, workdir: str | 
               Question(f"artifact:severe@{shot.shot_id}", "artifact",
                        "No severe artefact: no malformed hands/faces/limbs, melted or duplicated product, "
                        "broken geometry", shot.shot_id)]
+        # BUG-59: concrete, plan-derived art direction rides on the same image-inspection request. Only what the
+        # approved plan states is asked; no universal aesthetic.
+        direction = [x for x in (f"overall style: {plan.style}" if (getattr(plan, "style", "") or "").strip() else "",
+                                 f"background/setting: {shot.background}" if (getattr(shot, "background", "") or "").strip() else "")
+                     if x]
+        if direction:
+            qs.append(Question(f"composition:art_direction@{shot.shot_id}", "composition",
+                               "The frame clearly follows the approved art direction (" + "; ".join(direction) +
+                               "). Answer FAIL only for a clear contradiction, not a stylistic variation.", shot.shot_id))
         if shot.motion_requirement in ("subject", "subject_and_camera", "camera"):
             qs.append(Question(f"action:start_compatible@{shot.shot_id}", "action",
                                f"This frame is a plausible first frame for: {shot.action or shot.description}",

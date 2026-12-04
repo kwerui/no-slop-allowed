@@ -1,0 +1,20 @@
+_______________ test_failed_extraction_never_reuses_stale_frame _______________
+tmp_path = WindowsPath('K:/no-slop-wt/.tmp/pytest-of-Home/pytest-106/test_failed_extraction_never_r0')
+    def test_failed_extraction_never_reuses_stale_frame(tmp_path):
+E       AssertionError: assert not [(1.0, WindowsPath('K:/no-slop-wt/.tmp/pytest-of-Home/pytest-106/test_failed_extraction_never_r0/frames/clip_t001.00.png'))]
+E        +  where [(1.0, WindowsPath('K:/no-slop-wt/.tmp/pytest-of-Home/pytest-106/test_failed_extraction_never_r0/frames/clip_t001.00.png'))] = sample_frames(WindowsPath('K:/no-slop-wt/.tmp/pytest-of-Home/pytest-106/test_failed_extraction_never_r0/clip.mp4'), duration_s=2.0, workdir=WindowsPath('K:/no-slop-wt/.tmp/pytest-of-Home/pytest-106/test_failed_extraction_never_r0/frames'), n=1, timeout_s=5)
+E       AssertionError: assert ('failed' == 'unknown'
+E         + failed)
+FAILED tests/test_pilot_evidence.py::test_failed_extraction_never_reuses_stale_frame
+FAILED tests/test_pilot_evidence.py::test_missing_tracks_are_counted_not_read_as_zero_motion
+FAILED tests/test_pilot_evidence.py::test_untracked_changed_frames_are_not_verified_not_static_or_still
+FAILED tests/test_pilot_evidence.py::test_required_end_state_is_verified_separately
+FAILED tests/test_pilot_evidence.py::test_targeted_repair_cannot_weaken_mandatory_intent[change0]
+FAILED tests/test_pilot_evidence.py::test_targeted_repair_cannot_weaken_mandatory_intent[change1]
+FAILED tests/test_pilot_evidence.py::test_targeted_repair_cannot_weaken_mandatory_intent[change2]
+FAILED tests/test_pilot_evidence.py::test_targeted_repair_cannot_weaken_mandatory_intent[change3]
+FAILED tests/test_pilot_evidence.py::test_keyframe_art_direction_is_checked_in_the_same_request
+FAILED tests/test_pilot_evidence.py::test_technical_accept_is_never_commercial_approval
+FAILED tests/test_gateway_single_flight.py::test_journal_failure_after_submission_blocks_new_paid_work
+FAILED tests/test_gateway_single_flight.py::test_ambiguous_submit_failure_is_unknown_and_not_resubmitted
+12 failed, 6 passed in 15.14s
