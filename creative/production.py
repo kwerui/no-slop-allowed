@@ -1020,7 +1020,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     own_feedback = stage_feedback(feedback,shot.shot_id,wanted)
                     prompt = _shot_prompt(plan, shot, own_feedback) if wanted == 'keyframe' else _motion_prompt(plan, shot, own_feedback)
                 else:
-                    prepared = await _hape_prepare(hape, plan=plan, shot=shot, stage=wanted, route=route,
+                    prepared = await _hape_prepare(hape, plan=evaluation_plan, shot=shot, stage=wanted, route=route,
                         source=source, prior=prior if invalidated else None, feedback=feedback, evidence=evidence,
                         workdir=workdir, gateway=gateway, deadline=deadline)
                     prompt = prepared.compiled.prompt_text
