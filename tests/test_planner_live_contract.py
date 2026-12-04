@@ -314,3 +314,121 @@ def test_any_critique_exception_retains_the_validated_concept(lv, monkeypatch):
     p, _ = plan_with(lv, [{'concepts': [valid]}], critique=True)
     assert p.creative_planning['planner_mode'] == 'bounded_competition'
     assert p.creative_planning['planner_resolution']['critique'] == 'skipped: RuntimeError'
+
+
+class PaidScripted(Scripted):
+    paid = True
+
+
+@pytest.mark.parametrize('critique,requests', [(False, 3), (True, 4)])
+def test_planning_exposure_counts_retry_repair_and_critique_before_any_spend(lv, monkeypatch, critique, requests):
+    """BUG-03: concepts + one retry + one repair (+ critique) can all be sent; all are admitted up front."""
+    from core.providers import SpendingPolicy
+    brief, refs, _ = lv
+    monkeypatch.setattr(planner, '_planning_request_cost', lambda **_: 0.64)
+    def run_with(max_requests):
+        transport = PaidScripted([LIVE, message_edit(), {'reason': 'keep'}])
+        gateway = ProviderGateway(transport, spending=SpendingPolicy(paid_authorized=True, max_total_usd=10,
+                                                                    max_requests=max_requests))
+        p = asyncio.run(async_plan(brief=brief, gateway=gateway, deadline=Deadline.after(400), provider_authorized=True,
+                                   planning_model='fixture/llm', critique=critique, references=refs,
+                                   capabilities=CAPS, duration_s=30))
+        return p, transport
+    p, transport = run_with(requests - 1)
+    assert not transport.calls                                   # refused before the first paid request
+    assert 'exceeds run budget' in p.creative_planning['planner_failure']['reason']
+    p, transport = run_with(requests)
+    assert p.creative_planning['planner_mode'] == 'bounded_competition'
+
+
+def test_repair_scope_is_issue_specific_never_a_wildcard(lv):
+    """BUG-04: each validator issue opens only the fields that can resolve it."""
+    _, _, direction = lv
+    concept = copy.deepcopy(live()['concepts'][0])
+    shot = concept['shots'][0]['shot_id']
+    scope = repair_scope([{'code': 'CAPABILITY', 'shot_id': shot}, {'code': 'BRAND_GROUNDING', 'shot_id': None}],
+                         concept)
+    assert '*' not in json.dumps(scope)
+    assert set(scope['shots'][shot]) == {'capability_id', 'subject_actions', 'camera_movement', 'modality'}
+    assert scope['concept_fields'] == ['brand_fact_ids']
+    child, applied, refused = apply_edits(concept, [
+        {'shot_id': shot, 'field': 'camera_movement', 'value': 'static'},
+        {'shot_id': shot, 'field': 'keyframe', 'value': 'an unrelated new image'},
+        {'shot_id': shot, 'field': 'reference_ids', 'value': []},
+        {'shot_id': None, 'field': 'message', 'value': 'rewritten'}], scope)
+    assert [a['path'] for a in applied] == [f'shots[{shot}].camera_movement']
+    assert len(refused) == 3
+    # unknown or structural issues open nothing
+    assert repair_scope([{'code': 'SOMETHING_NEW', 'shot_id': shot}, {'code': 'SHOTS', 'shot_id': None}],
+                        concept) == {'concept_fields': [], 'shots': {}}
+
+
+def test_no_paid_repair_for_a_concept_whose_issues_no_edit_can_resolve(lv):
+    concept = copy.deepcopy(live()['concepts'][0]); concept['shots'][0]['endpoint'] = 'evil/model'
+    concept['advertised_identity'] = 'Hermès'
+    p, transport = plan_with(lv, [{'concepts': [concept]}, message_edit()])
+    assert len(transport.calls) == 1
+    assert p.creative_planning['planner_failure']['resolution']['repair']['reason'] == 'no repairable concept'
+
+
+def _route_cap(seconds, aspects=('9:16', '16:9', '1:1'), max_s=None):
+    return {**CAPS['route-veo31'], 'route': {'duration_s': seconds, 'max_duration_s': max_s or seconds,
+                                             'aspect_ratios': list(aspects)}}
+
+
+def test_ambiguous_capability_resolves_by_route_compatibility_not_alphabetical_order(lv):
+    """BUG-05: two verified routes fit the vocabulary; only one can deliver the shot's duration and aspect."""
+    _, _, direction = lv
+    concept = live()['concepts'][0]
+    longest = max(s['duration_s'] for s in concept['shots'] if s['modality'] == 'generative_motion')
+    caps = {**CAPS, 'route-a-short': _route_cap(longest - 1), 'route-b-wrong-aspect': _route_cap(30, aspects=['4:3']),
+            'route-z-fits': _route_cap(30)}
+    caps.pop('route-veo31')
+    resolved, changes = resolve_concept(concept, direction, caps)
+    picked = {c['after'] for c in changes if c['rule'] == 'fitting_verified_capability'}
+    assert picked == {'route-z-fits'}
+    assert all(c.get('evidence') == ['route-z-fits'] for c in changes if c['rule'] == 'fitting_verified_capability')
+
+
+def test_capabilities_still_ambiguous_after_route_evidence_stay_unresolved(lv):
+    _, _, direction = lv
+    concept = live()['concepts'][0]
+    caps = {**CAPS, 'route-a': _route_cap(30), 'route-b': _route_cap(30)}
+    caps.pop('route-veo31')
+    resolved, changes = resolve_concept(concept, direction, caps)
+    assert not [c for c in changes if c['rule'] == 'fitting_verified_capability']
+    codes = {i['code'] for i in validate_concept(resolved, direction, capabilities=caps)['issues']}
+    assert 'CAPABILITY' in codes      # left for the validator and the scoped repair, never guessed
+
+
+class ReplayingGateway(ProviderGateway):
+    """The first answer comes back instantly from the journal, as after a restart; its attempt keeps the
+    provider latency recorded when it was really generated."""
+    def __init__(self, transport, original_ms):
+        super().__init__(transport); self.original_ms = original_ms
+    async def call(self, endpoint, arguments, *, operation, **kw):
+        if operation == 'plan.concepts':
+            from core.providers import ProviderResult
+            from core.schemas import ProviderAttempt
+            att = ProviderAttempt(logical_id='l', operation=operation, endpoint=endpoint, state='succeeded',
+                                  provider_request_id='r0', duration_ms=self.original_ms)
+            await asyncio.sleep(0.05)   # reading the saved response: fast, but not zero
+            return ProviderResult('succeeded', output=LIVE, request_id='r0', attempts=[att])
+        return await super().call(endpoint, arguments, operation=operation, **kw)
+
+
+@pytest.mark.parametrize('original_ms', [100_000, None])
+def test_replayed_answer_is_admitted_on_its_original_provider_latency(lv, original_ms):
+    """BUG-06: a cached/replayed first answer takes ~0 s locally; the next request is admitted on what the
+    provider really took (or the full planning timeout when that is unknown), not on the replay time."""
+    brief, refs, _ = lv
+    transport = Scripted([message_edit()])
+    p = asyncio.run(async_plan(brief=brief, gateway=ReplayingGateway(transport, original_ms),
+                               deadline=Deadline.after(70), provider_authorized=True, planning_model='fixture/llm',
+                               references=refs, capabilities=CAPS, duration_s=30))
+    assert transport.calls == []        # 0.6 x 100 s (or x the timeout) cannot fit in 70 s - 10 s reserve
+    log = p.creative_planning['planner_failure']['resolution']
+    assert log['repair']['reason'] == 'no time for a bounded repair'
+    expected = planner.PLANNING_TIMEOUT_S if original_ms is None else original_ms / 1000
+    assert log['requests'][0]['duration_s'] == expected and log['requests'][0]['latency_source'] in (
+        'provider_attempt', 'unknown_replay')

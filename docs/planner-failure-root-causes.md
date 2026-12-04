@@ -103,6 +103,28 @@ persistence, restart, envelope checks). No paid inference was run for this work.
 
 - **This change:** `agent/planner.py` (planner request, resolution, repair and compile path),
   `tests/test_planner_live_contract.py`, `tests/fixtures/lv-live-planner-01a23e16.json` and this note.
-- **Codex, not touched:** `core/providers.py`, `core/pipeline.py`, `agent/cli.py`,
-  `creative/planning.py` (validator, selection), `creative/art_direction.py` and
-  `creative/experiments/lv_production_rehearsal.py`.
+- **Codex, not touched:** `core/pipeline.py`, `creative/planning.py` (validator, selection),
+  `creative/art_direction.py` and `creative/experiments/lv_production_rehearsal.py`.
+- **Codex-owned files changed by the BUG-01..08 pre-launch fixes (please review on integration):**
+  - `creative/production.py`: BUG-02 (`repaired_cache_key`, plus the `reuse` lookup in `_generate_checked`);
+  - `core/providers.py`: BUG-07 (`_recover_torn_tail`) and BUG-08 (`wait()` in `_idempotent`);
+  - `agent/cli.py`: BUG-05 (route evidence on `route-<sha>` capabilities).
+
+## Pre-launch fixes BUG-02..08 (summary)
+
+- **BUG-02:** a locally repaired asset is cached under `repaired_cache_key(parent, repair)`, never under the
+  parent identity. A restart that reaches the same repair reuses the child with `mode: patched` provenance.
+- **BUG-03:** paid planning exposure is admitted for proposal + retry + repair (+ critique) before the first
+  request.
+- **BUG-04:** `repair_scope` opens issue-specific fields only (no `'*'`). A concept whose issues open no field is
+  not repaired.
+- **BUG-05:** an ambiguous capability resolves only when exactly one verified, route-compatible candidate
+  remains (route clip covers the shot, within `max_duration_s`, qualified for the delivery aspect). Otherwise the
+  validator and the scoped repair decide.
+- **BUG-06:** admission uses the provider latency recorded on the attempt (`duration_ms`), not the ~0 s replay
+  time. When that is unknown, the planning timeout is used.
+- **BUG-07:** a torn journal tail is moved to `<journal>.torn-<n>` (evidence kept byte for byte) and cut before
+  any append. A complete record whose newline was lost only gets its newline back. Corruption before the tail
+  still refuses a paid restart.
+- **BUG-08:** reconciliation makes no provider call with a zero allowance. The status and result waits are each
+  recomputed from the deadline when they start.

@@ -304,6 +304,7 @@ class ProviderGateway:
     def _load_journal(self) -> None:
         """Previous submissions of this approval scope: unknown/submitted/succeeded logical requests are
         never resubmitted after a restart; they are reconciled through the transport instead."""
+        self._recover_torn_tail()
         raw = self.journal.read_text(encoding="utf-8")
         lines = raw.splitlines()
         for index, line in enumerate(lines):
@@ -333,6 +334,40 @@ class ProviderGateway:
                 continue
             if record is not None and "output" in record:
                 self._restore_response(att, record)
+
+    def _recover_torn_tail(self) -> None:
+        """An interrupted append leaves the last record without its newline (BUG-07). Before anything else is
+        appended: a complete record only gets its newline back; a partial one is moved, byte for byte, to a new
+        `<journal>.torn-<n>` evidence file (written durably first) and cut from the journal. Damage anywhere
+        else is never touched here; loading still refuses it."""
+        data = self.journal.read_bytes()
+        if not data or data.endswith(b"\n"):
+            return
+        cut = data.rfind(b"\n") + 1
+        tail = data[cut:]
+        try:
+            ProviderAttempt.model_validate_json(tail)
+        except ValueError:
+            n = 1
+            while True:
+                evidence = self.journal.with_name(f"{self.journal.name}.torn-{n}")
+                try:
+                    with open(evidence, "xb") as f:
+                        f.write(tail)
+                        f.flush()
+                        os.fsync(f.fileno())
+                    break
+                except FileExistsError:
+                    n += 1
+            with open(self.journal, "r+b") as f:
+                f.truncate(cut)
+                f.flush()
+                os.fsync(f.fileno())
+        else:
+            with open(self.journal, "ab") as f:
+                f.write(b"\n")
+                f.flush()
+                os.fsync(f.fileno())
 
     def _journal(self, att: ProviderAttempt) -> None:
         if self.journal is None:
@@ -676,17 +711,20 @@ class ProviderGateway:
         if prev.state not in ("submitted", "unknown", "succeeded"):
             return None                                   # definite outcome: a new attempt is allowed
         rid = prev.provider_request_id
-        if rid:                                           # reconcile instead of resubmitting
-            allowance = self._allowance(deadline, timeout_s, reserve_s)
+
+        def wait(cap: float) -> float:
+            """Time for the next provider operation, recomputed when it starts (BUG-08); 0 = none left."""
+            left = self._allowance(deadline, timeout_s, reserve_s)
+            return cap if left is None else min(left, cap)
+
+        if rid and wait(10.0) > 0:                        # reconcile instead of resubmitting
             status = getattr(self.transport, "status", None)
             try:
-                st = await asyncio.wait_for(status(prev.endpoint, rid), min(allowance or 10.0, 10.0)) \
-                    if status else None
+                st = await asyncio.wait_for(status(prev.endpoint, rid), wait(10.0)) if status else None
                 if prev.state == "succeeded":
                     st = "completed"                      # restored from the journal: fetch, never resubmit
-                if st in ("completed", None) and (allowance is None or allowance > 0):
-                    raw = await asyncio.wait_for(self.transport.result(prev.endpoint, rid),
-                                                 min(allowance or 30.0, 30.0))
+                if st in ("completed", None) and wait(30.0) > 0:
+                    raw = await asyncio.wait_for(self.transport.result(prev.endpoint, rid), wait(30.0))
                     res = raw if isinstance(raw, TransportResult) else TransportResult(output=raw)
                     self._save_response(prev, res)
                     att = self._emit(prev.model_copy(update={

@@ -6,6 +6,7 @@ contract yields a labelled grounded fallback rather than key-triggered spending.
 from __future__ import annotations
 from copy import deepcopy
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -105,6 +106,7 @@ never measured audience response or real generation-quality evidence.
 COMPILE_RESERVE_S = 10.0   # kept inside the planning allowance for compilation and the trace after the last request
 REPAIR_SHARE = 0.6         # a repair answer is a short edit list; it is budgeted at 60 % of the measured full answer
 CRITIQUE_SHARE = 1.2       # a critique rewrites a whole concept; it needs the full measured time plus margin
+PLANNING_OPERATIONS = ('plan.concepts', 'plan.retry', 'plan.repair')   # + 'plan.critique' when requested
 UNPARSEABLE = 'Unusable planning answer'   # nothing salvageable: malformed JSON or an errored envelope
 REPAIR = """
 REPAIR MODE. The draft concept failed the deterministic validation listed in validation_issues. Return JSON
@@ -115,8 +117,20 @@ Keep the creative idea, story, shot order and imagery; never edit shot_id, name 
 Every value must satisfy the machine contract."""
 
 
+def _provider_latency(result, measured):
+    """Seconds the provider took to produce this answer (BUG-06). A journal replay or cached result returns in
+    ~0 s locally; its attempts keep the latency recorded when the answer was really generated. When that is
+    not recorded, the latency is unknown and the full planning timeout stands in (conservative)."""
+    recorded = [a.duration_ms for a in (result.attempts or [])]
+    if recorded and all(isinstance(ms, int) and ms >= 0 for ms in recorded):
+        return round(max(measured, sum(recorded) / 1000), 3), 'provider_attempt'
+    if result.ok:
+        return float(PLANNING_TIMEOUT_S), 'unknown_replay'
+    return round(measured, 3), 'measured'
+
+
 def _observed(log):
-    """Measured duration of the first full planning answer (the only honest estimate of the next one)."""
+    """Provider latency of the first full planning answer (the only honest estimate of the next one)."""
     first = next((r['duration_s'] for r in log['requests'] if r['status'] == 'succeeded'), None)
     return float(first) if first else float(PLANNING_TIMEOUT_S)
 
@@ -177,6 +191,21 @@ def _fits(cap, shot):
     return (isinstance(cap, dict) and cap.get('state') == 'VERIFIED' and bool(cap.get('evidence_ref'))
             and shot.get('modality') in cap.get('modalities', []) and set(actions) <= set(cap.get('actions', []))
             and shot.get('camera_movement') in cap.get('camera_moves', []))
+
+
+def _route_compatible(cap, shot, aspect):
+    """Whether the route behind a capability can deliver this shot: its clip covers the shot duration within the
+    qualified maximum and it is qualified for the delivery aspect. A capability without route evidence cannot be
+    excluded (it stays a candidate, so a tie with it stays unresolved)."""
+    route = cap.get('route')
+    if route is None:
+        return True
+    if not isinstance(route, dict):
+        return False
+    seconds, longest, aspects = route.get('duration_s'), route.get('max_duration_s'), route.get('aspect_ratios')
+    duration = shot.get('duration_s')
+    numbers = all(type(v) in (int, float) and math.isfinite(v) for v in (seconds, longest, duration))
+    return (numbers and duration <= seconds <= longest and isinstance(aspects, list) and aspect in aspects)
 
 
 def _canonical(value, vocabulary):
@@ -245,6 +274,7 @@ def resolve_concept(concept, direction, capabilities=None):
             copy_item(claim, f'claims[{i}]')
     caps = {k: v for k, v in (capabilities or {}).items() if isinstance(v, dict)}
     cameras = {m for v in caps.values() for m in v.get('camera_moves', [])}
+    aspect = (direction.get('delivery') or {}).get('aspect_ratio') if isinstance(direction, dict) else None
     actions = {a for v in caps.values() for a in v.get('actions', [])}
     for shot in c.get('shots') or []:
         if not isinstance(shot, dict):
@@ -272,9 +302,12 @@ def resolve_concept(concept, direction, capabilities=None):
                     note(p + '.subject_actions', 'capability_vocabulary_spelling', shot['subject_actions'], spelled)
                     shot['subject_actions'] = spelled
             if not _fits(caps.get(shot.get('capability_id')), shot):
-                fitting = sorted(k for k, v in caps.items() if _fits(v, shot))
-                if fitting:
+                # Verified evidence first, then route compatibility; a choice that is still open stays with the
+                # validator and the scoped repair (never an ordering accident).
+                fitting = [k for k, v in caps.items() if _fits(v, shot) and _route_compatible(v, shot, aspect)]
+                if len(fitting) == 1:
                     note(p + '.capability_id', 'fitting_verified_capability', shot.get('capability_id'), fitting[0])
+                    changes[-1]['evidence'] = fitting
                     shot['capability_id'] = fitting[0]
         moving = bool(shot.get('subject_actions')) or shot.get('camera_movement') != 'hold'
         fallback = shot.get('permitted_fallback')
@@ -341,7 +374,6 @@ CONCEPT_FIELDS = ('central_idea', 'narrative_device', 'story_logic', 'message', 
 SHOT_LOCKED = {'shot_id'}
 CONCEPT_ISSUE_SHOT_FIELDS = {'TOTAL_DURATION': {'duration_s'}, 'MANDATORY_COPY': {'overlays'},
                              'NARRATIVE': {'narrative_purpose'}}
-UNREPAIRABLE = {'CONCEPT_SCHEMA', 'SHAPE', 'SHOT_IDS', 'FACT_PROVENANCE', 'IDENTITY', 'DUPLICATE_CONCEPT'}
 
 
 def _brief_issue(issue):
@@ -357,30 +389,81 @@ def _repair_target(assessed, concepts):
     """The concept a single edit list is most likely to fix: no unrepairable issue, fewest issues, best rated."""
     from creative.concept_selection import advisory_rank
     rows = [r for r in assessed if isinstance(concepts[r['index']], dict)
-            and not {i['code'] for i in r['validation']['issues']} & UNREPAIRABLE]
+            and all(_repairable(i) for i in r['validation']['issues'])]
     if not rows:
         return None
     return min(rows, key=lambda r: (len(r['validation']['issues']), tuple(-x if isinstance(x, (int, float)) else 0
                                     for x in advisory_rank(r)[1:])))['index']
 
 
+# Fields that can resolve each validator issue (creative.planning.validate_concept). An issue code that is not
+# listed opens nothing: an unknown or structural defect is never repaired by free-form edits (BUG-04).
+SHOT_TEXT = ('subject', 'keyframe', 'end_state', 'brand_link', 'composition', 'lighting', 'narrative_purpose',
+             'audio_intent', 'overlays')
+SHOT_ISSUE_FIELDS = {
+    'SHOT_IDENTITY': ('subject_identity', 'brand_link', 'fact_ids'),
+    'SHOT_GROUNDING': ('fact_ids', 'brand_link'),
+    'CAPABILITY': ('capability_id', 'subject_actions', 'camera_movement', 'modality'),
+    'MODALITY': ('modality', 'subject_actions', 'camera_movement', 'capability_id', 'permitted_fallback'),
+    'COMPLEXITY': ('subject_actions', 'complexity'),
+    'FALLBACK': ('permitted_fallback',),
+    'DURATION': ('duration_s',),
+    'AUDIO_INTENT': ('audio_mode',),
+    'PERMITTED_TEXT': ('permitted_text',),
+    'GENERATED_TEXT': ('keyframe', 'requires_generated_text'),
+    'REFERENCE': ('reference_ids', 'requires_exact_identity', 'use_source_reference'),
+    'REFERENCE_MISSING': ('reference_ids', 'requires_exact_identity', 'use_source_reference', 'modality'),
+    'RENDERING_INTENT': ('rendering',),
+    'CONTINUITY_INTENT': ('continuity_from_previous',),
+    'DEPENDENCY': ('depends_on',),
+    'OVERLAY': ('overlays',),
+    'OVERLAY_FACT': ('overlays',),
+    'UNSUPPORTED_FACT': SHOT_TEXT,
+    'CURRENCY': SHOT_TEXT,
+}
+CONCEPT_ISSUE_FIELDS = {
+    'ART_DIRECTION': ('art_direction',), 'ART_IDENTITY': ('art_direction',), 'ART_RENDERING': ('art_direction',),
+    'GENERIC_CONCEPT': ('central_idea', 'narrative_device', 'story_logic'),
+    'BRAND_GROUNDING': ('brand_fact_ids',),
+    'UNSUPPORTED_FACT': CONCEPT_FIELDS, 'CURRENCY': CONCEPT_FIELDS,
+    'ASSESSMENT': ('assessment',),
+}
+MISSING_FIELD = re.compile(r'^Missing (?:art direction )?([a-z_]+)$')
+
+
+def _repairable(issue):
+    """An issue a field edit can resolve: it opens at least one field (unknown and structural codes never do)."""
+    code = issue.get('code')
+    if code in ('SHOT_STRUCTURE', 'CONCEPT_STRUCTURE'):
+        return bool(MISSING_FIELD.match(str(issue.get('message', ''))))
+    return code in SHOT_ISSUE_FIELDS or code in CONCEPT_ISSUE_FIELDS or code in CONCEPT_ISSUE_SHOT_FIELDS
+
+
 def repair_scope(issues, concept):
-    """Which fields an edit may touch: concept-level fields for concept-level issues, a shot's own fields
-    for that shot's issues, and named shot fields for cross-shot issues (durations, copy, purposes)."""
+    """Exactly the fields each listed issue can resolve: a shot issue opens fields of that shot only, a concept
+    issue opens named concept fields, and a cross-shot issue (durations, mandatory copy, purposes) opens one
+    named field on every shot. A missing-field issue opens just that field."""
     shot_ids = [s.get('shot_id') for s in concept.get('shots', []) if isinstance(s, dict)]
-    scope = {'concept_fields': [], 'shots': {}}
+    concept_fields, shots = set(), {}
     for issue in issues:
-        sid = issue.get('shot_id')
+        code, sid = issue.get('code'), issue.get('shot_id')
+        missing = MISSING_FIELD.match(str(issue.get('message', '')))
         if sid in shot_ids:
-            scope['shots'][sid] = ['*']
-        elif issue['code'] in CONCEPT_ISSUE_SHOT_FIELDS:
+            fields = set(SHOT_ISSUE_FIELDS.get(code, ()))
+            if code == 'SHOT_STRUCTURE' and missing:
+                fields.add(missing.group(1))
+            if fields:
+                shots.setdefault(sid, set()).update(fields)
+        elif code in CONCEPT_ISSUE_SHOT_FIELDS:
             for other in shot_ids:
-                if scope['shots'].get(other) != ['*']:
-                    scope['shots'][other] = sorted(set(scope['shots'].get(other, [])) |
-                                                   CONCEPT_ISSUE_SHOT_FIELDS[issue['code']])
+                shots.setdefault(other, set()).update(CONCEPT_ISSUE_SHOT_FIELDS[code])
+        elif code == 'CONCEPT_STRUCTURE' and missing:
+            concept_fields.add(missing.group(1))
         else:
-            scope['concept_fields'] = list(CONCEPT_FIELDS)
-    return scope
+            concept_fields.update(CONCEPT_ISSUE_FIELDS.get(code, ()))
+    return {'concept_fields': [f for f in (*CONCEPT_FIELDS, 'assessment') if f in concept_fields]
+                              + sorted(concept_fields - set(CONCEPT_FIELDS) - {'assessment'}),
+            'shots': {sid: sorted(fields - SHOT_LOCKED) for sid, fields in shots.items()}}
 
 
 def apply_edits(concept, edits, scope):
@@ -398,8 +481,8 @@ def apply_edits(concept, edits, scope):
                 refused.append({'edit': edit, 'reason': 'concept field outside the repair scope'}); continue
             target, path = child, field
         else:
-            allowed = scope['shots'].get(sid)
-            if sid not in shots or not allowed or field in SHOT_LOCKED or (allowed != ['*'] and field not in allowed):
+            allowed = scope['shots'].get(sid) or ()
+            if sid not in shots or field in SHOT_LOCKED or field not in allowed:
                 refused.append({'edit': edit, 'reason': 'shot field outside the repair scope'}); continue
             target, path = shots[sid], f'shots[{sid}].{field}'
         applied.append({'path': path, 'before': deepcopy(target.get(field)), 'after': deepcopy(edit['value']),
@@ -673,15 +756,16 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
             cost=await offload(_planning_request_cost,deadline=deadline,operation='creative.planning.admission',
                                endpoint=planning_endpoint,arguments=arguments)
             if operation=='plan.concepts' and cost is not None:
-                # The same admitted upper price covers proposal, at most one repair, and optional critique.
-                requests=2+int(critique)
+                # The same admitted upper price covers every request this planner can send: the proposal, one
+                # retry of an unusable answer, one scoped repair and the optional critique (BUG-03).
+                requests=len(PLANNING_OPERATIONS)+int(critique)
                 maximum=cost*requests
                 if tracer_step:
                     tracer_step.set(planning_exposure={'requests_bound':requests,'usd_bound':maximum})
                 spending=gateway.spending
                 if (spending.max_total_usd is not None and gateway.spent_usd()+maximum>spending.max_total_usd+1e-9
                     or spending.max_requests is not None and gateway.admitted_requests+requests>spending.max_requests):
-                    raise ValueError('Planning exposure for proposal, bounded repair and critique exceeds run budget')
+                    raise ValueError('Planning exposure for proposal, retry, bounded repair and critique exceeds run budget')
         bound = deadline if limit is None else deadline.child(limit, name=operation)
         started = time.monotonic()
         result = await gateway.call(planning_endpoint, arguments,
@@ -689,8 +773,10 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
             cost_estimate_usd=cost,
             deadline=bound, timeout_s=min(PLANNING_TIMEOUT_S, max(1.0, bound.remaining())),
             logical_id=default_logical_id(current().run_id if current() else None,operation,planning_endpoint,arguments))
-        log['requests'].append({'operation': operation, 'status': result.status,
-                                'duration_s': round(time.monotonic() - started, 3)})
+        measured = time.monotonic() - started
+        latency, source = _provider_latency(result, measured)
+        log['requests'].append({'operation': operation, 'status': result.status, 'duration_s': latency,
+                                'measured_s': round(measured, 3), 'latency_source': source})
         if not result.ok:
             raise ValueError('Planning request outcome: ' + result.status)
         output = result.output or {}

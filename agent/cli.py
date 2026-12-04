@@ -76,9 +76,15 @@ def production_inputs(path):
     for record,sha in records:
         if (record.get('state')=='VERIFIED' and record.get('qualification_method')
             and record.get('stage')=='motion' and 'generated_video' in record.get('modalities',[])):
+            from creative.routes import route_duration_s
+            try:seconds=route_duration_s(record.get('arguments'))
+            except (KeyError,TypeError,ValueError):seconds=None
+            # Route evidence lets the planner settle an ambiguous capability by what the route can deliver.
             capabilities['route-'+sha]={'state':'VERIFIED','evidence_ref':sha,
                 'modalities':['generative_motion'],'actions':record.get('actions',[]),
-                'camera_moves':record.get('camera_moves',[])}
+                'camera_moves':record.get('camera_moves',[]),
+                'route':{'duration_s':seconds,'max_duration_s':record.get('max_duration_s'),
+                         'aspect_ratios':record.get('aspect_ratios',[])}}
     return references,capabilities
 
 

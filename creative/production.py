@@ -571,8 +571,12 @@ def permits_asset_repair(plan, shot):
                for spec in plan.creative_planning.get('selected_concept',{}).get('shots',[]))
 
 
-async def _generate_checked(*, hape, prepared, workdir, repair_eligible, **args):
-    """Keep rejected evidence and allow at most one bound, same-stage HAPE repair."""
+async def _generate_checked(*, hape, prepared, workdir, repair_eligible, cache_key=None, reuse=None, **args):
+    """Keep rejected evidence and allow at most one bound, same-stage HAPE repair.
+
+    The repaired child is cached under its own identity (repaired prompt version, linked to the parent key),
+    never under the parent's: a restart that reaches the same authorized repair reuses it, and a run that does
+    not authorize the repair can never receive patched bytes from a parent-identity lookup."""
     from core.schemas import RepairTarget
     from creative.prompt_engine.repair import FAMILY_COMPONENT
     from creative.prompt_engine.session import prepare
@@ -599,12 +603,30 @@ async def _generate_checked(*, hape, prepared, workdir, repair_eligible, **args)
             anchor_sha256=source.sha256 if source else None, gateway=args['gateway'], deadline=deadline,
             workdir=workdir, parent_version=prepared.version, repair_target=target, evidence=rejected.report)
         parent_asset = rejected.asset.model_copy(update={'evaluation':rejected.report.model_dump(mode='json')})
+        child_key = repaired_cache_key(cache_key, repair)
         try:
-            asset = await _generate(**{**args,'prompt':repair.compiled.prompt_text,'compiled':repair.compiled})
+            asset = await reuse(child_key) if reuse is not None and child_key is not None else None
+            if asset is None:
+                asset = await _generate(**{**args,'prompt':repair.compiled.prompt_text,'compiled':repair.compiled})
         except AssetRejected as child_rejection:
             await preserve(child_rejection)
             raise
+        if child_key is not None:
+            asset = asset.model_copy(update={'cache_key': child_key})
         return asset, repair, parent_asset
+
+
+def repaired_cache_key(parent_key, repair):
+    """Cache identity of a locally repaired child: the parent identity plus the repaired prompt version."""
+    if parent_key is None:
+        return None
+    # Bind the request content that determines the bytes (route, anchor and references are in parent_key).
+    # Version, verification and compiled fingerprints are left out on purpose: they hash evidence-instance IDs
+    # and timestamps (lineage, kept in prompt_provenance), so a restart could never match them.
+    compiled, identity = repair.compiled, repair.cache_identity()
+    return fingerprint({'repair_of': parent_key, 'endpoint': compiled.endpoint, 'parameters': compiled.parameters,
+                        'prompt': compiled.prompt_text,
+                        **{k: identity[k] for k in ('profile', 'schema', 'template', 'compiler')}})
 
 
 def _hape_summary(hape, assets, workdir):
@@ -884,25 +906,29 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     identity['hape'] = prepared.cache_identity()   # intent/prompt/compiled/profile/schema/versions
                 if replicate_id is not None:identity['replicate_id']=replicate_id
                 key = fingerprint(identity)
-                asset = cached.get(key)
-                if asset:
-                    asset = await offload(_copy_verified, deadline=deadline, operation='creative.copy',
-                        asset=asset, root=root, pass_deadline=True)
-                    await inspect_media(asset.uri, 'video' if wanted == 'motion' else 'image', deadline=deadline)
+                async def reuse(cache_id, shot=shot, wanted=wanted):
+                    hit = cached.get(cache_id)
+                    if hit is None:
+                        return None
+                    hit = await offload(_copy_verified, deadline=deadline, operation='creative.copy',
+                        asset=hit, root=root, pass_deadline=True)
+                    await inspect_media(hit.uri, 'video' if wanted == 'motion' else 'image', deadline=deadline)
                     # Cache never substitutes a stale quality decision for current evaluation.
-                    report = await evaluate(asset, shot, plan, evaluate_asset, deadline)
-                    asset = asset.model_copy(update={'evaluation': report.model_dump(mode='json'),
+                    report = await evaluate(hit, shot, plan, evaluate_asset, deadline)
+                    return hit.model_copy(update={'evaluation': report.model_dump(mode='json'),
                         'evaluation_intent_hash':evaluation_intent(shot,plan)})
-                else:
+                asset = await reuse(key)
+                if asset is None:
                     asset, prepared, rejected_asset = await _generate_checked(hape=hape, prepared=prepared, workdir=workdir,
-                        repair_eligible=shot.shot_id in repair_shots,
+                        repair_eligible=shot.shot_id in repair_shots, cache_key=key, reuse=reuse,
                         shot=shot, stage=wanted, prompt=prompt, route=route, refs=refs,
                         source=source, root=root, gateway=gateway, deadline=deadline,
                         provider_authorized=provider_authorized, allow_reference_upload=allow_reference_upload,
                         download_hosts=download_hosts, evaluate_asset=evaluate_asset, plan=plan,
                         local_result_roots=local_result_roots,
                         compiled=prepared.compiled if prepared is not None else None,replicate_id=replicate_id)
-                    asset = asset.model_copy(update={'cache_key': key,**({'replicate_id':replicate_id} if replicate_id else {})})
+                    asset = asset.model_copy(update={'cache_key': key if rejected_asset is None else asset.cache_key,
+                        **({'replicate_id':replicate_id} if replicate_id else {})})
                     if prepared is not None:
                         asset = await _hape_bind(prepared, asset=asset,
                             prior=rejected_asset or (prior if invalidated else None), root=root,deadline=deadline)
