@@ -9,9 +9,10 @@ import json
 import os
 from pathlib import Path
 import re
+import time
 from core.schemas import Brief
 from core.deadline import DeadlineExceeded
-from creative.planning import compile_instructions, ground_brief, select_concept, to_plan, validate_concept
+from creative.planning import ConceptSelectionError, compile_instructions, ground_brief, select_concept, to_plan, validate_concept
 
 SYSTEM = """Return JSON {concepts:[...],pair_reviews:[...]} with 1..3 distinct advertising ideas.
 Within this same bounded response, compare each unordered concept pair (at most three):
@@ -31,6 +32,10 @@ art_direction {identity,palette,materials,lighting,composition,camera_language,t
 art_direction may also contain rendering {background,text_color,fit:contain|cover,box_opacity,
 caption_max_frac,end_card_max_frac,min_frac,title_safe,max_lines,overlay_size_scale,overlay_y_fraction,font_id}.
 Use exact #RRGGBB colors and bounded typography controls when deterministic realization matters.
+Omit optional controls unless needed. rendering accepts only the named keys, with fit contain or cover,
+title_safe .5..1, box_opacity 0..1, max_lines 1..8 (integer), caption_max_frac and end_card_max_frac .01.. .3,
+min_frac .001.. .3 (no greater than either maximum), overlay_size_scale .5..2, and overlay_y_fraction .1.. .9.
+Do not put typography prose, alignment, font names, size in pixels or camera parameters in rendering.
 Only select a font_id if explicitly supplied as an approved configured option; never invent a font approval or path.
 assessment {brand_specificity,originality,message_clarity,emotional_potential,visual_storytelling,technical_feasibility} (0..5 advisory),
 shots (2..8). Each shot: shot_id,narrative_purpose,subject,subject_identity,brand_link,fact_ids,
@@ -40,6 +45,8 @@ audio_intent (description),audio_mode (music|voice|sound|silence|unspecified),
 permitted_text (exact approved lettering allowed inside generated imagery; otherwise []),
 complexity (1..2),permitted_fallback (fail|retry_same_stage|hold_as_designed),
 overlays [{text,role: factual|brand|creative_label,fact_id?}]. Sum shot durations to delivery exactly.
+Every shot lasts .5 to 8 seconds. Use literal hold for a still or static title card.
+Use hold_as_designed only when no subject or camera motion is required.
 Every generative_motion shot needs capability_id from the supplied capabilities map. Copy its
 supported camera_movement and subject_actions values exactly; describe the specific staging and
 visible change in keyframe and end_state. Use only approved reference IDs from direction.references.
@@ -52,11 +59,14 @@ width/height and at least two frames per fade. Never force graphics/transitions 
 Overlay animation may be {type:fade_in,duration_s}, fitting its exact visible interval.
 Do not invent protected-region boxes, source hashes or usable video handles. Missing evidence stays unavailable.
 Facts and factual overlays must be literal source spans. Keep every mandatory copy item exact.
+For dates, prices, quantities and specifications, retain the whole source sentence establishing
+the entity, relation and value. Omit optional quantitative copy if that source sentence is unsuitable.
 Keyframes describe START images; motion describes change to a visible end state.
 Never request generated readable interfaces/text. Required lettering is deterministic.
 Reference/capability gaps stay unverified. No forced hook/reveal/CTA or universal photographic style.
 Hard feasibility and grounded facts are non-negotiable. Among eligible concepts compare originality, brand specificity, clarity and storytelling; do not always choose the easiest or force novelty. References guide, not copy, ads.
-MACHINE CONTRACT (exact-match checks; describe looks and subjects in the other fields, never here):
+MACHINE CONTRACT. Your job is creative intent; code resolves the binding fields below whenever the answer
+leaves exactly one valid value, and rejects what stays ambiguous. Put looks and subjects in the other fields:
 advertised_identity, art_direction.identity and EVERY shot.subject_identity are the binding key: copy
 contract.identity character for character. Every generative_motion or source_footage shot, and any
 deterministic_graphics shot that moves, sets capability_id to one key of capabilities whose modalities
@@ -70,31 +80,12 @@ caption_max_frac/end_card_max_frac .01..0.3, min_frac .001..0.3 and not above ei
 overlay_y_fraction .1..0.9, max_lines integer 1..8; omit rendering keys you do not need.
 """
 
-REPAIR_MIN_S = 90.0   # a live Sonnet planning answer took 95-106 s; do not start a repair that cannot finish
-REPAIR = """
-Your previous planning answer failed deterministic validation. Return the same JSON shape
-{concepts,pair_reviews}, keeping each concept's creative idea, story and shots, and change only what the
-listed issues require. Obey the machine contract exactly."""
-
-
 def planning_contract(direction):
     """Exact values the validator binds to, sent with every planning request (not left for the model to guess)."""
     from creative.claim_context import collect_quantity_evidence
     return {'identity':direction['advertised_identity'],
             'quantity_statements':[e.statement for e in collect_quantity_evidence(direction)],
             'mandatory_copy':list(direction['mandatory_copy'])}
-
-
-def concept_issues(concepts, direction, *, capabilities=None, purpose='production'):
-    """Full validator issues per concept, kept in the trace and fed back to one bounded repair request."""
-    if not isinstance(concepts,list):return [{'index':None,'issues':[{'code':'SHAPE','message':'concepts must be a list'}]}]
-    out=[]
-    for i,c in enumerate(concepts[:3]):
-        try:v=validate_concept(c,direction,capabilities=capabilities,purpose=purpose)['issues']
-        except (ValueError,TypeError,KeyError,AttributeError) as exc:v=[{'code':'SHAPE','message':str(exc)}]
-        out.append({'index':i,'name':c.get('name') if isinstance(c,dict) else None,
-                    'issues':[{k:x.get(k) for k in ('code','state','message','shot_id')} for x in v]})
-    return out
 
 
 SLOP = """Review brand specificity, originality, clarity, emotional potential, storytelling,
@@ -109,6 +100,348 @@ original/rewrite that support an improvement. Ratings alone are not evidence. Pr
 there is no supported improvement or a rubric dimension regresses. These are advisory craft judgments,
 never measured audience response or real generation-quality evidence.
 """
+
+# ── planning request outcomes ────────────────────────────────────────────────────────────────────
+COMPILE_RESERVE_S = 10.0   # kept inside the planning allowance for compilation and the trace after the last request
+REPAIR_SHARE = 0.6         # a repair answer is a short edit list; it is budgeted at 60 % of the measured full answer
+CRITIQUE_SHARE = 1.2       # a critique rewrites a whole concept; it needs the full measured time plus margin
+UNPARSEABLE = 'Unusable planning answer'   # nothing salvageable: malformed JSON or an errored envelope
+REPAIR = """
+REPAIR MODE. The draft concept failed the deterministic validation listed in validation_issues. Return JSON
+{edits:[{shot_id: string or null, field: string, value: any, reason: string}]}: the smallest set of field
+replacements that resolves those issues. shot_id null edits a top-level concept field named in
+editable.concept_fields; otherwise name a shot listed in editable.shots and one of its fields allowed there.
+Keep the creative idea, story, shot order and imagery; never edit shot_id, name or advertised_identity.
+Every value must satisfy the machine contract."""
+
+
+def _observed(log):
+    """Measured duration of the first full planning answer (the only honest estimate of the next one)."""
+    first = next((r['duration_s'] for r in log['requests'] if r['status'] == 'succeeded'), None)
+    return float(first) if first else float(PLANNING_TIMEOUT_S)
+
+
+def parse_planning(raw, *, partial=False):
+    """Bounded JSON, or the complete concepts of a truncated answer. Returns (value, salvaged)."""
+    try:
+        value = _parse(raw)
+        if partial and not isinstance(value.get('concepts'), list):
+            raise ValueError('partial answer without concepts')
+        return value, False
+    except (ValueError, TypeError) as exc:
+        if not isinstance(raw, str) or len(raw) > 100_000:
+            raise ValueError(f'{UNPARSEABLE}: {exc}') from None
+        concepts = _complete_concepts(raw)
+        if not concepts:
+            raise ValueError(f'{UNPARSEABLE}: {exc}') from None
+        return {'concepts': concepts, 'pair_reviews': []}, True
+
+
+def _complete_concepts(text):
+    """Each fully closed object of a truncated `concepts` array; an unfinished trailing one is dropped."""
+    match = re.search(r'"concepts"\s*:\s*\[', text)
+    if not match:
+        return []
+    decoder, pos, out = json.JSONDecoder(), match.end(), []
+    while len(out) < 3:
+        while pos < len(text) and text[pos] in ' \t\r\n,':
+            pos += 1
+        if pos >= len(text) or text[pos] != '{':
+            break
+        try:
+            item, pos = decoder.raw_decode(text, pos)
+        except ValueError:
+            break
+        if isinstance(item, dict):
+            out.append(item)
+    return out
+
+
+# ── deterministic technical resolution (creative content is never rewritten) ─────────────────────
+_STILL_CAMERA = {'static', 'still', 'none', 'no movement', 'locked off', 'locked', 'fixed', 'hold'}
+_SHOT_RENDERING = {'transition_in', 'graphics', 'protected_regions', 'protected_regions_required'}
+
+
+def _norm(text):
+    return re.sub(r'[\s_\-]+', ' ', str(text)).strip().strip('.').casefold()
+
+
+def _needs_capability(shot):
+    moving = bool(shot.get('subject_actions')) or shot.get('camera_movement') != 'hold'
+    return shot.get('modality') in ('generative_motion', 'source_footage') or (
+        shot.get('modality') == 'deterministic_graphics' and moving)
+
+
+def _fits(cap, shot):
+    actions = shot.get('subject_actions') or []
+    return (isinstance(cap, dict) and cap.get('state') == 'VERIFIED' and bool(cap.get('evidence_ref'))
+            and shot.get('modality') in cap.get('modalities', []) and set(actions) <= set(cap.get('actions', []))
+            and shot.get('camera_movement') in cap.get('camera_moves', []))
+
+
+def _canonical(value, vocabulary):
+    """The one vocabulary entry equal to value after case/space/hyphen normalisation, else value."""
+    if not isinstance(value, str) or value in vocabulary:
+        return value
+    hits = {v for v in vocabulary if _norm(v) == _norm(value)}
+    return hits.pop() if len(hits) == 1 else value
+
+
+def resolve_concept(concept, direction, capabilities=None):
+    """Resolve fields whose only valid value is fixed by code and evidence. Returns (resolved, changes).
+
+    Resolved: canonical identity binding keys (when the concept advertises the brief's entity and each scene
+    carries its own brand link and supplied fact IDs), capability IDs and their exact vocabulary spelling,
+    fallback consistency, the supplied fact binding of literal copy, whole source sentences for quantities,
+    and unsupported optional rendering controls. Anything ambiguous is left for the validator to reject.
+    """
+    from creative.claim_context import QUANTITY, collect_quantity_evidence, quantity_supported
+    if not isinstance(concept, dict):
+        return concept, []
+    c, changes = deepcopy(concept), []
+    def note(path, rule, before, after):
+        changes.append({'path': path, 'rule': rule, 'before': before, 'after': after})
+    canon = direction['advertised_identity']
+    facts = {f['id']: f for f in direction['facts']}
+    evidence = collect_quantity_evidence(direction)
+    if c.get('advertised_identity') is None or (isinstance(c.get('advertised_identity'), str)
+            and c['advertised_identity'] != canon and _norm(c['advertised_identity']) == _norm(canon)):
+        note('advertised_identity', 'canonical_identity', c.get('advertised_identity'), canon)
+        c['advertised_identity'] = canon
+    bound = c.get('advertised_identity') == canon
+    art = c.get('art_direction')
+    if isinstance(art, dict):
+        if bound and art.get('identity') != canon:
+            note('art_direction.identity', 'identity_binding_key', art.get('identity'), canon)
+            art['identity'] = canon
+        _resolve_rendering(art, note)
+    ids = c.get('brand_fact_ids')
+    if isinstance(ids, list):
+        valid = [i for i in ids if i in facts]
+        if valid and len(valid) != len(ids):
+            note('brand_fact_ids', 'drop_unknown_fact_ids', ids, valid)
+            c['brand_fact_ids'] = valid
+
+    def copy_item(item, path):
+        text = item.get('text')
+        if not isinstance(text, str) or not text:
+            return
+        if item.get('fact_id') not in facts:
+            owners = [f['id'] for f in facts.values() if text in f['text']]
+            if len(owners) == 1:
+                note(path + '.fact_id', 'literal_span_fact_binding', item.get('fact_id'), owners[0])
+                item['fact_id'] = owners[0]
+        fact = facts.get(item.get('fact_id'))
+        if fact and QUANTITY.search(text) and not quantity_supported(text, evidence, fact=fact, allow_bare=True):
+            whole = {e.statement for e in evidence if _norm(text) in _norm(e.statement) and e.literal in text
+                     and type(fact.get('start')) is int and fact['start'] <= e.start and fact['end'] >= e.end}
+            if len(whole) == 1:
+                statement = whole.pop()
+                note(path + '.text', 'whole_source_sentence_for_quantity', text, statement)
+                item['text'] = statement
+
+    for i, claim in enumerate(c.get('claims') or []):
+        if isinstance(claim, dict):
+            copy_item(claim, f'claims[{i}]')
+    caps = {k: v for k, v in (capabilities or {}).items() if isinstance(v, dict)}
+    cameras = {m for v in caps.values() for m in v.get('camera_moves', [])}
+    actions = {a for v in caps.values() for a in v.get('actions', [])}
+    for shot in c.get('shots') or []:
+        if not isinstance(shot, dict):
+            continue
+        p = f"shots[{shot.get('shot_id')}]"
+        fact_ids = shot.get('fact_ids')
+        linked = (isinstance(shot.get('brand_link'), str) and shot['brand_link'].strip() and isinstance(fact_ids, list)
+                  and fact_ids and all(isinstance(f, str) for f in fact_ids) and set(fact_ids) <= set(facts))
+        if bound and linked and shot.get('subject_identity') != canon:
+            note(p + '.subject_identity', 'identity_binding_key', shot.get('subject_identity'), canon)
+            shot['subject_identity'] = canon
+        held = shot.get('modality') in ('still_photography', 'deterministic_graphics') and not shot.get('subject_actions')
+        if held and isinstance(shot.get('camera_movement'), str) and shot['camera_movement'] != 'hold' \
+                and _norm(shot['camera_movement']) in _STILL_CAMERA:
+            note(p + '.camera_movement', 'still_camera_is_hold', shot['camera_movement'], 'hold')
+            shot['camera_movement'] = 'hold'
+        if _needs_capability(shot):
+            camera = _canonical(shot.get('camera_movement'), cameras)
+            if camera != shot.get('camera_movement'):
+                note(p + '.camera_movement', 'capability_vocabulary_spelling', shot.get('camera_movement'), camera)
+                shot['camera_movement'] = camera
+            if isinstance(shot.get('subject_actions'), list):
+                spelled = [_canonical(a, actions) for a in shot['subject_actions']]
+                if spelled != shot['subject_actions']:
+                    note(p + '.subject_actions', 'capability_vocabulary_spelling', shot['subject_actions'], spelled)
+                    shot['subject_actions'] = spelled
+            if not _fits(caps.get(shot.get('capability_id')), shot):
+                fitting = sorted(k for k, v in caps.items() if _fits(v, shot))
+                if fitting:
+                    note(p + '.capability_id', 'fitting_verified_capability', shot.get('capability_id'), fitting[0])
+                    shot['capability_id'] = fitting[0]
+        moving = bool(shot.get('subject_actions')) or shot.get('camera_movement') != 'hold'
+        fallback = shot.get('permitted_fallback')
+        if (fallback == 'hold_as_designed' and moving) or fallback not in ('fail', 'retry_same_stage', 'hold_as_designed'):
+            value = 'retry_same_stage' if moving else 'hold_as_designed'
+            note(p + '.permitted_fallback', 'fallback_consistent_with_motion', fallback, value)
+            shot['permitted_fallback'] = value
+        controls = shot.get('rendering')
+        if isinstance(controls, dict) and set(controls) - _SHOT_RENDERING:
+            kept = {k: v for k, v in controls.items() if k in _SHOT_RENDERING}
+            note(p + '.rendering', 'drop_unsupported_optional_controls', controls, kept)
+            shot['rendering'] = kept
+        for j, overlay in enumerate(shot.get('overlays') or []):
+            if not isinstance(overlay, dict):
+                continue
+            if overlay.get('role') == 'brand' and isinstance(overlay.get('text'), str) \
+                    and overlay['text'] != canon and _norm(overlay['text']) == _norm(canon):
+                note(f'{p}.overlays[{j}].text', 'canonical_identity', overlay['text'], canon)
+                overlay['text'] = canon
+            if overlay.get('role') == 'factual':
+                copy_item(overlay, f'{p}.overlays[{j}]')
+    return c, changes
+
+
+def resolve_safely(concept, direction, capabilities=None):
+    """resolve_concept for one proposal; a malformed proposal is passed through untouched (the validator
+    rejects it) instead of aborting its siblings."""
+    try:
+        return resolve_concept(concept, direction, capabilities)
+    except (ValueError, TypeError, KeyError, AttributeError) as exc:
+        return concept, [{'path': '', 'rule': 'resolution_skipped_malformed_proposal', 'before': None,
+                          'after': f'{type(exc).__name__}: {str(exc)[:200]}'}]
+
+
+def _resolve_rendering(art, note):
+    """Drop optional rendering controls the deterministic renderer cannot realise; validation still runs."""
+    from creative.art_direction import rendering_intent
+    controls = art.get('rendering')
+    if controls is None:
+        return
+    if not isinstance(controls, dict):
+        note('art_direction.rendering', 'drop_unsupported_optional_controls', controls, {})
+        art['rendering'] = {}
+        return
+    kept = {}
+    for key, value in controls.items():
+        try:
+            rendering_intent({'palette': '', 'rendering': {**kept, key: value}})
+            kept[key] = value
+        except ValueError:
+            pass
+    try:
+        rendering_intent({**art, 'rendering': kept})
+    except ValueError:
+        kept.pop('min_frac', None)
+    if kept != controls:
+        note('art_direction.rendering', 'drop_unsupported_optional_controls', controls, kept)
+        art['rendering'] = kept
+
+
+# ── one bounded, field-scoped repair of a single concept ─────────────────────────────────────────
+CONCEPT_FIELDS = ('central_idea', 'narrative_device', 'story_logic', 'message', 'emotional_intent', 'claims',
+                  'art_direction', 'brand_fact_ids', 'production_complexity')
+SHOT_LOCKED = {'shot_id'}
+CONCEPT_ISSUE_SHOT_FIELDS = {'TOTAL_DURATION': {'duration_s'}, 'MANDATORY_COPY': {'overlays'},
+                             'NARRATIVE': {'narrative_purpose'}}
+UNREPAIRABLE = {'CONCEPT_SCHEMA', 'SHAPE', 'SHOT_IDS', 'FACT_PROVENANCE', 'IDENTITY', 'DUPLICATE_CONCEPT'}
+
+
+def _brief_issue(issue):
+    return {k: issue.get(k) for k in ('code', 'state', 'message', 'shot_id')}
+
+
+def _eligible(row, purpose):
+    v = row['validation']
+    return v.get('state') != 'FAIL' and (purpose != 'production' or v.get('preproduction_ready'))
+
+
+def _repair_target(assessed, concepts):
+    """The concept a single edit list is most likely to fix: no unrepairable issue, fewest issues, best rated."""
+    from creative.concept_selection import advisory_rank
+    rows = [r for r in assessed if isinstance(concepts[r['index']], dict)
+            and not {i['code'] for i in r['validation']['issues']} & UNREPAIRABLE]
+    if not rows:
+        return None
+    return min(rows, key=lambda r: (len(r['validation']['issues']), tuple(-x if isinstance(x, (int, float)) else 0
+                                    for x in advisory_rank(r)[1:])))['index']
+
+
+def repair_scope(issues, concept):
+    """Which fields an edit may touch: concept-level fields for concept-level issues, a shot's own fields
+    for that shot's issues, and named shot fields for cross-shot issues (durations, copy, purposes)."""
+    shot_ids = [s.get('shot_id') for s in concept.get('shots', []) if isinstance(s, dict)]
+    scope = {'concept_fields': [], 'shots': {}}
+    for issue in issues:
+        sid = issue.get('shot_id')
+        if sid in shot_ids:
+            scope['shots'][sid] = ['*']
+        elif issue['code'] in CONCEPT_ISSUE_SHOT_FIELDS:
+            for other in shot_ids:
+                if scope['shots'].get(other) != ['*']:
+                    scope['shots'][other] = sorted(set(scope['shots'].get(other, [])) |
+                                                   CONCEPT_ISSUE_SHOT_FIELDS[issue['code']])
+        else:
+            scope['concept_fields'] = list(CONCEPT_FIELDS)
+    return scope
+
+
+def apply_edits(concept, edits, scope):
+    """Apply admissible edits to a copy; refuse anything outside scope. Returns (child, applied, refused)."""
+    child, applied, refused = deepcopy(concept), [], []
+    if not isinstance(edits, list):
+        return child, [], [{'edit': edits, 'reason': 'edits must be a list'}]
+    shots = {s.get('shot_id'): s for s in child.get('shots', []) if isinstance(s, dict)}
+    for edit in edits[:64]:
+        if not isinstance(edit, dict) or not isinstance(edit.get('field'), str) or 'value' not in edit:
+            refused.append({'edit': edit, 'reason': 'malformed edit'}); continue
+        sid, field = edit.get('shot_id'), edit['field']
+        if sid is None:
+            if field not in scope['concept_fields']:
+                refused.append({'edit': edit, 'reason': 'concept field outside the repair scope'}); continue
+            target, path = child, field
+        else:
+            allowed = scope['shots'].get(sid)
+            if sid not in shots or not allowed or field in SHOT_LOCKED or (allowed != ['*'] and field not in allowed):
+                refused.append({'edit': edit, 'reason': 'shot field outside the repair scope'}); continue
+            target, path = shots[sid], f'shots[{sid}].{field}'
+        applied.append({'path': path, 'before': deepcopy(target.get(field)), 'after': deepcopy(edit['value']),
+                        'reason': str(edit.get('reason', ''))[:300]})
+        target[field] = deepcopy(edit['value'])
+    return child, applied, refused
+
+
+def complete_plan(brief, seed, direction, selected, selection, review, *, capabilities=None, purpose='production',
+                  critique_note=None):
+    """Compile the selected concept, accepting a critique rewrite only when it validates and is supported."""
+    critique=(critique_note or {'state':'not_requested'}) if review is None else None
+    if review is not None:
+        rewrite=review.get('concept') if isinstance(review,dict) else None
+        if rewrite:
+            rewrite,_=resolve_safely(rewrite,direction,capabilities)
+            try:
+                validation=validate_concept(rewrite,direction,capabilities=capabilities,purpose=purpose)
+                old=validate_concept(selected,direction,capabilities=capabilities,purpose=purpose)
+            except (ValueError,TypeError,KeyError,AttributeError) as error:
+                validation,old={'state':'FAIL','issues':[{'code':'CONCEPT_SCHEMA','message':str(error)[:300]}]},None
+            if validation['state']=='FAIL' or (old and old['preproduction_ready'] and not validation['preproduction_ready']):
+                critique={'state':'rejected_rewrite','issues':validation['issues']}
+            else:
+                improved,reason=supported_rewrite(selected,rewrite,review,direction,capabilities=capabilities,purpose=purpose)
+                if improved:
+                    try:
+                        result=to_plan(brief,rewrite,direction,selection,seed,capabilities=capabilities,purpose=purpose)
+                        critique={'state':'validated_rewrite','reason':reason,
+                                  'quality_status':'advisory_comparison_not_empirical_artistic_quality'}
+                        return result.model_copy(update={'creative_planning':{**result.creative_planning,
+                            'critique':critique,'planner_mode':'bounded_competition'}})
+                    except (ValueError,TypeError,KeyError) as error:
+                        critique={'state':'rejected_rewrite','reason':f'rewrite did not compile: {str(error)[:200]}'}
+                else:
+                    critique={'state':'rejected_rewrite','reason':reason}
+        else:
+            critique={'state':'retained_draft','reason':str(review.get('reason','') if isinstance(review,dict) else '')[:500]}
+    result=to_plan(brief,selected,direction,selection,seed,capabilities=capabilities,purpose=purpose)
+    return result.model_copy(update={'creative_planning':{**result.creative_planning,'critique':critique,
+                                                          'planner_mode':'bounded_competition'}})
+
 
 def read_brief(path: str | Path) -> Brief:
     p=Path(path); text=p.read_text(encoding='utf-8')
@@ -216,35 +549,24 @@ def plan_sync(*, brief: Brief, seed: int | None=None, tracer_step=None, offline=
     try:
         if deadline is not None: deadline.admit('plan.concepts',min_s=1)
         response=_parse(planning_request(prompt=json.dumps(request,ensure_ascii=False),system=SYSTEM,deadline=deadline))
-        selected,selection=select_concept(response.get('concepts'),direction,capabilities=capabilities,purpose=purpose,pair_reviews=response.get('pair_reviews'))
+        concepts=response.get('concepts')
+        if isinstance(concepts,list):
+            concepts=[resolve_safely(c,direction,capabilities)[0] for c in concepts]
+        selected,selection=select_concept(concepts,direction,capabilities=capabilities,purpose=purpose,pair_reviews=response.get('pair_reviews'))
     except (ValueError,TypeError,KeyError,DeadlineExceeded,TimeoutError) as error:
         if tracer_step: tracer_step.set(planner='grounded_fallback',reason=f'invalid_concept_response: {type(error).__name__}')
         return template_plan(brief,seed,**kw)
-    critique={'state':'not_requested'}
+    review=None;note=None
     if critic_request is not None and deadline is not None and deadline.expired():
-        critique={'state':'skipped_no_time','reason':'Shared deadline expired; retained validated draft'}
+        note={'state':'skipped_no_time','reason':'Shared deadline expired; retained validated draft'}
     elif critic_request is not None:
         try:
             if deadline is not None: deadline.admit('plan.critique',min_s=1)
             review=_parse(critic_request(prompt=json.dumps({'direction':direction,'contract':planning_contract(direction),'concept':selected},ensure_ascii=False),system=SLOP,deadline=deadline))
-            rewrite=review.get('concept')
-            if rewrite:
-                validation=validate_concept(rewrite,direction,capabilities=capabilities,purpose=purpose)
-                old=validate_concept(selected,direction,capabilities=capabilities,purpose=purpose)
-                if validation['state']=='FAIL' or (old['preproduction_ready'] and not validation['preproduction_ready']):
-                    critique={'state':'rejected_rewrite','issues':validation['issues']}
-                else:
-                    improved,reason=supported_rewrite(selected,rewrite,review,direction,capabilities=capabilities,purpose=purpose)
-                    if improved:
-                        selected=deepcopy(rewrite); critique={'state':'validated_rewrite','reason':reason,
-                            'quality_status':'advisory_comparison_not_empirical_artistic_quality'}
-                    else:
-                        critique={'state':'rejected_rewrite','reason':reason}
-            else: critique={'state':'retained_draft','reason':review.get('reason','')}
         except (ValueError,TypeError,KeyError,DeadlineExceeded,TimeoutError) as error:
-            critique={'state':'retained_draft','reason':f'invalid_critic_response: {type(error).__name__}'}
-    result=to_plan(brief,selected,direction,selection,seed,capabilities=capabilities,purpose=purpose)
-    result=result.model_copy(update={'creative_planning':{**result.creative_planning,'critique':critique,'planner_mode':'bounded_competition'}})
+            note={'state':'retained_draft','reason':f'invalid_critic_response: {type(error).__name__}'}
+    result=complete_plan(brief,seed,direction,selected,selection,review,capabilities=capabilities,purpose=purpose,
+                         critique_note=note)
     if tracer_step: tracer_step.set(planner='bounded_competition',creative_planning=result.creative_planning,plan=result)
     return result
 
@@ -331,8 +653,12 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
     kw['approved_sources'] = sources
     research_state='approved_catalog_discovery' if discovery['verified_ids'] else 'supplied_sources_only' if sources else 'NOT_VERIFIED'
     direction = _direction(brief, kw)
-    failures = []
-    async def request(system, payload, operation):
+    log = {'requests': [], 'salvaged': False, 'transformations': [], 'repair': None, 'compile_failures': []}
+    def window(reserve_estimate):
+        """Seconds a further request may use, or None when it cannot finish before compilation must start."""
+        spare = deadline.remaining() - COMPILE_RESERVE_S
+        return spare if spare >= reserve_estimate else None
+    async def request(system, payload, operation, *, limit=None):
         from core.providers import default_logical_id
         from core.execution import current
         # reasoning: current router models (e.g. anthropic/claude-sonnet-5.5) refuse reasoning=false with HTTP 422
@@ -346,66 +672,129 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
             from creative.media import offload
             cost=await offload(_planning_request_cost,deadline=deadline,operation='creative.planning.admission',
                                endpoint=planning_endpoint,arguments=arguments)
+        bound = deadline if limit is None else deadline.child(limit, name=operation)
+        started = time.monotonic()
         result = await gateway.call(planning_endpoint, arguments,
             operation=operation, endpoint_class='llm', requested_model=planning_model,
             cost_estimate_usd=cost,
-            deadline=deadline, timeout_s=PLANNING_TIMEOUT_S, logical_id=default_logical_id(
-                current().run_id if current() else None,operation,planning_endpoint,arguments))
+            deadline=bound, timeout_s=min(PLANNING_TIMEOUT_S, max(1.0, bound.remaining())),
+            logical_id=default_logical_id(current().run_id if current() else None,operation,planning_endpoint,arguments))
+        log['requests'].append({'operation': operation, 'status': result.status,
+                                'duration_s': round(time.monotonic() - started, 3)})
         if not result.ok:
             raise ValueError('Planning request outcome: ' + result.status)
         output = result.output or {}
-        return _parse(output.get('output', output.get('text', output)))
+        if not isinstance(output,dict) or output.get('error'):
+            raise ValueError(f'{UNPARSEABLE}: provider returned an errored or invalid planning envelope')
+        value, salvaged = parse_planning(output.get('output', output.get('text', output)), partial=bool(output.get('partial')))
+        log['salvaged'] = log['salvaged'] or salvaged
+        return value
+    capabilities = kw.get('capabilities'); purpose = kw.get('purpose', 'production')
+    contract = planning_contract(direction)
+    def assess(concepts, pair_reviews):
+        """Resolve each proposal's deterministic technical fields, then the unchanged validator decides."""
+        resolved = []
+        for i, concept in enumerate(concepts):
+            fixed, changes = resolve_safely(concept, direction, capabilities)
+            resolved.append(fixed)
+            if changes:
+                log['transformations'].append({'index': i, 'changes': changes})
+        try:
+            selected, selection = select_concept(resolved, direction, capabilities=capabilities, purpose=purpose,
+                                                 pair_reviews=pair_reviews)
+        except ConceptSelectionError as exc:
+            return resolved, None, exc.assessments
+        ready = [row for row in selection['concepts'] if _eligible(row, purpose)]
+        return resolved, (selection if ready else None), selection['concepts']
     try:
         from creative.media import offload
         canvas = await offload(_render_canvas, deadline=deadline, operation='creative.config',
                                aspect=direction['delivery']['aspect_ratio'])
-        payload = {'direction': direction, 'contract': planning_contract(direction),
-                   'capabilities': kw.get('capabilities', {}), 'render_canvas':canvas, 'variation_seed': seed}
+        payload = {'direction': direction, 'contract': contract,
+                   'capabilities': capabilities or {}, 'render_canvas':canvas, 'variation_seed': seed}
         if kw.get('soundtrack'):payload['soundtrack'] = SCORE_RULE
-        response = await request(SYSTEM, payload, 'plan.concepts')
         try:
-            selected, _ = select_concept(response.get('concepts'), direction,
-                capabilities=kw.get('capabilities'), purpose=kw.get('purpose', 'production'),
-                pair_reviews=response.get('pair_reviews'))
-        except (ValueError, TypeError, KeyError) as first:
-            # One bounded repair: the model gets the validator's exact issues; the same validator decides again.
-            issues = concept_issues(response.get('concepts'), direction, capabilities=kw.get('capabilities'),
-                                    purpose=kw.get('purpose', 'production'))
-            failures.append({'attempt':'plan.concepts','response':response,'issues':issues})
-            if deadline.remaining() < REPAIR_MIN_S:
-                raise first
-            response = await request(SYSTEM + REPAIR, {**payload, 'previous_answer': response,
-                                     'validation_issues': issues}, 'plan.repair')
-            try:
-                selected, _ = select_concept(response.get('concepts'), direction,
-                    capabilities=kw.get('capabilities'), purpose=kw.get('purpose', 'production'),
-                    pair_reviews=response.get('pair_reviews'))
-            except (ValueError, TypeError, KeyError):
-                failures.append({'attempt':'plan.repair','response':response,'issues':concept_issues(
-                    response.get('concepts'), direction, capabilities=kw.get('capabilities'),
-                    purpose=kw.get('purpose', 'production'))})
+            response = await request(SYSTEM, payload, 'plan.concepts', limit=window(0.0))
+        except ValueError as exc:
+            # Nothing usable came back (malformed JSON or an errored envelope): the only remedy is one more
+            # answer, and only when a full answer can still finish inside the planning allowance.
+            if not str(exc).startswith(UNPARSEABLE) or window(_observed(log)) is None:
                 raise
+            response = await request(SYSTEM, {**payload, 'previous_answer_error': str(exc)[:300]}, 'plan.retry',
+                                     limit=window(_observed(log)))
+        concepts = response.get('concepts')
+        if not isinstance(concepts, list) or not 1 <= len(concepts) <= 3:
+            raise ValueError('Bounded competition requires 1..3 concepts')
+        resolved, selection, assessed = assess(concepts, response.get('pair_reviews'))
+        if selection is None:
+            target = _repair_target(assessed, resolved)
+            budget = window(_observed(log) * REPAIR_SHARE)
+            log['repair'] = {'state': 'not_attempted', 'index': None if target is None else target,
+                             'reason': 'no repairable concept' if target is None else
+                                       'no time for a bounded repair' if budget is None else None}
+            if target is not None and budget is not None:
+                issues = [_brief_issue(i) for i in assessed[target]['validation']['issues']]
+                scope = repair_scope(issues, resolved[target])
+                answer = await request(SYSTEM + REPAIR, {'direction': direction, 'contract': contract,
+                    'capabilities': capabilities or {}, 'draft': resolved[target], 'validation_issues': issues,
+                    'editable': scope}, 'plan.repair', limit=budget)
+                repaired, applied, refused = apply_edits(resolved[target], answer.get('edits'), scope)
+                log['repair'] = {'state': 'applied' if applied else 'no_admissible_edits', 'index': target,
+                                 'issues': issues, 'edits': applied, 'refused': refused}
+                if applied:
+                    candidates = [*resolved]; candidates[target] = repaired
+                    resolved, selection, assessed = assess(candidates, response.get('pair_reviews'))
+                    if selection is None:
+                        log['repair']['state'] = 'rejected_by_validation'
+        if selection is None:
+            raise ConceptSelectionError(assessed)
     except (ValueError, TypeError, KeyError, DeadlineExceeded, TimeoutError) as exc:
         from core.providers import redact
         fallback=template_plan(brief,seed,**kw)
+        assessments=exc.assessments if isinstance(exc,ConceptSelectionError) else []
         return fallback.model_copy(update={'creative_planning':{**fallback.creative_planning,
             'research_limitations':limitations,'research_discovery':discovery,'research_state':research_state,
             'planner_failure':{'state':'NOT_VERIFIED','reason':redact(str(exc),limit=300),
-                'rejected_responses':failures,
+                'rejections':[{'index': row['index'],'issues': row['validation']['issues']} for row in assessments],
+                'resolution': log,
                 'attempt_ids':[a.attempt_id for a in gateway.attempts if a.operation.startswith('plan.')]}}})
-    review = None
-    if critique and deadline.remaining() >= REPAIR_MIN_S:  # optional; never risk the validated concept on the stage cap
+    # Compile the strongest eligible concept; a concept that cannot compile yields to the next eligible one.
+    from creative.concept_selection import advisory_rank
+    eligible = [row for row in selection['concepts'] if _eligible(row, purpose)]
+    order = sorted(eligible, key=lambda row: (row['index'] == selection['selected_index'], advisory_rank(row)),
+                   reverse=True)
+    result = None
+    for row in order:
+        draft = resolved[row['index']]
+        chosen = {**selection, 'selected_index': row['index']}
+        review = None
+        budget = window(_observed(log) * CRITIQUE_SHARE) if critique and result is None else None
+        if budget is not None and not log.get('critique'):
+            log['critique'] = 'requested'
+            try:
+                review = await request(SLOP, {'direction': direction, 'contract': contract, 'concept': draft},
+                                       'plan.critique', limit=budget)
+            except Exception as exc:   # optional: no failure of the critique may cost the validated draft
+                log['critique'] = f'skipped: {type(exc).__name__}'
+        elif critique and not log.get('critique'):
+            log['critique'] = 'skipped: no time inside the planning allowance'
         try:
-            review = await request(SLOP, {'direction': direction, 'contract': planning_contract(direction),
-                                          'concept': selected}, 'plan.critique')
-        except (ValueError, TypeError, KeyError, DeadlineExceeded, TimeoutError):
-            pass
-    result = plan_sync(brief=brief, seed=seed, planning_request=lambda **_: response,
-        critic_request=(lambda **_: review) if review else None, **kw)
+            result = complete_plan(brief, seed, direction, draft, chosen, review, capabilities=capabilities,
+                                   purpose=purpose)
+            break
+        except (ValueError, TypeError, KeyError) as exc:
+            log['compile_failures'].append({'index': row['index'], 'error': str(exc)[:300]})
+    if result is None:
+        fallback=template_plan(brief,seed,**kw)
+        return fallback.model_copy(update={'creative_planning':{**fallback.creative_planning,
+            'research_limitations':limitations,'research_discovery':discovery,'research_state':research_state,
+            'planner_failure':{'state':'NOT_VERIFIED','reason':'No eligible concept compiled','rejections':[],
+                'resolution': log,
+                'attempt_ids':[a.attempt_id for a in gateway.attempts if a.operation.startswith('plan.')]}}})
     result = result.model_copy(update={'planner': 'gateway:' + planning_endpoint,
         'creative_planning': {**result.creative_planning, 'research_limitations': limitations,
                              'research_state':research_state,'research_discovery':discovery,
-                             'provider_integration': 'shared_gateway'}})
+                             'provider_integration': 'shared_gateway', 'planner_resolution': log}})
     if tracer_step:
         tracer_step.set(planner=result.planner, plan=result)
     return result

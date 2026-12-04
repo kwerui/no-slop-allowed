@@ -62,10 +62,11 @@ def prepare(cfg: ExecutionConfig, *, allow_stubs: bool = False, journal: str | P
 
 
 async def execute(brief, setup: RunSetup, out_root: str | Path, *, deadline: Deadline | None = None,
-                  planner: Callable | None = None):
+                  planner: Callable | None = None, resume: bool = False, resume_binding: dict | None = None):
     """Run one brief with `setup` (same pipeline, policy, gateway and recorded configuration everywhere)."""
     from .pipeline import run_brief
     cfg = setup.config
     return await run_brief(brief, planner or setup.planner, setup.modules, Path(out_root), setup.policy,
                            cfg.budget_s, cfg.seed, deadline=deadline or cfg.deadline(),
-                           fallback_plan_fn=setup.fallback_plan, gateway=setup.gateway, config=cfg.manifest())
+                           fallback_plan_fn=setup.fallback_plan, gateway=setup.gateway, config=cfg.manifest(),
+                           resume=resume, resume_binding=resume_binding)

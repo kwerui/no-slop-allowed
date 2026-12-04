@@ -12,3 +12,4 @@ build/
 *.log
 *.tmp
 *.egg-info/
+*.jsonl.responses/

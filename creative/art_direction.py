@@ -8,8 +8,11 @@ KEYS={'background','text_color','fit','box_opacity','caption_max_frac','end_card
 
 def rendering_intent(art):
     requested=art.get('rendering',{})
-    if not isinstance(requested,dict) or set(requested)-KEYS:
-        raise ValueError('Unsupported explicit art-direction rendering controls')
+    if not isinstance(requested,dict):
+        raise ValueError('Art-direction rendering controls must be an object')
+    unsupported=set(requested)-KEYS
+    if unsupported:
+        raise ValueError('Unsupported art-direction rendering controls: '+', '.join(sorted(unsupported))[:300])
     colors=re.findall(r'#[0-9a-fA-F]{6}\b',str(art.get('palette','')))
     result={**({'background':colors[0]} if colors else {}),
             **({'text_color':colors[1]} if len(colors)>1 else {}),**requested}
