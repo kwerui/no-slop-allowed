@@ -64,11 +64,52 @@ Keyframes describe START images; motion describes change to a visible end state.
 Never request generated readable interfaces/text. Required lettering is deterministic.
 Reference/capability gaps stay unverified. No forced hook/reveal/CTA or universal photographic style.
 Hard feasibility and grounded facts are non-negotiable. Among eligible concepts compare originality, brand specificity, clarity and storytelling; do not always choose the easiest or force novelty. References guide, not copy, ads.
+MACHINE CONTRACT (exact-match checks; describe looks and subjects in the other fields, never here):
+advertised_identity, art_direction.identity and EVERY shot.subject_identity are the binding key: copy
+contract.identity character for character. Every generative_motion or source_footage shot, and any
+deterministic_graphics shot that moves, sets capability_id to one key of capabilities whose modalities
+contain the shot modality, whose actions contain each subject_actions item verbatim and whose camera_moves
+contain camera_movement verbatim; without a fitting key, choose another modality. hold_as_designed only
+when subject_actions is [] and camera_movement is hold. Any year, price or quantity, anywhere (message,
+claims, overlays, keyframes, prose), must be a whole sentence copied verbatim from contract.quantity_statements
+(a claim or factual overlay may instead be the bare number); otherwise leave the number out.
+rendering: background/text_color exactly #RRGGBB, fit contain|cover, box_opacity 0..1, title_safe .5..1,
+caption_max_frac/end_card_max_frac .01..0.3, min_frac .001..0.3 and not above either max, overlay_size_scale .5..2,
+overlay_y_fraction .1..0.9, max_lines integer 1..8; omit rendering keys you do not need.
 """
+
+REPAIR_MIN_S = 90.0   # a live Sonnet planning answer took 95-106 s; do not start a repair that cannot finish
+REPAIR = """
+Your previous planning answer failed deterministic validation. Return the same JSON shape
+{concepts,pair_reviews}, keeping each concept's creative idea, story and shots, and change only what the
+listed issues require. Obey the machine contract exactly."""
+
+
+def planning_contract(direction):
+    """Exact values the validator binds to, sent with every planning request (not left for the model to guess)."""
+    from creative.claim_context import collect_quantity_evidence
+    return {'identity':direction['advertised_identity'],
+            'quantity_statements':[e.statement for e in collect_quantity_evidence(direction)],
+            'mandatory_copy':list(direction['mandatory_copy'])}
+
+
+def concept_issues(concepts, direction, *, capabilities=None, purpose='production'):
+    """Full validator issues per concept, kept in the trace and fed back to one bounded repair request."""
+    if not isinstance(concepts,list):return [{'index':None,'issues':[{'code':'SHAPE','message':'concepts must be a list'}]}]
+    out=[]
+    for i,c in enumerate(concepts[:3]):
+        try:v=validate_concept(c,direction,capabilities=capabilities,purpose=purpose)['issues']
+        except (ValueError,TypeError,KeyError,AttributeError) as exc:v=[{'code':'SHAPE','message':str(exc)}]
+        out.append({'index':i,'name':c.get('name') if isinstance(c,dict) else None,
+                    'issues':[{k:x.get(k) for k in ('code','state','message','shot_id')} for x in v]})
+    return out
+
+
 SLOP = """Review brand specificity, originality, clarity, emotional potential, storytelling,
 feasibility, references and complexity. Return JSON {concept: revised_concept,reason: str},
 or {reason: str} to retain the draft. Use the draft's structure and source facts. Do not change
 mandatory currency/claims or introduce readable generated interfaces or complex transformations.
+The machine contract fields (identity keys, capability_id, verbatim quantity sentences) stay exact.
 Keep intentional photography/graphics when appropriate. One bounded review, no recursive agents.
 For a rewrite also return comparison:{evidence:[{dimension,before,after,reason}]}.
 Use the existing six assessment dimensions. Before/after must quote different literal parts of the
@@ -179,7 +220,7 @@ def plan_sync(*, brief: Brief, seed: int | None=None, tracer_step=None, offline=
         if tracer_step: tracer_step.set(planner='grounded_fallback',reason='offline' if offline else 'no_admitted_planning_request',plan=result)
         return result
     direction=_direction(brief,kw); capabilities=kw.get('capabilities'); purpose=kw.get('purpose','production')
-    request={'direction':direction,'capabilities':capabilities or {},'variation_seed':seed}
+    request={'direction':direction,'contract':planning_contract(direction),'capabilities':capabilities or {},'variation_seed':seed}
     try:
         if deadline is not None: deadline.admit('plan.concepts',min_s=1)
         response=_parse(planning_request(prompt=json.dumps(request,ensure_ascii=False),system=SYSTEM,deadline=deadline))
@@ -193,7 +234,7 @@ def plan_sync(*, brief: Brief, seed: int | None=None, tracer_step=None, offline=
     elif critic_request is not None:
         try:
             if deadline is not None: deadline.admit('plan.critique',min_s=1)
-            review=_parse(critic_request(prompt=json.dumps({'direction':direction,'concept':selected},ensure_ascii=False),system=SLOP,deadline=deadline))
+            review=_parse(critic_request(prompt=json.dumps({'direction':direction,'contract':planning_contract(direction),'concept':selected},ensure_ascii=False),system=SLOP,deadline=deadline))
             rewrite=review.get('concept')
             if rewrite:
                 validation=validate_concept(rewrite,direction,capabilities=capabilities,purpose=purpose)
@@ -298,6 +339,7 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
     kw['approved_sources'] = sources
     research_state='approved_catalog_discovery' if discovery['verified_ids'] else 'supplied_sources_only' if sources else 'NOT_VERIFIED'
     direction = _direction(brief, kw)
+    failures = []
     async def request(system, payload, operation):
         from core.providers import default_logical_id
         from core.execution import current
@@ -327,15 +369,36 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
         from creative.media import offload
         canvas = await offload(_render_canvas, deadline=deadline, operation='creative.config',
                                aspect=direction['delivery']['aspect_ratio'])
-        payload = {'direction': direction, 'capabilities': kw.get('capabilities', {}),
-                   'render_canvas':canvas, 'variation_seed': seed}
+        payload = {'direction': direction, 'contract': planning_contract(direction),
+                   'capabilities': kw.get('capabilities', {}), 'render_canvas':canvas, 'variation_seed': seed}
         if kw.get('soundtrack'):payload['soundtrack'] = SCORE_RULE
         response = await request(SYSTEM, payload, 'plan.concepts')
-        selected, selection = select_concept(response.get('concepts'), direction,
-            capabilities=kw.get('capabilities'), purpose=kw.get('purpose', 'production'),
-            pair_reviews=response.get('pair_reviews'))
-        if kw.get('purpose','production')=='production' and not selection['concepts'][selection['selected_index']]['validation']['preproduction_ready']:
-            raise ConceptSelectionError(selection['concepts'])
+        def pick(answer):
+            purpose=kw.get('purpose','production')
+            concept, selection=select_concept(answer.get('concepts'), direction,
+                capabilities=kw.get('capabilities'), purpose=purpose, pair_reviews=answer.get('pair_reviews'))
+            if purpose=='production' and not selection['concepts'][selection['selected_index']]['validation']['preproduction_ready']:
+                raise ConceptSelectionError(selection['concepts'])
+            return concept
+
+        try:
+            selected=pick(response)
+        except (ValueError, TypeError, KeyError) as first:
+            # One bounded repair: the model gets the validator's exact issues; the same validator decides again.
+            issues = concept_issues(response.get('concepts'), direction, capabilities=kw.get('capabilities'),
+                                    purpose=kw.get('purpose', 'production'))
+            failures.append({'attempt':'plan.concepts','response':response,'issues':issues})
+            if deadline.remaining() < REPAIR_MIN_S:
+                raise first
+            response = await request(SYSTEM + REPAIR, {**payload, 'previous_answer': response,
+                                     'validation_issues': issues}, 'plan.repair')
+            try:
+                selected=pick(response)
+            except (ValueError, TypeError, KeyError):
+                failures.append({'attempt':'plan.repair','response':response,'issues':concept_issues(
+                    response.get('concepts'), direction, capabilities=kw.get('capabilities'),
+                    purpose=kw.get('purpose', 'production'))})
+                raise
     except (ValueError, TypeError, KeyError, DeadlineExceeded, TimeoutError) as exc:
         from core.providers import redact
         fallback=template_plan(brief,seed,**kw)
@@ -344,11 +407,13 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
             'research_limitations':limitations,'research_discovery':discovery,'research_state':research_state,
             'planner_failure':{'state':'NOT_VERIFIED','reason':redact(str(exc),limit=300),
                 'rejections':[{'index': row['index'],'issues': row['validation']['issues']} for row in assessments],
+                'rejected_responses':failures,
                 'attempt_ids':[a.attempt_id for a in gateway.attempts if a.operation.startswith('plan.')]}}})
     review = None
-    if critique and not deadline.expired():
+    if critique and deadline.remaining() >= REPAIR_MIN_S:  # optional; never risk the validated concept on the stage cap
         try:
-            review = await request(SLOP, {'direction': direction, 'concept': selected}, 'plan.critique')
+            review = await request(SLOP, {'direction': direction, 'contract': planning_contract(direction),
+                                          'concept': selected}, 'plan.critique')
         except (ValueError, TypeError, KeyError, DeadlineExceeded, TimeoutError):
             pass
     result = plan_sync(brief=brief, seed=seed, planning_request=lambda **_: response,
@@ -356,6 +421,7 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
     result = result.model_copy(update={'planner': 'gateway:' + planning_endpoint,
         'creative_planning': {**result.creative_planning, 'research_limitations': limitations,
                              'research_state':research_state,'research_discovery':discovery,
+                             'planning_repairs':[{'attempt':f['attempt'],'issues':f['issues']} for f in failures],
                              'provider_integration': 'shared_gateway'}})
     if tracer_step:
         tracer_step.set(planner=result.planner, plan=result)
