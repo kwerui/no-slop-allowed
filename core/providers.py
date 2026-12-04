@@ -524,8 +524,19 @@ class ProviderGateway:
         attempts: list[ProviderAttempt] = []
         last: ProviderAttempt | None = None
         output: dict | None = None
-        start_n = (self._logical[lid].attempt + 1) if lid in self._logical else 1
-        for n in range(start_n, start_n + max(1, retry.max_attempts)):
+        # BUG-48: count actual attempts across repeated calls and journal restarts.
+        # Refusals before transport entry do not consume this retry allowance.
+        history = {a.attempt_id: a for a in self.attempts
+                   if a.logical_id == lid and a.endpoint_class != "upload"}
+        used = sum(a.state not in ("not_started", "skipped_no_time",
+                                   "skipped_unauthorized", "skipped_budget")
+                   for a in history.values())
+        remaining = max(1, retry.max_attempts) - used
+        if remaining <= 0:
+            return ProviderResult(status="skipped_budget",
+                                  error="logical request attempt allowance exhausted")
+        start_n = max((a.attempt for a in history.values()), default=0) + 1
+        for n in range(start_n, start_n + remaining):
             denied = self._authorize(base, n)
             if denied is not None:
                 last = denied
@@ -537,7 +548,7 @@ class ProviderGateway:
                                                   error="no admissible time remaining before the deadline"))
                 attempts.append(last)
                 break
-            charge = self._charge(cost_estimate_usd)
+            charge = self._charge(base["cost_estimate_usd"])
             if self.paid:
                 self.admitted_requests += 1
             aid = new_id("att")
@@ -547,7 +558,7 @@ class ProviderGateway:
             finally:
                 self._reservations.pop(aid, None)
             attempts.append(last)
-            if last.state == "failed" and last.retryable and n < start_n + retry.max_attempts - 1:
+            if last.state == "failed" and last.retryable and n < start_n + remaining - 1:
                 backoff = self._rng() * min(retry.max_backoff_s, retry.base_backoff_s * 2 ** (n - start_n))
                 left = self._allowance(deadline, timeout_s, reserve_s)
                 if left is None or left > backoff:
@@ -989,7 +1000,12 @@ class ProviderGateway:
             if self.paid:
                 pending=ProviderAttempt(**{**rec, 'state':'unknown',
                     'cost_at_risk_usd':at_risk,'error':'submission in progress'})
-                self._journal(pending)
+                try:
+                    self._journal(pending)
+                except OSError as exc:
+                    self.journal_failure = f"pending submission journal persistence failed: {exc}"
+                    return finish(state="skipped_unauthorized",
+                                  error="FINANCIAL PERSISTENCE FAILURE; not sent"), None
                 self._logical[pending.logical_id]=pending
                 if left() == 0.0:
                     # the durable record used the whole allowance: submit() is never entered, so this request
