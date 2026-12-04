@@ -267,6 +267,25 @@ def test_evaluation_is_clipped_to_remaining_time(tmp_path, vclock):
     assert sem["status"] == "timeout" and sem["inputs"]["allowance_s"] < cp.MEASURE_TIMEOUT_S
 
 
+def test_expired_packaging_only_reuses_the_publication_it_verified(tmp_path):
+    import hashlib
+    from core.deadline import DeadlineExceeded
+
+    source = tmp_path / "candidate.mp4"
+    source.write_bytes(b"verified fixture bytes")
+    entry = cp.Entry(Candidate(brief_id="exe", plan_id="plan", round=0, asset_uri=str(source),
+                               sha256=hashlib.sha256(source.read_bytes()).hexdigest()))
+    tracer = Tracer("fixture")
+    _, _, output = cp._package(tmp_path, tracer, [entry], None)
+    expired = Deadline(0, clock=lambda: 1)
+    assert cp._package(tmp_path, tracer, [entry], None, step=True, deadline=expired)[2] == output
+    replacement = tmp_path / "replacement.mp4"
+    replacement.write_bytes(b"changed fixture bytes!")
+    os.replace(replacement, output)
+    with pytest.raises(DeadlineExceeded):
+        cp._package(tmp_path, tracer, [entry], None, step=True, deadline=expired)
+
+
 # ── EXE-004 / CORE-019: a hung repair gets only the remaining allowance, then the parent is kept ──
 def test_failed_repair_is_bounded_and_retains_parent_without_broad_rerender(tmp_path, vclock, monkeypatch):
     clock, shim = vclock

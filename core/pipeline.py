@@ -62,6 +62,7 @@ class Entry:
     errors: list[str] = field(default_factory=list)
     evaluation: EvaluationReport | None = None
     remeasures: int = 0
+    publication: tuple[Path, str, str | None, os.stat_result] | None = None
 
     def rank(self):
         """Rollback order: mandatory-eligible first (no score rescues a FAIL), then fewer mandatory FAILs,
@@ -875,28 +876,38 @@ def _package(out_dir: Path, tracer: Tracer, lineage: list[Entry], final: Entry |
         from contextlib import nullcontext
         ctx = nullcontext()
     with ctx as s:
-        try:
-            if deadline is not None:
-                deadline.admit("package", min_s=0)
-            if src.startswith(("http://", "https://")):
-                allow = DOWNLOAD_TIMEOUT_S if deadline is None else deadline.clip(DOWNLOAD_TIMEOUT_S)
-                if s is not None:
-                    s.set(download_allowance_s=round(allow, 3))
-                _download(src, tmp, allow)
-            else:
-                with open(src, "rb") as media, open(tmp, "wb") as export:
-                    for block in iter(lambda: media.read(1 << 20), b""):
-                        if deadline is not None:
-                            deadline.admit("package.copy", min_s=0)
-                        export.write(block)
-            _verify_export(tmp, chosen, accepted=final is not None, deadline=deadline)
-            if deadline is not None:
-                deadline.admit("package.publish", min_s=0)
-            os.replace(tmp, dst)
-            if s is not None:
-                s.set(path=str(dst), bytes=dst.stat().st_size)
-        finally:
-            tmp.unlink(missing_ok=True)
+        expected = chosen.evaluation.subject_sha256 if chosen.evaluation else chosen.candidate.sha256
+        current = dst.stat() if dst.is_file() else None
+        previous = chosen.publication
+        reused = (previous is not None and previous[:3] == (dst, why, expected)
+                  and current is not None and os.path.samestat(current, previous[3])
+                  and (current.st_size, current.st_mtime_ns, current.st_ctime_ns) ==
+                      (previous[3].st_size, previous[3].st_mtime_ns, previous[3].st_ctime_ns))
+        if not reused:
+            try:
+                if deadline is not None:
+                    deadline.admit("package", min_s=0)
+                if src.startswith(("http://", "https://")):
+                    allow = DOWNLOAD_TIMEOUT_S if deadline is None else deadline.clip(DOWNLOAD_TIMEOUT_S)
+                    if s is not None:
+                        s.set(download_allowance_s=round(allow, 3))
+                    _download(src, tmp, allow)
+                else:
+                    with open(src, "rb") as media, open(tmp, "wb") as export:
+                        for block in iter(lambda: media.read(1 << 20), b""):
+                            if deadline is not None:
+                                deadline.admit("package.copy", min_s=0)
+                            export.write(block)
+                _verify_export(tmp, chosen, accepted=final is not None, deadline=deadline)
+                if deadline is not None:
+                    deadline.admit("package.publish", min_s=0)
+                os.replace(tmp, dst)
+                current = dst.stat()
+                chosen.publication = (dst, why, expected, current)
+            finally:
+                tmp.unlink(missing_ok=True)
+        if s is not None:
+            s.set(path=str(dst), bytes=current.st_size, reused_verified_publication=bool(reused))
     tracer.doc["output_video"] = str(dst)
     tracer.note(final={"candidate_id": chosen.candidate.candidate_id, "why": why,
                        "verdict": chosen.decision.verdict if chosen.decision else None,
