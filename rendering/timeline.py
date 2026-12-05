@@ -393,6 +393,9 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
             if kind != 'video' or not asset or item.get('freeze_tail_ticks') or item.get('freezeTail'):
                 raise CompileError('Environmental text needs a bound video without frozen padding')
             item['environmental_text'] = validate_surfaces(spec, asset_sha=asset['sha256'], font_sha=typo['font']['sha256'])
+    if storyboard.get("visual_rhythm") is not None:
+        from .rhythm.progression import compile_intent
+        timeline["visual_rhythm"] = compile_intent(storyboard, clips, timeline)
     timeline["timeline_id"] = timeline_id(timeline)
     return timeline
 

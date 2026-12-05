@@ -1,0 +1,71 @@
+{
+  "tubeviz": {
+    "url": "https://github.com/interrupt21h/tubeviz",
+    "commit": "9a42108902f5c1f9e50aacb57dd4fff9a406543d",
+    "license": "Apache-2.0",
+    "notice": "vendor/tubeviz/NOTICE",
+    "paths": {
+      "src/tubeviz/choreography.py": {
+        "sha256": "2065caed99e983887ac68005c3b8c3d44ce5e6f1956aa6cc2c3a3d3fb3ddcaf6",
+        "symbols": [
+          "shot_trajectory",
+          "trajectory_scene_score",
+          "trajectory_transition_score"
+        ]
+      },
+      "src/tubeviz/lookahead.py": {
+        "sha256": "9fa322d82557c06d07628a5fda7391da0347d589b5bb1eb589339ed3b5135553",
+        "symbols": [
+          "plan_lookahead_cues"
+        ]
+      },
+      "src/tubeviz/visual_features.py": {
+        "sha256": "1cbd6db74b837f363e9f668701bb3d1be0888dc1dd85234ab5cd4ae20c0199f0",
+        "symbols": [
+          "analyze_scene_visuals"
+        ]
+      },
+      "src/tubeviz/aesthetic_density.py": {
+        "sha256": "21ee9d6e3cbc29b59867003646e4eb2d8f93907ccb61244be8e475453df76f69",
+        "symbols": [
+          "measure_aesthetic_density"
+        ]
+      }
+    },
+    "adaptation": "Narrative phase is authoritative. Use actual delivered frames, fixed motion scale, existing approved visual motifs, and canonical treatment families."
+  },
+  "motif": {
+    "url": "https://github.com/XinCoLab/motif",
+    "commit": "8db834d775ea80fc2ca355075b2bd050564fe3b9",
+    "license": "MIT",
+    "paths": {
+      "planner/scoring.py": {
+        "sha256": "9698cb402359c65cbc1a9283bc8a505b6b85ff90fba5d669df41e5b7af1bb939",
+        "symbols": [
+          "_cos",
+          "_motion_continuity"
+        ]
+      },
+      "video/motion_analyzer.py": {
+        "sha256": "c41dce3eac32844387efd845a8775354add1b0b8ee0fabedac6579f242169f86",
+        "symbols": [
+          "_scene_motion"
+        ]
+      }
+    },
+    "adaptation": "Retain cosine similarity, exponential motion continuity and fixed-scale motion scoring. Reuse UNFLAT Vision's existing optical correspondence and camera fit in place of Motif's independent Farneback pass."
+  },
+  "existing_unflat": {
+    "phase2_checkpoint": "5fe8eea011d16a8fabb49c11bb850c8a74f203a7",
+    "music_analysis_only": [
+      "music.py",
+      "metrics.py",
+      "hf_rhythm_entry.ts",
+      "vendor/hyperframes",
+      "vendor/openkatana/audio_analysis.py",
+      "vendor/openkatana/contracts.py"
+    ],
+    "semantic_event_contract_inspected": "77538ae",
+    "semantic_event_source": "core/temporal_events.py"
+  }
+}

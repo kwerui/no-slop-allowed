@@ -83,7 +83,7 @@ def fixture(folder):
     return path, manifests
 
 
-async def build(root):
+async def build(root, *, visual_rhythm=None):
     root.mkdir(parents=True,exist_ok=False)
     video, manifest = fixture(root)
     path = root/"creative-config.json"
@@ -115,6 +115,8 @@ async def build(root):
     chosen, selection = select_concept([concept],direction,capabilities=caps)
     plan = to_plan(brief,chosen,direction,selection,seed=8,capabilities=caps)
     plan = plan.model_copy(update={"production_output":{"width":640,"height":360,"fps":"24/1"}})
+    if visual_rhythm is not None:
+        plan = plan.model_copy(update={"production_visual_rhythm":visual_rhythm})
     hape = HapeSession.open(config=SimpleNamespace(hape_enabled=True),brief=brief,plan=plan,run_id="surface-demo")
     previous = os.environ.get("SLON_CREATIVE_CONFIG")
     os.environ["SLON_CREATIVE_CONFIG"] = str(path)

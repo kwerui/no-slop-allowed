@@ -292,6 +292,32 @@ def _analyze_hough_perspective(frames_rgb: np.ndarray) -> tuple[float, float, fl
 PARALLAX_LAYER_MIN_INLIERS = 0.6   # share of residual tracks one second homography explains (heuristic)
 
 
+def track_frame_pair(previous: np.ndarray, current: np.ndarray):
+    """Forward/backward checked LK correspondences on a pair of grayscale frames."""
+    empty = np.empty((0, 2), dtype=np.float32)
+    height, width = previous.shape
+    points = cv2.goodFeaturesToTrack(previous, maxCorners=500, qualityLevel=.01,
+                                    minDistance=max(8, int(.02*min(width,height))), blockSize=7)
+    if points is None or len(points)<8:
+        return empty, empty, None
+    moved, forward, _ = cv2.calcOpticalFlowPyrLK(previous,current,points,None,winSize=(21,21),maxLevel=3)
+    if moved is None or forward is None:
+        return empty, empty, 1.
+    back, backward, _ = cv2.calcOpticalFlowPyrLK(current,previous,moved,None,winSize=(21,21),maxLevel=3)
+    if back is None or backward is None:
+        return empty, empty, 1.
+    points, moved, back = (np.asarray(a,dtype=np.float32).reshape(-1,2) for a in (points,moved,back))
+    valid = (forward.ravel()==1)&(backward.ravel()==1)&(np.linalg.norm(points-back,axis=1)<1.75)
+    return points[valid], moved[valid], 1.-float(valid.mean())
+
+
+def fit_similarity(previous, current, diagonal):
+    """Existing robust camera transform fit shared with final-cut analysis."""
+    return cv2.estimateAffinePartial2D(previous,current,method=cv2.RANSAC,
+                                      ransacReprojThreshold=max(2.,.004*diagonal),
+                                      maxIters=2000,confidence=.99)
+
+
 def analyze_geometry_and_motion(
     frames_rgb: np.ndarray,
     timestamps_s: list[float],
@@ -347,52 +373,16 @@ def analyze_geometry_and_motion(
         mad = float(np.mean(np.abs(curr_g.astype(np.float32) - prev_g.astype(np.float32)))) / 255.0
         frame_luma_diffs.append(mad)
 
-        pts0 = cv2.goodFeaturesToTrack(
-            prev_g,
-            maxCorners=500,
-            qualityLevel=0.01,
-            minDistance=max(8, int(0.02 * min(w, h))),
-            blockSize=7,
-        )
-        if pts0 is None or len(pts0) < 8:
-            tracked_counts.append(0)
-            continue
-
-        pts1, st_fwd, _ = cv2.calcOpticalFlowPyrLK(
-            prev_g, curr_g, pts0, None, winSize=(21, 21), maxLevel=3
-        )
-        pts0_back, st_bwd, _ = cv2.calcOpticalFlowPyrLK(
-            curr_g, prev_g, pts1, None, winSize=(21, 21), maxLevel=3
-        )
-
-        pts0_xy = np.asarray(pts0, dtype=np.float32).reshape(-1, 2)
-        pts1_xy = np.asarray(pts1, dtype=np.float32).reshape(-1, 2)
-        pts0_back_xy = np.asarray(pts0_back, dtype=np.float32).reshape(-1, 2)
-        st_fwd_flat = np.asarray(st_fwd).reshape(-1)
-        st_bwd_flat = np.asarray(st_bwd).reshape(-1)
-
-        fb_err = np.linalg.norm(pts0_xy - pts0_back_xy, axis=1)
-        valid = (st_fwd_flat == 1) & (st_bwd_flat == 1) & (fb_err < 1.75)
-
-        drop_ratio = 1.0 - (float(np.count_nonzero(valid)) / float(len(pts0_xy)))
-        drop_ratios.append(drop_ratio)
-
-        good0 = pts0_xy[valid]
-        good1 = pts1_xy[valid]
+        good0, good1, drop_ratio = track_frame_pair(prev_g, curr_g)
+        if drop_ratio is not None:
+            drop_ratios.append(drop_ratio)
         tracked_counts.append(len(good0))
 
         if len(good0) < 8:
             continue
 
         # Estimate 2D similarity camera motion for stabilization trajectory
-        sim_mat, sim_inliers = cv2.estimateAffinePartial2D(
-            good0,
-            good1,
-            method=cv2.RANSAC,
-            ransacReprojThreshold=max(2.0, 0.004 * diag),
-            maxIters=2000,
-            confidence=0.99,
-        )
+        sim_mat, sim_inliers = fit_similarity(good0, good1, diag)
         if sim_mat is not None and sim_inliers is not None:
             a, b, tx = float(sim_mat[0, 0]), float(sim_mat[0, 1]), float(sim_mat[0, 2])
             c, d, ty = float(sim_mat[1, 0]), float(sim_mat[1, 1]), float(sim_mat[1, 2])

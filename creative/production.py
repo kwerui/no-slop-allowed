@@ -117,7 +117,7 @@ def verify_preservation(plan, parent, scope,*,allow_full_cut=False):
     if previous.get('production_audio') != getattr(plan,'production_audio',None) and not all(
         'audio' in scope.get(shot.shot_id,set()) for shot in plan.shots):
         raise ValueError('Visual repair cannot change or add unaffected audio')
-    for field in ('aspect_ratio','style','concept','production_output','production_design','production_environmental_text'):
+    for field in ('aspect_ratio','style','concept','production_output','production_design','production_environmental_text','production_visual_rhythm'):
         if previous.get(field)!=getattr(plan,field,None) and not allow_full_cut:
             raise ValueError('Repair changes unrequested global visual intent: '+field)
     for field in ('facts','must_keep'):
@@ -209,7 +209,7 @@ def stage_feedback(feedback, sid, stage):
     return feedback.model_copy(update={'instructions':own})
 
 
-def select_interval(shot, duration_s, report, *, fps=24, required_start=None, delivery_ticks=None):
+def select_interval(shot, duration_s, report, *, fps=24, required_start=None, delivery_ticks=None, rhythm_phase=None):
     """Use A2 intervals; cropping additionally needs localized complete-action evidence.
 
     A global action PASS alone does not prove that an arbitrary crop retains it.
@@ -231,6 +231,13 @@ def select_interval(shot, duration_s, report, *, fps=24, required_start=None, de
                 seen.add(check.family)
     if seen != required:
         ranges=[]
+    event_checks=[c for c in report.checks if c.check_id.startswith(f'event:{shot.shot_id}:')]
+    events_known=all(c.state=='PASS' and c.time_s is not None and c.evidence for c in event_checks)
+    rhythm_phase=rhythm_phase if events_known else None
+    if rhythm_phase and ranges:
+        ranges.extend(c.time_s for c in event_checks)
+    targets={'hook':.35,'anticipation':.72,'build_up':.59,'impact':.25,'release':.40}
+    phase_target=targets.get(rhythm_phase)
     windows = []
     for interval in report.usable_intervals:
         if interval.action_state != 'PASS' or not interval.action_evidence:
@@ -254,8 +261,15 @@ def select_interval(shot, duration_s, report, *, fps=24, required_start=None, de
                 continue
             first=last=tick
         if first <= last:
-            aligned=first/fps
-            windows.append((-len(interval.defects),interval.confidence or 0,-aligned,aligned))
+            if phase_target is not None and required_start is None:
+                from rendering.rhythm.progression import MAX_DEAD_ZONE_S
+                recent=math.ceil((action[0]-MAX_DEAD_ZONE_S)*fps-1e-8)
+                if first<=recent<=last:
+                    first=recent
+            anchor=(sum(action)/2-phase_target*length)*fps if phase_target is not None else first
+            tick=min(last,max(first,round(anchor)))
+            aligned=tick/fps
+            windows.append((-len(interval.defects),interval.confidence or 0,-abs(tick-anchor),-aligned,aligned))
     if not windows:
         if required_start is not None:
             raise ValueError('Accepted source trim is no longer verified; explicit edit scope required')
@@ -566,6 +580,9 @@ async def _audio_only(plan,brief,parent,scope,root,deadline,render_fn=None):
     audio,audio_config=await _prepare_audio(plan,previous,root,deadline,replace=True)
     assets=[a for a in parent.assets if a.stage!='audio']+([audio] if audio else [])
     board['audio']=audio_config
+    rhythm=board.get('visual_rhythm')
+    if rhythm and rhythm.get('music_analysis') and (audio is None or rhythm['music_analysis'].get('source_sha256')!=audio.sha256):
+        rhythm.pop('music_analysis')
     manifest={'schema':'0.1','assets':[dict(asset_id=a.asset_id,shot_id=a.shot_id,kind=a.actual_media_type,
         uri=a.uri,sha256=a.sha256,model=a.actual_model,
         **{key:value for key,value in (getattr(a,'metadata',None) or {}).items() if key in {'width','height','duration_s','fps','has_audio'}}) for a in assets]}
@@ -580,7 +597,8 @@ async def _audio_only(plan,brief,parent,scope,root,deadline,render_fn=None):
         storyboard=board,assets=manifest,assets_base_dir=root,out_dir=root/'render',timeout_s=allowance,
         typography=typography,loudness={'target_lufs':-16,'true_peak_dbtp':-1.5} if audio else None,
         preserve_video_from={'uri':parent.asset_uri,'sha256':parent.sha256,'timeline':timeline,'timeline_id':old['timeline_id'],
-                             'environmental_tracking':tracking})
+                             'environmental_tracking':tracking},
+        **({'progression_evidence':thaw(parent.params.get('clip_reports',[]))} if rhythm else {}))
     result=artifact.to_dict()
     if not result.get('qc',{}).get('technical_pass'):raise ValueError('Audio-only repair technical QC failed')
     await _publish_editor_board(board,result,root,deadline)
@@ -870,6 +888,9 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
             if parent is None or evidence.subject_sha256 != parent.sha256 or evidence.plan_hash != plan_hash(plan):
                 raise HapeBlocked('stale or substituted evidence: the report is not bound to the parent candidate '
                                   'bytes and the current plan; remeasure before repairing')
+    visual_rhythm=thaw(getattr(plan,'production_visual_rhythm',None))
+    if visual_rhythm is None:
+        visual_rhythm=configuration.get('visual_rhythm')
     # Visual reports bind to the admitted plan, before runtime soundtrack selection.
     evaluation_plan = plan
     plan=await _resolve_audio_plan(plan,parent,scope,deadline,approved_audio_sources)
@@ -1023,6 +1044,13 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         spec = {'shot_id':shot.shot_id,'duration_s':shot.duration_s,'fit':design.get('fit','contain'),
             'strict_source_duration':True,'narrative_purpose':shot.purpose,'audio_intent':shot.audio}
         spec.update(thaw(getattr(shot,'rendering',{})))
+        if getattr(shot,'visual_intent',None):
+            spec['visual_intent']=thaw(shot.visual_intent)
+        elif visual_rhythm is not None:
+            phase={'hook':'hook','evidence':'build_up','transformation':'impact','payoff':'release',
+                   'end_card':'cta'}.get(shot.purpose)
+            if phase:
+                spec['visual_intent']={'phase':phase}
         # Preserve exact deterministic layers and their intended timing/hierarchy.
         if shot.overlays:
             spec['text_layers'] = [{'text': o.text, 'start_s': o.start_s or 0,
@@ -1163,8 +1191,15 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                 if old is None or old.get('asset_id')!=final.asset_id or 'source_in_s' not in old:
                     raise ValueError('Accepted source trim is unavailable; explicit edit scope required')
                 required_start=old['source_in_s']
+            rhythm_phase=None
+            if (visual_rhythm is not None and required_start is None
+                    and not (shot.overlays or shot.on_screen_text or getattr(shot,'surface_text',None)
+                             or shot.shot_id in (getattr(plan,'production_environmental_text',{}) or {})
+                             or spec.get('protected_regions') or spec.get('graphics'))):
+                rhythm_phase=(spec.get('visual_intent') or {}).get('phase')
             spec['source_in_s'] = (select_interval(shot, meta['duration_s'], report,
-                fps=float(delivery_fps),required_start=required_start,delivery_ticks=delivery_ticks[shot.shot_id])
+                fps=float(delivery_fps),required_start=required_start,delivery_ticks=delivery_ticks[shot.shot_id],
+                rhythm_phase=rhythm_phase)
                 if shot.motion_requirement!='none' else (required_start or 0))
             spec['transition_handle_evidence']={'source_sha256':final.sha256,'evidence_ref':report.report_id,
                 'usable_ranges_s':[[v.start_s,v.end_s] for v in report.usable_intervals
@@ -1207,6 +1242,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     if audio:assets.append(audio)
     board = {'brief_id': brief.brief_id, 'storyboard_id': plan.plan_id,
              'output': output, 'shots': board_shots, 'audio': audio_config}
+    if visual_rhythm is not None:
+        board['visual_rhythm']=visual_rhythm
     surfaces = thaw(getattr(plan, 'production_environmental_text', {}) or {})
     if surfaces:
         if not isinstance(surfaces, dict) or set(surfaces) - {s['shot_id'] for s in board_shots}:
@@ -1228,7 +1265,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         max_s=allowance, storyboard=board, assets=manifest,
         assets_base_dir=root, out_dir=root / 'render', timeout_s=allowance,
         typography=typography_options(design,selected_font) if selected_font else None,
-        loudness={'target_lufs': -16, 'true_peak_dbtp': -1.5} if audio else None)
+        loudness={'target_lufs': -16, 'true_peak_dbtp': -1.5} if audio else None,
+        **({'progression_evidence':shot_reports} if visual_rhythm is not None else {}))
     result = artifact.to_dict()
     if not result.get('qc', {}).get('technical_pass'):
         raise ValueError('Final technical QC failed; candidate not submitted for acceptance')
