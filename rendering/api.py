@@ -210,6 +210,12 @@ def render_storyboard(*, storyboard, assets, out_dir, assets_base_dir=None, time
         if timeline.get("visual_rhythm"):
             progression_reports = _progression_reports(video_path, timeline, out_dir, tr,
                                                        clip_reports=progression_evidence)
+        # Version metadata is diagnostic. A late subprocess timeout here
+        # must not invalidate an already measured, technically valid cut.
+        try:
+            version = ffmpeg_version()
+        except Exception:
+            version = None
         sha = sha256_file(video_path)
         probe = qc["measurements"]["probe"]
         render_id = "rn_" + hashlib.sha256(f"{timeline['timeline_id']}:{sha}".encode()).hexdigest()[:20]
@@ -232,7 +238,7 @@ def render_storyboard(*, storyboard, assets, out_dir, assets_base_dir=None, time
             "qc": qc,
             "reports": {"timeline": timeline_path.name, "qc": qc_path.name, "assets": asset_report_path.name,
                         "trace": "trace_fragment.json", **surface_evidence, **progression_reports},
-            "renderer": {"name": "rendering", "version": __version__, "ffmpeg": ffmpeg_version()},
+            "renderer": {"name": "rendering", "version": __version__, "ffmpeg": version},
             "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
         render_path = out_dir / "render.json"
