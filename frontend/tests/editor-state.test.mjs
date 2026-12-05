@@ -54,3 +54,26 @@ test('still and explicit loop trims use timeline bounds rather than ordinary sou
  const p=make(),v=p.layers[0];v.loop=true;const loop=trim(p,v.id,0,90,asset);assert.equal(loop.layers[0].duration,210);validateProject(loop,{a:asset});
  v.type='image';delete v.loop;const still=trim(p,v.id,0,90,{...asset,kind:'image'});assert.equal(still.layers[0].duration,210);validateProject(still,{a:{...asset,kind:'image'}});
 });
+
+test('foreground mix imports as linked source audio and ducks the score',()=>{
+  const video={...asset,hasAudio:true,sha256:'a'.repeat(64)};
+  const wav={id:'music',name:'score.wav',kind:'audio',duration:4,sha256:'b'.repeat(64)};
+  const clipRef={asset_id:'a',sha256:video.sha256};
+  const timeline={fps:'30/1',canvas:{width:640,height:360},video_track:[
+    {kind:'video',shot_id:'s1',asset:clipRef,fit:'contain',timeline_in:15,source_in_ticks:8,duration_ticks:60}
+  ],audio:{ducking:{duck_db:-18,ramp_ticks:6},tracks:[
+    {role:'foreground',asset:clipRef,timeline_in:15,source_in_ticks:8,duration_ticks:60,gain_db:-3,fade_in_ticks:6},
+    {role:'music',asset:{asset_id:'music',sha256:wav.sha256},timeline_in:0,duration_ticks:90,gain_db:-6}
+  ]}};
+  const p=projectFromTimeline(timeline,{a:video,music:wav});
+  const fg=p.layers.find(l=>l.sourceRole==='foreground'), v=p.layers.find(l=>l.type==='video');
+  const background=p.layers.find(l=>l.role==='Music');
+  assert.ok(fg.linkedGroupId);
+  assert.equal(fg.linkedGroupId,v.linkedGroupId);
+  assert.deepEqual([fg.in,fg.start,fg.duration,fg.fadeIn],[8,15,60,6]);
+  assert.ok(Math.abs(audioEnvelope(p,background,40)/background.volume-10**(-18/20))<1e-6);
+  fg.volume=0;
+  assert.equal(audioEnvelope(p,background,40),background.volume);
+  fg.linkedGroupId=undefined;
+  assert.throws(()=>validateProject(p,{a:video,music:wav}),/must stay linked/);
+});

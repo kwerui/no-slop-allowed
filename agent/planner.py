@@ -681,9 +681,10 @@ def plan_sync(*, brief: Brief, seed: int | None=None, tracer_step=None, offline=
     return result
 
 
-SCORE_RULE = ("One approved, licensed instrumental score runs under the whole film. Set audio_mode music on every "
-              "shot and use audio_intent to say how the shot sits in the score (build, pause, swell, resolve); "
-              "no voice, sound effects or silence: none can be produced.")
+SCORE_RULE = ("One approved, licensed instrumental score runs under the whole film. Use audio_mode music "
+              "for score-only shots. Where a compatible capability declares route.diegetic_audio=true, use voice or sound only "
+              "on a generated_video shot where audible on-screen dialogue or a specific product sound advances "
+              "the story. Describe the exact diegetic cue. Never request generated music or narration.")
 
 
 PLANNING_MAX_TOKENS = 16000     # answer + reasoning; the configured planning price must cover it
@@ -691,14 +692,14 @@ PLANNING_TIMEOUT_S = 200        # per request, still clipped by the plan stage c
 
 
 def score_whole_film(plan):
-    """When an approved music score is configured it is the only realizable audio: every shot carries it.
-    Without this a planner may choose voice/sound/silence, which the renderer cannot produce, or mix them with
-    music, which the full-length catalog refuses."""
-    shots=[s.model_copy(update={'audio_intent':'music'}) for s in plan.shots]
+    """Keep the approved score under explicit diegetic foreground cues."""
+    from creative.audio import foreground_cue
+    shots = [s if foreground_cue(s) else s.model_copy(update={'audio_intent': 'music'}) for s in plan.shots]
+    modes = {s.shot_id: s.audio_intent for s in shots}
     cp=dict(plan.creative_planning or {})
     concept=cp.get('selected_concept')
     if isinstance(concept,dict) and isinstance(concept.get('shots'),list):
-        scored_shots=[{**shot,'audio_mode':'music'} for shot in concept['shots']]
+        scored_shots=[{**shot,'audio_mode':modes[shot['shot_id']]} for shot in concept['shots']]
         concept={**concept,'shots':scored_shots}
         cp['selected_concept']=concept
         cp['shots']=[{**deepcopy(shot),'instructions':compile_instructions(concept,shot)}

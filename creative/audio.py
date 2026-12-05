@@ -9,6 +9,28 @@ import re
 from .media import digest
 
 
+VEO_AUDIO_ENDPOINT = 'fal-ai/veo3.1/image-to-video'
+VEO_AUDIO_USD_PER_SECOND = 0.40
+
+
+def foreground_cue(shot):
+    """Treat only explicit, visible-source dialogue and effects as native audio."""
+    if shot.modality == 'generated_video' and shot.audio_intent in {'voice', 'sound'}:
+        cue = shot.audio.strip()
+        if not cue:
+            raise ValueError(f'{shot.shot_id}: foreground audio requires a concrete sound cue')
+        return cue
+    return None
+
+
+def foreground_prompt(shot):
+    cue = foreground_cue(shot)
+    if cue:
+        return (f'Synchronized diegetic foreground audio: {cue}. Keep it clean and clearly audible. '
+                'No score, music, singing, narrator or unrelated sounds. Use only sounds motivated by this shot.')
+    return ''
+
+
 def configured_sources():
     from .config import read_configuration
     config,base=read_configuration()

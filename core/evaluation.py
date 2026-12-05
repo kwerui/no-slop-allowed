@@ -453,10 +453,12 @@ def evaluate_clip(*, video_uri: str, shot: Shot, plan: Plan, workdir: str | Path
 def advertisement_inventory(plan: Plan, brief=None) -> list[str]:
     """Every mandatory check id a complete-cut report must hold before it can PASS (CORE-030)."""
     from . import requirements
+    from creative.audio import foreground_cue
     intent = audio_intent(plan)
     return ["technical:decode", "delivery:aspect", "delivery:duration",
             *(check for shot in plan.shots for check in requirements.motion_inventory(shot)),
             *(["audio:present"] if intent == "required" else ["audio:silence"] if intent == "silence" else []),
+            *(f"foreground_audio:{shot.shot_id}" for shot in plan.shots if foreground_cue(shot)),
               *requirements.expected_inventory(plan), *requirements.essential_visual_requirements(brief)]
 
 
@@ -553,6 +555,8 @@ def evaluate_advertisement(*, candidate, plan: Plan, brief=None, workdir: str | 
     checks += delivered_end_states(candidate=candidate, plan=plan, path=path, digest=digest, analyzers=analyzers,
                                    workdir=workdir, deadline=deadline)
     checks += requirements.essential_visual_checks(brief, candidate, digest, semantic)
+    from creative.foreground_audio import cut_checks
+    checks.extend(cut_checks(plan, candidate, digest, path, deadline))
     expected = advertisement_inventory(plan, brief)
     return EvaluationReport(**base, subject_sha256=digest, plan_hash=plan_hash(plan), checks=checks,
                             expected_checks=expected)

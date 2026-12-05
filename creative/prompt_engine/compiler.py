@@ -81,7 +81,19 @@ def _duration(profile: ModelProfile, shot: Shot, requested: float | None = None)
 
 def request_parameters(profile: ModelProfile, shot: Shot, generation_duration_s: float | None = None) -> dict:
     """The profile's pinned control parameters for this shot (raises CompileBlocked)."""
-    return {**profile.fixed, **profile.expansion_off, **_duration(profile, shot, generation_duration_s)}
+    from creative.audio import VEO_AUDIO_ENDPOINT, foreground_cue
+    params = {**profile.fixed, **profile.expansion_off, **_duration(profile, shot, generation_duration_s)}
+    if profile.stage == "motion" and profile.endpoint == VEO_AUDIO_ENDPOINT:
+        params["generate_audio"] = foreground_cue(shot) is not None
+    return params
+
+
+def _prompt_text(version, order, shot):
+    from creative.audio import foreground_prompt
+    sentences = _sentences(version, order)
+    if version.stage == "motion" and (audio := foreground_prompt(shot)):
+        sentences.append(audio.rstrip("."))
+    return ". ".join(sentences) + "."
 
 
 def _schema_probe(profile: ModelProfile, params: dict, text: str) -> None:
@@ -105,7 +117,7 @@ def preflight_request(*, version: PromptVersion, shot: Shot, stage: str, profile
     if profile.schema_sha256() is None:
         raise CompileBlocked(f"no pinned schema for {profile.endpoint}")
     order = I2V_ORDER if (profile.conditioning == "image" and stage == "motion") else T2V_ORDER
-    text = ". ".join(_sentences(version, order)) + "."
+    text = _prompt_text(version, order, shot)
     if profile.max_prompt_chars is not None and len(text) > profile.max_prompt_chars:
         raise CompileBlocked(f"structured prompt {len(text)} chars already exceeds documented limit "
                              f"{profile.max_prompt_chars}")
@@ -130,7 +142,7 @@ def compile_prompt(*, version: PromptVersion, verification: IntentVerification, 
     if profile.conditioning == "image" and not anchor_sha256 and stage == "motion":
         raise CompileBlocked("image-conditioned motion needs the approved anchor's sha256")
     order = I2V_ORDER if (profile.conditioning == "image" and stage == "motion") else T2V_ORDER
-    text = ". ".join(_sentences(version, order)) + "."
+    text = _prompt_text(version, order, shot)
     if profile.max_prompt_chars is not None and len(text) > profile.max_prompt_chars:
         raise CompileBlocked(f"compiled prompt {len(text)} chars exceeds documented limit {profile.max_prompt_chars};"
                              " no silent truncation")

@@ -231,7 +231,7 @@ def setup(tmp_path, monkeypatch):
         final = target/'final.mp4'; final.write_bytes(b'MOCK_RENDER_ONLY')
         return SimpleNamespace(to_dict=lambda: {'video_path': str(final), 'sha256': digest(final),
             'duration_s': 12, 'qc': {'technical_pass': True}})
-    def make(modality='generated_video', identity=True, music=False, motion_shots=1):
+    def make(modality='generated_video', identity=True, music=False, motion_shots=1, foreground=False):
         c = deepcopy(concept); s = c['shots'][0]
         if music:
             for shot in c['shots']:shot.update(audio_mode='music',audio_intent='quiet flower study')
@@ -242,6 +242,8 @@ def setup(tmp_path, monkeypatch):
             capability_id='mock', subject_actions=['fade_in'] if modality == 'motion_graphic' else
                 ['petals sway'] if modality in {'generated_video','source_video'} else [],
             permitted_fallback='fail' if modality in {'generated_video','source_video','motion_graphic'} else 'hold_as_designed')
+        if foreground:
+            s.update(audio_mode='sound', audio_intent='A petal brushes cardboard')
         if modality == 'source_photo': s['use_source_reference'] = True
         if modality == 'motion_graphic':s['rendering']={'graphics':[{'type':'rectangle_fade_in',
             'box_xywh':[48,160,544,4],'color':'#C8DEAC','fade_s':.5}]}
@@ -1279,3 +1281,127 @@ def test_confirmed_asset_failure_is_not_remeasured_until_pass(setup):
         run(s.execute(s.make(),evaluate_asset=failed))
     assert len(seen)==1
     assert [x[0] for x in s.transport.calls]==["mock/image"]
+
+
+def test_veo_audio_routes_require_exact_qualification_and_audio_inclusive_price(setup, monkeypatch):
+    from dataclasses import replace
+    from creative.route_selection import select
+    from creative.prompt_engine.compiler import request_parameters, _prompt_text, I2V_ORDER
+    from creative.prompt_engine.profiles import PROFILES
+
+    s = setup
+    plan = s.make()
+    shot = plan.shots[0].model_copy(update={'audio_intent': 'sound', 'audio': 'Petals brush the paper'})
+    sounded = plan.model_copy(update={'shots': [shot, *plan.shots[1:]]})
+    silent_route = replace(s.routes['motion'], endpoint='fal-ai/veo3.1/image-to-video',
+        arguments={'duration': '4s', 'resolution': '1080p', 'generate_audio': False})
+    sound_route = replace(silent_route, arguments={**silent_route.arguments, 'generate_audio': True})
+    base = [(s.routes['keyframe'], {}, .02), (silent_route, {}, .8)]
+    route_catalog_fixture(s, monkeypatch, [*base, (sound_route, {'diegetic_audio_qualified': True}, .8)])
+    assert select(plan, Deadline.after(60))['s1:motion'].arguments['generate_audio'] is False
+    with pytest.raises(ValueError, match='no admitted route for s1:motion'):
+        select(sounded, Deadline.after(60))
+    route_catalog_fixture(s, monkeypatch, [*base, (sound_route, {}, 1.6)])
+    with pytest.raises(ValueError, match='no admitted route for s1:motion'):
+        select(sounded, Deadline.after(60))
+    route_catalog_fixture(s, monkeypatch, [*base, (sound_route, {'diegetic_audio_qualified': True}, 1.6)])
+    selected = select(sounded, Deadline.after(60))['s1:motion']
+    assert selected.arguments['generate_audio'] is True and selected.cost_estimate_usd == 1.6
+    profile = next(p for p in PROFILES.values() if p.endpoint == sound_route.endpoint)
+    assert request_parameters(profile, shot, 4)['generate_audio'] is True
+    assert request_parameters(profile, plan.shots[0], 4)['generate_audio'] is False
+    wire = _prompt_text(SimpleNamespace(global_components=[], components=[], temporal_segments=[],
+        spatial_constraints=[], constraints=[], stage='motion'), I2V_ORDER, shot)
+    assert 'Petals brush the paper' in wire and 'No score, music' in wire
+
+
+@pytest.mark.parametrize('outcome', ['clean', 'isolated', 'residual_music', 'malformed', 'missing_route'])
+def test_automatic_foreground_assessment_and_scoped_repair(setup, monkeypatch, outcome):
+    from dataclasses import replace
+    from agent.planner import score_whole_film
+    from creative.foreground_audio import LISTEN, SEPARATE
+    from core.admission import evaluator_fingerprint
+    from rendering.tools import require_tool, run as run_process
+
+    s = setup
+    def ffmpeg(*args):
+        result = run_process([require_tool('ffmpeg'), '-nostdin', '-v', 'error', '-y', *map(str,args)], timeout=15)
+        assert result.returncode == 0, result.stderr
+    ffmpeg('-f','lavfi','-i','color=red:s=32x32:r=24:d=5',
+        '-f','lavfi','-i','sine=f=719:r=24000:d=5',
+        '-c:v','libx264','-threads','1','-c:a','aac',s.video)
+    target = s.tmp_path/'isolated.wav'
+    # Fallback concept gives s1 three seconds. This fixture has the same
+    # timestamped event as the first assessment, in a different audio stem.
+    plan = s.make(foreground=True)
+    ffmpeg('-f','lavfi','-i',f'sine=f=719:r=24000:d={plan.shots[0].duration_s}', target)
+
+    def answer(music=False):
+        return {'output': json.dumps(dict(cue='PRESENT', music='PRESENT' if music else 'ABSENT',
+            interference='ABSENT', intelligible='N/A', confidence=.96, reason='Fixture tone localized in the decoded excerpt',
+            cue_s=[.25, .75]))}
+    calls = []
+    async def fake_result(self, endpoint, request_id):
+        calls.append(endpoint)
+        if endpoint == LISTEN:
+            if outcome == 'malformed':
+                return TransportResult({'output':'{"cue":'}, actual_model='test/audio')
+            first = calls.count(LISTEN) == 1
+            return TransportResult(answer(outcome in {'isolated','residual_music'} and
+                (first or outcome == 'residual_music')), actual_model='test/audio')
+        if endpoint == SEPARATE:
+            return TransportResult({'target': {'url': str(target)}}, actual_model=SEPARATE)
+        if endpoint == 'fal-ai/veo3.1/image-to-video':
+            return TransportResult({'video': {'url': str(s.video)}}, actual_model=endpoint)
+        return TransportResult({'images': [{'url': str(s.image)}]}, actual_model=endpoint)
+    async def upload(self, path):
+        assert Path(path).is_file()
+        return 'https://example.invalid/' + digest(path)
+    monkeypatch.setattr(FakeTransport, 'result', fake_result)
+    monkeypatch.setattr(FakeTransport, 'upload', upload, raising=False)
+    assert score_whole_film(plan).shots[0].audio_intent == 'sound'
+    s.routes['motion'] = replace(s.routes['motion'], endpoint='fal-ai/veo3.1/image-to-video',
+        arguments={'duration': '6s', 'resolution': '1080p', 'generate_audio': True}, cost_estimate_usd=2.4)
+    cfg = {'pricing': {}, 'route_qualifications': []}
+    if outcome != 'missing_route':
+        for endpoint, stage, model in [(LISTEN,'foreground_evaluation','test/audio'),
+                                       (SEPARATE,'foreground_separation',SEPARATE)]:
+            qual = s.tmp_path/(stage+'.json')
+            qual.write_text(json.dumps(dict(stage=stage, endpoint=endpoint, model=model, state='VERIFIED',
+                qualification_method='offline fixture', max_duration_s=8, max_latency_s=5)), encoding='utf-8')
+            cfg['route_qualifications'].append(dict(approval='approved', path=str(qual), sha256=digest(qual),
+                                                  provenance='test only'))
+            cfg['pricing'][endpoint] = dict(endpoint=endpoint, source='test', usd=.1, model=model,
+                unit='request_upper_bound', basis='conservative_request_upper_bound',
+                evaluator_fingerprint=evaluator_fingerprint()['fingerprint'])
+    path = s.tmp_path/'audio-config.json'
+    path.write_text(json.dumps(cfg),encoding='utf-8')
+    monkeypatch.setenv('SLON_CREATIVE_CONFIG',str(path))
+    if outcome == 'missing_route':
+        with pytest.raises(ValueError, match='missing audio qualification'):
+            run(s.execute(plan))
+        assert not s.transport.calls
+        return
+    if outcome in {'malformed','residual_music'}:
+        with pytest.raises(ValueError):
+            run(s.execute(plan))
+        proof = json.loads(next((s.tmp_path/'work').rglob('production-blocked.json')).read_text())
+        motion = next(asset for asset in proof['completed_assets'] if asset['stage'] == 'motion')
+        assert digest(motion['uri']) == digest(s.video) and not s.boards
+        assert calls.count(SEPARATE) == int(outcome == 'residual_music')
+        return
+    candidate = run(s.execute(plan))
+    assert calls.count('fal-ai/veo3.1/image-to-video') == 1
+    assert calls.count(SEPARATE) == int(outcome == 'isolated')
+    assert calls.count(LISTEN) == 1+int(outcome == 'isolated')
+    shot = candidate.params['storyboard_snapshot']['shots'][0]
+    assert shot['foreground_audio']['evidence']['status'] == 'PASS'
+    assert bool(shot['foreground_audio'].get('audio_asset_id')) == (outcome == 'isolated')
+    assert next(a.sha256 for a in candidate.assets if a.stage == 'motion') == digest(s.video)
+    # The approved excerpt is kept and bound by hash; the decoded-mix PASS is in rendering/tests/test_foreground_audio.py.
+    from creative.foreground_audio import cut_checks
+    evidence = shot['foreground_audio']['evidence']
+    assert digest(evidence['excerpt_uri']) == evidence['excerpt_sha256']
+    final = candidate.asset_uri.removeprefix('file://')
+    [unbound] = cut_checks(plan, candidate, digest(final))          # no decoded mix: never a silent PASS
+    assert unbound.state == 'NOT_VERIFIED'

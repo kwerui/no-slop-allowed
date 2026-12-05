@@ -31,9 +31,12 @@ export function edit(project,id,changes){const next=clone(project),layer=next.la
 function linked(project,layer){return layer.linkedGroupId?project.layers.filter(item=>item.linkedGroupId===layer.linkedGroupId):[layer];}
 function unlocked(layers){if(layers.some(item=>item.locked))throw new Error('A linked or dependent layer is locked. Unlock it before changing this group.');}
 // Only exact source/clock pairs are eligible. Never infer a link from a filename.
+function audioVideoSource(audio,video){
+  return (audio.sourceRole==='foreground'&&audio.sourceVideoAssetId?audio.sourceVideoAssetId:audio.assetId)===video.assetId;
+}
 export function linkOriginalAudio(project){
  for(const video of project.layers.filter(l=>l.type==='video'&&!l.linkedGroupId)){
-  const audio=project.layers.filter(l=>l.type==='audio'&&l.role==='Original audio'&&!l.linkedGroupId&&l.assetId===video.assetId&&['start','in','duration','loop','freezeTail'].every(k=>(l[k]||0)===(video[k]||0)));
+  const audio=project.layers.filter(l=>l.type==='audio'&&l.role==='Original audio'&&!l.linkedGroupId&&audioVideoSource(l,video)&&['start','in','duration','loop','freezeTail'].every(k=>(l[k]||0)===(video[k]||0)));
   if(audio.length===1){const group=uid();video.linkedGroupId=group;audio[0].linkedGroupId=group;}
  }return project;
 }
@@ -95,6 +98,7 @@ export function validateProject(project,assets){
     if(['text','shape'].includes(layer.type)&&!/^#[0-9a-f]{6}$|^(black|white)$/i.test(layer.color||''))throw new Error('Invalid layer colour');
     if(layer.type==='text'&&(typeof layer.text!=='string'||layer.text.length>4000||!Number.isFinite(layer.fontSize)||layer.fontSize<8||layer.fontSize>300))throw new Error('Invalid caption');
     if(layer.textBaseHeight!=null&&(!Number.isFinite(layer.textBaseHeight)||layer.textBaseHeight<=0))throw new Error('Invalid caption size');
+    if(layer.sourceRole==='foreground'&&(layer.type!=='audio'||layer.role!=='Original audio'||!layer.linkedGroupId||layer.loop||layer.freezeTail))throw new Error('Foreground sound must stay linked to its video.');
     if(layer.type==='audio'&&(!['Original audio','Music','Voiceover'].includes(layer.role)||['fadeIn','fadeOut'].some(key=>layer[key]!=null&&(!Number.isInteger(layer[key])||layer[key]<0))))throw new Error('Invalid audio timing');
   }
   for(const layer of project.layers.filter(item=>item.type==='mask')){
@@ -104,7 +108,8 @@ export function validateProject(project,assets){
   const groups=new Map();for(const layer of project.layers)if(layer.linkedGroupId!=null){if(!identifier(layer.linkedGroupId))throw new Error('Invalid linked group.');if(!groups.has(layer.linkedGroupId))groups.set(layer.linkedGroupId,[]);groups.get(layer.linkedGroupId).push(layer);}
   for(const group of groups.values()){
     const video=group.find(l=>l.type==='video');
-    if(group.length!==2||!video||!group.some(l=>l.type==='audio'&&l.role==='Original audio')||group.some(l=>l.assetId!==video.assetId||['start','in','duration','loop','freezeTail'].some(k=>(l[k]||0)!==(video[k]||0))))throw new Error('Linked original audio must retain its source and video clock.');
+    const audio=group.find(l=>l.type==='audio'&&l.role==='Original audio');
+    if(group.length!==2||!video||!audio||!audioVideoSource(audio,video)||['start','in','duration','loop','freezeTail'].some(k=>(audio[k]||0)!==(video[k]||0)))throw new Error('Linked original audio must retain its source and video clock.');
   }
   if(project.ducking&&(!Number.isFinite(project.ducking.duckDb)||project.ducking.duckDb>0||project.ducking.duckDb< -60||!Number.isInteger(project.ducking.ramp)||project.ducking.ramp<0))throw new Error('Invalid music ducking');
   return true;

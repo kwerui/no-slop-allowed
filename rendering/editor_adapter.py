@@ -49,7 +49,17 @@ def compose(*,context,manifest,workdir,progress,cancelled):
             'fade_out_s':str(Fraction(layer.get('fadeOut',0),1)/fps),'loop':layer.get('loop',False)}
         roles={'Music':'music','Voiceover':'voiceover','Original audio':'original'}
         if layer.get('role') not in roles:raise CompileError('Unsupported editor audio role')
-        board['audio']['editor_tracks'].append({**track,'role':roles[layer['role']]})
+        role = roles[layer['role']]
+        if layer.get('sourceRole') == 'foreground':
+            linked = [v for v in layers if v.get('type') == 'video' and layer.get('linkedGroupId')
+                      and v.get('linkedGroupId') == layer['linkedGroupId']]
+            source = layer.get('sourceVideoAssetId') or layer['assetId']
+            if (role != 'original' or len(linked) != 1 or linked[0]['assetId'] != source
+                    or any(linked[0].get(key) != layer.get(key) for key in ('start', 'in', 'duration'))
+                    or layer.get('loop') or layer.get('freezeTail')):
+                raise CompileError('Foreground audio must retain its linked video source and timing')
+            role = 'foreground'
+        board['audio']['editor_tracks'].append({**track,'role':role})
     if project.get('ducking'):
         board['audio']['ducking']={'enabled':True,'duck_db':project['ducking']['duckDb'],
             'ramp_s':str(Fraction(project['ducking']['ramp'],1)/fps)}

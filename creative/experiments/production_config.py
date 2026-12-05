@@ -83,6 +83,17 @@ def build(assets_dir, out_dir) -> dict:
                                 "basis": "conservative_request_upper_bound",
                                 "arguments_sha256": fingerprint(spec["arguments"])}
     fp = evaluator_fingerprint()["fingerprint"]
+    from creative.audio import VEO_AUDIO_USD_PER_SECOND
+    # List pricing is independent of qualification. Add approved, measured
+    # audio-enabled route records to route_qualifications once qualified.
+    for spec in MOTION:
+        arguments = {**spec["arguments"], "generate_audio": True}
+        pricing[spec["key"] + "-audio"] = {
+            "endpoint": spec["endpoint"], "unit": "request_upper_bound",
+            "source": FAL + spec["endpoint"], "arguments_sha256": fingerprint(arguments),
+            "basis": "conservative_request_upper_bound",
+            "usd": round(VEO_AUDIO_USD_PER_SECOND * spec["max_duration_s"], 2),
+        }
     pricing["planning"] = {"endpoint": "openrouter/router", "unit": "request_upper_bound", "source": OPENROUTER,
                            "usd": PLANNING["usd"], "basis": "conservative_request_upper_bound",
                            "model": PLANNING["model"], "max_output_tokens": PLANNING["max_output_tokens"],

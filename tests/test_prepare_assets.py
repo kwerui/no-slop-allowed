@@ -132,3 +132,46 @@ def test_production_config_admits_a_generated_lv_cut_within_budget(tmp_path, off
     # Six cold cuts exceed the old film cap even before planning is counted.
     assert adm["exposure"]["usd_bound"] == pytest.approx(15.035)
     assert 6 * adm["exposure"]["usd_bound"] > 79.9
+
+
+    # Qualification here is a controlled pricing fixture. It cannot establish
+    # commercial availability or real quality for the audio-enabled option.
+    from creative.media import digest
+    config_path = Path(out["config"])
+    settings = json.loads(config_path.read_text(encoding="utf-8"))
+    shot = shots[0]
+    silent = routes[f"{shot.shot_id}:motion"]
+    selected_record = next(entry for entry in settings["route_qualifications"]
+                           if entry["sha256"] == silent.qualification_sha256)
+    record = json.loads(Path(selected_record["path"]).read_text(encoding="utf-8"))
+    record["arguments"]["generate_audio"] = True
+    record.update(diegetic_audio_qualified=True, pricing_key=record["pricing_key"] + "-audio",
+                  qualification_method="offline pricing fixture")
+    qualification = tmp_path / "qualified-audio.json"
+    qualification.write_text(json.dumps(record), encoding="utf-8")
+    settings["route_qualifications"].append({
+        "path": str(qualification), "sha256": digest(qualification),
+        "approval": "approved", "provenance": "offline pricing fixture"})
+    from creative.foreground_audio import LISTEN, SEPARATE
+    from core.admission import evaluator_fingerprint
+    for endpoint, stage in [(LISTEN, 'foreground_evaluation'), (SEPARATE, 'foreground_separation')]:
+        evidence = tmp_path/(stage+'.json')
+        evidence.write_text(json.dumps(dict(stage=stage, endpoint=endpoint, model='mock/audio', state='VERIFIED',
+            qualification_method='offline pricing fixture', max_duration_s=8, max_latency_s=5)), encoding='utf-8')
+        settings['route_qualifications'].append(dict(approval='approved', path=str(evidence), sha256=digest(evidence),
+                                                     provenance='offline pricing fixture'))
+        settings['pricing'][endpoint] = dict(endpoint=endpoint, source='offline', usd=.1, model='mock/audio',
+            unit='request_upper_bound', basis='conservative_request_upper_bound',
+            evaluator_fingerprint=evaluator_fingerprint()['fingerprint'])
+    config_path.write_text(json.dumps(settings), encoding="utf-8")
+    sounded = plan.model_copy(update={"shots": [
+        shot.model_copy(update={"audio_intent": "sound", "audio": "Leather creak"}), *shots[1:]]})
+    deadline = Deadline.after(9000)
+    sounding_routes = select(sounded, deadline)
+    quote = validate_paid_routes(sounded, sounding_routes, sounded.shots, deadline, repair_shots={shot.shot_id})
+    baseline = validate_paid_routes(plan, routes, shots, deadline, repair_shots={shot.shot_id})
+    sound = sounding_routes[f"{shot.shot_id}:motion"]
+    premium = sound.cost_estimate_usd - silent.cost_estimate_usd
+    assert sound.arguments["generate_audio"] is True and premium > 0
+    assert quote["exposure"]["requests_bound"] - baseline["exposure"]["requests_bound"] == 5
+    assert quote["exposure"]["usd_bound"] - baseline["exposure"]["usd_bound"] == pytest.approx(2 * premium + .3)

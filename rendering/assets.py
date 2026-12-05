@@ -41,6 +41,8 @@ class ResolvedAsset:
     duration: Fraction | None = None
     has_video: bool = False
     has_audio: bool = False
+    audio_duration: Fraction | None = None
+    audio_video_start_delta: Fraction | None = None
     probed: bool = False
     extra: dict = field(default_factory=dict)
 
@@ -286,6 +288,8 @@ def _merge_actual(info: MediaInfo, asset: ResolvedAsset, declared, issues):
         asset.duration = info.duration
     asset.has_video = info.has_video
     asset.has_audio = info.has_audio
+    asset.audio_duration = info.audio_duration
+    asset.audio_video_start_delta = info.audio_video_start_delta
 
 
 def load_assets(path: Path | str, **kwargs) -> AssetReport:

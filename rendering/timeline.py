@@ -342,7 +342,9 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
     transitions(shot_map,clips,assets,fps)
     protected=[r for c in clips for r in regions(shot_map[c['shot_id']],c,width,height,fps)]
     total = cursor
-    audio = _compile_audio(storyboard.get("audio"), assets, fps, total, problems, warnings)
+    foreground = _foreground_tracks(shot_map, clips, assets, fps, problems)
+    audio = _compile_audio(storyboard.get("audio", {} if foreground else None), assets, fps, total,
+                           problems, warnings, foreground)
 
     referenced = ({c["asset"]["asset_id"] for c in clips if c["asset"]}
                   | {t["asset"]["asset_id"] for t in audio["tracks"]})
@@ -464,7 +466,49 @@ def _seconds(obj, key, where, problems, default, *, minimum=Fraction(0)):
     return val
 
 
-def _compile_audio(spec, assets: AssetReport, fps: Fraction, total: int, problems, warnings) -> dict:
+def _foreground_tracks(shots, clips, assets, fps, problems):
+    tracks = []
+    for clip in clips:
+        direction = shots[clip['shot_id']].get('foreground_audio')
+        if direction is None:
+            continue
+        if (clip['kind'] != 'video' or clip['freeze_tail_ticks'] or not isinstance(direction, dict)
+                or not clip['asset']['sha256'] or direction.get('source_sha256') != clip['asset']['sha256']):
+            problems.append(f"{clip['shot_id']}: foreground audio must match an unfrozen verified video source")
+            continue
+        asset = assets.assets[clip['asset']['asset_id']]
+        linked_video = None
+        if direction.get('audio_asset_id'):
+            linked_video = clip['asset']
+            asset = assets.assets.get(direction['audio_asset_id'])
+            if not asset or asset.kind != 'audio' or asset.sha256 != direction.get('audio_sha256'):
+                problems.append(f"{clip['shot_id']}: corrected foreground does not match its verified audio bytes")
+                continue
+        if not _foreground_available(asset, clip['source_in_ticks'], clip['duration_ticks'], fps):
+            problems.append(f"{clip['shot_id']}: missing aligned foreground audio across the selected source interval")
+            continue
+        transition = clip['transition_in']
+        tracks.append(dict(role='foreground', asset=_asset_ref(asset), timeline_in=clip['timeline_in'],
+            duration_ticks=clip['duration_ticks'], source_in_ticks=clip['source_in_ticks'], loop=False,
+            gain_db=_db(direction.get('gain_db'), 'foreground_audio.gain_db', problems, -3),
+            fade_in_ticks=transition['duration_ticks'] if isinstance(transition, dict) else 0,
+            fade_out_ticks=clip.get('transition_handle_ticks', 0), shot_id=clip['shot_id'],
+            av_start_delta_s=str(asset.audio_video_start_delta if asset.kind == 'video' else 0)))
+        if linked_video is not None:
+            tracks[-1]['source_video'] = linked_video
+    return tracks
+
+
+def _foreground_available(asset, start, duration, fps):
+    end_s = ticks_to_seconds(start + duration, fps)
+    if asset.kind == 'audio':
+        return asset.has_audio and asset.duration is not None and end_s <= asset.duration + Fraction(1, 24000)
+    offset = asset.audio_video_start_delta
+    return (asset.kind == 'video' and asset.has_audio and asset.audio_duration is not None and offset is not None
+            and offset < end_s <= asset.audio_duration + offset)
+
+
+def _compile_audio(spec, assets: AssetReport, fps: Fraction, total: int, problems, warnings, foreground=()) -> dict:
     """storyboard.audio -> timeline.audio. Only explicitly referenced assets are used: audio files present
     in assets.json are never added automatically and roles are never guessed from file names."""
     out = {"mode": "none", "sample_rate": SAMPLE_RATE, "channels": CHANNELS, "tracks": [], "ducking": None}
@@ -554,16 +598,24 @@ def _compile_audio(spec, assets: AssetReport, fps: Fraction, total: int, problem
             "source_in_ticks": 0, "loop": False, "gain_db": gain, "fade_in_ticks": 0, "fade_out_ticks": 0,
         })
 
+    tracks.extend(foreground)
     tracks.extend(_timed_audio(spec,'sfx',assets,fps,total,problems))
     tracks.extend(_timed_audio(spec,'ambience',assets,fps,total,problems))
     editor_tracks=spec.get('editor_tracks',[])
     if not isinstance(editor_tracks,list) or len(editor_tracks)>32:
         problems.append('audio.editor_tracks must contain at most 32 tracks');editor_tracks=[]
     for entry in editor_tracks:
-        if not isinstance(entry,dict) or entry.get('role') not in {'music','voiceover','original'}:
+        if not isinstance(entry,dict) or entry.get('role') not in {'music','voiceover','original','foreground'}:
             problems.append('Invalid editor track role');continue
         compiled=_timed_audio({'sfx':[{k:v for k,v in entry.items() if k!='role'}]},'sfx',assets,fps,total,problems)
-        for track in compiled:track['role']=entry['role']
+        for track in compiled:
+            track['role'] = entry['role']
+            if track['role'] == 'foreground':
+                asset = assets.assets[track['asset']['asset_id']]
+                if track['loop'] or not _foreground_available(
+                        asset, track['source_in_ticks'], track['duration_ticks'], fps):
+                    problems.append('Editor foreground audio is unavailable for the linked source interval')
+                track['av_start_delta_s'] = str(asset.audio_video_start_delta if asset.kind == 'video' else 0)
         tracks.extend(compiled)
     if len(tracks)>32:problems.append('Audio mix exceeds 32 total tracks')
     out["tracks"] = tracks
@@ -591,15 +643,16 @@ def _compile_audio(spec, assets: AssetReport, fps: Fraction, total: int, problem
     if not isinstance(enabled, bool):
         problems.append("audio.ducking.enabled must be true or false")
         enabled = True
-    duck_db = _db(duck.get("duck_db"), "audio.ducking.duck_db", problems, DEFAULTS["duck_db"])
+    has_foreground = any(t['role'] == 'foreground' for t in tracks)
+    duck_db = _db(duck.get("duck_db"), "audio.ducking.duck_db", problems, -18 if has_foreground else DEFAULTS["duck_db"])
     if duck_db >= 0:
         problems.append(f"audio.ducking.duck_db must be negative, got {duck_db}")
     ramp_s = _seconds(duck, "ramp_s", "audio.ducking", problems, DEFAULTS["duck_ramp_s"])
     has_music = any(t["role"] == "music" for t in tracks)
-    vo_tracks = [t for t in tracks if t["role"] == "voiceover"]
+    vo_tracks = [t for t in tracks if t["role"] in {"voiceover", "foreground"}]
     if has_music and vo_tracks and enabled:
         out["ducking"] = {
-            "method": "vo_intervals",
+            "method": "foreground_intervals" if has_foreground else "vo_intervals",
             "duck_db": duck_db,
             "ramp_ticks": max(1, seconds_to_ticks(ramp_s, fps)),
             "intervals": _merge_intervals(

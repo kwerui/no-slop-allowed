@@ -34,6 +34,9 @@ def _motion_prompt(plan: Plan, shot: Shot, feedback: NextAction | None) -> str:
     if compiled and not compiled['motion']:
         raise ValueError('This intentional still/graphic shot does not request I2V')
     prompt = compiled['motion'] if compiled else f"{shot.description}. Camera: {shot.camera or 'steady'}."
+    from .audio import foreground_prompt
+    if audio := foreground_prompt(shot):
+        prompt += '\n' + audio
     if feedback:
         prompt += '\nTargeted correction: ' + feedback.instructions[:420]
     return prompt

@@ -34,7 +34,8 @@ export function projectFromTimeline(timeline,assets,options={}){
     const asset=source(track.asset),gain=Math.pow(10,(track.gain_db||0)/20);
     if(gain>1)throw new Error('This soundtrack needs gain above 100%. Open the finished video until gain support is added.');
     const layer=mediaLayer(asset,project,track.timeline_in,'audio');
-    Object.assign(layer,{name:{music:'Music',voiceover:'Voiceover',sfx:'Sound effect',ambience:'Ambience'}[track.role]||'Original audio',role:track.role==='music'?'Music':track.role==='voiceover'?'Voiceover':'Original audio',sourceRole:track.role,start:track.timeline_in,in:track.source_in_ticks||0,duration:track.duration_ticks,volume:gain,loop:!!track.loop,fadeIn:track.fade_in_ticks||0,fadeOut:track.fade_out_ticks||0});project.layers.unshift(layer);
+    Object.assign(layer,{name:{music:'Music',voiceover:'Voiceover',foreground:'Foreground sound',sfx:'Sound effect',ambience:'Ambience'}[track.role]||'Original audio',role:track.role==='music'?'Music':track.role==='voiceover'?'Voiceover':'Original audio',sourceRole:track.role,start:track.timeline_in,in:track.source_in_ticks||0,duration:track.duration_ticks,volume:gain,loop:!!track.loop,fadeIn:track.fade_in_ticks||0,fadeOut:track.fade_out_ticks||0});project.layers.unshift(layer);
+    if(track.role==='foreground'&&track.source_video)layer.sourceVideoAssetId=source(track.source_video).id;
   }
   if(timeline.audio?.ducking)project.ducking={duckDb:timeline.audio.ducking.duck_db,ramp:timeline.audio.ducking.ramp_ticks};
   for(const item of timeline.text?.items||[]){
@@ -58,7 +59,7 @@ export function audioEnvelope(project,layer,frame){
   let gain=layer.volume*Math.min(1,layer.fadeIn?Math.max(0,elapsed/layer.fadeIn):1,layer.fadeOut?Math.max(0,remaining/layer.fadeOut):1);
   if(layer.role==='Music'&&project.ducking){
     const {duckDb,ramp}=project.ducking;let envelope=0;
-    for(const voice of project.layers.filter(item=>item.type==='audio'&&item.role==='Voiceover'&&item.visible))envelope=Math.max(envelope,Math.max(0,Math.min(1,(frame-voice.start+ramp)/Math.max(1,ramp),(voice.start+voice.duration+ramp-frame)/Math.max(1,ramp))));
+    for(const voice of project.layers.filter(item=>item.type==='audio'&&(item.role==='Voiceover'||item.sourceRole==='foreground')&&item.visible&&item.volume!==0))envelope=Math.max(envelope,Math.max(0,Math.min(1,(frame-voice.start+ramp)/Math.max(1,ramp),(voice.start+voice.duration+ramp-frame)/Math.max(1,ramp))));
     gain*=1-(1-Math.pow(10,duckDb/20))*envelope;
   }
   return Math.max(0,Math.min(1,gain));

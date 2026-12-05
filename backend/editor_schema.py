@@ -121,6 +121,9 @@ def validate_editor_project(project, assets):
                 _fail(str(error))
         if layer.get('textBaseHeight') is not None and (not _num(layer['textBaseHeight']) or layer['textBaseHeight'] <= 0):
             _fail('Invalid caption size')
+        if layer.get('sourceRole') == 'foreground' and (t != 'audio' or layer.get('role') != 'Original audio'
+                or not layer.get('linkedGroupId') or layer.get('loop') or layer.get('freezeTail')):
+            _fail('Foreground sound must stay linked to its video.')
         if t == 'audio' and (layer.get('role') not in AUDIO_ROLES or any(
                 layer.get(k) is not None and (not _int(layer[k]) or layer[k] < 0) for k in ('fadeIn', 'fadeOut'))):
             _fail('Invalid audio timing')
@@ -138,11 +141,15 @@ def validate_editor_project(project, assets):
                 _fail('Invalid linked group.')
             groups.setdefault(layer['linkedGroupId'], []).append(layer)
     for group in groups.values():
-        video = next((l for l in group if l.get('type') == 'video'), None)
-        if len(group) != 2 or not video or not any(l.get('type') == 'audio' and l.get('role') == 'Original audio'
-                                                    for l in group) \
-                or any(l.get('assetId') != video.get('assetId') or any((l.get(k) or 0) != (video.get(k) or 0)
-                       for k in ('start', 'in', 'duration', 'loop', 'freezeTail')) for l in group):
+        video = next((layer for layer in group if layer.get('type') == 'video'), None)
+        audio = next((layer for layer in group if layer.get('type') == 'audio'
+                      and layer.get('role') == 'Original audio'), None)
+        source = audio.get('assetId') if audio else None
+        if audio and audio.get('sourceRole') == 'foreground':
+            source = audio.get('sourceVideoAssetId') or source
+        if (len(group) != 2 or not video or not audio or source != video.get('assetId')
+                or any((audio.get(k) or 0) != (video.get(k) or 0)
+                       for k in ('start', 'in', 'duration', 'loop', 'freezeTail'))):
             _fail('Linked original audio must retain its source and video clock.')
     duck = project.get('ducking')
     if duck and (not isinstance(duck, dict) or not _num(duck.get('duckDb')) or duck['duckDb'] > 0

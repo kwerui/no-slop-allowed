@@ -100,7 +100,7 @@ async def inspect_media(path, kind, *, deadline, max_s=30):
     return {'sha256': await offload(digest, deadline=deadline, operation='media.hash', path=path), 'duration_s': duration or None,
             'width': visual.get('width') if visual else None,
             'height': visual.get('height') if visual else None,
-            'fps': visual.get('avg_frame_rate') if visual else None,'color_policy':color}
+            'fps': visual.get('avg_frame_rate') if visual else None, 'has_audio': summary.has_audio, 'color_policy':color}
 
 
 async def fetch_bytes(url, *, deadline, allowed_hosts, max_bytes, max_s=30):

@@ -63,6 +63,14 @@ def compatible(record,route,shot,plan,stage,remaining_s):
     if required_refs>route.max_references or (required_refs and not route.reference_field):return False
     if shot.identity_ids and not record.get('identity_conditioning_qualified'):return False
     if stage=='motion':
+        from .audio import VEO_AUDIO_ENDPOINT, foreground_cue
+        wants_audio = foreground_cue(shot) is not None
+        if wants_audio:
+            if route.endpoint != VEO_AUDIO_ENDPOINT or route.arguments.get('generate_audio') is not True or record.get('diegetic_audio_qualified') is not True:
+                return False
+        elif route.arguments.get('generate_audio') is True or (
+                route.endpoint == VEO_AUDIO_ENDPOINT and route.arguments.get('generate_audio') is not False):
+            return False
         if shot.camera not in record.get('camera_moves',[]):return False
         # Action support is a source-bound qualification, never inferred from API prompt fields.
         specs=plan.creative_planning.get('selected_concept',{}).get('shots',[])
@@ -98,6 +106,12 @@ def qualified(route,shot,plan,stage,remaining_s,configuration,records):
         if not price or price['endpoint']!=route.endpoint or price['unit']!='request_upper_bound':continue
         if raw.get('arguments_sha256')!=fingerprint(route.arguments):continue
         if raw.get('basis')!='conservative_request_upper_bound':continue
+        if stage == 'motion' and route.arguments.get('generate_audio') is True:
+            from .audio import VEO_AUDIO_USD_PER_SECOND
+            from .routes import route_duration_s
+            if route.arguments.get('resolution') not in {'720p', '1080p'} or price['usd'] < round(
+                    VEO_AUDIO_USD_PER_SECOND * route_duration_s(route.arguments), 2):
+                continue
         candidates.append({'qualification_sha256':sha,'endpoint':route.endpoint,'stage':stage,
             'arguments_sha256':fingerprint(route.arguments),'max_latency_s':record['max_latency_s'],
             'price':price,'pricing_key':key,'quality_rank':quality_rank(record)})
@@ -176,6 +190,10 @@ def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=(),cached
     from core.clip_checks import IDENTITY_MAX_SAMPLES
     from .experiments.pilot_exposure import asset_items
     configuration,records=catalog();items=[];bindings=[]
+    from .foreground_audio import allowance as foreground_allowance, exposure as foreground_exposure
+    foreground = foreground_allowance(configuration, records, plan, deadline)
+    foreground_items = foreground_exposure(plan, foreground)
+    items.extend(item for item in foreground_items if item['kind'] != 'upload')
     from .surface_direction import localization_allowance
     surface=localization_allowance(configuration,records,plan,deadline)
     if surface:
@@ -224,6 +242,7 @@ def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=(),cached
     # round is reserved in this quote; later rounds are admitted live against what is left (core.final_cut).
     from core.final_cut import items as final_cut_items
     checks.extend(final_cut_items(plan))
+    checks.extend(item for item in foreground_items if item['kind'] == 'upload')
     fingerprint_=evaluator_fingerprint()['fingerprint']
     costs={}; price_sources={}
     for item in checks:
@@ -237,4 +256,4 @@ def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=(),cached
     if exposure['usd_bound'] is None:raise ValueError('NOT_VERIFIED: unknown complete production exposure: '+','.join(exposure['unknown_price_routes']))
     return {'bindings':bindings,'exposure':exposure,'cached_stages':[tuple(c) for c in cached_stages],'evaluator_fingerprint':fingerprint_,
             'evaluation_prices':costs,'evaluation_price_sources':price_sources,'request_items':items,
-            'surface_localization':surface,'config_sha256':configuration['_route_admission']['sha256']}
+            'surface_localization':surface,'foreground_audio':foreground,'config_sha256':configuration['_route_admission']['sha256']}

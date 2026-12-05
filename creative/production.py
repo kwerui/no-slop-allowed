@@ -520,6 +520,14 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
         await evaluate(source, shot, plan, evaluate_asset, deadline, recovery_dir=root)
     inputs = refs if stage == 'keyframe' else [source]
     route.validate(stage, inputs)
+    if stage == 'motion':
+        from .audio import VEO_AUDIO_ENDPOINT, foreground_cue
+        cue = foreground_cue(shot)
+        if cue and (route.endpoint != VEO_AUDIO_ENDPOINT
+                                    or route.arguments.get('generate_audio') is not True):
+            raise ValueError(f'{shot.shot_id}: native foreground audio requires an explicit audio-enabled Veo route')
+        if not cue and route.arguments.get('generate_audio') is True:
+            raise ValueError(f'{shot.shot_id}: generated audio was not requested')
     if compiled is None:
         args = dict(route.arguments)
         args['prompt'] = prompt
@@ -634,10 +642,11 @@ async def _resolve_audio_plan(plan,parent,scope,deadline,sources):
         await _check_full_length_audio(plan,audio,deadline)
         return plan.model_copy(update={'production_audio':audio,
             'production_audio_selection':thaw(parent.params['audio_selection'])})
-    if not any(s.audio_intent=='music' for s in plan.shots):
+    if not (any(s.audio_intent == 'music' for s in plan.shots)
+            or plan.creative_planning.get('soundtrack', {}).get('mode') == 'approved_score_under_whole_film'):
         return plan
-    if any(s.audio_intent in {'voice','sound','silence'} for s in plan.shots):
-        raise ValueError('Full-length music catalog cannot satisfy mixed voice/sound/silence timing')
+    if any(s.audio_intent == 'silence' for s in plan.shots):
+        raise ValueError('Full-length music cannot override an intentional silence cue')
     from .audio import configured_sources,select_music
     if sources is None:
         sources=await offload(configured_sources,deadline=deadline,operation='creative.audio.catalog')
@@ -675,12 +684,21 @@ async def _audio_only(plan,brief,parent,scope,root,deadline,render_fn=None):
             path=Path(parent.params['creative_dir'])/'storyboard.json')
     if any((board.get('audio') or {}).get(role) for role in ('voiceover','sfx','ambience')):
         raise ValueError('Multi-track parent audio repair requires explicit source-layer binding; parent retained')
+    from .audio import foreground_cue
+    previous_shots = {row['shot_id']: row for row in parent.params['plan_snapshot']['shots']}
+    foreground_shots = {row['shot_id'] for row in board['shots'] if row.get('foreground_audio')}
+    for shot in plan.shots:
+        if shot.shot_id in foreground_shots or foreground_cue(shot):
+            previous_shot = previous_shots[shot.shot_id]
+            if (shot.audio_intent, shot.audio) != (previous_shot.get('audio_intent'), previous_shot.get('audio')):
+                raise ValueError('Soundtrack-only repair must preserve the existing foreground cue and source')
+
     for asset in parent.assets:
         if await offload(digest,deadline=deadline,operation='creative.preserve.hash',path=asset.uri)!=asset.sha256:
             raise ValueError('Parent source asset hash changed')
     previous={(a.shot_id,a.stage):a for a in parent.assets}
     audio,audio_config=await _prepare_audio(plan,previous,root,deadline,replace=True)
-    assets=[a for a in parent.assets if a.stage!='audio']+([audio] if audio else [])
+    assets=[a for a in parent.assets if (a.shot_id,a.stage)!=(None,'audio')]+([audio] if audio else [])
     board['audio']=audio_config
     rhythm=board.get('visual_rhythm')
     if rhythm and rhythm.get('music_analysis') and (audio is None or rhythm['music_analysis'].get('source_sha256')!=audio.sha256):
@@ -697,7 +715,7 @@ async def _audio_only(plan,brief,parent,scope,root,deadline,render_fn=None):
     allowance=deadline.admit('creative.audio.edit',min_s=1,cap_s=120)
     artifact=await offload(render_fn or render_storyboard,deadline=deadline,operation='creative.audio.edit',max_s=allowance,
         storyboard=board,assets=manifest,assets_base_dir=root,out_dir=root/'render',timeout_s=allowance,
-        typography=typography,loudness={'target_lufs':-16,'true_peak_dbtp':-1.5} if audio else None,
+        typography=typography,loudness={'target_lufs':-16,'true_peak_dbtp':-1.5} if audio or any(s.get('foreground_audio') for s in board['shots']) else None,
         preserve_video_from={'uri':parent.asset_uri,'sha256':parent.sha256,'timeline':timeline,'timeline_id':old['timeline_id'],
                              'environmental_tracking':tracking},
         **({'progression_evidence':thaw(parent.params.get('clip_reports',[]))} if rhythm else {}))
@@ -1121,6 +1139,16 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         from .evaluation_adapter import admitted_analyzers,asset_evaluator
         analyzers=admitted_analyzers(gateway,admission)
         evaluate_asset=asset_evaluator(analyzers)
+    from .audio import foreground_cue
+    from .foreground_audio import allowance as foreground_allowance, verify as verify_foreground
+    foreground = (admission or {}).get('foreground_audio')
+    if not paid and any(foreground_cue(shot) for shot in plan.shots):
+        from .route_selection import catalog
+        settings, qualifications = await offload(catalog, deadline=deadline, operation='creative.audio.config')
+        foreground = await offload(foreground_allowance, deadline=deadline, operation='creative.audio.admission',
+            config=settings, records=qualifications, plan=plan, pass_deadline=True)
+    if foreground and (gateway is None or not provider_authorized or not allow_reference_upload):
+        raise ValueError('NOT_VERIFIED: foreground listening requires the admitted Gateway and audio transfer')
     if hape is not None and generated:
         _hape_admit(hape, generated, scope, gateway, admission, repair_shots=repair_shots)
         _hape_preflight(hape, plan, generated, scope, routes)
@@ -1325,6 +1353,35 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     if v.action_state=='PASS' and v.action_evidence]}
             if spec['source_in_s'] + float(delivery_ticks[shot.shot_id]/delivery_fps) > meta['duration_s'] + 1e-6:
                 raise ValueError('Source clip too short; freezing is prohibited')
+        if foreground_cue(shot):
+            try:
+                evidence_audio, replacement = await verify_foreground(shot, final, root=root, gateway=gateway,
+                    start_ticks=seconds_to_ticks(spec.get('source_in_s', 0), delivery_fps),
+                    duration_ticks=delivery_ticks[shot.shot_id] + outgoing.get(shot.shot_id, 0),
+                    fps=delivery_fps, approved=foreground, deadline=deadline, download_hosts=download_hosts,
+                    local_result_roots=local_result_roots)
+                fg = {'source_sha256': final.sha256, 'gain_db': -3, 'evidence': evidence_audio}
+                if replacement:
+                    sha = evidence_audio['replacement_sha256']
+                    prior_audio = previous.get((shot.shot_id, 'audio'))
+                    if prior_audio and prior_audio.sha256 == sha and prior_audio.source_hashes == [final.sha256]:
+                        stem = prior_audio
+                    else:
+                        measured = await inspect_media(replacement, 'audio', deadline=deadline)
+                        if measured['sha256'] != sha:
+                            raise ValueError('NOT_VERIFIED: isolated foreground bytes changed')
+                        stem = MediaAsset(shot_id=shot.shot_id, stage='audio', uri=str(replacement),
+                            sha256=sha, validation='PASS', source_hashes=[final.sha256],
+                            actual_media_type='audio', intended_media_type='audio',
+                            actual_model='fal-ai/sam-audio/separate', metadata=measured)
+                    own_assets.append(stem)
+                    fg.update(audio_asset_id=stem.asset_id, audio_sha256=stem.sha256)
+                spec['foreground_audio'] = fg
+            except (ValueError, OSError, TimeoutError) as exc:
+                from core.providers import redact
+                return own_assets, spec, own_reports, {
+                    'shot_id': shot.shot_id, 'stage': 'foreground_audio_assessment',
+                    'source_sha256': final.sha256, 'reason': redact(str(exc), limit=320)}
         if shot.shot_id in surface_intents:
             from .surface_direction import resolve
             try:
@@ -1386,6 +1443,13 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
             # A diagnostic write must not hide the actual production error.
             pass
         raise next(exc for _,exc in failed if not isinstance(exc,_ShotNotStarted))
+    audio_blockers = [blocker for blocker in blockers if blocker['stage'] == 'foreground_audio_assessment']
+    if audio_blockers:
+        await offload(write_json, deadline=deadline, operation='creative.audio.blocked_receipt',
+            destination=root/'production-blocked.json', value={'status': 'NOT_VERIFIED', 'blockers': blockers,
+                'completed_assets': [{'shot_id': a.shot_id, 'stage': a.stage, 'sha256': a.sha256, 'uri': a.uri}
+                                     for a in assets]})
+        raise ValueError(audio_blockers[0]['reason'])
     if blockers:
         from .surface_direction import SurfaceLocalizationBlocked
         receipt = root / 'surface-localization-blocked.json'
@@ -1432,7 +1496,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         max_s=allowance, storyboard=board, assets=manifest,
         assets_base_dir=root, out_dir=root / 'render', timeout_s=allowance,
         typography=typography_options(design,selected_font) if selected_font else None,
-        loudness={'target_lufs': -16, 'true_peak_dbtp': -1.5} if audio else None,
+        loudness={'target_lufs': -16, 'true_peak_dbtp': -1.5} if audio or any(s.get('foreground_audio') for s in board_shots) else None,
         **({'progression_evidence':shot_reports} if visual_rhythm is not None else {}))
     result = artifact.to_dict()
     if not result.get('qc', {}).get('technical_pass'):
@@ -1467,10 +1531,13 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         operation=('full_cut' if feedback and any(t.full_cut and t.stage=='full_cut' for t in feedback.repair_targets)
             else 'regenerate_keyframe' if 'keyframe' in stages else 'regenerate_motion' if 'motion' in stages
             else 'edit_timeline' if 'edit' in stages else 'replace_audio' if 'audio' in stages else 'correct_overlay')
+        active_audio = {a.shot_id for a in assets if a.stage == 'audio' and a.shot_id}
+        removed_stems = [a.asset_id for a in parent.assets if a.stage == 'audio' and a.shot_id
+                         and a.shot_id not in active_audio]
         return await offload(partial(derive_child,operation=operation), deadline=deadline, operation='creative.child',
             parent=parent,asset_uri=result['video_path'],
             producer='creative:modality-aware-v2',scope=params['repair_scope'],params=params,
-            replaced_assets=replaced,tool_calls=calls,attempt_ids=[a.attempt_id for a in attempts],
+            replaced_assets=replaced,removed_asset_ids=removed_stems,tool_calls=calls,attempt_ids=[a.attempt_id for a in attempts],
             fal_request_ids=[a.provider_request_id for a in attempts if a.provider_request_id],
             cost_usd=max(0,spend-initial_spend),duration_s=result['duration_s'],
             degraded=[d for d in degradations if d not in parent.degraded])

@@ -70,6 +70,7 @@ def production_inputs(path):
         state,message=reference_state(ref)
         if state!='PASS':raise ValueError(message)
         ids.add(ref['id']);references.append(ref)
+    from creative.audio import VEO_AUDIO_ENDPOINT
     _,records=catalog()
     capabilities={'graphics-fade-in':{'state':'VERIFIED','evidence_ref':'rendering/production_intent.py',
         'modalities':['deterministic_graphics'],'actions':['fade_in'],'camera_moves':['hold']}}
@@ -84,7 +85,10 @@ def production_inputs(path):
                 'modalities':['generative_motion'],'actions':record.get('actions',[]),
                 'camera_moves':record.get('camera_moves',[]),
                 'route':{'duration_s':seconds,'max_duration_s':record.get('max_duration_s'),
-                         'aspect_ratios':record.get('aspect_ratios',[])}}
+                         'aspect_ratios':record.get('aspect_ratios',[]),
+                         'diegetic_audio':record.get('endpoint') == VEO_AUDIO_ENDPOINT
+                         and (record.get('arguments') or {}).get('generate_audio') is True
+                         and record.get('diegetic_audio_qualified') is True}}
     return references,capabilities
 
 

@@ -37,12 +37,16 @@ class MediaInfo:
     channels: int | None = None
     video_streams: int = 0
     audio_streams: int = 0
+    audio_duration: Fraction | None = None
+    audio_video_start_delta: Fraction | None = None
 
     def to_json(self) -> dict:
         d = asdict(self)
         d["fps"] = fps_str(self.fps) if self.fps else None
         d["duration_s"] = fmt_decimal(self.duration) if self.duration is not None else None
         del d["duration"]
+        for key in ('audio_duration', 'audio_video_start_delta'):
+            d[key] = fmt_decimal(d[key]) if d[key] is not None else None
         return d
 
 
@@ -121,6 +125,16 @@ def summarize(data: dict) -> MediaInfo:
         sr = a.get("sample_rate")
         info.sample_rate = int(sr) if sr and str(sr).isdigit() else None
         info.channels = a.get("channels")
+        info.audio_duration = _dur(a.get('duration'))
+        if info.audio_duration is None:
+            ticks, base = _dur(a.get('duration_ts')), _dur(a.get('time_base'))
+            if ticks is not None and base is not None:
+                info.audio_duration = ticks * base
+        if video:
+            try:
+                info.audio_video_start_delta = Fraction(str(a.get('start_time'))) - Fraction(str(video[0].get('start_time')))
+            except (ValueError, ZeroDivisionError):
+                pass
     if video:
         v = video[0]
         info.duration = _dur(v.get('duration'))

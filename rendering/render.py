@@ -154,6 +154,11 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
                 args += ["-stream_loop", "-1"]
             args += ["-i", media_arg(tr["asset"]["path"])]
             chain = []
+            if tr['role'] == 'foreground':
+                # Keep the original stream offset against the first video frame.
+                # first_pts pads a delayed stream or discards pre-roll before source time zero.
+                offset = fmt_decimal(Fraction(tr['av_start_delta_s']))
+                chain.extend([f'asetpts=PTS-STARTPTS+({offset})/TB', f'aresample={sr}:first_pts=0'])
             if tr["source_in_ticks"]:
                 chain.append(f"atrim=start={_sec(tr['source_in_ticks'], fps)}")
             chain += ["asetpts=PTS-STARTPTS", afmt,
@@ -175,12 +180,14 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
             graph.append(f"[{idx}:a:0]" + ",".join(chain) + f"[{label}]")
             mix_inputs.append(f"[{label}]")
             idx += 1
+        limiter = ('alimiter=limit=0.84:level=false:latency=true,'
+                   if any(t['role'] == 'foreground' for t in audio['tracks']) else '')
         if len(mix_inputs) == 1:
-            graph.append(f"{mix_inputs[0]}atrim=end_sample={n_samples},asetpts=N/SR/TB[aout]")
+            graph.append(f"{mix_inputs[0]}{limiter}atrim=end_sample={n_samples},asetpts=N/SR/TB[aout]")
         else:
             graph.append("".join(mix_inputs)
                          + f"amix=inputs={len(mix_inputs)}:duration=longest:dropout_transition=0:normalize=0,"
-                         + f"atrim=end_sample={n_samples},asetpts=N/SR/TB[aout]")
+                         + f"{limiter}atrim=end_sample={n_samples},asetpts=N/SR/TB[aout]")
         aout = "[aout]"
 
     if graph:
