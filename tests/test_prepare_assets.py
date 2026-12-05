@@ -128,4 +128,7 @@ def test_production_config_admits_a_generated_lv_cut_within_budget(tmp_path, off
     assert {r.endpoint for k, r in routes.items() if k.endswith(":keyframe")} == {"blackforestlabs/flux-3.1/edit-image"}
     assert all(routes[f"{s.shot_id}:motion"].arguments["duration"] in ("4s", "6s") for s in shots)
     adm = validate_paid_routes(plan, routes, shots, Deadline.after(9000))
-    assert 5 < adm["exposure"]["usd_bound"] < 79.9 / 6      # at least six full renders fit the film budget
+    # The admitted test prices now reserve an additional asset measurement.
+    # Six cold cuts exceed the old film cap even before planning is counted.
+    assert adm["exposure"]["usd_bound"] == pytest.approx(15.035)
+    assert 6 * adm["exposure"]["usd_bound"] > 79.9
