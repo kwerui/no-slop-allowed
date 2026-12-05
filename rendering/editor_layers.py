@@ -55,9 +55,10 @@ def compile_layers(project,assets,timeline):
                 params=mg.normalise(layer.get('template'),layer.get('params'),width=project['width'],height=project['height'],
                     duration_s=float(Fraction(layer['duration'])/fps))
             except mg.MotionGraphicError as exc:fail(f'motion graphic: {exc}')
+            record=asset.extra.get('motion_graphic') or {}
             digest=mg.params_sha256(layer['template'],params,width=project['width'],height=project['height'],
-                fps=str(fps),duration_s=float(Fraction(layer['duration'])/fps))
-            if (asset.extra.get('motion_graphic') or {}).get('params_sha256')!=digest:
+                fps=str(fps),duration_s=float(Fraction(layer['duration'])/fps),font_sha256=record.get('font_sha256'))
+            if record.get('params_sha256')!=digest:
                 fail('motion graphic render is stale for its parameters or duration; re-render required')
             if asset.duration is None or floor_ticks(asset.duration,fps)<layer['duration']:fail('motion graphic render is shorter than its layer')
             spec.update(params=params,paramsSha256=digest,source=asset.to_json())

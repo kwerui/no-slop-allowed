@@ -86,3 +86,32 @@ def test_unknown_parameters_and_markup_text_are_handled_exactly():
     html = mg.composition_html('kinetic_title', mg.normalise('kinetic_title', {'text': '</script><b>x</b>'},
                                width=W, height=H, duration_s=1), width=W, height=H, duration_s=1)
     assert '</script><b>' not in html and 'textContent' in html
+
+
+def test_stalled_renderer_is_stopped_with_its_whole_process_tree():
+    """A stalled capture must fail explicitly and leave no headless browser behind (grandchild included)."""
+    import sys
+    import time
+    from rendering import motion_graphics as mg
+    child = ('import subprocess, sys, time; '
+             'p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"]); '
+             'print(p.pid, flush=True); time.sleep(120)')
+    t0 = time.monotonic()
+    code, out = mg._run_tree([sys.executable, '-c', child], cwd='.', timeout=3)
+    assert code is None and time.monotonic() - t0 < 60
+    grandchild = int(out.split()[0])
+    time.sleep(1)
+    assert not _alive(grandchild)
+
+
+def _alive(pid):
+    import os
+    import subprocess
+    if os.name == 'nt':
+        out = subprocess.run(['tasklist', '/FI', f'PID eq {pid}', '/NH'], capture_output=True, text=True).stdout
+        return str(pid) in out
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True

@@ -33,6 +33,25 @@ def compose(*,context,manifest,workdir,progress,cancelled):
                 if kind is None:raise CompileError('Unsupported registered editor media type')
                 sources[aid]={'asset_id':aid,'uri':str(path),'sha256':asset['sha256'],'kind':kind}
     fps=Fraction(str(project['fps']));layers=project['layers']
+    # Motion graphics are exported from their saved parameters, never from client-supplied pixels: each visible motion
+    # layer is (re)rendered by HyperFrames for its exact params, canvas, fps and duration (cached by that hash). The
+    # registered asset only identifies the layer for preview; the render is a derived, hash-bound source.
+    derived={}
+    motion=[v for v in layers if v.get('type')=='motion' and v.get('visible')]
+    if motion:
+        from . import motion_graphics as mg
+        from .motion_layers import manifest_entry
+        cache=Path(context.settings.get('motion_cache_dir') or Path(workdir)/'motion-cache')
+        for index,layer in enumerate(motion):
+            if cancelled():raise CompileError('Export cancelled before motion graphics')
+            progress('motion_graphics','running',layer=index+1,layers=len(motion))
+            try:
+                meta=mg.render(layer.get('template'),layer.get('params'),width=project['width'],height=project['height'],
+                    fps=str(fps),duration_s=float(Fraction(layer['duration'],1)/fps),cache_dir=cache,
+                    font_file=context.settings.get('font_file'))
+            except mg.MotionGraphicError as exc:raise CompileError(f'Motion graphic {layer.get("id")}: {exc}') from exc
+            aid=f"{layer['assetId']}.mg-{meta['params_sha256'][:12]}"
+            derived[aid]=manifest_entry(meta,aid);layer['assetId']=aid
     total=max([1]+[v['start']+v['duration'] for v in layers if v.get('type')!='mask'])
     board={'output':{'width':project['width'],'height':project['height'],'fps':str(fps)},
         'shots':[{'shot_id':'editor-canvas','duration_s':str(Fraction(total,1)/fps),
@@ -59,7 +78,7 @@ def compose(*,context,manifest,workdir,progress,cancelled):
     font=context.settings.get('font_file')
     remaining=context.job['timeout_s']-(time.time()-(context.job.get('started') or time.time()))-2
     if remaining<=0:raise CompileError('Native export job deadline exhausted')
-    artifact=render_storyboard(storyboard=board,assets={'schema':'0.1','assets':list(sources.values())},
+    artifact=render_storyboard(storyboard=board,assets={'schema':'0.1','assets':list(sources.values())+list(derived.values())},
         assets_base_dir=workdir,out_dir=Path(workdir)/'native-render',
         timeout_s=remaining,
         typography={'font_file':font} if font else None,

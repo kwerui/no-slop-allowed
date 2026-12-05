@@ -22,7 +22,7 @@ def manifest_entry(meta: dict, asset_id: str) -> dict:
     return {'asset_id': asset_id, 'kind': 'video', 'uri': meta['uri'], 'sha256': meta['sha256'],
             'width': meta['width'], 'height': meta['height'], 'duration_s': meta['duration_s'],
             'motion_graphic': {k: meta[k] for k in ('schema', 'template', 'template_version', 'params',
-                                                    'params_sha256', 'renderer')}}
+                                                    'params_sha256', 'font_sha256', 'renderer')}}
 
 
 def compile_motion_graphics(spec, assets, width, height, fps: Fraction, total: int, problems: list) -> list[dict]:
@@ -57,13 +57,13 @@ def compile_motion_graphics(spec, assets, width, height, fps: Fraction, total: i
         except mg.MotionGraphicError as exc:
             problems.append(f'{where}: {exc}')
             continue
-        digest = mg.params_sha256(entry['template'], params, width=width, height=height, fps=fps_str(fps),
-                                  duration_s=float(dur_s))
         asset = assets.assets.get(entry['asset_id'])
         if asset is None or asset.kind != 'video':
             problems.append(f'{where}: asset {entry["asset_id"]!r} is not a registered video asset')
             continue
         record = asset.extra.get('motion_graphic') or {}
+        digest = mg.params_sha256(entry['template'], params, width=width, height=height, fps=fps_str(fps),
+                                  duration_s=float(dur_s), font_sha256=record.get('font_sha256'))
         if record.get('params_sha256') != digest:
             problems.append(f'{where}: render {asset.asset_id!r} was made from different parameters, canvas, fps '
                             'or duration; re-render the motion graphic before export')

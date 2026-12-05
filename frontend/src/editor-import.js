@@ -1,4 +1,4 @@
-import {newProject,mediaLayer,uid,validateProject,linkOriginalAudio} from './editor-state.js';
+import {newProject,mediaLayer,uid,validateProject,linkOriginalAudio,EDITOR_TRANSITIONS} from './editor-state.js';
 import {fpsValue,normalPath} from './contracts.js';
 
 // Convert the real renderer's frame-based graph. No semantic layer inference.
@@ -24,8 +24,10 @@ export function projectFromTimeline(timeline,assets,options={}){
     }
     Object.assign(layer,{start:clip.timeline_in,in:clip.source_in_ticks||0,duration:clip.duration_ticks,freezeTail:clip.freeze_tail_ticks||0});
     if(clip.transition_in&&clip.transition_in!=='cut'){
-      if(clip.transition_in.type!=='dissolve')throw new Error('Unsupported transition; no cut substituted.');
-      layer.opacityFadeIn=clip.transition_in.duration_ticks;
+      const transition=clip.transition_in;
+      if(transition.type==='dissolve')layer.opacityFadeIn=transition.duration_ticks;
+      else if(EDITOR_TRANSITIONS.includes(transition.type))layer.transitionIn={type:transition.type,duration:transition.duration_ticks};
+      else throw new Error('Unsupported transition; no cut substituted.');
     }
     project.layers.push(layer);
   }
@@ -36,6 +38,13 @@ export function projectFromTimeline(timeline,assets,options={}){
     Object.assign(layer,{name:{music:'Music',voiceover:'Voiceover',sfx:'Sound effect',ambience:'Ambience'}[track.role]||'Original audio',role:track.role==='music'?'Music':track.role==='voiceover'?'Voiceover':'Original audio',sourceRole:track.role,start:track.timeline_in,in:track.source_in_ticks||0,duration:track.duration_ticks,volume:gain,loop:!!track.loop,fadeIn:track.fade_in_ticks||0,fadeOut:track.fade_out_ticks||0});project.layers.unshift(layer);
   }
   if(timeline.audio?.ducking)project.ducking={duckDb:timeline.audio.ducking.duck_db,ramp:timeline.audio.ducking.ramp_ticks};
+  // Motion graphics stay parameters (template + exact params); the transparent render is only their current pixels.
+  for(const item of timeline.motion_graphics||[]){
+    const asset=source(item.asset);
+    project.layers.push({id:uid(),name:item.id,type:'motion',assetId:asset.id,template:item.template,params:structuredClone(item.params),
+      start:item.start_tick,in:0,duration:item.duration_ticks,visible:true,locked:false,volume:0,
+      transform:{x:project.width/2,y:project.height/2,width:project.width,height:project.height,rotation:0}});
+  }
   for(const item of timeline.text?.items||[]){
     const layout=options.textLayout?.find(value=>value.id===item.id);
     if(options.textLayout&&!layout)throw new Error('Measured production typography is unavailable; no guessed layout substituted.');

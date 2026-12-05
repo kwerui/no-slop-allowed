@@ -302,6 +302,326 @@
           "value": 0.5
         }
       ]
+    },
+    {
+      "id": "motion-layer",
+      "valid": true,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            1
+          ],
+          "value": {
+            "id": "motion-1",
+            "name": "Title",
+            "type": "motion",
+            "assetId": "source-1",
+            "start": 0,
+            "in": 0,
+            "duration": 60,
+            "visible": true,
+            "locked": false,
+            "volume": 0,
+            "template": "kinetic_title",
+            "params": {
+              "text": "Exact copy",
+              "style": "luxury"
+            },
+            "transform": {
+              "x": 320,
+              "y": 180,
+              "width": 640,
+              "height": 360,
+              "rotation": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "motion-longer-than-render-is-editable",
+      "valid": true,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            1
+          ],
+          "value": {
+            "id": "motion-1",
+            "name": "Title",
+            "type": "motion",
+            "assetId": "source-1",
+            "start": 0,
+            "in": 0,
+            "duration": 900,
+            "visible": true,
+            "locked": false,
+            "volume": 0,
+            "template": "kinetic_title",
+            "params": {
+              "text": "Exact copy",
+              "style": "luxury"
+            },
+            "transform": {
+              "x": 320,
+              "y": 180,
+              "width": 640,
+              "height": 360,
+              "rotation": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "motion-unknown-template",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            1
+          ],
+          "value": {
+            "id": "motion-1",
+            "name": "Title",
+            "type": "motion",
+            "assetId": "source-1",
+            "start": 0,
+            "in": 0,
+            "duration": 60,
+            "visible": true,
+            "locked": false,
+            "volume": 0,
+            "template": "html",
+            "params": {
+              "text": "Exact copy",
+              "style": "luxury"
+            },
+            "transform": {
+              "x": 320,
+              "y": 180,
+              "width": 640,
+              "height": 360,
+              "rotation": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "motion-trimmed-in",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            1
+          ],
+          "value": {
+            "id": "motion-1",
+            "name": "Title",
+            "type": "motion",
+            "assetId": "source-1",
+            "start": 0,
+            "in": 3,
+            "duration": 60,
+            "visible": true,
+            "locked": false,
+            "volume": 0,
+            "template": "kinetic_title",
+            "params": {
+              "text": "Exact copy",
+              "style": "luxury"
+            },
+            "transform": {
+              "x": 320,
+              "y": 180,
+              "width": 640,
+              "height": 360,
+              "rotation": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "motion-params-array",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            1
+          ],
+          "value": {
+            "id": "motion-1",
+            "name": "Title",
+            "type": "motion",
+            "assetId": "source-1",
+            "start": 0,
+            "in": 0,
+            "duration": 60,
+            "visible": true,
+            "locked": false,
+            "volume": 0,
+            "template": "kinetic_title",
+            "params": [
+              "x"
+            ],
+            "transform": {
+              "x": 320,
+              "y": 180,
+              "width": 640,
+              "height": 360,
+              "rotation": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "transition-dip",
+      "valid": true,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "transitionIn"
+          ],
+          "value": {
+            "type": "dip_black",
+            "duration": 12
+          }
+        }
+      ]
+    },
+    {
+      "id": "transition-wipe",
+      "valid": true,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "transitionIn"
+          ],
+          "value": {
+            "type": "wipe_right",
+            "duration": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "transition-slide-not-native",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "transitionIn"
+          ],
+          "value": {
+            "type": "slide_left",
+            "duration": 12
+          }
+        }
+      ]
+    },
+    {
+      "id": "transition-longer-than-layer",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "transitionIn"
+          ],
+          "value": {
+            "type": "dip_white",
+            "duration": 61
+          }
+        }
+      ]
+    },
+    {
+      "id": "transition-one-frame",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "transitionIn"
+          ],
+          "value": {
+            "type": "wipe_left",
+            "duration": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "transition-plus-fade",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "transitionIn"
+          ],
+          "value": {
+            "type": "dip_black",
+            "duration": 12
+          }
+        },
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "opacityFadeIn"
+          ],
+          "value": 10
+        }
+      ]
+    },
+    {
+      "id": "transition-extra-key",
+      "valid": false,
+      "changes": [
+        {
+          "path": [
+            "project",
+            "layers",
+            0,
+            "transitionIn"
+          ],
+          "value": {
+            "type": "dip_black",
+            "duration": 12,
+            "ease": "in"
+          }
+        }
+      ]
     }
   ]
 }

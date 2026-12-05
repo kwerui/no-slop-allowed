@@ -11,6 +11,7 @@ GSAP 3.14.2 (standard no-charge licence) is copied from that pinned install into
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -22,7 +23,7 @@ from fractions import Fraction
 from pathlib import Path
 
 SCHEMA = 'unflat.motion_graphic/1'
-TEMPLATE_VERSION = 5
+TEMPLATE_VERSION = 6     # 6: transform-only luxury tracking; brand family only with its @font-face (HyperFrames lint)
 HYPERFRAMES_COMMIT = 'b0e785d0afdb7abf9c52ab3938f063410a7fe804'
 STYLES = ('luxury', 'energetic', 'cinematic')
 COLOUR = re.compile(r'^#[0-9a-fA-F]{6}$')
@@ -107,10 +108,12 @@ def normalise(template: str, params: dict, *, width: int, height: int, duration_
     return out
 
 
-def params_sha256(template: str, params: dict, *, width: int, height: int, fps: str, duration_s: float) -> str:
+def params_sha256(template: str, params: dict, *, width: int, height: int, fps: str, duration_s: float,
+                  font_sha256: str | None = None) -> str:
+    # The font is part of the layer's identity: the same copy set in another face is a different render.
     body = {'schema': SCHEMA, 'template': template, 'template_version': TEMPLATE_VERSION, 'params': params,
             'width': width, 'height': height, 'fps': str(Fraction(str(fps))), 'duration_s': round(float(duration_s), 6),
-            'hyperframes': HYPERFRAMES_COMMIT}
+            'hyperframes': HYPERFRAMES_COMMIT, 'font_sha256': font_sha256}
     return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
@@ -147,8 +150,11 @@ if (T === 'kinetic_title' || T === 'lower_third') {
   bar.style.left = (T === 'lower_third' ? r.left : (W - bw) / 2) + 'px'; bar.style.width = bw + 'px';
   bar.style.top = (r.bottom + H * 0.035) + 'px'; bar.style.height = Math.max(2, H * 0.004) + 'px';
   if (P.style === 'luxury') {
-    tl.fromTo(inner, {letterSpacing: '0.42em'}, {letterSpacing: '0.14em', duration: Math.min(2.2, D * 0.6), ease: 'power3.out'}, 0);
-    tl.fromTo(ws, {opacity: 0, y: H * 0.02, filter: 'blur(6px)'}, {opacity: 1, y: 0, filter: 'blur(0px)', duration: 0.9, ease: 'power2.out', stagger: 0.14}, 0.1);
+    // Tracking settles as a transform (word x spread), never as letterSpacing: layout properties snap to device
+    // pixels and stutter under HyperFrames' seek-by-frame capture (gsap_non_transform_motion).
+    const mid = (ws.length - 1) / 2, spread = P.size * H * 0.9;
+    tl.fromTo(ws, {x: (i) => (i - mid) * spread}, {x: 0, duration: Math.min(2.2, D * 0.6), ease: 'power3.out'}, 0);
+    tl.fromTo(ws, {opacity: 0, y: H * 0.02}, {opacity: 1, y: 0, duration: 0.9, ease: 'power2.out', stagger: 0.14}, 0.1);
     tl.fromTo(bar, {scaleX: 0}, {scaleX: 1, duration: 1.1, ease: 'power3.inOut', transformOrigin: '50% 50%'}, 0.5);
   } else if (P.style === 'energetic') {
     const at = (i) => (P.beats && P.beats.length > i) ? P.beats[i] : 0.08 * i;
@@ -209,8 +215,10 @@ __FONTFACE__
 def composition_html(template, params, *, width, height, duration_s, font_name=None):
     style = _STYLE_CSS[params['style']]
     face = f"@font-face{{font-family:UnflatBrand;src:url('{font_name}')}}" if font_name else ''
+    # name the brand family only when its @font-face is present (otherwise HyperFrames cannot resolve it)
+    family = style['family'] if font_name else style['family'].replace('UnflatBrand, ', '')
     css = (_CSS.replace('__W__', str(width)).replace('__H__', str(height)).replace('__FONTFACE__', face)
-           .replace('__FAMILY__', style['family']).replace('__WEIGHT__', str(style['weight']))
+           .replace('__FAMILY__', family).replace('__WEIGHT__', str(style['weight']))
            .replace('__TRACKING__', style['tracking']).replace('__CASE__', style['case']))
     payload = json.dumps(params, ensure_ascii=True).replace('</', '<\\/')
     script = (_SCRIPT.replace('__PARAMS__', payload).replace('__TEMPLATE__', json.dumps(template))
@@ -253,18 +261,47 @@ def available() -> tuple[bool, str]:
     return True, 'ok'
 
 
+#: HyperFrames' capture no-progress budget (its default is 300 s per attempt, retried). A stalled capture then
+#: surfaces as an explicit failure in about a minute per attempt instead of holding the job for many minutes.
+CAPTURE_STALL_MS = '60000'
+
+
 def _env():
     env = dict(os.environ)
     env.update(HYPERFRAMES_NO_TELEMETRY='1', DO_NOT_TRACK='1', HYPERFRAMES_NO_UPDATE_CHECK='1',
                NODE_OPTIONS='--conditions=bun', HYPERFRAMES_BROWSER_PATH=browser_path() or '')
+    env.setdefault('HF_DE_STALL_MS', CAPTURE_STALL_MS)
     return env
+
+
+def _run_tree(cmd, *, cwd, timeout):
+    """Run the renderer; on timeout stop the WHOLE process tree (node and its headless Chrome) and return
+    (None, output). Returns (returncode, combined output) otherwise."""
+    proc = subprocess.Popen(cmd, cwd=cwd, env=_env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace',
+                            creationflags=getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0),
+                            start_new_session=os.name != 'nt')
+    try:
+        out, _ = proc.communicate(timeout=timeout)
+        return proc.returncode, out or ''
+    except subprocess.TimeoutExpired:
+        if os.name == 'nt':
+            subprocess.run(['taskkill', '/T', '/F', '/PID', str(proc.pid)], capture_output=True, timeout=60)
+        else:
+            import signal
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(proc.pid, signal.SIGKILL)
+        out, _ = proc.communicate(timeout=60)
+        return None, out or ''
 
 
 def render(template: str, params: dict, *, width: int, height: int, fps: str, duration_s: float, cache_dir,
            font_file=None, timeout: float = 600) -> dict:
     """Render (or reuse) the transparent layer for these exact parameters. Returns an assets.json-ready record."""
     params = normalise(template, params, width=width, height=height, duration_s=duration_s)
-    digest = params_sha256(template, params, width=width, height=height, fps=fps, duration_s=duration_s)
+    font_sha256 = _sha(font_file) if font_file and TEMPLATES[template]['text'] else None
+    digest = params_sha256(template, params, width=width, height=height, fps=fps, duration_s=duration_s,
+                           font_sha256=font_sha256)
     cache_dir = Path(cache_dir)
     out = cache_dir / f'mg-{digest[:24]}.mov'
     meta_path = out.with_suffix('.json')
@@ -293,17 +330,19 @@ def render(template: str, params: dict, *, width: int, height: int, fps: str, du
         rate = str(round(int(num) / int(den or 1), 3)).rstrip('0').rstrip('.')
         cmd = ['node', '--import', 'tsx', 'src/cli.ts', 'render', str(comp), '--format', 'mov', '--output',
                str(partial), '--fps', rate, '--quality', 'high']
-        run = subprocess.run(cmd, cwd=root / 'packages' / 'cli', env=_env(), capture_output=True, text=True,
-                             timeout=timeout, stdin=subprocess.DEVNULL, encoding='utf-8', errors='replace')
-        if run.returncode or not partial.is_file():
-            tail = '\n'.join((run.stdout + run.stderr).splitlines()[-25:])
-            raise MotionGraphicError(f'HyperFrames render failed ({run.returncode}): {tail}')
+        returncode, output = _run_tree(cmd, cwd=root / 'packages' / 'cli', timeout=timeout)
+        if returncode is None:
+            raise MotionGraphicError(f'HyperFrames render timed out after {timeout:.0f}s (capture stalled); the renderer '
+                                     'process tree was stopped and no layer was produced')
+        if returncode or not partial.is_file():
+            tail = '\n'.join(output.splitlines()[-25:])
+            raise MotionGraphicError(f'HyperFrames render failed ({returncode}): {tail}')
         probe = _probe(partial)
         if not probe['alpha']:
             raise MotionGraphicError(f'HyperFrames output has no alpha plane ({probe["pix_fmt"]})')
         os.replace(partial, out)
     meta = {'schema': SCHEMA, 'template': template, 'template_version': TEMPLATE_VERSION, 'params': params,
-            'params_sha256': digest, 'width': width, 'height': height, 'fps': str(fps), 'duration_s': duration_s,
+            'params_sha256': digest, 'font_sha256': font_sha256, 'width': width, 'height': height, 'fps': str(fps), 'duration_s': duration_s,
             'uri': str(out), 'sha256': _sha(out), 'pix_fmt': _probe(out)['pix_fmt'],
             'renderer': {'name': 'hyperframes', 'commit': HYPERFRAMES_COMMIT, 'runtime': 'node+tsx source mode',
                          'gsap': '3.14.2 (standard no-charge licence)'}}

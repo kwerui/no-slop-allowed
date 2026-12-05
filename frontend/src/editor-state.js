@@ -66,6 +66,9 @@ export function trim(project,id,startDelta,endDelta,asset){
  for(const other of next.layers)if(other.id!==id&&group.some(l=>l.id===other.id))for(const k of ['start','in','duration','freezeTail'])if(k in target)other[k]=target[k];
  return next;
 }
+// Keep in step with backend/editor_schema.py and rendering/editor_layers.py.
+export const MOTION_TEMPLATES=['kinetic_title','lower_third','product_reveal','beat_pulse'];
+export const EDITOR_TRANSITIONS=['dip_black','dip_white','wipe_left','wipe_right'];
 export function validateProject(project,assets){
   const identifier=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
   if(!project||typeof project!=='object'||!identifier(project.id)||!assets||typeof assets!=='object'||Array.isArray(assets))throw new Error('Invalid project identity or assets.');
@@ -73,7 +76,7 @@ export function validateProject(project,assets){
   if(duration(project)>Math.ceil(project.fps*120))throw new Error('This editor supports films up to two minutes.');
   const ids=new Set();
   for(const layer of project.layers){
-    if(!layer||typeof layer!=='object'||!identifier(layer.id)||ids.has(layer.id)||!['video','image','audio','text','shape','semantic','mask'].includes(layer.type)||!Number.isSafeInteger(layer.start)||layer.start<0||!Number.isSafeInteger(layer.in)||layer.in<0||!Number.isSafeInteger(layer.duration)||layer.duration<1)throw new Error('Invalid layer');ids.add(layer.id);
+    if(!layer||typeof layer!=='object'||!identifier(layer.id)||ids.has(layer.id)||!['video','image','audio','text','shape','semantic','mask','motion'].includes(layer.type)||!Number.isSafeInteger(layer.start)||layer.start<0||!Number.isSafeInteger(layer.in)||layer.in<0||!Number.isSafeInteger(layer.duration)||layer.duration<1)throw new Error('Invalid layer');ids.add(layer.id);
     if(typeof layer.visible!=='boolean'||typeof layer.locked!=='boolean'||layer.loop!=null&&typeof layer.loop!=='boolean')throw new Error('Invalid layer flags.');
     if(layer.opacityFadeIn!=null&&(!Number.isSafeInteger(layer.opacityFadeIn)||layer.opacityFadeIn<0||layer.opacityFadeIn>layer.duration||layer.opacityFadeIn===1))throw new Error('Invalid frame-based visual fade.');
     if(!['text','shape'].includes(layer.type)){
@@ -82,10 +85,17 @@ export function validateProject(project,assets){
       if(!source||source.id!==layer.assetId)throw new Error('Source identity does not match the asset map.');
       const compatible=layer.type==='audio'?(source.kind==='audio'||source.kind==='video'&&source.hasAudio===true):layer.type==='image'?source.kind==='image':source.kind==='video';
       if(!compatible)throw new Error('Layer type does not match its source media.');
-      if(layer.type!=='image'&&layer.type!=='mask'){
+      if(layer.type==='motion'){
+        // Parameters are the source of truth; native export re-renders when they or the duration change.
+        if(layer.in!==0||layer.loop||layer.freezeTail||!MOTION_TEMPLATES.includes(layer.template)||!layer.params||typeof layer.params!=='object'||Array.isArray(layer.params)||JSON.stringify(layer.params).length>16384)throw new Error('Invalid motion graphic.');
+      }else if(layer.type!=='image'&&layer.type!=='mask'){
         const frames=Math.floor(source.duration*project.fps+1e-6),hold=layer.freezeTail??0;
         if(!Number.isFinite(source.duration)||source.duration<=0||!Number.isSafeInteger(frames)||!Number.isSafeInteger(hold)||hold<0||hold>=layer.duration||layer.in>=frames||!layer.loop&&layer.in+layer.duration-hold>frames)throw new Error('The layer interval exceeds its verified source.');
       }
+    }
+    if(layer.transitionIn!=null){
+      const t=layer.transitionIn;
+      if(!t||typeof t!=='object'||Object.keys(t).sort().join()!=='duration,type'||!EDITOR_TRANSITIONS.includes(t.type)||!Number.isSafeInteger(t.duration)||t.duration<2||t.duration>layer.duration||layer.opacityFadeIn||['audio','text','mask'].includes(layer.type))throw new Error('Invalid transition.');
     }
     if(!Number.isFinite(layer.volume)||layer.volume<0||layer.volume>1)throw new Error('Invalid volume');
     if(layer.type!=='audio'){

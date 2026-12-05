@@ -10,13 +10,16 @@ measurements (`asset_views`), never from the client. Keep in step with editor-st
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections.abc import Mapping
 
 from .store import APIError
 
-LAYER_TYPES = ('video', 'image', 'audio', 'text', 'shape', 'semantic', 'mask')
+LAYER_TYPES = ('video', 'image', 'audio', 'text', 'shape', 'semantic', 'mask', 'motion')
+MOTION_TEMPLATES = ('kinetic_title', 'lower_third', 'product_reveal', 'beat_pulse')
+EDITOR_TRANSITIONS = ('dip_black', 'dip_white', 'wipe_left', 'wipe_right')
 AUDIO_ROLES = ('Original audio', 'Music', 'Voiceover')
 COLOUR = re.compile(r'^#[0-9a-f]{6}$|^(black|white)$', re.I)
 IDENTIFIER = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$')
@@ -88,7 +91,13 @@ def validate_editor_project(project, assets):
                 else kind == 'image' if t == 'image' else kind == 'video'
             if not compatible:
                 _fail('Layer type does not match its source media.')
-            if t not in ('image', 'mask'):
+            if t == 'motion':
+                params = layer.get('params')
+                if (layer['in'] != 0 or layer.get('loop') or layer.get('freezeTail')
+                        or layer.get('template') not in MOTION_TEMPLATES or not isinstance(params, dict)
+                        or len(json.dumps(params, separators=(',', ':'), ensure_ascii=False)) > 16384):
+                    _fail('Invalid motion graphic.')
+            elif t not in ('image', 'mask'):
                 d, hold = source.get('duration'), layer.get('freezeTail')
                 hold = 0 if hold is None else hold
                 frames = math.floor(d * fps + 1e-6) if _num(d) else None
@@ -96,6 +105,12 @@ def validate_editor_project(project, assets):
                         or hold >= layer['duration'] or layer['in'] >= frames
                         or not layer.get('loop') and layer['in'] + layer['duration'] - hold > frames):
                     _fail('The layer interval exceeds its verified source.')
+        tr_in = layer.get('transitionIn')
+        if tr_in is not None and (not isinstance(tr_in, dict) or set(tr_in) != {'type', 'duration'}
+                                  or tr_in['type'] not in EDITOR_TRANSITIONS or not _safe(tr_in['duration'])
+                                  or not 2 <= tr_in['duration'] <= layer['duration'] or layer.get('opacityFadeIn')
+                                  or t in ('audio', 'text', 'mask')):
+            _fail('Invalid transition.')
         if not _num(layer.get('volume')) or not 0 <= layer['volume'] <= 1:
             _fail('Invalid volume')
         if t != 'audio':
