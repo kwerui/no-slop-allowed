@@ -37,6 +37,8 @@ def test_cr_010_art_direction_reaches_prompts_and_typed_rendering_without_univer
         rendering={'fit':'cover','overlay_y_fraction':.7,'overlay_size_scale':.7,'end_card_max_frac':.06})
     plans=[]
     for concept in [left,right]:
+        concept['shots'][0].update(composition=concept['art_direction']['camera_language'],
+                                   palette=concept['art_direction']['palette'])
         chosen,selection=select_concept([concept],direction);plans.append(to_plan(brief,chosen,direction,selection,1))
         instructions=compile_instructions(concept,concept['shots'][0])
         assert concept['art_direction']['camera_language'] in instructions['keyframe']

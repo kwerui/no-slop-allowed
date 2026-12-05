@@ -95,7 +95,7 @@ class FixtureEvaluator:
     version: str = EVAL_VERSION
 
     async def __call__(self, *, asset, shot, plan, **kw):
-        from core.evaluation import plan_hash
+        from core.evaluation import asset_required_checks, plan_hash
         from core.schemas import CheckResult, EvaluationReport, UsableInterval
         key = (shot.shot_id, asset.stage)
         i = self.seen.setdefault(key, {}).setdefault(asset.sha256, len(self.seen[key]))
@@ -110,13 +110,17 @@ class FixtureEvaluator:
             families.append(("end_state:" + shot.shot_id, "action"))
         if asset.stage != "motion" and keyframe_art_direction(plan, shot):
             families.append(("composition:art_direction@" + shot.shot_id, "composition"))
+        existing = {cid for cid, _ in families}
+        families.extend((cid, cid.split(':')[0].split('@')[0])
+                        for cid in asset_required_checks(plan, shot, asset.stage) if cid not in existing)
         checks = []
         for cid, fam in families:
             state = overrides.get(cid, "PASS")
             checks.append(CheckResult(check_id=cid, family=fam, mandatory=True, state=state, shot_ids=[shot.shot_id],
                                       confidence=1, evidence=["FIXTURE: scripted state, not a measurement"],
                                       method="FIXTURE", reason="" if state in ("PASS", "FAIL") else "FIXTURE: unmeasured",
-                                      observed={"action_range_s": [1, 2]} if fam in ("action", "camera") else {}))
+                                      observed=({"keyframe_sha256":asset.source_hashes[0]} if cid.startswith('provenance:keyframe@')
+                                                else {"action_range_s": [1, 2]} if fam in ("action", "camera") else {})))
         return EvaluationReport(kind="clip" if asset.stage == "motion" else "keyframe", subject_uri=asset.uri,
                                 subject_sha256=asset.sha256, plan_id=plan.plan_id, plan_hash=plan_hash(plan),
                                 shot_ids=[shot.shot_id],

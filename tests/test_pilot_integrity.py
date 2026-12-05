@@ -70,14 +70,14 @@ from test_evaluation_contract import media  # noqa: E402,F401
 
 @pytest.mark.parametrize("stage", ["keyframe", "motion"])
 def test_production_requires_applicable_art_direction_and_end_state(stage):
-    from core.evaluation import plan_hash
+    from core.evaluation import asset_required_checks, plan_hash
     from core.schemas import CheckResult, EvaluationReport, MediaAsset
     from creative.production import AssetRejected, validate_report
     from test_evaluation_contract import plan, shot
     s = shot(end_state="The bag is fully open.")
     p = plan(s, style="Dark studio and warm side light")
     asset = MediaAsset(shot_id=s.shot_id, stage=stage, uri="fixture", sha256="a"*64,
-                       actual_media_type="video" if stage == "motion" else "image")
+                       actual_media_type="video" if stage == "motion" else "image", source_hashes=["b"*64])
     required = {"technical:decode": "technical"}
     if stage == "motion":
         required["action:s1"] = "action"
@@ -85,9 +85,14 @@ def test_production_requires_applicable_art_direction_and_end_state(stage):
     else:
         required.update({"composition:subject_visible@s1": "composition", "artifact:severe@s1": "artifact"})
         missing = "composition:art_direction@s1"
+    for cid in asset_required_checks(p, s, stage):
+        if cid != missing:
+            required.setdefault(cid, cid.split(":")[0].split("@")[0])
     r = EvaluationReport(kind="clip" if stage == "motion" else "keyframe", subject_uri=asset.uri,
                          subject_sha256=asset.sha256, shot_ids=[s.shot_id], plan_id=p.plan_id, plan_hash=plan_hash(p),
-                         checks=[CheckResult(check_id=k, family=v, state="PASS", mandatory=True) for k,v in required.items()])
+                         checks=[CheckResult(check_id=k, family=v, state="PASS", mandatory=True,
+                             observed={"keyframe_sha256":"b"*64} if k.startswith("provenance:keyframe") else {})
+                             for k,v in required.items()])
     with pytest.raises(AssetRejected, match=missing):
         validate_report(r, asset, s, p)
     good = CheckResult(check_id=missing, family="action" if stage == "motion" else "composition",

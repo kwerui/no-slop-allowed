@@ -54,8 +54,16 @@ async def fake_evaluator(*, asset, shot, plan, **kw):
                            # the real keyframe evaluator always asks these Vision questions (BUG-18)
                            *extras, *([] if asset.stage=='motion' else [('composition:subject_visible@'+shot.shot_id,'composition'),
                                                                ('artifact:severe@'+shot.shot_id,'artifact')])]]
+    from core.evaluation import asset_required_checks, plan_hash
+    families = {'delivery':'delivery', 'provenance':'provenance', 'temporal':'temporal',
+                'composition':'composition', 'action':'action'}
+    measured = {c.check_id for c in checks}
+    checks += [CheckResult(check_id=cid, family=families[cid.split(':')[0]], mandatory=True, state='PASS',
+                shot_ids=[shot.shot_id], method='MOCK', evidence=['mock:not-real-quality'],
+                observed={'keyframe_sha256':asset.source_hashes[0]} if cid.startswith('provenance:keyframe@') else {})
+               for cid in asset_required_checks(plan, shot, asset.stage) if cid not in measured]
     return EvaluationReport(kind='clip' if asset.stage=='motion' else 'keyframe',subject_uri=asset.uri,
-        subject_sha256=asset.sha256,plan_id=plan.plan_id,shot_ids=[shot.shot_id],
+        subject_sha256=asset.sha256,plan_id=plan.plan_id,plan_hash=plan_hash(plan),shot_ids=[shot.shot_id],
         reference_hashes={r.reference_id:r.sha256 for r in plan.references if r.reference_id in shot.reference_ids},
         checks=checks,usable_intervals=[UsableInterval(start_s=0,end_s=5,action_state='PASS',
             action_evidence='MOCK localized action',confidence=1)],evaluator_version='MOCK_A2')

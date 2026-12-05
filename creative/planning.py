@@ -222,6 +222,11 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
             add('MODALITY','A held photograph cannot deliver subject/camera motion',sid=sid)
         if modality=='generative_motion' and not action and shot.get('camera_movement')=='hold':
             add('MODALITY','Use photography when no motion is intended',sid=sid)
+        for field in ('setting', 'materials', 'palette', 'atmosphere'):
+            if field in shot and (not isinstance(shot[field],str) or not shot[field].strip() or len(shot[field])>600):
+                add('SHOT_LOCAL_DIRECTION', f'{field} must be bounded shot-local text', sid=sid)
+        if shot.get('image_layout','single_view') != 'single_view':
+            add('SHOT_LOCAL_DIRECTION', 'Only a single coherent view is supported', sid=sid)
         if shot.get('requires_generated_text'):
             add('GENERATED_TEXT','Exact copy/interfaces must use deterministic overlays',sid=sid)
         if modality in ('generative_motion','still_photography') and re.search(r'(?:readable|legible|screen|sign|label).{0,60}(?:words|text|code|interface|reads|spells)',shot.get('keyframe',''),re.I):
@@ -361,10 +366,10 @@ def select_concept(concepts, direction, *, capabilities=None, purpose='productio
 
 
 def compile_instructions(concept, shot):
-    art=concept['art_direction']
-    keyframe=f"{shot['keyframe']} Composition: {shot['composition']}. Lighting: {shot['lighting']}. Palette: {art['palette']}. Materials: {art['materials']}. Atmosphere: {art['atmosphere']}."
-    keyframe+=f" Art-direction composition: {art['composition']}. Camera language: {art['camera_language']}. Visual continuity: {art['continuity']}. Typography treatment reserved for deterministic overlays: {art['typography']}."
-    keyframe+=f" Overall lighting intent: {art['lighting']}; the explicit scene lighting governs this composition."
+    from .shot_direction import ShotDirection
+    local = ShotDirection.from_spec(shot)
+    appearance = ' '.join(f'{name.title()}: {value}.' for name, value in local.visual_fields().items())
+    keyframe = f'{local.opening}. {appearance} Render one coherent opening view, with no panels or scene changes.'
     motion='' if shot['modality'] in ('still_photography','deterministic_graphics') and not shot.get('subject_actions') and shot['camera_movement']=='hold' else (
         f"Start from the approved keyframe: {shot['keyframe']}. Subject action: {'; '.join(shot.get('subject_actions',[])) or 'none'}. Camera: {shot['camera_movement']}. End state: {shot['end_state']}. Duration: {shot['duration_s']:g} seconds. One continuous shot.")
     from .surface_direction import bare_surface_cue
@@ -379,15 +384,7 @@ def compile_instructions(concept, shot):
     if motion and shot.get('requires_exact_identity'):
         motion += ' Preserve the approved subject shape, colour, proportions and materials throughout.'
     if motion:
-        motion+=f" Maintain the selected palette {art['palette']}, scene lighting {shot['lighting']} and atmosphere {art['atmosphere']}. The explicit shot camera movement governs motion. Continuity intent: {art['continuity']}."
-    if any(s.get('camera_dsl') for s in concept.get('shots', ())):
-        from .camera_direction import camera_sequence, continuity_cues
-        shots = concept['shots']
-        parsed = camera_sequence(shots)
-        index = next(i for i, s in enumerate(shots) if s['shot_id'] == shot['shot_id'])
-        keyframe = ' '.join(filter(None, (keyframe, continuity_cues(shots, parsed, index, 'keyframe'))))
-        if motion:
-            motion = ' '.join(filter(None, (motion, continuity_cues(shots, parsed, index, 'motion'))))
+        motion += f' Maintain the shot-local appearance ({appearance}). No cuts, dissolves, panels or scene replacement.'
     return {'keyframe':keyframe,'motion':motion,'overlays':deepcopy(shot.get('overlays',[])),
             'narrative_purpose':shot['narrative_purpose'],'duration_s':shot['duration_s'],
             'audio':{'mode':shot.get('audio_mode','unspecified'),'intent':shot.get('audio_intent','')},

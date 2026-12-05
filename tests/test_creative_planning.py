@@ -299,11 +299,12 @@ def test_readable_generated_interface_rejected(inputs):
 
 def test_prompt_art_direction_not_overridden(inputs):
     _,_,c=inputs
-    c['art_direction'].update(palette='flat vector magenta',materials='paper cutout',atmosphere='deliberately graphical')
+    c['art_direction'].update(palette='outdoor finale in a market', materials='future cast-iron sculptures')
+    c['shots'][0].update(palette='flat vector magenta',materials='paper cutout',atmosphere='deliberately graphical')
     c['shots'][0]['lighting']='hard studio spotlight'
     instructions=compile_instructions(c,c['shots'][0])
     assert 'hard studio spotlight' in instructions['keyframe'] and 'flat vector magenta' in instructions['keyframe']
-    assert all(t not in instructions['keyframe'] for t in ('35mm film','skin texture','soft natural light','no logos'))
+    assert all(t not in instructions['keyframe'] for t in ('35mm film','skin texture','soft natural light','no logos','outdoor finale','cast-iron'))
     assert instructions['motion']==''
     assert '$4,000' not in instructions['keyframe']
 

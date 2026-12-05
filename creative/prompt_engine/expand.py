@@ -55,7 +55,7 @@ def _ids(manifest: IntentManifest, shot: Shot, kinds: tuple[str, ...]) -> list[s
     return [a.atom_id for a in atoms_for(manifest, shot.shot_id) if a.kind in kinds]
 
 
-def _canonical(plan: Plan, shot: Shot) -> tuple[dict, dict] | None:
+def _canonical(plan: Plan, shot: Shot):
     """The selected concept's art direction and shot spec, after B's own consistency check (`instructions_for`
     recomputes and rejects divergent stored instructions). None for plans without pre-production metadata."""
     data = getattr(plan, "creative_planning", None) or {}
@@ -65,7 +65,8 @@ def _canonical(plan: Plan, shot: Shot) -> tuple[dict, dict] | None:
     from creative.planning import instructions_for
     instructions_for(plan, shot)                                   # raises on divergence; HAPE never bypasses it
     source = next(s for s in concept["shots"] if s["shot_id"] == shot.shot_id)
-    return dict(concept.get("art_direction") or {}), dict(source)
+    from creative.shot_direction import ShotDirection
+    return ShotDirection.from_spec(source), dict(source)
 
 
 def _style_text(plan: Plan) -> str:
@@ -107,7 +108,8 @@ def structure_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage: s
             # required ending in narrative order without inventing time windows.
             motion = ". ".join(x for x in ("Begin from the approved keyframe",
                 shot.action.strip().rstrip("."),
-                f"End with {shot.end_state.strip().rstrip('.')}" if shot.end_state.strip() else "",
+                (f"By the end of the {shot.duration_s:g}-second delivery window visibly reach and hold: "
+                 f"{shot.end_state.strip().rstrip('.')}") if shot.end_state.strip() else "",
                 "One continuous shot") if x)
         comps.append(PromptComponent(name="motion", text=motion, origin="planner",
                                      atom_ids=_ids(intent, shot, ("action", "event_order"))))
@@ -115,18 +117,19 @@ def structure_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage: s
     constraints = [a.source_text for a in atoms_for(intent, shot.shot_id, mandatory_only=True)
                    if a.kind == "prohibition" and a.origin == "user"]
     if canon:
-        art, spec = canon
-        opening = f"Opening framing: {camera}" if camera and stage == "keyframe" else ""
-        local = {"composition": "; ".join(x for x in (opening, spec.get("composition"), art.get("composition")) if x),
-                 "continuity": " ".join(filter(None, (art.get("continuity"), boundary))) if boundary else "",
-                 "lighting": spec.get("lighting") or ""}
-        for name, text in local.items():
-            if text.strip():
-                comps.append(PromptComponent(name=name, text=text, origin="planner"))
-        for name, key in (("palette", "palette"), ("materials", "materials"), ("style", "atmosphere"),
-                          ("continuity", "continuity")):
-            if str(art.get(key) or "").strip():
-                globals_.append(PromptComponent(name=name, text=str(art[key]), origin="planner"))
+        direction, spec = canon
+        fields = direction.visual_fields()
+        if boundary:
+            fields["continuity"] = boundary
+        fields["composition"] = "; ".join(x for x in (
+            f"Opening framing: {camera}" if camera and stage == "keyframe" else "",
+            fields.get("composition", "")) if x)
+        for name, text in fields.items():
+            if text:
+                component = {"setting": "environment", "atmosphere": "style"}.get(name, name)
+                comps.append(PromptComponent(name=component, text=text, origin="planner"))
+        constraints.append("One continuous take in this shot's setting, with no cuts, dissolves, panels or scene replacement"
+                           if stage == "motion" else "One coherent opening image only, with no panels or sequential scenes")
         if stage == "motion" and spec.get("requires_exact_identity"):
             constraints.append("Preserve the approved subject shape, colour, proportions and materials throughout")
     elif _style_text(plan):
@@ -198,7 +201,7 @@ async def expand_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage
     canon = _canonical(plan, shot) if base.temporal_segments else None
     args = expansion_payload(shot=shot, fixed={c.name: c.text for c in base.components}, atoms=atoms,
                              delegated=delegated, mode=mode, max_tokens=config.hape_max_output_tokens, model=route.model,
-                             segments=base.temporal_segments, art_direction=canon[0] if canon else None)
+                             segments=base.temporal_segments, art_direction=canon[0].visual_fields() if canon else None)
     logical = expansion_logical_id(run_scope, shot.shot_id, stage, args, attempt)
     result = await gateway.call(route.endpoint, args, operation="hape.expand", deadline=deadline,
                                 timeout_s=route.timeout_s, endpoint_class="llm", requested_model=route.model,

@@ -110,6 +110,10 @@ def subject_ending(shot) -> bool:
 
 
 def keyframe_art_direction(plan, shot) -> list[str]:
+    from creative.shot_direction import from_plan
+    local = from_plan(plan, shot)
+    if local:
+        return [f"{label}: {value}" for label, value in local.visual_fields().items()]
     direction = (("overall style", plan.style), ("background/setting", getattr(shot, "background", None)))
     return [f"{label}: {value}" for label, value in direction if isinstance(value, str) and value.strip()]
 

@@ -43,6 +43,7 @@ assessment {brand_specificity,originality,message_clarity,emotional_potential,vi
 shots (2..8). Each shot: shot_id,narrative_purpose,subject,subject_identity,brand_link,fact_ids,
 modality (generative_motion|still_photography|deterministic_graphics|source_footage),subject_actions (0..1),
 camera_movement,composition,lighting,reference_ids,requires_exact_identity,duration_s,end_state,keyframe,
+Optional shot-local setting, materials, palette and atmosphere strings. Keep film-wide progression and future locations out of every individual shot.
 audio_intent (description),audio_mode (music|voice|sound|silence|unspecified),
 permitted_text (exact approved lettering allowed inside generated imagery; otherwise []),
 complexity (1..2),permitted_fallback (fail|retry_same_stage|hold_as_designed),

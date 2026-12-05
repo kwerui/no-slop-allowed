@@ -469,6 +469,12 @@ def temporal_checks(path: Path, shot: Shot, plan, *, analyzers, ref_paths: dict,
     elif want_frames:
         limited = True
     qs = []
+    if shot.modality == 'generated_video':
+        qs.append(Question(f"temporal:single_take@{sid}", "temporal",
+            "These chronological source frames must depict a single continuous take in its opening setting. "
+            "FAIL an internal cut, dissolve into another composition, scene replacement, or animated collage. "
+            "A fast camera movement, lighting change or a continuously unfolding action alone is not a cut. "
+            "If the sampled evidence cannot distinguish these, return NOT_VERIFIED.", sid))
     if need_subject and action_state == "NOT_VERIFIED":
         qs.append(Question(f"action:{sid}", "action",
                            f"Across these frames the subject itself performs: {shot.action or shot.description} "

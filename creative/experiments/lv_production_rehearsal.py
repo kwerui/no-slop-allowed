@@ -26,12 +26,12 @@ SHOTS = [
 ]
 
 
-def concept_response(payload):
+def concept_response(payload, lv_recovery=False):
     direction = payload["direction"]
     identity = direction["advertised_identity"]
     fact = next(f for f in direction["facts"] if "trunk maker" in f["text"])
     duration = direction["delivery"]["duration_s"]
-    if duration != 30 or {row["id"] for row in direction["references"]} < {s[0] for s in SHOTS}:
+    if not lv_recovery and (duration != 30 or {row["id"] for row in direction["references"]} < {s[0] for s in SHOTS}):
         raise ValueError("This fixture needs the 30-second Louis Vuitton brief and its three approved anchors")
     capability = next(key for key, value in payload["capabilities"].items()
                       if value["modalities"] == ["generative_motion"] and "slow push in" in value["camera_moves"])
@@ -61,7 +61,8 @@ def concept_response(payload):
             "subject_identity": identity, "brand_link": fact["text"], "fact_ids": [fact["id"]],
             "modality": "generative_motion", "subject_actions": [], "camera_movement": "slow push in",
             "composition": "Preserve negative space around the brass focal point", "lighting": "Soft side light",
-            "reference_ids": [rid], "requires_exact_identity": True, "duration_s": 8,
+            "reference_ids": [] if lv_recovery else [rid], "requires_exact_identity": not lv_recovery,
+            "duration_s": 4 if lv_recovery else 8,
             "end_state": end, "keyframe": start, "audio_intent": "Intimate atelier strings build through the reveal",
             "audio_mode": "music", "permitted_text": [], "complexity": 1, "permitted_fallback": "retry_same_stage",
             "overlays": [], "capability_id": capability,
@@ -96,6 +97,7 @@ class RecordedWire:
         self.requests, self.uploads, self.media = {}, {}, {}
         self.sources = {r["sha256"]: Path(r["path"]) for r in refs}
         self.title = TITLE
+        self.recovery_injections = set()
         if resume:
             for path in sorted(work.glob("uploads/*/*")):
                 if path.is_file():
@@ -145,7 +147,7 @@ class RecordedWire:
                 path = self.saved_repair if self.saved_repair and "previous_answer" in payload else self.saved
                 raw = json.loads(path.read_text(encoding="utf-8-sig"))
                 return raw if "output" in raw else self.response(raw)
-            data = concept_response(payload)
+            data = concept_response(payload, self.fault in {"lv-recover", "lv-exhaust"})
             first = data["concepts"][0]
             if self.fault == "malformed-json":
                 return {"output": '{"concepts":[broken'}
@@ -184,6 +186,29 @@ class RecordedWire:
                 title = max(border.getextrema()[0]) < 55 and sum(
                     center.convert("L").histogram()[160:]) > 20
             return {"results": self.title if title else ""}
+        if endpoint == "blackforestlabs/flux-3.1/text-to-image" and self.fault in {"lv-recover","lv-exhaust"}:
+            from PIL import Image, ImageDraw
+            path = self.work / f"{rid}.png"
+            prompt = args['prompt'].lower()
+            opening = 'saddle stitching and a brass rivet' in prompt
+            palette = (70, 44, 31) if opening else (55, 40, 29) if 'closed trunk' in prompt else (76, 52, 39)
+            frame = Image.new('RGB', (1920,1080), palette)
+            draw = ImageDraw.Draw(frame)
+            draw.rounded_rectangle((320,250,1600,850), radius=80,fill=(131,82,49),outline=(214,168,94),width=10)
+            for x in range(372,1540,38):
+                for y in (292,797):
+                    draw.line((x,y,x+23,y+7), fill=(245,216,170), width=4)
+            for x in range(360,1580,102):
+                draw.ellipse((x,470,x+26,496), fill=(207,161,79))
+            draw.rectangle((905,449,1015,626), fill=(221,181,96), outline=(89,65,32),width=6)
+            if opening and (self.fault == 'lv-exhaust' or 'collage' not in self.recovery_injections):
+                self.recovery_injections.add('collage')
+                thumbnail = frame.resize((944,528))
+                frame.paste(thumbnail,(10,10));frame.paste(thumbnail,(966,540))
+                draw.line((960,0,960,1080),fill=(250,0,250),width=28)
+            frame.save(path)
+            self.sources[hashlib.sha256(path.read_bytes()).hexdigest()] = path
+            return {"images": [{"url":self.serve(path),"content_type":"image/png"}]}
         if endpoint == "blackforestlabs/flux-3.1/edit-image":
             from PIL import Image, ImageDraw, ImageFont, ImageOps
             source = self.source(args["image_urls"][0])
@@ -208,6 +233,9 @@ class RecordedWire:
             move = (f"scale=3840:2160:force_original_aspect_ratio=increase,crop=3840:2160,"
                     f"zoompan=z='1+0.30*on/{frames-1}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2'"
                     f":d={frames}:s=1920x1080:fps=30")
+            if self.fault == 'lv-recover' and "closed trunk" in args["prompt"].lower() and 'internal-cut' not in self.recovery_injections:
+                self.recovery_injections.add('internal-cut')
+                move += ",drawbox=color=magenta:t=fill:enable='gte(t,2.0)'"
             if (self.exercise_repair and source.stem.startswith("offline-")
                 and "closed trunk" in args["prompt"].lower() and "no generated lettering" not in args["prompt"].lower()):
                 move += (",drawbox=x=64:y=64:w=510:h=100:color=magenta:t=fill"
@@ -233,6 +261,22 @@ class RecordedWire:
     def vision(self, args):
         prompt = args["prompt"]
         statement_ids = re.findall(r"^(\d+)\. ", prompt, re.M)
+        if statement_ids and self.fault in {"lv-recover","lv-exhaust"}:
+            from PIL import Image
+            paths = [self.uploads[url] for url in args.get('image_urls', [])]
+            marked = False
+            for path in paths:
+                with Image.open(path) as image:
+                    view = image.convert("RGB").resize((192,108))
+                    marked |= any(r>185 and b>185 and g<50 for r,g,b in list(view.crop((94,0,99,108)).getdata()))
+            descriptions = dict(re.findall(r"^(\d+)\. (.+)$", prompt, re.M))
+            if self.fault=='lv-recover' and marked and 'uncertainty' not in self.recovery_injections:
+                self.recovery_injections.add('uncertainty')
+                return {"output":"truncated", "partial":True}
+            return self.response({"answers": [{"id": sid, "holds": not (marked and any(term in descriptions.get(sid,"")
+                for term in ("one coherent camera view", "single continuous take"))), "confidence": .94,
+                "evidence":"Fixture pixel marker indicates split panel or scene replacement" if marked else
+                "Fixture continuity from decoded sample images"} for sid in statement_ids]})
         if statement_ids:
             return self.response({"answers": [{"id": sid, "holds": True, "confidence": .85,
                 "evidence": "Fixture: approved product photograph and unchanged material during the camera push."}
@@ -292,6 +336,7 @@ class RecordedWire:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--duration", type=int, choices=(18,30), default=30)
     parser.add_argument("--references", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--saved-planner-response", type=Path)
@@ -302,7 +347,7 @@ def main():
     parser.add_argument("--max-rounds", type=int, default=None)
     parser.add_argument("--strict-pilot", action="store_true",
                         help="rehearse the documented hard pilot caps; never enables real transport")
-    parser.add_argument("--fault", choices=("malformed-json", "missing-metadata", "extra-field",
+    parser.add_argument("--fault", choices=("lv-recover", "lv-exhaust", "malformed-json", "missing-metadata", "extra-field",
                         "inconsistent-motion", "invalid-duration", "unsupported-parameters", "truncated",
                         "media-download", "asset-text", "missing-capability", "evaluator-partial",
                         "shutdown-after-capture"))
@@ -394,7 +439,7 @@ def main():
     ):
         result = production_cli([
             "run", "briefs/hidden/louis-vuitton.md", "--references", str(args.references.resolve()),
-            "--duration", "30", "--hape", "--candidates", "1", "--max-rounds", str(args.max_rounds), "--budget-min", str(args.budget_min),
+            "--duration", str(args.duration), "--hape", "--candidates", "1", "--max-rounds", str(args.max_rounds), "--budget-min", str(args.budget_min),
             "--out", str(out), "--planning-model", "anthropic/claude-sonnet-5.5", "--authorize-paid",
             "--authorize-uploads", "--max-spend-usd", args.budget_usd, "--max-call-usd", "1.60", "--max-requests", str(args.max_requests),
         ] + (["--resume"] if args.resume else []))

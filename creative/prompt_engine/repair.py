@@ -43,7 +43,7 @@ WORDING = {   # fixed, grounded clarifications; no facts, no copy, no camera-beh
     "deformation": "stable, consistent shapes and surfaces with no flicker, warping or deformation",
     "artifact": "clean surfaces with no visual artefacts",
     "identity": "match the approved reference exactly in shape, colour, proportions, markings and materials",
-    "composition": "keep the whole subject inside the frame with clear margins",
+    "composition": "honour the opening framing and crop exactly; show only the subject parts required by this composition",
     "text": "no generated lettering, captions or signage in the frame; all copy is added later as overlays",
 }
 

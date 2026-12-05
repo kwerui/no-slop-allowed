@@ -30,7 +30,7 @@ from .schemas import (CheckResult, CheckState, ComparisonResult, CorrectionSugge
 
 log = logging.getLogger("core.evaluation")
 
-EVALUATOR_VERSION = "unflat-eval/2.3.0"
+EVALUATOR_VERSION = "unflat-eval/2.4.0"
 ASPECTS = {"16:9": 16 / 9, "9:16": 9 / 16, "1:1": 1.0}
 ASPECT_TOLERANCE = 0.02          # relative; covers even-dimension rounding, not a different framing
 DURATION_TOLERANCE_S = 0.10      # about two frames at 24 fps
@@ -384,6 +384,38 @@ def _keyframe_text_check(path: Path, plan: Plan, shot: Shot, analyzers: Analyzer
     return fail, text_corroboration_question(cid, shot.shot_id, [r.text for r in stray], permitted=allowed)
 
 
+def asset_required_checks(plan, shot, stage):
+    """Required evidence independent of what an evaluator happens to return."""
+    from .requirements import keyframe_art_direction, subject_ending
+    from .temporal_events import required_ids
+
+    sid = shot.shot_id
+    ids = ['technical:decode', 'delivery:aspect']
+    ids.extend(f'provenance:reference:{ref}@{sid}' for ref in shot.reference_ids)
+    if shot.identity_ids or shot.reference_ids:
+        ids.append(f'identity@{sid}')
+    if stage == 'motion':
+        ids.append('delivery:duration')
+        if shot.modality == 'generated_video':
+            ids += [f'provenance:keyframe@{sid}', f'temporal:single_take@{sid}']
+        if shot.motion_requirement in {'subject', 'subject_and_camera'}:
+            ids.append(f'action:{sid}')
+        if shot.motion_requirement in {'camera', 'subject_and_camera'}:
+            ids.append(f'camera:{sid}')
+        if subject_ending(shot):
+            ids.append(f'end_state:{sid}')
+        ids += required_ids(plan, sid)
+    else:
+        ids += [f'composition:subject_visible@{sid}', f'artifact:severe@{sid}']
+        if shot.modality.startswith('generated_'):
+            ids.append(f'composition:single_frame@{sid}')
+        if keyframe_art_direction(plan, shot):
+            ids.append(f'composition:art_direction@{sid}')
+        if shot.motion_requirement in {'subject', 'subject_and_camera', 'camera'}:
+            ids.append(f'action:start_compatible@{sid}')
+    return ids
+
+
 def evaluate_keyframe(*, image_uri: str, shot: Shot, plan: Plan, workdir: str | Path | None = None,
                       deadline=None, analyzers: Analyzers | None = None,
                       candidate_id: str | None = None) -> EvaluationReport:
@@ -413,6 +445,11 @@ def evaluate_keyframe(*, image_uri: str, shot: Shot, plan: Plan, workdir: str | 
               Question(f"artifact:severe@{shot.shot_id}", "artifact",
                        "No severe artefact: no malformed hands/faces/limbs, melted or duplicated product, "
                        "broken geometry", shot.shot_id)]
+        if shot.modality.startswith('generated_'):
+            qs.append(Question(f"composition:single_frame@{shot.shot_id}", "composition",
+                "This is one coherent camera view at one instant. FAIL a collage, split-screen, "
+                "storyboard tile or juxtaposed independent scenes. Windows, reflections and tiled "
+                "objects in one coherent perspective are valid.", shot.shot_id))
         # BUG-59: concrete, plan-derived art direction rides on the same image-inspection request. Only what the
         # approved plan states is asked; no universal aesthetic.
         from .requirements import keyframe_art_direction
@@ -438,7 +475,7 @@ def evaluate_keyframe(*, image_uri: str, shot: Shot, plan: Plan, workdir: str | 
         checks += got
         limited |= lim
     return EvaluationReport(**base, subject_sha256=sha256_file(path), reference_hashes=ref_hashes, checks=checks,
-                            deadline_limited=limited)
+                            expected_checks=asset_required_checks(plan, shot, "keyframe"), deadline_limited=limited)
 
 
 # ── clip ───────────────────────────────────────────────────────────────────────────────────────
@@ -540,7 +577,7 @@ def evaluate_clip(*, video_uri: str, shot: Shot, plan: Plan, workdir: str | Path
     if required_ids(plan, shot.shot_id) and not any(is_stage_check(c.check_id) for c in checks):
         checks += stage_checks(plan, shot, [])
     return EvaluationReport(**base, subject_sha256=sha256_file(path), reference_hashes=ref_hashes, checks=checks,
-                            expected_checks=required_ids(plan, shot.shot_id),
+                            expected_checks=asset_required_checks(plan, shot, "motion"),
                             usable_intervals=intervals, deadline_limited=limited)
 
 
@@ -587,7 +624,10 @@ def delivered_end_states(*, candidate, plan, path, digest, analyzers, workdir, d
     from .requirements import subject_ending
 
     spans = rendered_spans(candidate) or []
-    hard_cuts = all(a["end_frame"] <= b["start_frame"] for a, b in zip(spans, spans[1:]))
+    ends = {span["shot_id"]: min(span["end_frame"], spans[i+1]["start_frame"])
+            if i+1 < len(spans) else span["end_frame"] for i, span in enumerate(spans)}
+    starts = {span["shot_id"]: max(span["start_frame"], spans[i-1]["end_frame"])
+              if i else span["start_frame"] for i, span in enumerate(spans)}
     checks = []
     for shot in plan.shots:
         if not subject_ending(shot):
@@ -597,8 +637,8 @@ def delivered_end_states(*, candidate, plan, path, digest, analyzers, workdir, d
         span = next((row for row in spans if row["shot_id"] == shot.shot_id), None)
         left = _time_left(deadline)
         frames = []
-        if span and hard_cuts and analyzers.inspect_frames and (left is None or left >= MIN_ANALYZER_S):
-            index = span["end_frame"] - 1
+        if span and ends[shot.shot_id] > starts[shot.shot_id] and analyzers.inspect_frames and (left is None or left >= MIN_ANALYZER_S):
+            index = ends[shot.shot_id] - 1
             time_s = math.floor(index / span["fps"] * 1000) / 1000
             try:
                 frames = sample_frames(path, span["end_s"], Path(workdir or path.parent) / "delivered-endings", 0,
@@ -690,6 +730,20 @@ def bound_clip_report(raw, *, asset, shot: Shot, plan: Plan, digest: str | None 
     now = current_reference_hashes(shot, plan) if ref_hashes is None else ref_hashes
     if any(r.reference_hashes.get(rid) != sha for rid, sha in now.items()):
         return None, "report bound to other reference bytes"
+    if shot.modality in {'generated_video', 'source_video'}:
+        if set(now) != set(shot.reference_ids) or r.reference_hashes != now:
+            return None, "missing or additional reference evidence"
+        checks = {c.check_id: c for c in r.checks if c.mandatory}
+        if len({c.check_id for c in r.checks}) != len(r.checks):
+            return None, "duplicate clip check IDs"
+        required = asset_required_checks(plan, shot, 'motion')
+        if shot.modality == 'generated_video':
+            anchor = checks.get(f'provenance:keyframe@{shot.shot_id}')
+            if not anchor or not asset.source_hashes or anchor.observed.get('keyframe_sha256') != asset.source_hashes[0]:
+                return None, "unverified motion anchor"
+        if not any(c.state == 'FAIL' for c in checks.values()) and any(
+                rid not in checks or checks[rid].state != 'PASS' for rid in required):
+            return None, "incomplete mandatory clip measurements"
     return r, None
 
 

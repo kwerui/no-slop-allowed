@@ -17,10 +17,10 @@ from creative.provider_schema import validate_arguments
 from .profiles import ModelProfile
 from .schemas import CompiledPrompt, IntentVerification, PromptVersion
 
-COMPILER_VERSION = "hape-compile/2"
+COMPILER_VERSION = "hape-compile/3"
 T2V_ORDER = ("subject", "materials", "environment", "composition", "lighting", "camera", "motion", "style", "palette",
              "continuity")
-I2V_ORDER = ("motion", "camera", "continuity", "subject", "lighting", "environment", "style", "palette", "composition")
+I2V_ORDER = ("motion", "camera", "continuity", "subject", "lighting", "environment", "style", "palette", "composition", "materials")
 ANCHOR_PLACEHOLDER = "https://anchor.invalid/placeholder.png"     # schema-shape check only; never stored
 
 

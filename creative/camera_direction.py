@@ -56,21 +56,10 @@ def camera_sequence(shots):
 
 
 def continuity_cues(shots, parsed, index, stage):
-    notes = []
-    for incoming in range(max(1, index), min(index + 2, len(shots))):
-        intent = (shots[incoming].get("continuity_from_previous") or {}).get("expectation")
-        pair = [row["state"] for row in parsed[incoming - 1:incoming + 1]]
-        if not intent or not any(
-            s["continuity"]["relation_to_previous_shot"] or s["continuity"]["axis"]
-            or s["continuity"]["screen_direction"] or s["shot"]["function"] in {"INSERT", "CUTAWAY"}
-            for s in pair
-        ):
-            continue
-        if incoming == index:
-            notes.append(f"At this opening from the previous shot: {intent}")
-        elif stage == "motion":
-            notes.append(f"At this ending before the next shot: {intent}")
-    return " ".join(notes)
+    state = parsed[index]["state"]["continuity"]
+    cues = [f"Maintain this shot's {key.replace('_', ' ')}: {state[key]}"
+            for key in ("axis", "screen_direction") if state[key]]
+    return " ".join(cues)
 
 
 def camera_prompt(concept, shot_id, stage, endpoint):

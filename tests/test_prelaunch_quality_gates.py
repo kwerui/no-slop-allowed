@@ -172,8 +172,10 @@ def test_ocr_only_keyframe_evidence_cannot_stand_in_for_vision():
                            _ok('artifact:severe@s1', 'artifact', 'ocr'))
     with pytest.raises(AssetRejected, match='missing mandatory evidence'):
         validate_report(disguised, asset, shot, plan)
-    seen = _kf_report(plan, shot, _ok('composition:subject_visible@s1', 'composition'),
-                      _ok('artifact:severe@s1', 'artifact'), _ok('text:unintended@s1', 'text', 'ocr'))
+    from core.evaluation import asset_required_checks
+    required = [_ok(cid, cid.split(':')[0].split('@')[0]) for cid in asset_required_checks(plan,shot,'keyframe')
+                if cid != 'technical:decode']
+    seen = _kf_report(plan, shot, *required, _ok('text:unintended@s1', 'text', 'ocr'))
     assert validate_report(seen, asset, shot, plan) is seen
 
 

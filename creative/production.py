@@ -302,7 +302,7 @@ def select_interval(shot, duration_s, report, *, fps=24, required_start=None, de
             continue
         if not action or not start <= action[0] <= action[1] <= end:
             continue
-        low,high = max(start,action[1]-length),min(action[0],end-length-handle)
+        low,high = max(start,action[1]-length),min(action[0]-clear_start_ticks/fps,end-length-handle)
         if verified_events:
             latest=max(math.floor(b*fps)+1 for _,b in verified_events)
             earliest=min(a for a,_ in verified_events)-clear_start_ticks/fps
@@ -335,7 +335,7 @@ def select_interval(shot, duration_s, report, *, fps=24, required_start=None, de
     return max(windows)[-1]
 
 
-def interval_check(shot, duration_s, report, *, fps, delivery_ticks, outgoing_ticks=0):
+def interval_check(shot, duration_s, report, *, fps, delivery_ticks, outgoing_ticks=0, clear_start_ticks=0):
     """BUG-28: usable-interval validation is part of clip acceptance. The report gains one deterministic mandatory
     check (method production:select_interval, derived only from the evaluator's own usable intervals; not a new
     measurement): PASS when a window preserves the required action for the delivered length, else FAIL, so the
@@ -355,7 +355,7 @@ def interval_check(shot, duration_s, report, *, fps, delivery_ticks, outgoing_ti
     else:
         try:
             start = select_interval(shot, duration_s, report, fps=fps, delivery_ticks=delivery_ticks,
-                                    outgoing_ticks=outgoing_ticks)
+                                    outgoing_ticks=outgoing_ticks, clear_start_ticks=clear_start_ticks)
             state, reason = 'PASS', ''
         except ValueError as exc:
             state, reason = 'FAIL', str(exc)
@@ -385,39 +385,29 @@ class AssetRejected(ValueError):
         super().__init__('NOT_VERIFIED/FAIL required asset check: '+details)
 
 
-def validate_report(raw,asset,shot,plan):
+def validate_report(raw,asset,shot,plan,version=None):
     report = raw if isinstance(raw,EvaluationReport) else EvaluationReport.model_validate(raw)
     expected_kind = 'clip' if asset.stage == 'motion' else 'keyframe'
     expected_refs = {r.reference_id:r.sha256 for r in locked_references(plan,shot)}
     if report.kind != expected_kind or report.subject_sha256 != asset.sha256 or report.plan_id != plan.plan_id or report.shot_ids != [shot.shot_id] or report.reference_hashes != expected_refs:
         raise ValueError('NOT_VERIFIED: A2 evaluation hash/plan/reference binding mismatch')
-    required = ['technical:decode']
+    from core.evaluation import asset_required_checks, plan_hash
+    if version is not None and (report.evaluator_version != version or report.plan_hash != plan_hash(plan)):
+        raise ValueError('NOT_VERIFIED: asset evaluator version or canonical plan hash differs')
+    if len({c.check_id for c in report.checks}) != len(report.checks):
+        raise ValueError('NOT_VERIFIED: duplicate asset check IDs')
+    required = asset_required_checks(plan, shot, asset.stage)
     if asset.stage == 'motion':
         from core.temporal_events import is_stage_check, required_ids, stage_checks
-        stage_ids = required_ids(plan, shot.shot_id)
-        if stage_ids:
-            from core.evaluation import plan_hash
-            if report.plan_hash != plan_hash(plan):
-                raise ValueError('NOT_VERIFIED: temporal evaluation plan hash differs')
-            required.extend(stage_ids)
+        if required_ids(plan, shot.shot_id):
             checked = stage_checks(plan, shot, report.checks, duration=asset.metadata.get('duration_s'))
             report = report.model_copy(update={'checks':[
                 *[c for c in report.checks if not is_stage_check(c.check_id)], *checked]})
-    if shot.identity_ids or shot.reference_ids:
-        required.append('identity@'+shot.shot_id)
-    if asset.stage == 'motion' and shot.motion_requirement in {'subject','subject_and_camera'}:
-        required.append('action:'+shot.shot_id)
-        from core.requirements import subject_ending
-        if subject_ending(shot):
-            required.append('end_state:'+shot.shot_id)
-    if asset.stage == 'motion' and shot.motion_requirement in {'camera','subject_and_camera'}:
-        required.append('camera:'+shot.shot_id)
-    if asset.stage != 'motion':
-        # BUG-18: mandatory visual coverage from the Vision family; an OCR read can never substitute for it.
-        required += ['composition:subject_visible@'+shot.shot_id, 'artifact:severe@'+shot.shot_id]
-        from core.requirements import keyframe_art_direction
-        if keyframe_art_direction(plan,shot):
-            required.append('composition:art_direction@'+shot.shot_id)
+        if shot.modality == 'generated_video':
+            anchor = next((c for c in report.checks if c.check_id == 'provenance:keyframe@'+shot.shot_id), None)
+            if anchor and anchor.state == 'PASS' and (not asset.source_hashes
+                    or anchor.observed.get('keyframe_sha256') != asset.source_hashes[0]):
+                raise ValueError('NOT_VERIFIED: accepted anchor hash differs from the assessed motion anchor')
     checks = {c.check_id:c for c in report.checks}
     ocr = lambda c: c.family == 'text' or str(c.method or '').lower().startswith(('ocr', 'textcheck'))
     missing = [rid for rid in required if rid not in checks or not checks[rid].mandatory
@@ -439,12 +429,12 @@ async def evaluate(asset, shot, plan, evaluator, deadline, *, recovery_dir=None)
         # Exact bytes are re-inspected by the caller. Reuse only the same evaluator,
         # intent and approved reference ledger; no paid remeasurement of unchanged media.
         return await offload(validate_report, deadline=deadline, operation='creative.evidence.bind',
-            raw=cached, asset=asset, shot=shot, plan=plan)
+            raw=cached, asset=asset, shot=shot, plan=plan, version=version)
     from .evaluation_adapter import asset_remeasurement, require_known_outcomes
     async def acquire():
         raw = await evaluator(asset=asset, shot=shot, plan=plan, deadline=deadline)
         return await offload(validate_report, deadline=deadline, operation='creative.evidence.bind',
-            raw=raw, asset=asset, shot=shot, plan=plan)
+            raw=raw, asset=asset, shot=shot, plan=plan, version=version)
 
     try:
         return await acquire()
@@ -949,6 +939,11 @@ async def _generate_checked(*, hape, prepared, workdir, repair_eligible, cache_k
             await preserve(rejected)
             await reject_version(prepared, rejected)
             first = rejected
+    if first.asset.stage != stage:
+        steps.append({'step': 'dependency_invalid', 'stage': first.asset.stage,
+                      'sha256': first.asset.sha256, 'blocking': [c.check_id for c in first.report.blocking]})
+        await receipt('upstream_dependency_blocked')
+        raise first
     if not repair_eligible or recovery_class(first) != 'content':
         raise first
     steps.append({'step': 'initial', 'asset_id': first.asset.asset_id, 'sha256': first.asset.sha256,
@@ -961,11 +956,12 @@ async def _generate_checked(*, hape, prepared, workdir, repair_eligible, cache_k
         c.check_id == f'temporal:order@{shot.shot_id}' and c.state=='NOT_VERIFIED'
         and set(c.observed.get('failed_events') or ()) == failed_events and failed_events)]
     used, last = 0, first
-    patchable = (prepared is not None and prepared.mode != 'patched' and defects
-                 and all(c.state == 'FAIL' and stage in FAMILY_COMPONENT.get(c.family, {}) for c in defects))
+    patch_targets = [c.check_id for c in defects if c.state == 'FAIL'
+                     and stage in FAMILY_COMPONENT.get(c.family, {})]
+    patchable = prepared is not None and prepared.mode != 'patched' and patch_targets
     repair = None
     if patchable:
-        target = RepairTarget(shot_ids=[shot.shot_id], stage=stage, defect_ids=[c.check_id for c in defects])
+        target = RepairTarget(shot_ids=[shot.shot_id], stage=stage, defect_ids=patch_targets)
         source = args['source']
         try:
             repair = await prepare(hape, plan=args['plan'], shot=shot, stage=stage, route=args['route'],
@@ -1078,6 +1074,43 @@ def _cached_stages(*, cache_path, generated, refs_by_shot):
 
 def _read_cache(*, path):
     return read_json(path) if path.is_file() else {'assets': []}
+
+
+def _visual_spec(shot, design):
+    spec = {'shot_id':shot.shot_id,'duration_s':shot.duration_s,'fit':design.get('fit','contain'),
+        'strict_source_duration':True,'narrative_purpose':shot.purpose,'audio_intent':shot.audio}
+    spec.update(thaw(getattr(shot,'rendering',{})))
+    # Preserve exact deterministic layers and their intended timing/hierarchy.
+    if shot.overlays:
+        spec['text_layers'] = [{'text': o.text, 'start_s': o.start_s or 0,
+            'end_s': o.end_s if o.end_s is not None else shot.duration_s,
+            'size_scale': getattr(o, 'size_scale', 1),
+            **({'animation':thaw(o.animation)} if getattr(o,'animation',None) is not None else {}),
+            'y_fraction': getattr(o, 'y_fraction', {'top': .18, 'center': .5, 'bottom': .84}.get(o.position or 'center'))}
+            for o in shot.overlays]
+        spec['on_screen_text'] = '\n'.join(o.text for o in shot.overlays)  # exact-copy manifest, not drawn twice
+    elif shot.on_screen_text:
+        spec.update(on_screen_text=shot.on_screen_text, text_position='bottom')
+    return spec
+
+
+def _preflight_storyboard(plan, output, design, font, root):
+    from rendering.assets import validate_assets
+    from rendering.timeline import compile_timeline
+    # Geometry/timing-only skeleton. No resource or source evidence is certified here.
+    shots = []
+    for shot in plan.shots:
+        spec = _visual_spec(shot, design)
+        shots.append({key:value for key,value in spec.items() if key in
+            {'shot_id','duration_s','on_screen_text','text_layers','text_position','transition_in','graphics'}})
+        shots[-1]['graphic_card'] = True
+        if shot.modality == 'title_card' and not spec.get('on_screen_text'):
+            raise ValueError('Title card needs exact text')
+        if shot.modality == 'motion_graphic' and (shot.action != 'fade_in' or not spec.get('graphics')):
+            raise ValueError('Deterministic motion requires explicit bounded fade_in graphics')
+    board = dict(output=output, shots=shots, audio={'on_missing':'none'})
+    return compile_timeline(board, validate_assets({'schema':'0.1','assets':[]}, root),
+                            typography={'font_file':font} if font else None)
 
 
 async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=None, gateway=None,
@@ -1293,11 +1326,18 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     delivery_fps=parse_fps(output['fps'])
     from .route_selection import outgoing_dissolves
     outgoing={sid:seconds_to_ticks(seconds,delivery_fps) for sid,seconds in outgoing_dissolves(plan).items()}
+    clear_starts = {shot.shot_id: seconds_to_ticks(transition['duration_s'],delivery_fps)
+                    for shot in plan.shots
+                    if isinstance(transition := (getattr(shot, 'rendering', None) or {}).get('transition_in'),dict)
+                    and transition.get('type') == 'dissolve'}
+
     delivery_ticks={};cursor=Fraction(0)
     for shot in plan.shots:
         end=cursor+to_fraction(shot.duration_s)
         delivery_ticks[shot.shot_id]=frame_span(cursor,end,delivery_fps)
         cursor=end
+    await offload(_preflight_storyboard, deadline=deadline, operation='creative.render.preflight',
+                  plan=plan, output=output, design=design, font=selected_font, root=root)
     cache_lock=asyncio.Lock()
     async def produce_shot(shot, audio_retry=None):
         # audio_retry: SHA-256 of a motion clip whose generated foreground audio FAILED listening. The accepted
@@ -1305,9 +1345,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         own_assets,own_reports=[],[]
         motion_repaired=False
         refs = refs_by_shot[shot.shot_id]
-        spec = {'shot_id':shot.shot_id,'duration_s':shot.duration_s,'fit':design.get('fit','contain'),
-            'strict_source_duration':True,'narrative_purpose':shot.purpose,'audio_intent':shot.audio}
-        spec.update(thaw(getattr(shot,'rendering',{})))
+        spec = _visual_spec(shot, design)
         if getattr(shot,'visual_intent',None):
             spec['visual_intent']=thaw(shot.visual_intent)
         elif visual_rhythm is not None:
@@ -1315,17 +1353,6 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                    'end_card':'cta'}.get(shot.purpose)
             if phase:
                 spec['visual_intent']={'phase':phase}
-        # Preserve exact deterministic layers and their intended timing/hierarchy.
-        if shot.overlays:
-            spec['text_layers'] = [{'text': o.text, 'start_s': o.start_s or 0,
-                'end_s': o.end_s if o.end_s is not None else shot.duration_s,
-                'size_scale': getattr(o, 'size_scale', 1),
-                **({'animation':thaw(o.animation)} if getattr(o,'animation',None) is not None else {}),
-                'y_fraction': getattr(o, 'y_fraction', {'top': .18, 'center': .5, 'bottom': .84}.get(o.position or 'center'))}
-                for o in shot.overlays]
-            spec['on_screen_text'] = '\n'.join(o.text for o in shot.overlays)  # exact-copy manifest, not drawn twice
-        elif shot.on_screen_text:
-            spec.update(on_screen_text=shot.on_screen_text, text_position='bottom')
         stages = scope.get(shot.shot_id, set())
         if shot.modality in {'title_card', 'motion_graphic'}:
             if shot.modality == 'motion_graphic':
@@ -1408,7 +1435,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                 if audio_retry and wanted == 'motion':identity['foreground_retry_of']=audio_retry
                 key = fingerprint(identity)
                 interval_fn = (lambda sh, dur, rep: interval_check(sh, dur, rep, fps=float(delivery_fps),
-                    delivery_ticks=delivery_ticks[sh.shot_id], outgoing_ticks=outgoing.get(sh.shot_id,0)))
+                    delivery_ticks=delivery_ticks[sh.shot_id], outgoing_ticks=outgoing.get(sh.shot_id,0), clear_start_ticks=clear_starts.get(sh.shot_id,0)))
                 async def reuse(cache_id, shot=shot, wanted=wanted):
                     hit = cached.get(cache_id)
                     if hit is None:
@@ -1484,9 +1511,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                              or shot.shot_id in (getattr(plan,'production_environmental_text',{}) or {})
                              or spec.get('protected_regions') or spec.get('graphics'))):
                 rhythm_phase=(spec.get('visual_intent') or {}).get('phase')
-            transition = spec.get('transition_in')
-            clear_start = (seconds_to_ticks(transition['duration_s'], delivery_fps)
-                           if isinstance(transition, dict) else 0)
+            clear_start = clear_starts.get(shot.shot_id, 0)
             avoid_start=None
             if parent and feedback and any(t.stage=='edit' and shot.shot_id in t.shot_ids and
                                            'progression:physical' in t.defect_ids for t in feedback.repair_targets):

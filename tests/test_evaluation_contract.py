@@ -206,7 +206,8 @@ def test_moving_clip_passes_and_exposes_usable_intervals(media):
     # testsrc2's moving objects dominate the frame, so a "locked camera" claim stays NOT_VERIFIED there
     # (camera and subject motion cannot be separated); with no camera claim the clip certifies.
     s = shot(camera="")
-    r = evaluate_clip(video_uri=str(media / "moving.mp4"), shot=s, plan=plan(s), analyzers=ALL_PASS, workdir=media)
+    r = evaluate_clip(video_uri=str(media / "moving.mp4"), shot=s, plan=plan(s), analyzers=ALL_PASS, workdir=media,
+                      keyframe_uri=str(media / "hero.png"))
     assert r.verdict == "PASS", [(c.check_id, c.state, c.reason) for c in r.blocking]
     iv = r.usable_intervals
     assert iv and iv[0].subject_motion is True and iv[0].action_state == "PASS"
