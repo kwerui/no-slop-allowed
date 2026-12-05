@@ -203,6 +203,18 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
 def render_video(timeline: dict, out_path: Path, *, timeout: float = 3600,
                  copy_video_from: Path | None = None) -> dict:
     """Render to out_path atomically. Returns {"text_layout": [...]} (argv goes to the trace)."""
+    if timeline.get("_environment_font") and copy_video_from is None:
+        from copy import deepcopy
+        from .environmental import prepare_sources
+        timeline = deepcopy(timeline)
+        out_path = Path(out_path).resolve()
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with prepare_sources(timeline, out_path, timeout):
+            return _with_typography(timeline, out_path, timeout, copy_video_from)
+    return _with_typography(timeline, out_path, timeout, copy_video_from)
+
+
+def _with_typography(timeline, out_path, timeout, copy_video_from):
     has_text = timeline.get("text") or any(layer["type"] == "text" for layer in timeline.get("editor_layers", []))
     if has_text:
         # FFmpeg's font library may not open a relative font from a deeply nested Windows

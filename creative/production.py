@@ -117,7 +117,7 @@ def verify_preservation(plan, parent, scope,*,allow_full_cut=False):
     if previous.get('production_audio') != getattr(plan,'production_audio',None) and not all(
         'audio' in scope.get(shot.shot_id,set()) for shot in plan.shots):
         raise ValueError('Visual repair cannot change or add unaffected audio')
-    for field in ('aspect_ratio','style','concept','production_output','production_design'):
+    for field in ('aspect_ratio','style','concept','production_output','production_design','production_environmental_text'):
         if previous.get(field)!=getattr(plan,field,None) and not allow_full_cut:
             raise ValueError('Repair changes unrequested global visual intent: '+field)
     for field in ('facts','must_keep'):
@@ -1178,6 +1178,13 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     if audio:assets.append(audio)
     board = {'brief_id': brief.brief_id, 'storyboard_id': plan.plan_id,
              'output': output, 'shots': board_shots, 'audio': audio_config}
+    surfaces = thaw(getattr(plan, 'production_environmental_text', {}) or {})
+    if surfaces:
+        if not isinstance(surfaces, dict) or set(surfaces) - {s['shot_id'] for s in board_shots}:
+            raise ValueError('Environmental text must identify existing shots')
+        for spec in board_shots:
+            if spec['shot_id'] in surfaces:
+                spec['environmental_text'] = surfaces[spec['shot_id']]
     manifest = {'schema': '0.1', 'assets': [dict(asset_id=a.asset_id, shot_id=a.shot_id,
         kind=a.actual_media_type, uri=a.uri, sha256=a.sha256, model=a.actual_model,
         **{key:value for key,value in (getattr(a,'metadata',None) or {}).items() if key in {'width','height','duration_s','fps','has_audio'}}) for a in assets]}

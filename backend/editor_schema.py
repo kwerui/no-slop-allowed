@@ -110,6 +110,15 @@ def validate_editor_project(project, assets):
         if t == 'text' and (not isinstance(layer.get('text'), str) or len(layer['text']) > 4000
                             or not _num(layer.get('fontSize')) or not 8 <= layer['fontSize'] <= 300):
             _fail('Invalid caption')
+        if 'environmental_text' in layer:
+            from rendering.environmental import validate
+            from rendering.errors import CompileError
+            if t != 'video':
+                _fail('Environmental text requires a video layer.')
+            try:
+                validate(layer['environmental_text'], asset_sha=source.get('sha256'))
+            except CompileError as error:
+                _fail(str(error))
         if layer.get('textBaseHeight') is not None and (not _num(layer['textBaseHeight']) or layer['textBaseHeight'] <= 0):
             _fail('Invalid caption size')
         if t == 'audio' and (layer.get('role') not in AUDIO_ROLES or any(
@@ -166,6 +175,6 @@ def asset_views(store, project_id, referenced, *, measure=None):
         if kind != 'image' and (duration is None or has_audio is None):
             info = measure(store.asset_path(project_id, aid))
             duration, has_audio = _float(info.get('duration_s')), info.get('has_audio')
-        views[aid] = {'id': aid, 'kind': kind, 'duration': 5 if kind == 'image' else duration,
+        views[aid] = {'id': aid, 'kind': kind, 'sha256': record.get('sha256'), 'duration': 5 if kind == 'image' else duration,
                       'hasAudio': has_audio is True}
     return views

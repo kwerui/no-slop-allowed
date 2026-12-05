@@ -23,6 +23,7 @@ export function projectFromTimeline(timeline,assets,options={}){
       layer.name=clip.shot_id||asset.name;
     }
     Object.assign(layer,{start:clip.timeline_in,in:clip.source_in_ticks||0,duration:clip.duration_ticks,freezeTail:clip.freeze_tail_ticks||0});
+    if(clip.environmental_text)layer.environmental_text=structuredClone(clip.environmental_text);
     if(clip.transition_in&&clip.transition_in!=='cut'){
       if(clip.transition_in.type!=='dissolve')throw new Error('Unsupported transition; no cut substituted.');
       layer.opacityFadeIn=clip.transition_in.duration_ticks;

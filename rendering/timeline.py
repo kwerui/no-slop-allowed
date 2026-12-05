@@ -380,6 +380,19 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
         from .editor_layers import compile_layers
         if typo:timeline['_editor_font']=typo['font']
         timeline['editor_layers']=compile_layers(storyboard['editor_project'],assets,timeline)
+    surfaces = [(clip, shot_map[clip['shot_id']]['environmental_text'], clip['asset'], clip['kind'])
+                for clip in clips if 'environmental_text' in shot_map[clip['shot_id']]]
+    surfaces += [(layer, layer['environmental_text'], layer.get('source'), layer['type'])
+                 for layer in timeline.get('editor_layers', []) if 'environmental_text' in layer]
+    if surfaces:
+        from .environmental import validate
+        if not typo:
+            raise CompileError('Environmental text needs an approved font')
+        timeline['_environment_font'] = typo['font']
+        for item, spec, asset, kind in surfaces:
+            if kind != 'video' or not asset or item.get('freeze_tail_ticks') or item.get('freezeTail'):
+                raise CompileError('Environmental text needs a bound video without frozen padding')
+            item['environmental_text'] = validate(spec, asset_sha=asset['sha256'], font_sha=typo['font']['sha256'])
     timeline["timeline_id"] = timeline_id(timeline)
     return timeline
 
@@ -612,7 +625,7 @@ def timeline_id(timeline: dict) -> str:
 def visual_timeline_id(timeline: dict) -> str:
     """Canonical visual intent for audio-only stream copying; source paths are excluded as in timeline_id."""
     keys=('time_base','fps','canvas','duration_ticks','duration_s','video_track','text','dropped_text',
-        'graphics','protected_regions','editor_layers','_editor_font')
+        'graphics','protected_regions','editor_layers','_editor_font','_environment_font')
     return timeline_id({key:timeline[key] for key in keys if key in timeline})
 
 
