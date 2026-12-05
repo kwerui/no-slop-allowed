@@ -8,6 +8,8 @@ from tempfile import TemporaryDirectory
 import cv2
 import numpy as np
 
+from core.temporal_events import event_intervals
+
 from ..assets import sha256_file
 from ..errors import CompileError
 from ..tools import require_tool, run
@@ -86,39 +88,6 @@ def _placed_music(analysis,timeline):
             if source<=e["t"]<stop]
     return {"source_sha256":analysis["source_sha256"],"downbeats":beats,"energy":energy,
             "steady_beat":analysis.get("steady_beat") is True}
-
-
-def event_intervals(timeline, reports):
-    """Adapt Agent C's existing clip report events without interpreting dependencies."""
-    fps=Fraction(timeline["fps"])
-    by_shot={clip["shot_id"]:clip for clip in timeline["video_track"]}
-    rows=[]
-    for report in reports:
-        ids=report.get("shot_ids") or []
-        if len(ids)!=1 or ids[0] not in by_shot or not report.get("report_id"):
-            continue
-        clip=by_shot[ids[0]]
-        if clip["kind"]!="video" or report.get("subject_sha256")!=clip["asset"]["sha256"]:
-            continue
-        source_start=clip["source_in_ticks"]
-        incoming=clip["transition_in"]
-        clear_start=incoming["duration_ticks"] if isinstance(incoming,dict) else 0
-        clear_end=clip["duration_ticks"]-clip.get("transition_handle_ticks",0)
-        for check in report.get("checks",[]):
-            check_id=check.get("check_id","")
-            times=check.get("time_s")
-            if (not check_id.startswith(f"event:{ids[0]}:") or check.get("state")!="PASS"
-                    or not check.get("evidence") or not isinstance(times,(tuple,list)) or len(times)!=2
-                    or any(type(v) not in (float,int) or not math.isfinite(v) for v in times)
-                    or not 0<=times[0]<=times[1]):
-                continue
-            a=math.ceil(Fraction(str(times[0]))*fps)-source_start
-            b=math.floor(Fraction(str(times[1]))*fps)+1-source_start
-            if clear_start<=a<b<=clear_end:
-                rows.append({"reference":f"{report['report_id']}#{check_id}","shot_id":ids[0],
-                             "source_sha256":clip["asset"]["sha256"],"source_time_s":list(times),
-                             "start_frame":clip["timeline_in"]+a,"end_frame":clip["timeline_in"]+b})
-    return rows
 
 
 def _decode(path,count,deadline):

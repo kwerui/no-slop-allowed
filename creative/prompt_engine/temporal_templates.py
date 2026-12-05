@@ -160,15 +160,15 @@ TEMPORAL_PROVENANCE = {
 }
 
 
-def planner_contract(max_static_s: float = 1.5) -> str:
+def planner_contract() -> str:
     """Shot-contract addition for the existing creative planner (agent/planner.py SYSTEM); no new planner."""
     return " ".join((
         "Optional shot.action_stages: 2..3 stages of the shot's ONE declared action or camera reveal, "
         "[{stage_id,start_s,end_s,event,start_state?,end_state?,depends_on?,hold_reason?}], in chronological order, "
         "shot-relative seconds, no overlap. Use them when the action visibly evolves (for example: the camera "
         "approaches a closed clasp; a hand opens the clasp; the bag opens and reveals its interior).",
-        f"Leave no interval longer than {max_static_s:g}s without a stage; a deliberate cinematic hold is its own "
-        "stage with hold_reason. depends_on is an expression over earlier stage_ids using AND, OR and parentheses.",
+        "Every declared stage will be verified. Use hold_reason for a deliberate hold. depends_on is an "
+        "expression over earlier required stage IDs using AND, OR and parentheses.",
         "Stage timing is advisory for hosted models. Never add a second action through stages: split an action the "
         "capability cannot deliver into separate motivated shots instead.",
         *STAGE_WRITING_RULES,

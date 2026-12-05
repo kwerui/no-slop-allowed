@@ -209,7 +209,7 @@ def stage_feedback(feedback, sid, stage):
     return feedback.model_copy(update={'instructions':own})
 
 
-def select_interval(shot, duration_s, report, *, fps=24, required_start=None, delivery_ticks=None, rhythm_phase=None):
+def select_interval(shot, duration_s, report, *, fps=24, required_start=None, delivery_ticks=None, rhythm_phase=None, clear_start_ticks=0):
     """Use A2 intervals; cropping additionally needs localized complete-action evidence.
 
     A global action PASS alone does not prove that an arbitrary crop retains it.
@@ -233,9 +233,9 @@ def select_interval(shot, duration_s, report, *, fps=24, required_start=None, de
         ranges=[]
     event_checks=[c for c in report.checks if c.check_id.startswith(f'event:{shot.shot_id}:')]
     events_known=all(c.state=='PASS' and c.time_s is not None and c.evidence for c in event_checks)
+    from core.temporal_events import valid_interval
+    verified_events = [c.time_s for c in event_checks if c.state == "PASS" and valid_interval(c.time_s) and c.evidence]
     rhythm_phase=rhythm_phase if events_known else None
-    if rhythm_phase and ranges:
-        ranges.extend(c.time_s for c in event_checks)
     targets={'hook':.35,'anticipation':.72,'build_up':.59,'impact':.25,'release':.40}
     phase_target=targets.get(rhythm_phase)
     windows = []
@@ -254,6 +254,10 @@ def select_interval(shot, duration_s, report, *, fps=24, required_start=None, de
         if not action or not start <= action[0] <= action[1] <= end:
             continue
         low,high = max(start,action[1]-length),min(action[0],end-length)
+        if verified_events:
+            latest=max(math.floor(b*fps)+1 for _,b in verified_events)
+            earliest=min(a for a,_ in verified_events)-clear_start_ticks/fps
+            low,high=max(low,latest/fps-length),min(high,earliest)
         first,last = math.ceil(low*fps-1e-8),math.floor(high*fps+1e-8)
         if required_start is not None:
             tick=round(required_start*fps)
@@ -287,7 +291,9 @@ def interval_check(shot, duration_s, report, *, fps, delivery_ticks):
     from core.schemas import CheckResult
     family = 'camera' if shot.motion_requirement == 'camera' else 'action'
     required = {'action', 'camera'} if shot.motion_requirement == 'subject_and_camera' else {family}
-    owners = [c.check_id for c in report.checks if c.mandatory and c.family in required and c.state != 'PASS'
+    from core.temporal_events import is_stage_check
+    owners = [c.check_id for c in report.checks if c.mandatory
+              and (c.family in required or is_stage_check(c.check_id)) and c.state != 'PASS'
               and 'usable_interval' not in c.check_id]
     start = None
     if owners:      # no action/camera PASS, so no window can exist: that defect is owned by the failing check
@@ -331,6 +337,17 @@ def validate_report(raw,asset,shot,plan):
     if report.kind != expected_kind or report.subject_sha256 != asset.sha256 or report.plan_id != plan.plan_id or report.shot_ids != [shot.shot_id] or report.reference_hashes != expected_refs:
         raise ValueError('NOT_VERIFIED: A2 evaluation hash/plan/reference binding mismatch')
     required = ['technical:decode']
+    if asset.stage == 'motion':
+        from core.temporal_events import is_stage_check, required_ids, stage_checks
+        stage_ids = required_ids(plan, shot.shot_id)
+        if stage_ids:
+            from core.evaluation import plan_hash
+            if report.plan_hash != plan_hash(plan):
+                raise ValueError('NOT_VERIFIED: temporal evaluation plan hash differs')
+            required.extend(stage_ids)
+            checked = stage_checks(plan, shot, report.checks, duration=asset.metadata.get('duration_s'))
+            report = report.model_copy(update={'checks':[
+                *[c for c in report.checks if not is_stage_check(c.check_id)], *checked]})
     if shot.identity_ids or shot.reference_ids:
         required.append('identity@'+shot.shot_id)
     if asset.stage == 'motion' and shot.motion_requirement in {'subject','subject_and_camera'}:
@@ -754,7 +771,11 @@ async def _generate_checked(*, hape, prepared, workdir, repair_eligible, cache_k
     except AssetRejected as rejected:
         await preserve(rejected)
         await reject_version(prepared, rejected)
-        defects = rejected.report.blocking
+        blockers = rejected.report.blocking
+        failed_events = {c.check_id for c in blockers if c.state=='FAIL' and c.check_id.startswith('event:')}
+        defects = [c for c in blockers if not (
+            c.check_id == f'temporal:order@{shot.shot_id}' and c.state=='NOT_VERIFIED'
+            and set(c.observed.get('failed_events') or ()) == failed_events and failed_events)]
         if (not repair_eligible or prepared is None or prepared.mode=='patched' or not defects or rejected.missing
             or any(c.state!='FAIL' or stage not in FAMILY_COMPONENT.get(c.family,{}) for c in defects)):
             raise
@@ -1030,7 +1051,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     output = getattr(plan, 'production_output', None) or delivery_output(configuration, plan.aspect_ratio)
     output=dict(output)
     if design.get('background'):output.setdefault('background',design['background'])
-    from rendering.rational import frame_span,parse_fps,to_fraction
+    from rendering.rational import frame_span,parse_fps,seconds_to_ticks,to_fraction
     delivery_fps=parse_fps(output['fps'])
     delivery_ticks={};cursor=Fraction(0)
     for shot in plan.shots:
@@ -1197,9 +1218,12 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                              or shot.shot_id in (getattr(plan,'production_environmental_text',{}) or {})
                              or spec.get('protected_regions') or spec.get('graphics'))):
                 rhythm_phase=(spec.get('visual_intent') or {}).get('phase')
+            transition = spec.get('transition_in')
+            clear_start = (seconds_to_ticks(transition['duration_s'], delivery_fps)
+                           if isinstance(transition, dict) else 0)
             spec['source_in_s'] = (select_interval(shot, meta['duration_s'], report,
                 fps=float(delivery_fps),required_start=required_start,delivery_ticks=delivery_ticks[shot.shot_id],
-                rhythm_phase=rhythm_phase)
+                rhythm_phase=rhythm_phase, clear_start_ticks=clear_start)
                 if shot.motion_requirement!='none' else (required_start or 0))
             spec['transition_handle_evidence']={'source_sha256':final.sha256,'evidence_ref':report.report_id,
                 'usable_ranges_s':[[v.start_s,v.end_s] for v in report.usable_intervals

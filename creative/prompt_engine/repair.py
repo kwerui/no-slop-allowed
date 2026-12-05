@@ -87,7 +87,17 @@ def propose_patch(parent: PromptVersion, *, plan: Plan, shot: Shot, target: Repa
         base = (replacements.get(f"components.{name}") or (current.text if current else "")).strip()
         if name == "motion" and not base:
             base = shot.action.strip()
-        addition = WORDING[family]
+        from core.temporal_events import is_stage_check, stage_specs
+        stages = stage_specs(plan, shot.shot_id) if is_stage_check(defect) else []
+        if stages:
+            wanted = stages if not defect.startswith("event:") else [
+                st for st in stages if defect == f"event:{shot.shot_id}:{st['stage_id']}"]
+            if not wanted:
+                continue
+            events = " → ".join(st["event"].rstrip(".") for st in wanted)
+            addition = "Make the canonical stage progression visibly distinct in its planned order: " + events + "."
+        else:
+            addition = WORDING[family]
         if addition.lower() in base.lower():
             continue
         separator = " " if base.endswith((".", "!", "?")) else "; "

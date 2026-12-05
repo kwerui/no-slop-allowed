@@ -90,7 +90,9 @@ def expected_inventory(plan: Plan) -> list[str]:
         ids += [f"fact:spec:{o.overlay_id}@{s.shot_id}", f"text:rendered:{o.overlay_id}@{s.shot_id}"]
     ids += [f"fact:coverage:{f.fact_id}" for f in _required_facts(plan)]
     ids += [f"preservation:{i}" for i in dict.fromkeys(plan.must_keep)]
+    from .temporal_events import required_ids
     for s in plan.shots:
+        ids.extend(required_ids(plan, s.shot_id))
         if subject_ending(s):
             ids.append(f"delivered_end_state:{s.shot_id}")
         if s.identity_ids or s.reference_ids:
@@ -641,7 +643,7 @@ def _bound_evidence(report: EvaluationReport, plan: Plan, sid: str) -> bool:
     return report.reference_hashes == {rid: refs.get(rid) for rid in shot.reference_ids}
 
 
-def shot_evidence(plan: Plan, candidate, shot_reports: list[EvaluationReport]) -> list[CheckResult]:
+def shot_evidence(plan: Plan, candidate, shot_reports: list[EvaluationReport], *, delivered_digest=None) -> list[CheckResult]:
     """Motion / identity per shot from clip reports bound to this candidate's assets (QUA-003)."""
     asset_sha = {(a.shot_id, a.stage): a.sha256 for a in getattr(candidate, "assets", []) if a.sha256}
     clips, stills, seen = {}, {}, set()
@@ -660,8 +662,11 @@ def shot_evidence(plan: Plan, candidate, shot_reports: list[EvaluationReport]) -
         if not want or not r.subject_sha256 or want != r.subject_sha256:
             continue
         (clips if r.kind == "clip" else stills)[sid] = r
+    from .temporal_events import delivered_checks, delivered_timeline, is_stage_check, required_ids
     out = []
+    timeline = delivered_timeline(candidate, delivered_digest) if any(required_ids(plan,s.shot_id) for s in plan.shots) else None
     for s in plan.shots:
+        out.extend(delivered_checks(plan, s, clips.get(s.shot_id), timeline))
         mr = s.motion_requirement
         if mr in ("none", "graphic"):
             cover = f"intent:declared@{s.shot_id}"
@@ -684,7 +689,8 @@ def shot_evidence(plan: Plan, candidate, shot_reports: list[EvaluationReport]) -
         if r is None:
             checks = []
         else:
-            checks = [c for c in r.checks if c.mandatory and not c.check_id.startswith(("technical:", "delivery:"))]
+            checks = [c for c in r.checks if c.mandatory and not is_stage_check(c.check_id)
+                      and not c.check_id.startswith(("technical:", "delivery:"))]
         out += checks
         for requirement in motion_inventory(s):
             ids = requirement.split("|")
@@ -715,4 +721,4 @@ def advertisement_checks(*, candidate, plan: Plan, digest: str | None, visual=No
             *visual_checks(visual, candidate.candidate_id), *preservation_checks(semantic, plan, candidate.candidate_id, candidate),
             *creative_finding_checks(semantic, plan), *text_checks(plan, brief, reads, text_error),
             *fact_coverage_checks(plan), *unexpected_text_checks(plan, reads, text_error),
-            *shot_evidence(plan, candidate, list(shot_reports))]
+            *shot_evidence(plan, candidate, list(shot_reports), delivered_digest=digest)]

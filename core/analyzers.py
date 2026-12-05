@@ -124,13 +124,14 @@ class GatewayVLM:
                     judgement = Judgement("NOT_VERIFIED", reason="named subject action was not positively verified",
                                           method=judgement.method)
                 elif (not isinstance(bounds, list) or len(bounds) != 2 or any(type(n) is not int for n in bounds)
-                        or not 0 <= bounds[0] < bounds[1] < len(frames)):
+                        or not 0 <= bounds[0] <= bounds[1] < len(frames)
+                        or q.question_id.startswith("action:") and bounds[0] == bounds[1]):
                     judgement = Judgement("NOT_VERIFIED", reason="complete subject action was not located in sampled frames",
                                           method=judgement.method)
                 else:
                     from dataclasses import replace
                     start, end = frames[bounds[0]][0], frames[bounds[1]][0]
-                    if math.isfinite(start) and math.isfinite(end) and 0 <= start < end:
+                    if math.isfinite(start) and math.isfinite(end) and 0 <= start <= end and (start < end or q.question_id.startswith("event:")):
                         judgement = replace(judgement, time_s=(start, end))
                     else:
                         judgement = Judgement("NOT_VERIFIED", reason="invalid sample times for subject action",
@@ -177,8 +178,8 @@ def default_evaluate(*, candidate, plan, brief, visual, semantic, workdir: Path,
     from . import evaluation
     analyzers = analyzers or default()
     text_reads, text_error = [], None
-    from .requirements import GENERATIVE, overlays
-    if overlays(plan) or any(shot.modality in GENERATIVE for shot in plan.shots):
+    from .requirements import GENERATIVE, overlays, surface_text
+    if overlays(plan) or any(surface_text(plan)) or any(shot.modality in GENERATIVE for shot in plan.shots):
         try:
             import textcheck
             text_reads, text_error = textcheck.read_text(candidate=candidate, plan=plan, workdir=workdir,

@@ -30,7 +30,8 @@ PRICE_PROVENANCE_FIELDS = ("endpoint", "unit", "source")
 _CHECKER_MODULES = ("core/evaluation.py", "core/requirements.py", "core/analyzers.py", "core/policy.py",
                     "core/clip_checks.py", "core/vlm_contract.py", "core/artistic.py", "vision/vlm_critic.py",
                     "semantic/multimodal.py", "vision/engine.py", "vision/physics.py", "semantic/protection.py",
-                    "textcheck/__init__.py", "textcheck/surface.py")
+                    "textcheck/__init__.py", "textcheck/surface.py", "core/clip_checks.py",
+                    "core/temporal_events.py", "core/temporal_dependency.py")
 
 
 class AdmissionError(ValueError):

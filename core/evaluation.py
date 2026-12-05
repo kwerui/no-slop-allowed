@@ -442,7 +442,11 @@ def evaluate_clip(*, video_uri: str, shot: Shot, plan: Plan, workdir: str | Path
                                                               workdir=workdir)
         checks += tchecks
         limited |= lim
+    from .temporal_events import is_stage_check, required_ids, stage_checks
+    if required_ids(plan, shot.shot_id) and not any(is_stage_check(c.check_id) for c in checks):
+        checks += stage_checks(plan, shot, [])
     return EvaluationReport(**base, subject_sha256=sha256_file(path), reference_hashes=ref_hashes, checks=checks,
+                            expected_checks=required_ids(plan, shot.shot_id),
                             usable_intervals=intervals, deadline_limited=limited)
 
 

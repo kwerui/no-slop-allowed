@@ -260,18 +260,33 @@ def usable_intervals(s: dict, n_frames: int, shot: Shot, action_state: str, subj
 
 # ── frame sampling for analyzers ───────────────────────────────────────────────────────────────
 def sample_frames(path: Path, duration_s: float, workdir: Path, n: int, *, timeout_s: float,
-                  times: list[float] | None = None) -> list[tuple[float, Path]]:
+                  times: list[float] | None = None, source_clock=False) -> list[tuple[float, Path]]:
     from rendering.tools import media_arg, require_tool
     workdir.mkdir(parents=True, exist_ok=True)
     out = []
     for t in (times if times is not None else [duration_s * (k + 0.5) / n for k in range(n)]):
         p = workdir / f"{path.stem}_t{t:06.2f}.png"
         p.unlink(missing_ok=True)              # BUG-57: never return a frame left by an earlier extraction
-        r = subprocess.run([require_tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-ss", f"{t:.3f}",
-                        "-i", media_arg(path), "-frames:v", "1", "-vf", "scale=768:-2", str(p)],
+        clock = ["-copyts", "-start_at_zero"] if source_clock else []
+        r = subprocess.run([require_tool("ffmpeg"), "-nostdin", "-v", "info" if source_clock else "error",
+                        "-y", "-ss", f"{t:.3f}", *clock, "-i", media_arg(path), "-frames:v", "1", "-vf",
+                        "showinfo,scale=768:-2" if source_clock else "scale=768:-2", str(p)],
                        capture_output=True, timeout=timeout_s, check=False)
         if r.returncode == 0 and p.exists() and p.stat().st_size > 0:
-            out.append((round(t, 3), p))
+            if source_clock:
+                from fractions import Fraction
+                # First emitted frame only; the filter may inspect additional frames before ffmpeg stops.
+                pts = re.search(rb"\bn:\s*0\s+pts:\s*(-?\d+)", r.stderr)
+                base = re.search(rb"config in time_base:\s*(\d+/\d+)", r.stderr)
+                if pts is None or base is None:
+                    continue
+                observed = float(int(pts[1])*Fraction(base[1].decode("ascii")))
+                if not math.isfinite(observed) or observed < 0:
+                    continue
+            else:
+                observed = round(t,3)
+            if not source_clock or not out or observed > out[-1][0]:
+                out.append((observed,p))
     return out
 
 
@@ -417,7 +432,9 @@ def temporal_checks(path: Path, shot: Shot, plan, *, analyzers, ref_paths: dict,
         if need_camera and want != "static":
             checks[-1] = localize_action(checks[-1], s, camera_range(s, cam_label))
 
-    # perception on sampled frames: action semantics, deformation, temporal identity
+    # Perception on one bounded sample set, including required events.
+    from .temporal_events import event_questions, stage_checks
+    staged = event_questions(plan, shot) if not still_ok else []
     limited = False
     wd = Path(workdir or path.parent) / f"eval_{sid}"
     frames_s: list = []
@@ -425,7 +442,7 @@ def temporal_checks(path: Path, shot: Shot, plan, *, analyzers, ref_paths: dict,
     left = deadline.remaining() if deadline is not None else None
     if want_frames and (left is None or left >= MIN_ANALYZER_S):
         try:
-            frames_s = sample_frames(path, dur, wd, 6, timeout_s=min(20.0, budget))
+            frames_s = sample_frames(path, dur, wd, 6, timeout_s=min(20.0, budget), **({"source_clock":True} if staged else {}))
         except Exception:                      # noqa: BLE001
             frames_s = []
     elif want_frames:
@@ -443,8 +460,6 @@ def temporal_checks(path: Path, shot: Shot, plan, *, analyzers, ref_paths: dict,
         qs.append(Question(f"deformation:{sid}", "deformation",
                            "No critical deformation across frames: no melting/morphing product, extra or missing "
                            "limbs/fingers, warping faces, objects merging", sid))
-    from .temporal_events import event_questions, stage_checks
-    staged = event_questions(plan, shot) if not still_ok else []
     qs += staged                              # same bounded inspect_frames request; no new call or upload
     if qs:
         if frames_s or analyzers.inspect_frames is None:
@@ -456,7 +471,7 @@ def temporal_checks(path: Path, shot: Shot, plan, *, analyzers, ref_paths: dict,
         if staged:
             ev_ids = {q.question_id for q in staged}
             got = [c for c in got if c.check_id not in ev_ids] + stage_checks(
-                plan, shot, [c for c in got if c.check_id in ev_ids])
+                plan, shot, [c for c in got if c.check_id in ev_ids], duration=float(info.duration or dur))
         checks += got
         limited |= lim
         for c in got:
