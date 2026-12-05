@@ -87,3 +87,79 @@ def test_progression_requires_report_bound_to_delivered_bytes(tmp_path):
     action, reasons = safe_route(plan, SimpleNamespace(blocking=[stale]))
     assert action is None
     assert "different measurement strategy" in reasons[0]
+
+def test_shot_failure_does_not_cancel_admitted_sibling_or_start_queued_work():
+    import asyncio
+    from core.deadline import Deadline
+    from creative.production import _collect_shots, _ShotNotStarted
+
+    async def run():
+        entered = asyncio.Event()
+        started, completed = [], []
+        async def produce(shot):
+            started.append(shot.shot_id)
+            if shot.shot_id == "bad":
+                await entered.wait()
+                raise ValueError("invalid motion")
+            if shot.shot_id == "healthy":
+                entered.set()
+                await asyncio.sleep(.01)
+                completed.append(shot.shot_id)
+                return "verified cached asset"
+            pytest.fail("queued shot must not start after a fatal error")
+        shots = [SimpleNamespace(shot_id=s) for s in ("bad","healthy","queued")]
+        results = await _collect_shots(shots,produce,deadline=Deadline.after(5),max_parallel_shots=2)
+        assert isinstance(results[0],ValueError)
+        assert results[1] == "verified cached asset"
+        assert isinstance(results[2],_ShotNotStarted)
+        assert started == ["bad","healthy"]
+        assert completed == ["healthy"]
+    asyncio.run(run())
+
+
+def test_shot_collection_propagates_external_cancellation():
+    import asyncio
+    from core.deadline import Deadline
+    from creative.production import _collect_shots
+
+    async def run():
+        entered = asyncio.Event()
+        cancelled = asyncio.Event()
+        async def produce(shot):
+            entered.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled.set()
+        task = asyncio.create_task(_collect_shots([SimpleNamespace(shot_id="a")],
+            produce,deadline=Deadline.after(5),max_parallel_shots=1))
+        await entered.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert cancelled.is_set()
+    asyncio.run(run())
+
+
+def test_bounded_classifies_child_deadline_as_deadline():
+    import asyncio
+    from core.deadline import Deadline, DeadlineExceeded
+    from core.pipeline import _bounded, _Outcome
+
+    async def run():
+        class Trace:
+            def set(self, **kw):
+                pass
+            def fail(self, reason, state=None):
+                self.failure = (reason,state)
+            def degrade(self, reason):
+                pass
+        trace = Trace()
+        async def render(*,deadline):
+            raise DeadlineExceeded("motion",3,0)
+        outcome = _Outcome()
+        result = await _bounded(trace,trace,outcome,"creative.render",0,render,2,.1,Deadline.after(3))
+        assert result == (None,"deadline")
+        assert trace.failure[1] == "timeout"
+        assert outcome.exc is None
+    asyncio.run(run())

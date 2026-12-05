@@ -24,6 +24,42 @@ from .planning import ensure_generation_ready, instructions_for
 EVALUATION_CHECKPOINT='5595466ddeeb8538657427a441118553278169dd'
 
 
+class _ShotNotStarted(RuntimeError):
+    """A preceding unexpected shot failure stopped new work admission."""
+
+
+async def _collect_shots(shots, produce, *, deadline, max_parallel_shots):
+    """Drain already-admitted independent shots after a local failure.
+
+    Stop admitting queued shots on an unexpected error, but do not cancel
+    healthy in-flight work or lose its verified cache. External cancellation
+    and the shared deadline still take precedence.
+    """
+    slots = asyncio.Semaphore(max_parallel_shots)
+    stopped = False
+
+    async def admitted(shot):
+        nonlocal stopped
+        async with slots:
+            if stopped:
+                return _ShotNotStarted("not started after another shot failed")
+            try:
+                deadline.admit('creative.shot:'+shot.shot_id, min_s=.05)
+                return await produce(shot)
+            except Exception as exc:
+                stopped = True
+                return exc
+
+    tasks = [asyncio.create_task(admitted(shot)) for shot in shots]
+    try:
+        return await asyncio.gather(*tasks)
+    except BaseException:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        raise
+
+
 @dataclass(frozen=True)
 class ModelRoute:
     endpoint: str
@@ -1272,23 +1308,37 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         spec['asset_id'] = final.asset_id
         return own_assets,spec,own_reports,None
 
-    slots=asyncio.Semaphore(max_parallel_shots)
-    async def admitted_shot(shot):
-        async with slots:
-            deadline.admit('creative.shot:'+shot.shot_id,min_s=.05)
-            return await produce_shot(shot)
-    tasks=[asyncio.create_task(admitted_shot(shot)) for shot in plan.shots]
-    try:
-        produced=await asyncio.gather(*tasks)
-    except BaseException:
-        for task in tasks:task.cancel()
-        await asyncio.gather(*tasks,return_exceptions=True)
-        raise
+    produced=await _collect_shots(plan.shots,produce_shot,deadline=deadline,
+                                  max_parallel_shots=max_parallel_shots)
     blockers = []
-    for own_assets,spec,own_reports,blocker in produced:
+    failed = []
+    for shot, result in zip(plan.shots,produced,strict=True):
+        if isinstance(result,Exception):
+            failed.append((shot.shot_id,result))
+            continue
+        own_assets,spec,own_reports,blocker = result
         assets.extend(own_assets);board_shots.append(spec);shot_reports.extend(own_reports)
         if blocker:
             blockers.append(blocker)
+    if failed:
+        from core.providers import redact
+        # The cache already contains successfully published stages of incomplete
+        # shots as well as complete shots. Never claim that a partial cut passed.
+        completed = {a.asset_id:a for a in [*cached.values(),*assets]}
+        receipt = root / 'production-blocked.json'
+        details = [{'shot_id':sid,'stage':'shot_production',
+                    'state':'NOT_STARTED' if isinstance(exc,_ShotNotStarted) else 'FAILED',
+                    'reason':redact(f'{type(exc).__name__}: {exc}',limit=320)}
+                   for sid,exc in failed]
+        try:
+            await offload(write_json,deadline=deadline,operation='creative.blocked_receipt',
+                destination=receipt,value={'status':'NOT_VERIFIED','blockers':details+blockers,
+                    'completed_assets':[{'shot_id':a.shot_id,'stage':a.stage,'sha256':a.sha256,'uri':a.uri}
+                                        for a in completed.values()]})
+        except Exception:
+            # A diagnostic write must not hide the actual production error.
+            pass
+        raise next(exc for _,exc in failed if not isinstance(exc,_ShotNotStarted))
     if blockers:
         from .surface_direction import SurfaceLocalizationBlocked
         receipt = root / 'surface-localization-blocked.json'
