@@ -3,8 +3,24 @@
 No competing quality policy or provider client. A owns Analyzers and final cut
 acceptance. Missing perception stays NOT_VERIFIED in Core's returned report.
 """
+from contextlib import contextmanager
+from contextvars import ContextVar
 from core.evaluation import evaluate_clip, evaluate_keyframe
 from .media import offload
+
+
+ASSET_MEASUREMENT_ATTEMPTS = 2
+_remeasurement = ContextVar("asset_remeasurement", default=None)
+
+
+@contextmanager
+def asset_remeasurement(identity):
+    """One separately identifiable, replayable evidence acquisition."""
+    token = _remeasurement.set(identity)
+    try:
+        yield
+    finally:
+        _remeasurement.reset(token)
 
 
 def require_known_outcomes(gateway):
@@ -27,6 +43,17 @@ def admitted_analyzers(gateway, admission):
     class ProductionSyncGateway(SyncGateway):
         def call(self, endpoint, arguments, **kw):
             require_known_outcomes(self.ctx.gateway)
+            scope = _remeasurement.get()
+            if scope is not None:
+                from core.providers import default_logical_id
+                # Keep the operation name and admitted endpoint unchanged.
+                # A fresh measurement must not replay the first inconclusive
+                # response; repeating the recovery after restart must replay it.
+                if kw.get("logical_id") is not None:
+                    raise ValueError("unexpected explicit logical ID in asset remeasurement")
+                kw["logical_id"] = default_logical_id(
+                    self.ctx.run_id, kw["operation"] + ":remeasure:" + scope,
+                    endpoint, arguments)
             with admitted_assets(self.ctx.gateway):
                 return super().call(endpoint,arguments,**kw)
 

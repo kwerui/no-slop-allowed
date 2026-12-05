@@ -1001,24 +1001,24 @@ def test_production_admission_prices_bounded_evaluator_and_rejects_consumed_budg
     p=s.make();routes=select(p,Deadline.after(30))
     admission=validate_paid_routes(p,routes,[p.shots[0]],Deadline.after(30))
     assert admission['evaluation_prices']=={VLM_ENDPOINT:.01,OCR_ENDPOINT:.002,'upload':0}
-    # asset-level evaluation is unchanged (38 VLM, 2 OCR, 84 uploads = 126 requests, $0.504); CR-031 adds ONE
-    # round of final-cut evaluation, priced from the same fingerprint-bound entries
+    # Asset evaluation reserves one bounded remeasurement (76 VLM, 4 OCR,
+    # 168 uploads plus 2 generation requests). Final-cut exposure is separate.
     from core.final_cut import items as final_cut_items
     counts={};final={}
     for item in admission['request_items']:
         bucket=final if item.get('scope')=='final_cut' else counts
         bucket[item['route']]=bucket.get(item['route'],0)+item['count']
-    assert (counts[VLM_ENDPOINT],counts[OCR_ENDPOINT],counts['upload'])==(38,2,84)
+    assert (counts[VLM_ENDPOINT],counts[OCR_ENDPOINT],counts['upload'])==(76,4,168)
     expected={}
     for item in final_cut_items(p):expected[item['route']]=expected.get(item['route'],0)+item['count']
     assert final==expected and final[VLM_ENDPOINT]>=3 and final['upload']>0
     final_usd=sum(n*{VLM_ENDPOINT:.01,OCR_ENDPOINT:.002,'upload':0}[r] for r,n in final.items())
-    total=126+sum(final.values())
+    total=250+sum(final.values())
     assert admission['exposure']['requests_bound']==total
-    assert admission['exposure']['usd_bound']==pytest.approx(.504+final_usd)
+    assert admission['exposure']['usd_bound']==pytest.approx(.888+final_usd)
     s.transport.paid=True
     gateway=ProviderGateway(s.transport,journal=s.tmp_path/'journal.jsonl',
-        spending=SpendingPolicy(paid_authorized=True,uploads_authorized=True,max_total_usd=1,max_requests=total))
+        spending=SpendingPolicy(paid_authorized=True,uploads_authorized=True,max_total_usd=2,max_requests=total))
     admit_paid_execution(gateway,admission,provider_authorized=True,allow_reference_upload=True)
     gateway.admitted_requests=1
     with pytest.raises(ValueError,match='request bound'):
@@ -1226,3 +1226,56 @@ def test_bug62_contact_sheet_preserves_native_detail_and_does_not_upscale(tmp_pa
         assert sheet.getpixel((1,28))==(0,0,0)
         red=sum(1 for pixel in sheet.crop((640,28,1280,388)).getdata() if pixel==(255,0,0))
         assert red==32*32
+
+@pytest.mark.parametrize("stage", ["keyframe", "motion"])
+def test_inconclusive_asset_remeasured_without_regeneration(setup, stage):
+    s=setup
+    seen=[]
+    async def uncertain_once(**kw):
+        asset=kw["asset"]
+        report=await fake_evaluator(**kw)
+        if asset.stage == stage:
+            seen.append(asset.sha256)
+            if len(seen) == 1:
+                target = 'composition:subject_visible@' if stage == 'keyframe' else 'action:'
+                return report.model_copy(update={"checks":[
+                    c.model_copy(update={"state":"NOT_VERIFIED","evidence":[]})
+                    if c.check_id.startswith(target) else c for c in report.checks]})
+        return report
+    candidate=run(s.execute(s.make(),evaluate_asset=uncertain_once))
+    assert candidate.assets
+    assert len(seen)>=2 and len(set(seen))==1
+    assert [x[0] for x in s.transport.calls]==["mock/image","mock/motion"]
+    assert list(s.tmp_path.rglob("remeasure-*.json"))
+
+
+def test_unresolved_asset_measurement_stops_after_one_retry(setup):
+    s=setup
+    seen=[]
+    async def uncertain(**kw):
+        seen.append(kw["asset"].sha256)
+        report=await fake_evaluator(**kw)
+        return report.model_copy(update={"checks":[
+            c.model_copy(update={"state":"NOT_VERIFIED","evidence":[]})
+            if c.check_id.startswith("composition:subject_visible@") else c
+            for c in report.checks]})
+    with pytest.raises(ValueError,match="required asset check"):
+        run(s.execute(s.make(),evaluate_asset=uncertain))
+    assert len(seen)==2 and seen[0]==seen[1]
+    assert [x[0] for x in s.transport.calls]==["mock/image"]
+
+
+def test_confirmed_asset_failure_is_not_remeasured_until_pass(setup):
+    s=setup
+    seen=[]
+    async def failed(**kw):
+        seen.append(kw["asset"].sha256)
+        report=await fake_evaluator(**kw)
+        return report.model_copy(update={"checks":[
+            c.model_copy(update={"state":"FAIL"})
+            if c.check_id.startswith("composition:subject_visible@") else c
+            for c in report.checks]})
+    with pytest.raises(ValueError,match="required asset check"):
+        run(s.execute(s.make(),evaluate_asset=failed))
+    assert len(seen)==1
+    assert [x[0] for x in s.transport.calls]==["mock/image"]
