@@ -1,0 +1,3 @@
+{"brief": "briefs/hidden/louis-vuitton.md", "video": "K:\\no-slop-wt\\.tmp\\temporal\\rehearsal-before\\louis-vuitton\\final.mp4", "trace": "K:\\no-slop-wt\\.tmp\\temporal\\rehearsal-before\\louis-vuitton\\traces.json", "state": "ACCEPTED", "success": true, "certified": true, "commercial_status": "pending_human_approval", "degraded": [], "result": "accepted", "score": 0.8172520878320457, "rounds": 1}
+{"exit_code": 0, "meaning": "all accepted"}
+exit=0 secs=164

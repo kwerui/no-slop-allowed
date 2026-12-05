@@ -121,7 +121,7 @@ Audio is never decoded, so music cannot count as progression.
 
 ## Verification
 
-Results are in `logs/temporal_*.txt`, and the counts are filled in from the final run in the summary.
+Results are in `logs/temporal_*.txt`. Final run at `5265be2` plus these docs: the full suite gave **1174 passed, 2 skipped** (12.5 min). The upstream VGIF `tests/test_dependency.py` at `86a76525` gave **5 passed** in its own checkout.
 
 **Decoded-video evidence** (`tests/test_progression_decoded.py`, synthetic H.264 footage)
 1. A static scene with music fails with a 0–4 s dead zone.
@@ -145,6 +145,40 @@ Results are in `logs/temporal_*.txt`, and the counts are filled in from the fina
 **Other tests**
 - Planning and HAPE: `tests/test_action_stages.py`.
 - Dependencies: `tests/test_temporal_dependency.py`, plus the upstream suite in its own checkout.
+
+## Production rehearsal: before and after
+
+Both arms used the offline LV production rehearsal through the full production pipeline (planner, HAPE, fixture
+generation, evaluation, rhythm editing, final render), with the same re-bound fixture config. There were no
+provider calls and no uploads. The reports are in `logs/rehearsal-{before,after}-progression.md` and the run logs
+in `logs/rehearsal-{before,after}.txt`. The 30 s renders stay outside the repository, under
+`K:/no-slop-wt/.tmp/temporal/rehearsal-*/louis-vuitton/final.mp4`.
+
+| | before (no stages) | after (`--temporal-stages`) |
+|---|---|---|
+| Production decision | ACCEPTED, score 0.817, 1 round | ACCEPTED, score 0.816, 1 round |
+| Progression state | **FAIL** | **NOT_VERIFIED** |
+| Confirmed dead zones | 24.5–30.0 s (5.5 s, end card s4) | none |
+| Longest interval without verified progression | 7.5 s (0–7.5 s) | 4.0 s (3.5–7.5 s) |
+| Uncertain intervals | 3 (7.0–7.5 s each) | 3 (4.0 s each, the slow middle of each camera reveal) |
+| Justified holds | none | 25–30 s, s4/rest ("the brand sign-off holds so the name can be read") |
+| Stage events mapped plan → output | n/a | 11 stages across 4 shots, none trimmed |
+| Event, dependency and order states | n/a | all NOT_VERIFIED |
+
+How to read this:
+- **Dead zone removed.** The staged end card changes in its first second (the signature fades up), and its
+  remaining 5 s is an explicitly justified hold. The dead zone was not removed by loosening any band.
+- **Reveals still uncertain.** The staged camera reveals move faster at their stage boundaries. The slow middle of
+  each reveal still falls between the change bands, so it is reported as uncertain rather than credited as
+  progress. That is why the after arm is NOT_VERIFIED rather than PASS.
+- **No semantic claim.** The fixture vision model answers the new event questions with "not located in sampled
+  frames". Every event therefore stays NOT_VERIFIED with no observed interval, and dependency and order are
+  NOT_VERIFIED too. The fallback behaves as designed, but this run proves nothing about semantics.
+- **Acceptance unchanged.** Because the temporal checks are diagnostic, the acceptance decision is the same in
+  both arms.
+
+**18 s rehearsal: not run on this branch.** The 18 s readiness driver lives in the lead worktree, with dependencies
+this branch does not carry. Run it after merging this branch into the lead integration branch.
 
 ## Known limitations
 
