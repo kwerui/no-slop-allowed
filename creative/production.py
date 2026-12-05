@@ -927,6 +927,9 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         raise ValueError('Production requires the authoritative run deadline')
     await offload(ensure_generation_ready, deadline=deadline, operation='creative.preflight',
         plan=plan, executor='modality-aware-v2')
+    if render_fn is None or render_fn is render_storyboard:
+        from rendering.tools import preflight_renderer
+        await offload(preflight_renderer, deadline=deadline, operation='creative.renderer.preflight', max_s=20)
     if brief.brief_id != plan.brief_id:
         raise ValueError('Plan/brief mismatch')
     if any(not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', s.shot_id) for s in plan.shots):

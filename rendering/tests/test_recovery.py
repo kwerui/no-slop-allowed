@@ -321,3 +321,66 @@ def test_final_frame_gate_requires_the_exact_compiled_frame_count(monkeypatch,of
     result=qc.run_qc(Path('EXPLICIT_MOCK_METADATA.mp4'),{'fps':'24/1','duration_ticks':24,
         'audio':{'mode':'none'},'canvas':{'width':160,'height':90}})
     assert result['technical_pass']==(offset==0)
+
+@pytest.mark.parametrize("mode", ["timeout", "empty", "failed"])
+def test_failed_encode_does_not_replace_previous_output(tmp_path, monkeypatch, mode):
+    import rendering.render as renderer
+    from rendering.errors import RenderFailed
+    target = tmp_path / "final.mp4"
+    target.write_bytes(b"previous verified output")
+    stale = tmp_path / "final.partial.mp4"
+    stale.write_bytes(b"stale")
+    attempts = []
+    def build(timeline, output, **kwargs):
+        attempts.append(output)
+        return ["ffmpeg", str(output)]
+    def encode(args, **kwargs):
+        if mode == "timeout":
+            Path(args[-1]).write_bytes(b"partial")
+            raise RenderTimeout("simulated timeout")
+        return SimpleNamespace(returncode=1 if mode == "failed" else 0, stderr="")
+    monkeypatch.setattr(renderer, "build_command", build)
+    monkeypatch.setattr(renderer, "run", encode)
+    with pytest.raises(RenderTimeout if mode == "timeout" else RenderFailed):
+        renderer.render_video({}, target)
+    assert target.read_bytes() == b"previous verified output"
+    assert stale.read_bytes() == b"stale"
+    assert len(attempts) == 1 and attempts[0] != stale and not attempts[0].exists()
+
+
+def test_windows_publication_lock_retries_rename_not_encode(tmp_path, monkeypatch):
+    import rendering.render as renderer
+    target = tmp_path / "final.mp4"
+    calls, replacements = [], []
+    def encode(args, **kwargs):
+        calls.append(args)
+        Path(args[-1]).write_bytes(b"new encode")
+        return SimpleNamespace(returncode=0, stderr="")
+    monkeypatch.setattr(renderer, "build_command", lambda timeline, output, **kw: ["ffmpeg", str(output)])
+    monkeypatch.setattr(renderer, "run", encode)
+    original = renderer.os.replace
+    def replace(source, dest):
+        replacements.append(source)
+        if len(replacements) == 1:
+            error = PermissionError("sharing violation")
+            error.winerror = 32
+            raise error
+        return original(source, dest)
+    monkeypatch.setattr(renderer.os, "replace", replace)
+    renderer.render_video({}, target)
+    assert target.read_bytes() == b"new encode"
+    assert len(calls) == 1 and len(replacements) == 2
+
+
+def test_renderer_preflight_checks_both_binaries(monkeypatch):
+    import rendering.tools as tools
+    from rendering.errors import RenderFailed
+    calls = []
+    monkeypatch.setattr(tools, "require_tool", lambda name: name)
+    def version(args, **kwargs):
+        calls.append(args[0])
+        return SimpleNamespace(returncode=0 if args[0]=="ffmpeg" else 1, stdout="version")
+    monkeypatch.setattr(tools, "run", version)
+    with pytest.raises(RenderFailed, match="ffprobe"):
+        tools.preflight_renderer()
+    assert calls == ["ffmpeg", "ffprobe"]

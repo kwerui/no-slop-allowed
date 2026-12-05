@@ -227,11 +227,9 @@ def _with_typography(timeline, out_path, timeout, copy_video_from):
 def _render_video(timeline, out_path, timeout, copy_video_from, cwd):
     out_path = Path(out_path).resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out_path.with_name(out_path.stem + ".partial.mp4")
     if copy_video_from is not None:
         from core.fileops import assert_not_alias
         assert_not_alias(out_path,copy_video_from)
-        assert_not_alias(tmp,copy_video_from)
     text = timeline.get("text")
     layouts, text_filters = [], None
     if text:
@@ -261,14 +259,46 @@ def _render_video(timeline, out_path, timeout, copy_video_from, cwd):
             if any(width>layer['transform']['width'] for width,height in measures):
                 raise CompileError('Native text needs unsupported horizontal compression; widen the saved text box')
             editor_text_files[layer['id']]=T._write_text(cwd,f'editor{index}.txt',layer['text'])
-    args = build_command(timeline, tmp, text_filters=text_filters,copy_video_from=copy_video_from,editor_text_files=editor_text_files)
-    res = run(args, timeout=timeout, cwd=cwd)
-    if res.returncode != 0 or not tmp.is_file():
-        if tmp.exists():
-            tmp.unlink()
-        raise RenderFailed("ffmpeg render failed", details=(res.stderr or "").splitlines()[-30:])
-    os.replace(tmp, out_path)
-    return {"text_layout": [lay.to_json() for lay in layouts]}
+    # Each attempt owns its temporary file. A timed-out or concurrent encode
+    # cannot accidentally publish another invocation's stale partial output.
+    from core.fileops import temp_beside
+    from core.execution import current_deadline
+    from . import trace as _trace
+    import time
+    tmp = temp_beside(out_path, suffix=".mp4")
+    try:
+        args = build_command(timeline, tmp, text_filters=text_filters,copy_video_from=copy_video_from,editor_text_files=editor_text_files)
+        res = run(args, timeout=timeout, cwd=cwd)
+        if res.returncode != 0 or not tmp.is_file() or tmp.stat().st_size <= 0:
+            raise RenderFailed("ffmpeg render failed", details=(res.stderr or "").splitlines()[-30:])
+        # A brief file-sharing lock (e.g. Windows antivirus) does not require
+        # another encode. Retry only the atomic rename, never generation.
+        for attempt in range(3):
+            deadline = current_deadline()
+            if deadline is not None:
+                deadline.admit("render.publish", min_s=0)
+            tr = _trace.current()
+            if tr is not None:
+                tr.effective_timeout(None)
+            try:
+                os.replace(tmp, out_path)
+                break
+            except PermissionError as exc:
+                if attempt == 2 or getattr(exc, "winerror", None) not in (32, 33):
+                    raise
+                delay = .1 * (attempt+1)
+                if deadline is not None:
+                    deadline.admit("render.publish.retry", min_s=delay)
+                if tr is not None and tr.remaining() is not None and tr.remaining() < delay:
+                    raise
+                time.sleep(delay)
+        return {"text_layout": [lay.to_json() for lay in layouts]}
+    finally:
+        # Cleanup failure must not replace the original timeout/encode error.
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def write_json(path: Path, data: dict) -> None:

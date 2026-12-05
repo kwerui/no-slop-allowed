@@ -57,6 +57,15 @@ def require_tool(name: str) -> str:
     return path
 
 
+def preflight_renderer() -> None:
+    """Check both executables before accepting an expensive production workload."""
+    from .errors import RenderFailed
+    for name in ("ffmpeg", "ffprobe"):
+        res = run([require_tool(name), "-hide_banner", "-version"], timeout=10, record=False)
+        if res.returncode != 0 or not res.stdout.strip():
+            raise RenderFailed(f"{name} is not executable or did not return version information")
+
+
 def have_ffmpeg() -> bool:
     return bool(find_tool("ffmpeg") and find_tool("ffprobe"))
 
