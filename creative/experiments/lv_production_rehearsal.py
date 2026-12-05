@@ -1,5 +1,7 @@
 """Replay the production CLI through local fal wire fixtures. No live transfers or inference."""
 import argparse
+from contextlib import nullcontext
+import errno
 import base64
 import hashlib
 import io
@@ -337,6 +339,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--duration", type=int, choices=(18,30), default=30)
+    parser.add_argument("--render-lock", choices=("transient","persistent"), help="inject a local EAGAIN only")
     parser.add_argument("--references", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--saved-planner-response", type=Path)
@@ -425,6 +428,16 @@ def main():
         (out / evidence_file).write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
         process_exit(result)
 
+    from rendering import render_storyboard
+    render_failures = 0
+    def lock_fixture(**kw):
+        nonlocal render_failures
+        if Path(kw['out_dir']).name in {'render', 'render-retry'} and (
+                not render_failures or args.render_lock == 'persistent'):
+            render_failures += 1
+            raise BlockingIOError(errno.EAGAIN, 'offline render lock fixture')
+        return render_storyboard(**kw)
+
     with (
         patch("fal_client.submit_async", wire.submit_async),
         patch("fal_client.result_async", wire.result_async),
@@ -436,6 +449,7 @@ def main():
         patch("httpx.AsyncClient", side_effect=lambda *a, **kw: http(
             *a, **kw, transport=httpx.MockTransport(wire.fetch))),
         patch("agent.cli.os._exit", complete),
+        patch("rendering.render_storyboard", lock_fixture) if args.render_lock else nullcontext(),
     ):
         result = production_cli([
             "run", "briefs/hidden/louis-vuitton.md", "--references", str(args.references.resolve()),

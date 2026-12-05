@@ -1113,6 +1113,35 @@ def _preflight_storyboard(plan, output, design, font, root):
                             typography={'font_file':font} if font else None)
 
 
+async def _render_with_recovery(renderer, root, deadline, **inputs):
+    """One local sharing/availability retry under the original render deadline."""
+    import errno
+    from core.providers import redact
+
+    limit = deadline.child(deadline.admit('creative.edit', min_s=1, cap_s=180), name='creative.edit')
+    attempts = []
+    for index, folder in enumerate(('render', 'render-retry')):
+        try:
+            allowance = limit.admit('creative.edit', min_s=1)
+            artifact = await offload(renderer, deadline=limit, operation='creative.edit',
+                max_s=allowance, out_dir=root/folder, timeout_s=allowance, **inputs)
+        except (OSError, TimeoutError) as error:
+            transient = (getattr(error, 'winerror', None) in {32, 33}
+                         or getattr(error, 'errno', None) in {errno.EAGAIN, errno.EBUSY})
+            attempts.append({'output':folder, 'state':'FAILED', 'reason':redact(str(error),limit=320)})
+            await offload(write_json, deadline=deadline, operation='creative.edit.receipt',
+                          destination=root/'render-recovery.json', value={'attempts':attempts})
+            if index or not transient or limit.remaining() < 1:
+                raise
+        else:
+            if attempts:
+                attempts.append({'output':folder, 'state':'RENDERED'})
+                await offload(write_json, deadline=deadline, operation='creative.edit.receipt',
+                    destination=root/'render-recovery.json', value={'attempts':attempts,
+                        'source_hashes':{a['asset_id']:a['sha256'] for a in inputs['assets']['assets']}})
+            return artifact
+
+
 async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=None, gateway=None,
                  routes=None, provider_authorized=None, allow_reference_upload=None,
                  evaluate_asset=None, analyzers=None, download_hosts=None, render_fn=None,
@@ -1681,11 +1710,9 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     await offload(write_json, deadline=deadline, operation='creative.manifest.publish',
         destination=root/'assets.json', value=manifest)
     # Existing renderer bounds every subprocess using its own cap clipped to the run deadline.
-    allowance = deadline.admit('creative.edit', min_s=1, cap_s=180)
     from .art_direction import typography_options
-    artifact = await offload(render_fn or render_storyboard, deadline=deadline, operation='creative.edit',
-        max_s=allowance, storyboard=board, assets=manifest,
-        assets_base_dir=root, out_dir=root / 'render', timeout_s=allowance,
+    artifact = await _render_with_recovery(render_fn or render_storyboard, root, deadline,
+        storyboard=board, assets=manifest, assets_base_dir=root,
         typography=typography_options(design,selected_font) if selected_font else None,
         loudness={'target_lufs': -16, 'true_peak_dbtp': -1.5} if audio or any(s.get('foreground_audio') for s in board_shots) else None,
         **({'progression_evidence':shot_reports} if visual_rhythm is not None else {}))

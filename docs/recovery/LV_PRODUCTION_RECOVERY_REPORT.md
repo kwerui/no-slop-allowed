@@ -20,10 +20,24 @@ Decision **NOT_READY** for a controlled live run. The combined offline cut was a
 | W5 / B09, B23 | FIXED_AND_TESTED for the demonstrated cases | Initial and edit intervals use the same incoming dissolve clearance and outgoing handles. Renderer prereqs use the real compiler on a geometry-only skeleton with no accepted source invented. Regression covers the previously accepted impossible incoming interval and an invalid first-shot dissolve. Actual financial authorization remains absent. |
 | W6 / B15 | FIXED_AND_TESTED | End-state sampling uses the last isolated frame of each shot rather than a global hard-cut predicate. The fixture verifies two exact frame indices across an overlap. |
 | W6 / B22 | OPEN_BLOCKER | Core now rejects duplicate, partial, stale, inconclusive and misbound clip reports, and its exposure predicate shares the same decision. Additional remeasurement and regression evidence is pending. |
-| W6 / B11, B13, B17, B19, B20 | OPEN_BLOCKER | The combined fixture does not establish bounded later-round recovery, transient renderer-failure recovery, fresh boundary remeasurement, compatible combined repair, or routing of a localized final visual failure. |
+| W6 / B13 | FIXED_AND_TESTED for a transient local sharing/availability failure | Reproduced a terminal EAGAIN after media acceptance. One local retry now uses the same manifest and original deadline. The transient case reached PASS without duplicate generation. The persistent case retained two failed-attempt records and produced no candidate or export. |
+| W6 / B11, B17, B19, B20 | OPEN_BLOCKER | The combined fixture does not establish bounded later-round recovery, fresh boundary remeasurement, compatible combined repair, or routing of a localized final visual failure. |
 | W7 | OPEN_BLOCKER | Accepted 18-second offline fixture, honest exhausted case, and real native export verified. Full regression and live admission are required for GO. |
 
-B05, B06, B07, B08, B10, B14, B16, B21, B24, B25, B26 and B27 remain outside the exercised topology or coverage of this package. Their deferred register in the runbook remains applicable. They are not certified fixed.
+| Remaining ID | Status in the exercised configuration |
+|---|---|
+| B05 | DEFERRED_NOT_APPLICABLE. The fixture uses an approved score and no native foreground cue. |
+| B06 | OPEN_BLOCKER. Camera-only terminal appearance is not independently established. |
+| B07 | DEFERRED_NOT_APPLICABLE. No generic mandatory-failure optimizer was added. |
+| B08 | NOT_REPRODUCED in the hard-cut fixture. The source-bound continuity clocks on a real dissolve remain outside that fixture. |
+| B10 | DEFERRED_NOT_APPLICABLE. The LV fixture has no environmental surface lettering. The separate NORTH PIER fixture refused absent SAM qualification. |
+| B14 | OPEN_BLOCKER. The fresh run starts with an empty journal. Interrupted cross-stage recovery has not been demonstrated. |
+| B16 | DEFERRED_NOT_APPLICABLE. No approved-reference still or source photograph in this fixture. |
+| B21 | DEFERRED_NOT_APPLICABLE. No required native foreground cue in this fixture. |
+| B24 | OPEN_BLOCKER. The fixture used supported push-ins. An archived explicit static camera passed, but static versus hold compatibility was not independently exercised by this run. |
+| B25 | DEFERRED_NOT_APPLICABLE. There is no authorized cross-shot anchor input or independently verified exact recurring identity in the empty-reference pilot. |
+| B26 | DEFERRED_NOT_APPLICABLE. The score covers the complete fixture without an explicit silence interval. |
+| B27 | OPEN_BLOCKER. Structured prompt verification ran. Paid optional expansion and repair of its rejected output were not exercised. |
 
 ## Actual offline execution
 
@@ -38,3 +52,16 @@ The orchestration uses the original immutable LV brief and empty reference manif
 - New compiler identity `hape-compile/3`. Evaluator fingerprint `800588d962f8eaf89ed831c7470812bbee3d6a5a19b13e83862fae25b181dc47` for the accepted fixture. Old evidence and pricing remain distinct. The separate live no-call check with the archived live configuration rejected current-fingerprint OCR, VLM, and upload pricing as unknown. No live launch is authorized.
 
 Artifacts are retained locally under the worktree's sibling `lv-recovery-evidence/`. The positive and negative cases use `lv-recover-immutable/` and `lv-exhaust-immutable/`; in the positive case the MP4, evaluation, and execution receipts are under `louis-vuitton/`. The editable project and the native export are under `lv-native-editor/`. The private archive, media and journals are outside the publication.
+
+## Regression evidence
+
+The first complete Python run used `python -m pytest -q --tb=short tests rendering/tests` and ended with **1,321 passed, 42 failed, 24 errors, 10 skipped**. It preceded the final fixture migrations. Failures included scripted asset evaluators missing the new inventory and older expected prompt fields. No clean full result is claimed. The subsequent targeted LV, recovery, pilot-integrity, prelaunch, and realization group passed **77** tests. Frontend JavaScript passed **64** and Backend JavaScript passed **16** with **one** loopback API test skipped. The native export registration suite passed **two** tests.
+
+
+### Confirmed render interruption and recovery
+
+On the clean `b99ec012bac88cc80d082404f64457bc1742c92c` checkpoint, `lv-recover-published` exited 0 and `lv-exhaust-published` exited 1. The trace records that commit and a clean worktree.
+
+The B13 reproduction on that checkpoint injected one EAGAIN before the first render and exited 1 after successful asset generation. With the bounded retry, append `--render-lock transient` or `--render-lock persistent` to the offline `lv-recover` command. Use a fresh output directory and an offline configuration bound to the current evaluator. The transient case exited 0 and the persistent case exited 1. `render-retry-preservation.json` independently compares accepted source hashes, shot source clocks, generation counts, and final MP4 SHA-256 with the clean non-faulted run. All match. The persistent case's `render-recovery.json` records two failures and no final MP4 exists.
+
+The updated evaluator fingerprint is `cea142ff0dd65b751edd784096ce5392f76a8e4883f05058b5cd550811608c0c`. The rerun of no-call admission against the archived production prices still rejects unknown current-fingerprint evaluation and transfer exposure. `latest-live-admission-denied.json` records the exact decision. The offline case root locations are `b13-transient/` and `b13-persistent/`.
