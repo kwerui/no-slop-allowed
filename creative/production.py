@@ -428,9 +428,38 @@ async def evaluate(asset, shot, plan, evaluator, deadline):
         # intent and approved reference ledger; no paid remeasurement of unchanged media.
         return await offload(validate_report, deadline=deadline, operation='creative.evidence.bind',
             raw=cached, asset=asset, shot=shot, plan=plan)
-    raw = await evaluator(asset=asset, shot=shot, plan=plan, deadline=deadline)
-    return await offload(validate_report, deadline=deadline, operation='creative.evidence.bind',
-        raw=raw, asset=asset, shot=shot, plan=plan)
+    from .evaluation_adapter import asset_remeasurement, require_known_outcomes
+    async def acquire():
+        raw = await evaluator(asset=asset, shot=shot, plan=plan, deadline=deadline)
+        return await offload(validate_report, deadline=deadline, operation='creative.evidence.bind',
+            raw=raw, asset=asset, shot=shot, plan=plan)
+
+    try:
+        return await acquire()
+    except AssetRejected as rejected:
+        # A confirmed mandatory defect is never retried until the evaluator
+        # changes its mind. The existing HAPE path owns scoped defect repair.
+        if any(c.state == 'FAIL' for c in rejected.report.blocking):
+            raise
+        if not rejected.missing and not any(c.state == 'NOT_VERIFIED' for c in rejected.report.blocking):
+            raise
+        if deadline.remaining() < .2:
+            raise
+        gateway = current_gateway()
+        if gateway is not None and gateway.paid:
+            require_known_outcomes(gateway)
+        # Bind recovery to the exact input bytes and evaluation intent; no
+        # changes to keyframe, motion, references or approved plan.
+        identity = fingerprint([asset.sha256, shot.shot_id, asset.stage, evaluation_intent(shot,plan)])
+        await offload(write_json,deadline=deadline,operation='creative.remeasure.receipt',
+            destination=Path(asset.uri).parent / ('remeasure-' + identity + '.json'),
+            value={'asset_sha256':asset.sha256,'shot_id':shot.shot_id,'stage':asset.stage,
+                   'first_report':rejected.report.model_dump(mode='json'),
+                   'missing_mandatory_checks':list(rejected.missing)})
+        if await offload(digest,deadline=deadline,operation='creative.remeasure.hash',path=asset.uri) != asset.sha256:
+            raise ValueError('Asset bytes changed before remeasurement')
+        with asset_remeasurement(identity):
+            return await acquire()
 
 
 def _copy_verified(asset, root, deadline):
@@ -803,7 +832,8 @@ async def _generate_checked(*, hape, prepared, workdir, repair_eligible, cache_k
 
     async def reject_version(used, rejection):
         # BUG-23: only a version whose generated asset was rejected becomes REJECTED in the HAPE history
-        if used is None or hape is None:
+        if used is None or hape is None or not any(
+                c.state == 'FAIL' for c in rejection.report.blocking):
             return
         from creative.prompt_engine import history
         from creative.prompt_engine.session import HISTORY_DIR

@@ -209,6 +209,10 @@ def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=(),cached
                    if s.shot_id in repair_shots and s.modality=='generated_video')
     checks=asset_items(keyframes=keyframes,motions=motions,identity_samples=IDENTITY_MAX_SAMPLES,
                        frame_samples=6,vlm_endpoint=VLM_ENDPOINT,ocr_endpoint=OCR_ENDPOINT)
+    # Each cold asset evaluation may acquire evidence once more when the
+    # first report is inconclusive. Reserve that exposure before generation.
+    from .evaluation_adapter import ASSET_MEASUREMENT_ATTEMPTS
+    checks=[{**item,'count':item['count']*ASSET_MEASUREMENT_ATTEMPTS} for item in checks]
     if surface:
         checks.append({'kind':'upload','route':'upload','count':len(surface['targets'])})
     from .continuity import required_boundaries
