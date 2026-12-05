@@ -801,7 +801,7 @@ def production_edit_checks(plan, candidate, digest):
     if proof["physical_status"]=="FAIL":
         for repair in proof.get("recommended_corrections",[]):
             ids=repair.get("shot_ids",[])
-            if repair.get("stage")!="edit" or len(ids)!=1:
+            if repair.get("stage")!="edit" or repair.get("kind")!="footage" or len(ids)!=1:
                 continue
             shot=next((s for s in plan.shots if s.shot_id==ids[0]),None)
             if (shot is None or shot.modality not in {"generated_video","source_video"}

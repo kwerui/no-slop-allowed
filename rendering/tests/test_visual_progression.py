@@ -60,6 +60,7 @@ def test_intended_cta_can_hold_but_stacked_effects_still_fail(tmp_path):
               "color":"#782323","start_s":0,"end_s":3,"fade_s":.25} for i in range(3)]
     overloaded=render(another,[{**card,"graphics":effects}],[])
     assert overloaded["physical_status"]=="FAIL" and overloaded["aesthetic_density"]["overloaded_intervals"]
+    assert overloaded["recommended_corrections"][0]["kind"]=="treatment"
 
 
 @pytest.mark.parametrize("intentional",[False,True])

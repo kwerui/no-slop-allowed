@@ -70,7 +70,7 @@ def test_progression_requires_report_bound_to_delivered_bytes(tmp_path):
     path = tmp_path/"progression.json"
     path.write_text(json.dumps({"source_sha256":digest,"timeline_id":timeline["timeline_id"],
         "schema":"unflat.visual_progression/1","physical_status":"FAIL","semantic_status":"NOT_VERIFIED",
-        "recommended_corrections":[{"stage":"edit","shot_ids":["motion"]}]}), encoding="utf-8")
+        "recommended_corrections":[{"stage":"edit","kind":"footage","shot_ids":["motion"]}]}), encoding="utf-8")
     render={"sha256":digest,"timeline_id":timeline["timeline_id"],"reports":{
         "visual_progression":str(path),"visual_progression_sha256":sha256_file(path)}}
     candidate=SimpleNamespace(sha256=digest, assets=[SimpleNamespace(shot_id="motion",stage="keyframe",validation="PASS")],
@@ -80,6 +80,12 @@ def test_progression_requires_report_bound_to_delivered_bytes(tmp_path):
     assert check.state == "FAIL" and check.suggestion.target.shot_ids == ["motion"]
     assert check.suggestion.target.stage == "motion"
     assert check.observed["semantic_status"] == "NOT_VERIFIED"
+    proof = json.loads(path.read_text(encoding="utf-8"))
+    proof["recommended_corrections"][0]["kind"] = "treatment"
+    path.write_text(json.dumps(proof), encoding="utf-8")
+    render["reports"]["visual_progression_sha256"] = sha256_file(path)
+    [treatment] = production_edit_checks(plan,candidate,digest)
+    assert treatment.state == "FAIL" and treatment.suggestion is None
     path.write_text("{}", encoding="utf-8")
     [stale]=production_edit_checks(plan,candidate,digest)
     assert stale.state == "NOT_VERIFIED"

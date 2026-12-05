@@ -333,15 +333,18 @@ def evaluate(video,timeline,*,clip_reports=(),timeout=60):
     correction={}
     for r in reports:
         reason=None
+        kind="footage"
         if r["state"] in {"DISTRACTION","REPETITION"}:
             reason="Use a verified usable interval with a distinct composition and coherent motion"
         elif any(d["end_frame"]-d["start_frame"]>limit and
                  max(r["start_frame"],d["start_frame"])<min(r["end_frame"],d["end_frame"]) for d in dead):
             reason="Trim the dead interval while preserving the complete action and readable copy"
         elif r in excessive:
+            kind="treatment"
             reason="Reduce simultaneous graphics or transitions while preserving exact text"
         if reason:
-            correction[(r["shot_id"],reason)]={"shot_ids":[r["shot_id"]],"stage":"edit","instructions":reason}
+            correction[(r["shot_id"],reason)]={"shot_ids":[r["shot_id"]],"stage":"edit","kind":kind,
+                                               "instructions":reason}
     if sha256_file(Path(video))!=delivered_sha:
         raise CompileError("Delivered video changed during progression analysis")
     verified=any(r["state"]=="VERIFIED_PROGRESSION" for r in reports)
