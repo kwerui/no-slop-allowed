@@ -107,13 +107,73 @@ def build(assets_dir, out_dir) -> dict:
             "routes": len(entries), "music": [m["id"] for m in music]}
 
 
+def assess(plan, config):
+    """Read-only, cold whole-run upper bound for the actual CLI's structured HAPE configuration."""
+    from agent.planner import PLANNING_MAX_TOKENS, PLANNING_OPERATIONS, _planning_request_cost
+    from core.admission import admit_live, evaluator_fingerprint, exposure_bound
+    from core.deadline import Deadline
+    from creative.route_selection import catalog, select, validate_paid_routes
+
+    fingerprint = evaluator_fingerprint()["fingerprint"]
+    settings, qualifications = catalog()
+    result = {"evaluator_fingerprint": fingerprint, "deadline_s": config.budget_s,
+              "qualified_stages": sorted(r["stage"] for r, _ in qualifications if r.get("state")=="VERIFIED")}
+    if not settings["_route_admission"]["path"]:
+        return {**result,"admitted":False,"reasons":["No approved production configuration"],
+                "requests_bound":None,"usd_bound":None,"max_call_usd":None}
+    if "offline" in str(settings.get("note","")).casefold() or any(
+            "offline" in str(r.get("qualification_method","")).casefold() for r, _ in qualifications):
+        return {**result,"admitted":False,"reasons":["Offline fixture qualifications cannot authorize production"],
+                "requests_bound":None,"usd_bound":None,"max_call_usd":None}
+    try:
+        deadline = Deadline.after(config.budget_s)
+        routes = select(plan, deadline)
+        generated = [s for s in plan.shots if s.modality in {"generated_video","generated_still"}]
+        quote = validate_paid_routes(plan,routes,generated,deadline,repair_shots={s.shot_id for s in generated})
+        planning = _planning_request_cost(endpoint=config.planning_endpoint,arguments={
+            "model":config.planning_model,"max_tokens":PLANNING_MAX_TOKENS,
+            "system_prompt":"No-call check of the approved planning envelope","prompt":"Validation only"})
+        if config.max_rounds is None:
+            raise ValueError("An explicit round bound is required for a whole-run quote")
+        # Every additional round may need a full cold quote plus its final-cut
+        # review. Structured HAPE uses local compilation and scoped prompt edits.
+        counts = [{**item,"count":item["count"]*(config.max_rounds+1)} for item in quote["request_items"]]
+        counts.append({"kind":"planning","route":config.planning_endpoint,"count":len(PLANNING_OPERATIONS)+2,
+                       "usd_each":planning})
+        exposure = exposure_bound(counts)
+        decision = admit_live(exposure, config)
+        if not config.planning_model:
+            decision["reasons"].append("No approved planning model is configured")
+        if not config.uploads_authorized:
+            decision["reasons"].append("External media transfers are not authorized")
+        decision["admitted"] = not decision["reasons"]
+        return {**result,**exposure,**decision,
+                "endpoints":sorted({item["route"] for item in counts}),
+                "hape":{"mode":"structured" if config.hape_enabled else "disabled","provider_requests":0}}
+    except (ValueError,OSError,KeyError) as exc:
+        return {**result,"admitted":False,"reasons":[str(exc)],
+                "requests_bound":None,"usd_bound":None,"max_call_usd":None}
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--assets", type=Path, required=True)
+    mode = ap.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--assets", type=Path)
+    mode.add_argument("--plan", type=Path, help="Read-only quote for a saved production plan or plan checkpoint")
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--max-rounds", type=int, default=3)
     a = ap.parse_args(argv)
-    print(json.dumps(build(a.assets, a.out), indent=1))
-    return 0
+    if a.assets:
+        print(json.dumps(build(a.assets, a.out), indent=1))
+        return 0
+    from core.config import ExecutionConfig
+    from core.schemas import Plan
+    saved = json.loads(a.plan.read_text(encoding="utf-8"))
+    cfg = ExecutionConfig.resolve(budget_s=1200, max_rounds=a.max_rounds, hape_enabled=True)
+    report = assess(Plan.model_validate(saved.get("plan",saved)),cfg)
+    a.out.write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
+    print(json.dumps(report,indent=2))
+    return 0 if report["admitted"] else 2
 
 
 if __name__ == "__main__":

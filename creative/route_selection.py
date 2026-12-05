@@ -180,7 +180,7 @@ def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=(),cached
     surface=localization_allowance(configuration,records,plan,deadline)
     if surface:
         items.append({'kind':'evaluation','route':surface['endpoint'],
-                      'count':sum(surface['targets'].values()),'usd_each':surface['usd']})
+                      'count':sum(surface['targets'].values())*surface['max_attempts'],'usd_each':surface['usd']})
     for shot in generated:
         for stage in (['keyframe','motion'] if shot.modality=='generated_video' else ['keyframe']):
             route=routes.get(shot.shot_id+':'+stage,routes.get(stage))

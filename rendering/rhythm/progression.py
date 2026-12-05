@@ -185,6 +185,37 @@ def _window(frames, grays, thumbs, luma, a,b,fps,roi):
                          "camera_measured":any(v["camera_measured"] for v in motion)}
 
 
+def _contextual_change(frames, grays, thumbs, luma, left, right, start, end, fps, roi):
+    """Look farther within the same clear shot and corroborate change in the original window."""
+    width = min(end-start, math.floor(MAX_DEAD_ZONE_S*fps))
+    a = max(start, min((left+right-width)//2, end-width))
+    b = a+width
+    if width <= right-left or right-left < 3:
+        return None
+    state, _, wide = _window(frames, grays, thumbs, luma, a, b, fps, roi)
+    midpoint = (left+right-1)//2
+
+    def change(first, last):
+        delta = thumbs[last]-thumbs[first]
+        return (delta-delta.mean()).ravel()
+
+    trend = change(a,b-1)
+    pieces = (change(left,midpoint), change(midpoint,right-1))
+    def align(piece):
+        norm = np.linalg.norm(piece)*np.linalg.norm(trend)
+        return float(np.dot(piece,trend)/norm) if norm else 0.
+
+    alignment = [align(piece) for piece in pieces]
+    aggregate = align(change(left,right-1))
+    # Require local change and directional agreement throughout. A single
+    # jump, static neighbor, or movement that reverses cannot borrow evidence.
+    supported = (state == "PHYSICAL_CHANGE" and wide["composition_change"] >= .009
+                 and novelty(thumbs[left],thumbs[right-1]) >= .0035
+                 and aggregate >= .6 and min(alignment) >= .25)
+    return {**_span(a,b,fps), "state": state, "observed": wide,
+            "local_trend_alignment": alignment, "aggregate_alignment": aggregate, "supported": supported}
+
+
 def _span(a,b,fps):
     return {"start_frame":a,"end_frame":b,"time_s":[round(a/fps,6),round(b/fps,6)]}
 
@@ -255,6 +286,12 @@ def evaluate(video,timeline,*,clip_reports=(),timeout=60):
             right=min(b,left+step)
             roi,refs=_region(timeline,sid,left,right)
             status,look,observed=_window(frames,grays,thumbs,luma,left,right,fps,roi)
+            context = None
+            if status == "UNCERTAIN":
+                wide_roi,_ = _region(timeline,sid,clear,b)
+                context = _contextual_change(frames,grays,thumbs,luma,left,right,clear,b,fps,wide_roi)
+                if context and context["supported"]:
+                    status = "PHYSICAL_CHANGE"
             entry=(left-clear)/(b-clear)
             energy=energy_at(audio,left/fps,right/fps) if audio.get("energy") else None
             target=shot_trajectory(shot["phase"],tempo["style"],entry,energy)
@@ -278,6 +315,7 @@ def evaluate(video,timeline,*,clip_reports=(),timeout=60):
                                        "motion_continuity":
                                        _motion_continuity(previous_features["motion"],look["motion"]) if previous_features else None})
             reports.append({**_span(left,right,fps),"shot_id":sid,"state":status,"observed":observed,
+                            **({"initial_state":"UNCERTAIN","context":context} if context else {}),
                             "semantic_refs":evidence,"product_visibility":{"state":"SOURCE_REGION_PROTECTED" if refs else
                             "NOT_VERIFIED","references":refs},"visual_features":look,"target":target,
                             "trajectory_fit":trajectory_scene_score(look,target),
@@ -309,6 +347,7 @@ def evaluate(video,timeline,*,clip_reports=(),timeout=60):
     verified=any(r["state"]=="VERIFIED_PROGRESSION" for r in reports)
     return {"schema":SCHEMA,"source_sha256":delivered_sha,"timeline_id":timeline_id(timeline),
             "fps":timeline["fps"],"frame_count":count,"window_max_dead_zone_s":MAX_DEAD_ZONE_S,
+            "analysis_strategy":"same_shot_context_v1",
             "physical_status":"FAIL" if fails else "NOT_VERIFIED" if any(r["state"]=="UNCERTAIN" for r in reports) else "PASS",
             "semantic_status":"NOT_VERIFIED" if not verified else "FAIL" if fails else "NOT_VERIFIED" if uncertain else "PASS",
             "longest_confirmed_dead_zone":longest,"semantic_evidence":semantics,"intervals":reports,

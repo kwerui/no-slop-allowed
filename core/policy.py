@@ -145,6 +145,11 @@ def _shot_ids(plan: Plan) -> set[str]:
     return {s.shot_id for s in plan.shots}
 
 
+def terminal_measurement(check: CheckResult) -> bool:
+    return (check.check_id == "progression:physical" and check.state == "NOT_VERIFIED"
+            and check.method == "decoded_final_frames" and check.suggestion is None)
+
+
 def safe_route(plan: Plan, ev: EvaluationReport) -> tuple[NextAction | None, list[str]]:
     """Turn blocking checks into the smallest safe correction. Returns (action or None, reasons)."""
     blocking = ev.blocking
@@ -192,6 +197,9 @@ def safe_route(plan: Plan, ev: EvaluationReport) -> tuple[NextAction | None, lis
         return NextAction(route_to=route_to, instructions="\n".join([head, *notes]),
                           targets=sorted({x for t in targets for x in t.shot_ids}), repair_targets=targets), why
     if unverified:
+        unverified = [c for c in unverified if not terminal_measurement(c)]
+        if not unverified:
+            return None, why + ["Deterministic progression needs new footage or a different measurement strategy"]
         names = [c.check_id for c in unverified]
         return NextAction(route_to="remeasure", targets=names,
                           instructions="Re-acquire evidence for the same candidate (no generation): "
@@ -249,7 +257,8 @@ def decide(policy: Policy, plan: Plan, candidate_id: str, visual: VisualReport |
         else:
             action, extra = safe_route(plan, evaluation)
             reasons += extra
-        if not legacy_ok and action is None:
+        if not legacy_ok and action is None and not (
+                evaluation and any(terminal_measurement(c) for c in evaluation.blocking)):
             action = route(plan, visual, semantic, dims)       # confirmed legacy hard-gate failure
     elif not legacy_ok or q < policy.accept_at:
         action = route(plan, visual, semantic, dims)          # legacy actionable evidence

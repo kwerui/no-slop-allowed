@@ -39,19 +39,20 @@ class FalSamVideoSegmenter:
 
     def segment_many(
         self, source_video: str | Path, targets: list[tuple[str, str]], *, height: int, width: int,
-        detection_threshold: float = 0.5,
+        detection_threshold: float = 0.5, frame_count: int | None = None,
     ) -> list[SemanticLayer]:
         """Segment each object independently to avoid conflating model mask indexes with identity."""
         if not targets:
             raise ValueError("at least one (tracking_id, prompt) target is required")
         source_url = self.client.upload_file(str(source_video))
         return [
-            self._segment_url(source_url, prompt, tracking_id, height, width, detection_threshold)
+            self._segment_url(source_url, prompt, tracking_id, height, width, detection_threshold, frame_count)
             for tracking_id, prompt in targets
         ]
 
     def _segment_url(
         self, source_url: str, prompt: str, tracking_id: str, height: int, width: int, detection_threshold: float,
+        frame_count: int | None = None,
     ) -> SemanticLayer:
         result = self.client.subscribe(
             SAM3_VIDEO_RLE_ENDPOINT,
@@ -63,6 +64,8 @@ class FalSamVideoSegmenter:
             },
         )
         rles = self._frame_rles(result)
+        if frame_count is not None and len(rles) != frame_count:
+            raise ValueError("invalid mask: segmentation frame count differs from the verified source")
         return SemanticLayer.from_rles(tracking_id, prompt, rles, height, width, locked=True)
 
     def _frame_rles(self, result: dict[str, Any]) -> list[str | list[int]]:

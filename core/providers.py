@@ -1253,9 +1253,9 @@ class GatewayFalClient:
     code that expects a fal client is routed through authorization, spending and tracing."""
 
     def __init__(self, gw: SyncGateway, *, operation: str, endpoint_class: str, timeout_s: float = 120.0,
-                 cost_estimate_usd: float | None = None):
+                 cost_estimate_usd: float | None = None, retry: RetryPolicy = RetryPolicy()):
         self.gw, self.operation, self.endpoint_class = gw, operation, endpoint_class
-        self.timeout_s, self.cost_estimate_usd = timeout_s, cost_estimate_usd
+        self.timeout_s, self.cost_estimate_usd, self.retry = timeout_s, cost_estimate_usd, retry
 
     def upload_file(self, path) -> str:
         res = self.gw.upload(path, operation=f"{self.operation}:upload", timeout_s=self.timeout_s)
@@ -1266,16 +1266,17 @@ class GatewayFalClient:
     def subscribe(self, endpoint: str, arguments: dict | None = None, *, timeout_s: float | None = None,
                   **_ignored) -> dict:
         res = self.gw.call(endpoint, arguments or {}, operation=self.operation, endpoint_class=self.endpoint_class,
-                           timeout_s=timeout_s or self.timeout_s, cost_estimate_usd=self.cost_estimate_usd)
+                           timeout_s=timeout_s or self.timeout_s, cost_estimate_usd=self.cost_estimate_usd,
+                           retry=self.retry)
         if not res.ok:
             raise GatewayError(res)
         return res.output or {}
 
 
 def require_gateway_fal_client(*, operation: str, endpoint_class: str, timeout_s: float = 120.0,
-                               cost_estimate_usd: float | None = None) -> GatewayFalClient:
+                               cost_estimate_usd: float | None = None, retry: RetryPolicy = RetryPolicy()) -> GatewayFalClient:
     client = gateway_fal_client(operation=operation, endpoint_class=endpoint_class, timeout_s=timeout_s,
-                                cost_estimate_usd=cost_estimate_usd)
+                                cost_estimate_usd=cost_estimate_usd, retry=retry)
     if client is None:
         raise RuntimeError(f"{operation}: no provider gateway in this run context (direct provider calls are "
                            "disabled; paid calls need --authorize-paid)")
@@ -1293,10 +1294,10 @@ def remote_evaluation_available() -> bool:
 
 
 def gateway_fal_client(*, operation: str, endpoint_class: str, timeout_s: float = 120.0,
-                       cost_estimate_usd: float | None = None) -> GatewayFalClient | None:
+                       cost_estimate_usd: float | None = None, retry: RetryPolicy = RetryPolicy()) -> GatewayFalClient | None:
     gw = SyncGateway.current()
     return None if gw is None else GatewayFalClient(gw, operation=operation, endpoint_class=endpoint_class,
-                                                    timeout_s=timeout_s, cost_estimate_usd=cost_estimate_usd)
+                                                    timeout_s=timeout_s, cost_estimate_usd=cost_estimate_usd, retry=retry)
 
 
 # ── fal transport (no call is made at import time) ─────────────────────────────────────────────

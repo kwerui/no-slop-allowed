@@ -5,6 +5,13 @@ import re
 from core.fileops import sha256_file
 
 
+SURFACE_ATTEMPTS = 2
+
+
+class SurfaceLocalizationBlocked(ValueError):
+    """The production workspace contains reusable media, but no verified surface."""
+
+
 def validate_intents(rows, duration):
     if not isinstance(rows, list) or len(rows) > 3:
         raise ValueError("At most three surface text intents per shot")
@@ -183,7 +190,8 @@ def localization_allowance(config, records, plan, deadline):
             or price is None or price["usd"] + 1e-9 < .005*math.ceil(frames/16)):
         raise ValueError("NOT_VERIFIED: SAM RLE frame/latency limit or verified upper price is missing")
     return {"endpoint":SAM3_VIDEO_RLE_ENDPOINT,"usd":price["usd"],"max_frames":frames,"max_mask_pixels":pixels,
-            "max_latency_s":latency,"qualification_sha256":qualification,"targets":targets}
+            "max_latency_s":latency,"qualification_sha256":qualification,"targets":targets,
+            "max_attempts":SURFACE_ATTEMPTS}
 
 
 def acquire(path, source_sha, rows, root, allowance, shot_id, deadline):
@@ -191,7 +199,7 @@ def acquire(path, source_sha, rows, root, allowance, shot_id, deadline):
     import cv2
     from dataclasses import replace
     from pathlib import Path
-    from core.providers import require_gateway_fal_client
+    from core.providers import GatewayError, RetryPolicy, require_gateway_fal_client
     from .evaluation_adapter import require_known_outcomes
     from semantic.fal_sam import FalSamVideoSegmenter
     from semantic.repair import serialize_layers
@@ -221,12 +229,22 @@ def acquire(path, source_sha, rows, root, allowance, shot_id, deadline):
         raise ValueError("NOT_VERIFIED: SAM input exceeds its qualified frame/pixel envelope")
     timeout=deadline.admit("creative.surface.submit",min_s=.1,cap_s=allowance["max_latency_s"])
     client=require_gateway_fal_client(operation=f"semantic.sam3:{shot_id}:{key[:16]}",
-        endpoint_class="video",timeout_s=timeout,cost_estimate_usd=allowance["usd"])
+        endpoint_class="video",timeout_s=timeout,cost_estimate_usd=allowance["usd"],
+        retry=RetryPolicy(max_attempts=allowance["max_attempts"]))
     require_known_outcomes(client.gw.ctx.gateway)
     targets=[(r["surface_id"], (r["target_surface"]+" of the "+r["target_object"]).replace(","," ")) for r in rows]
-    layers=FalSamVideoSegmenter(client).segment_many(path,targets,height=height,width=width)
-    if len(layers)!=len(rows) or any(layer.masks.frame_count!=frames for layer in layers):
-        raise ValueError("NOT_VERIFIED: semantic masks do not align to the exact source frames")
+    try:
+        layers=FalSamVideoSegmenter(client).segment_many(path,targets,height=height,width=width,
+                                                        frame_count=frames)
+    except GatewayError as exc:
+        state = exc.result.status
+        if state == "unknown":
+            state = "unresolved provider outcome"
+        elif any(a.retryable for a in exc.result.attempts):
+            state += " after bounded transient handling"
+        raise SurfaceLocalizationBlocked(f"segmentation provider: {state}") from exc
+    if [(layer.tracking_id,layer.name) for layer in layers] != targets:
+        raise SurfaceLocalizationBlocked("invalid mask: target and tracking ID differ from the submitted request")
     layers=[replace(layer,metadata={"target_object":row["target_object"],"target_surface":row["target_surface"]})
             for layer,row in zip(layers,rows,strict=True)]
     if sha256_file(path)!=source_sha:

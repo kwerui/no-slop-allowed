@@ -122,11 +122,21 @@ def concept(payload):
 
 
 class RehearsalWire(RecordedWire):
-    def __init__(self, refs, work, surface_ocr_script=None):
+    def __init__(self, refs, work, surface_ocr_script=None, surface_fault=None):
         super().__init__(refs, work, None, False)
         self.title = TITLE
         self.surface_ocr_script = surface_ocr_script
         self.boundaries = 0
+        self.surface_fault = surface_fault
+        self.surface_submissions = []
+
+    async def submit_async(self, endpoint, *, arguments):
+        if endpoint == SAM3_VIDEO_RLE_ENDPOINT:
+            self.surface_submissions.append(sha256_file(self.uploads[arguments["video_url"]]))
+            if self.surface_fault == "transient" and len(self.surface_submissions) == 1:
+                request = httpx.Request("POST", "https://queue.fal.run/fal-ai/sam-3/video-rle")
+                raise httpx.ConnectError("Rehearsal injection: connection failed before job creation", request=request)
+        return await super().submit_async(endpoint, arguments=arguments)
 
     async def result_async(self, endpoint, rid):
         _, args = self.requests[rid]
@@ -149,7 +159,7 @@ class RehearsalWire(RecordedWire):
                     rles.append(_rle(mask > 0))
             finally:
                 capture.release()
-            return {"rle": rles}
+            return {"rle": rles[:-1] if self.surface_fault == "invalid-mask" else rles}
         if endpoint == "fal-ai/florence-2-large/ocr":
             import numpy as np
             with Image.open(self.uploads[args["image_url"]]) as image:
@@ -219,6 +229,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--surface-ocr-script", type=Path, help="Optional local Windows OCR command for rectified pixels")
+    parser.add_argument("--surface-fault", choices=("transient", "invalid-mask"))
     options = parser.parse_args()
     out = options.out.resolve()
     out.mkdir(parents=True)
@@ -231,7 +242,7 @@ def main():
     with ExitStack() as stack:
         stack.enter_context(patch.dict(os.environ, {"SLON_CREATIVE_CONFIG": str(config), "SLON_GX10_AUTHORIZED": "0"}))
         refs, _ = production_inputs(reference_file)
-        wire = RehearsalWire(refs, artifacts, options.surface_ocr_script)
+        wire = RehearsalWire(refs, artifacts, options.surface_ocr_script, options.surface_fault)
         stack.enter_context(patch("fal_client.submit_async", wire.submit_async))
         stack.enter_context(patch("fal_client.result_async", wire.result_async))
         stack.enter_context(patch("fal_client.upload_file_async", wire.upload_file_async))
@@ -254,7 +265,8 @@ def main():
             write(out / "fixture-wire.json", {"production_argv": command, "inference": "simulated wire only",
                 "surface_ocr": "local Windows OCR" if options.surface_ocr_script else "pixel-conditioned fixture",
                 "spend_usd_actual": 0, "requests": Counter(endpoint for endpoint, _ in wire.requests.values()),
-                "uploads": len(wire.uploads), "boundary_responses": wire.boundaries})
+                "uploads": len(wire.uploads), "boundary_responses": wire.boundaries,
+                "surface_fault": options.surface_fault, "surface_submissions": wire.surface_submissions})
     return exit_code
 
 

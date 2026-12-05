@@ -529,6 +529,10 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
         t0 = time.monotonic()
         rep_id, replicate = replicate, None
         remeasure = action is not None and action.route_to == "remeasure" and parent is not None and lineage
+        if remeasure and lineage[-1].evaluation:
+            terminal = {c.check_id for c in lineage[-1].evaluation.blocking if pol.terminal_measurement(c)}
+            if action.targets and set(action.targets) <= terminal:
+                break
         use_vision_edit = action is not None and action.route_to == "vision" and modules.apply_visual
         use_sem_repair = action is not None and action.route_to == "semantic" and modules.repair_semantic is not None
         step_name = ("remeasure" if remeasure else "apply_visual" if use_vision_edit else

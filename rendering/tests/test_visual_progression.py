@@ -142,3 +142,32 @@ def test_saved_rhythm_timeline_remeasures_delivered_pixels(tmp_path,mode,expecte
     assert report["physical_status"]==expected
     assert report["semantic_status"]=="NOT_VERIFIED"
     assert report["semantic_evidence"]==[]
+
+
+def test_wider_context_distinguishes_slow_dolly_from_static_neighbor():
+    import cv2
+    import numpy as np
+    from rendering.rhythm.features import thumbnail
+    from rendering.rhythm.progression import _contextual_change
+
+    field = np.full((90,160,3), 35, dtype=np.uint8)
+    cv2.rectangle(field, (28,23), (131,67), (120,150,185), -1)
+    for x in range(36, 131, 12):
+        cv2.circle(field, (x,29), 2, (89,111,143), -1)
+
+    def scan(steps):
+        frames = []
+        for amount in steps:
+            matrix = cv2.getRotationMatrix2D((80,45), 0, 1+amount)
+            frames.append(cv2.warpAffine(field, matrix, (160,90), borderMode=cv2.BORDER_REPLICATE))
+        grays = [cv2.cvtColor(f, cv2.COLOR_RGB2GRAY) for f in frames]
+        thumbs = [thumbnail(f) for f in frames]
+        luma = np.array([f.mean()/255. for f in grays])
+        return _contextual_change(frames,grays,thumbs,luma,0,12,0,36,24,None)
+
+    slow = scan(np.arange(36)*.004)
+    assert slow["supported"]
+    assert slow["time_s"] == [0.,1.5]
+    static = scan(np.maximum(np.arange(36)-11,0)*.006)
+    assert static["state"] == "PHYSICAL_CHANGE"
+    assert not static["supported"]

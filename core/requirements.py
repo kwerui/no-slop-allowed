@@ -795,7 +795,7 @@ def production_edit_checks(plan, candidate, digest):
                 or proof["physical_status"] not in {"PASS","FAIL","NOT_VERIFIED"}):
             raise ValueError("report not bound to this delivery")
     except (OSError,ValueError,TypeError,KeyError):
-        checks.append(_c(cid,"temporal","NOT_VERIFIED",reason="Missing hash-bound final progression report",suggestion=_remeasure()))
+        checks.append(_c(cid,"temporal","NOT_VERIFIED",reason="Missing hash-bound final progression report",method="decoded_final_frames"))
         return checks
     target=None
     if proof["physical_status"]=="FAIL":
@@ -810,15 +810,41 @@ def production_edit_checks(plan, candidate, digest):
                     or clips.get(shot.shot_id,{}).get("environmental_text")
                     or (getattr(shot,"rendering",{}) or {}).get("protected_regions")):
                 continue
-            target=CorrectionSuggestion(operation="trim",
-                target=RepairTarget(shot_ids=ids,stage="edit",instructions="Select another verified usable interval."),
-                must_remain_unchanged=["complete action","other shots","exact copy","soundtrack"])
-            break
+            clip = clips.get(shot.shot_id,{})
+            source = clip.get("asset") or {}
+            report = next((r for r in reversed(params.get("clip_reports", []))
+                           if r.get("shot_ids")==ids and r.get("plan_hash")==plan_hash(plan)
+                           and r.get("subject_sha256")==source.get("sha256")), None)
+            alternate = False
+            if report and source.get("duration_s"):
+                from creative.production import select_interval
+                try:
+                    fps = float(Fraction(timeline["fps"]))
+                    outgoing = clip.get("transition_handle_ticks", 0)
+                    incoming = clip.get("transition_in")
+                    select_interval(shot, float(source["duration_s"]), EvaluationReport.model_validate(report),
+                                    fps=fps, delivery_ticks=clip["duration_ticks"]-outgoing,
+                                    outgoing_ticks=outgoing, avoid_start=clip["source_in_ticks"]/fps,
+                                    clear_start_ticks=incoming["duration_ticks"] if isinstance(incoming,dict) else 0)
+                    alternate = True
+                except (ValueError, KeyError, TypeError):
+                    pass
+            if alternate:
+                target=CorrectionSuggestion(operation="trim",
+                    target=RepairTarget(shot_ids=ids,stage="edit",instructions="Select another verified usable interval."),
+                    must_remain_unchanged=["complete action","other shots","exact copy","soundtrack"])
+            elif shot.modality == "generated_video" and any(
+                    a.shot_id == shot.shot_id and a.stage == "keyframe" and a.validation == "PASS"
+                    for a in getattr(candidate,"assets",[])):
+                target=CorrectionSuggestion(operation="regenerate_motion",
+                    target=RepairTarget(shot_ids=ids,stage="motion",instructions="Restore coherent progression from the approved keyframe."),
+                    must_remain_unchanged=["keyframe","complete action","other shots","exact copy","soundtrack"])
+            if target:
+                break
     status = proof["physical_status"]
-    if status == "NOT_VERIFIED":
-        target = _remeasure()
     checks.append(_c(cid,"temporal",status,method="decoded_final_frames",
-        reason="Decoded output contains intervals with inconclusive visual change" if status=="NOT_VERIFIED" else "",
+        reason="Decoded output remains inconclusive; an identical measurement cannot add evidence"
+               if status=="NOT_VERIFIED" else "",
         evidence=[reports["visual_progression_sha256"]],
         defects=["Confirmed final-cut progression defect"] if proof["physical_status"]=="FAIL" else [],
         observed={"longest_confirmed_dead_zone":proof.get("longest_confirmed_dead_zone"),

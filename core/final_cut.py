@@ -164,13 +164,12 @@ def admit(plan, gateway, prices: dict[str, float], *, candidate=None) -> Allowan
     cap, requests = policy.max_total_usd, policy.max_requests
     limits = SimpleNamespace(paid_authorized=policy.paid_authorized,
                              max_spend_usd=max(0.0, cap - gateway.spent_usd()) if cap is not None else 0.0,
-                             max_requests=max(0, requests - gateway.admitted_requests) if requests is not None else None)
+                             max_requests=max(0, requests - gateway.admitted_requests) if requests is not None else None,
+                             max_call_usd=policy.max_call_usd)
     decision = admit_live(exposure, limits)
     reasons = list(decision["reasons"])
     if not policy.uploads_authorized:
         reasons.append("final-cut evaluation transfers frames; uploads are not authorized")
-    if policy.max_call_usd is not None and any((it["usd_each"] or 0) > policy.max_call_usd for it in its):
-        reasons.append("a final-cut evaluation request price exceeds the per-call cap")
     if reasons:
         raise FinalCutNotAdmitted("final-cut evaluation not admitted: " + "; ".join(reasons))
     remaining = Counter()

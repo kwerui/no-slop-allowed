@@ -1119,11 +1119,11 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                 own_assets.append(asset)
                 spec.pop('graphics',None)  # already baked in this exact source; do not draw it twice
                 spec['asset_id'] = asset.asset_id
-                return own_assets,spec,own_reports
+                return own_assets,spec,own_reports,None
             spec.update(end_card=True, background=getattr(shot,'background',None) or design.get('background','#111111'))
             if not spec.get('on_screen_text'):
                 raise ValueError('Title card needs exact text')
-            return own_assets,spec,own_reports
+            return own_assets,spec,own_reports,None
         stage = 'motion' if shot.modality in {'generated_video', 'source_video'} else 'keyframe'
         kind = 'video' if stage == 'motion' else 'image'
         final = None
@@ -1245,26 +1245,32 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                 raise ValueError('Source clip too short; freezing is prohibited')
         if shot.shot_id in surface_intents:
             from .surface_direction import resolve
-            manifest = mask_manifests.get(final.sha256)
-            if manifest and config_root:
-                manifest = {**manifest, 'path':str(config_root / manifest['path'])}
-            if not manifest and (admission or {}).get('surface_localization'):
-                from .surface_direction import acquire
-                if parent and not ({'keyframe','motion'} & stages):
-                    old_surface=parent_shots.get(shot.shot_id,{}).get('surface_mask_receipt')
-                    if old_surface and old_surface.get('source_sha256')==final.sha256:
-                        manifest=old_surface
-                if not manifest:
-                    manifest=await offload(acquire,deadline=deadline,operation='creative.surface.acquire',
-                        path=final.uri,source_sha=final.sha256,rows=surface_intents[shot.shot_id],
-                        root=root,allowance=admission['surface_localization'],shot_id=shot.shot_id,pass_deadline=True)
-                spec['surface_mask_receipt']=manifest
-            spec['environmental_text'] = await offload(
-                resolve, deadline=deadline, operation='creative.surface_evidence', pass_deadline=True,
-                path=final.uri, source_sha=final.sha256, rows=surface_intents[shot.shot_id],
-                manifest=manifest, font=selected_font, source_in=spec.get('source_in_s',0), delivery_fps=delivery_fps)
+            try:
+                manifest = mask_manifests.get(final.sha256)
+                if manifest and config_root:
+                    manifest = {**manifest, 'path':str(config_root / manifest['path'])}
+                if not manifest and (admission or {}).get('surface_localization'):
+                    from .surface_direction import acquire
+                    if parent and not ({'keyframe','motion'} & stages):
+                        old_surface=parent_shots.get(shot.shot_id,{}).get('surface_mask_receipt')
+                        if old_surface and old_surface.get('source_sha256')==final.sha256:
+                            manifest=old_surface
+                    if not manifest:
+                        manifest=await offload(acquire,deadline=deadline,operation='creative.surface.acquire',
+                            path=final.uri,source_sha=final.sha256,rows=surface_intents[shot.shot_id],
+                            root=root,allowance=admission['surface_localization'],shot_id=shot.shot_id,pass_deadline=True)
+                    spec['surface_mask_receipt']=manifest
+                spec['environmental_text'] = await offload(
+                    resolve, deadline=deadline, operation='creative.surface_evidence', pass_deadline=True,
+                    path=final.uri, source_sha=final.sha256, rows=surface_intents[shot.shot_id],
+                    manifest=manifest, font=selected_font, source_in=spec.get('source_in_s',0), delivery_fps=delivery_fps)
+            except (ValueError, OSError, TimeoutError) as exc:
+                from core.providers import redact
+                return own_assets, spec, own_reports, {
+                    'shot_id':shot.shot_id,'stage':'surface_localization','source_sha256':final.sha256,
+                    'reason':redact(str(exc),limit=320)}
         spec['asset_id'] = final.asset_id
-        return own_assets,spec,own_reports
+        return own_assets,spec,own_reports,None
 
     slots=asyncio.Semaphore(max_parallel_shots)
     async def admitted_shot(shot):
@@ -1278,8 +1284,21 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         for task in tasks:task.cancel()
         await asyncio.gather(*tasks,return_exceptions=True)
         raise
-    for own_assets,spec,own_reports in produced:
+    blockers = []
+    for own_assets,spec,own_reports,blocker in produced:
         assets.extend(own_assets);board_shots.append(spec);shot_reports.extend(own_reports)
+        if blocker:
+            blockers.append(blocker)
+    if blockers:
+        from .surface_direction import SurfaceLocalizationBlocked
+        receipt = root / 'surface-localization-blocked.json'
+        await offload(write_json,deadline=deadline,operation='creative.surface.blocked_receipt',
+            destination=receipt,value={'status':'NOT_VERIFIED','blockers':blockers,
+                'completed_assets':[{'shot_id':a.shot_id,'stage':a.stage,'sha256':a.sha256,'uri':a.uri}
+                                    for a in assets]})
+        raise SurfaceLocalizationBlocked(
+            f"surface_localization blocked for {', '.join(b['shot_id'] for b in blockers)}; "
+            f"verified media preserved; see {receipt.name}: {blockers[0]['reason']}")
     from .continuity import assess as assess_continuity
     continuity_checks=await assess_continuity(plan=evaluation_plan,assets=assets,shots=board_shots,root=root,
         deadline=deadline,analyzers=analyzers,gateway=gateway,paid_admission=admission,delivery_fps=output['fps'])

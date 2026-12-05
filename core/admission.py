@@ -177,6 +177,7 @@ def exposure_bound(items: Iterable[dict], *, max_attempts: int = 1, prices: dict
     is then False with the blocking routes listed. Prices are never defaulted."""
     prices = prices or {}
     req_total, usd_total, unknown, rows = 0, 0.0, [], []
+    max_call = 0.0
     for i, it in enumerate(items):
         kind = it.get("kind")
         if kind not in EXPOSURE_KINDS:
@@ -195,10 +196,13 @@ def exposure_bound(items: Iterable[dict], *, max_attempts: int = 1, prices: dict
             unknown.append(f"{kind}:{it.get('route')}")
         else:
             usd_total += row_usd
+            if requests:
+                max_call = max(max_call, float(usd))
         req_total += requests
         rows.append({"kind": kind, "route": it.get("route"), "requests": requests, "usd_bound": row_usd})
     usd_bound = None if unknown else round(usd_total, 6)
     return {"contract": ADMISSION_CONTRACT, "requests_bound": req_total, "usd_bound": usd_bound,
+            "max_call_usd": None if unknown else max_call,
             "unknown_price_routes": unknown, "items": rows, "live_admissible": usd_bound is not None}
 
 
@@ -212,6 +216,10 @@ def admit_live(exposure: dict, config) -> dict:
         reasons.append("unknown financial exposure: " + ", ".join(exposure.get("unknown_price_routes") or ["?"]))
     elif exposure["usd_bound"] > float(getattr(config, "max_spend_usd", 0.0)):
         reasons.append(f"USD bound {exposure['usd_bound']} exceeds max_spend_usd {config.max_spend_usd}")
+    call_cap = getattr(config, "max_call_usd", None)
+    max_call = exposure.get("max_call_usd")
+    if call_cap is not None and max_call is not None and max_call > call_cap:
+        reasons.append(f"per-call bound {max_call} exceeds max_call_usd {call_cap}")
     cap = getattr(config, "max_requests", None)
     if cap is None or exposure.get("requests_bound", 0) > cap:
         reasons.append(f"request bound {exposure.get('requests_bound')} exceeds max_requests {cap}")

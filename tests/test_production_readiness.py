@@ -73,11 +73,17 @@ def test_progression_requires_report_bound_to_delivered_bytes(tmp_path):
         "recommended_corrections":[{"stage":"edit","shot_ids":["motion"]}]}), encoding="utf-8")
     render={"sha256":digest,"timeline_id":timeline["timeline_id"],"reports":{
         "visual_progression":str(path),"visual_progression_sha256":sha256_file(path)}}
-    candidate=SimpleNamespace(sha256=digest, params={"render":render,
+    candidate=SimpleNamespace(sha256=digest, assets=[SimpleNamespace(shot_id="motion",stage="keyframe",validation="PASS")],
+        params={"render":render,
         "storyboard_snapshot":{"render_sha256":digest, "production_timeline":timeline}})
     [check]=production_edit_checks(plan,candidate,digest)
     assert check.state == "FAIL" and check.suggestion.target.shot_ids == ["motion"]
+    assert check.suggestion.target.stage == "motion"
     assert check.observed["semantic_status"] == "NOT_VERIFIED"
     path.write_text("{}", encoding="utf-8")
     [stale]=production_edit_checks(plan,candidate,digest)
     assert stale.state == "NOT_VERIFIED"
+    from core.policy import safe_route
+    action, reasons = safe_route(plan, SimpleNamespace(blocking=[stale]))
+    assert action is None
+    assert "different measurement strategy" in reasons[0]
