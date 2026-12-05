@@ -451,6 +451,39 @@ async def _run_claimed(brief, plan_fn, modules, policy, budget_s, seed, deadline
 LIGHT_STAGES = ("overlay", "audio", "grade", "edit")
 
 
+EDITED_TIMING_FIELDS = ("duration_s", "overlays")
+
+
+def adopt_edited_timing(plan: Plan, cand: Candidate) -> Plan:
+    """Return the plan whose shot timing matches what ``cand`` actually rendered.
+
+    Production rhythm editing (creative.rhythm_production) may move cut points and retime overlays. Measurement,
+    text checks and every later targeted repair must reason about that edited timeline, not the pre-edit plan.
+    Only shot lengths and overlay timing are adopted; any other difference (ids, order, copy, actions, total
+    duration) is refused rather than silently absorbed. Runs without production editing are returned unchanged.
+    """
+    params = cand.params or {}
+    editing = params.get("editing")
+    snapshot = params.get("plan_snapshot")
+    if not isinstance(editing, dict) or not editing.get("plan") or not isinstance(snapshot, dict):
+        return plan
+    edited = snapshot.get("shots") or []
+    if [s.get("shot_id") for s in edited] != [s.shot_id for s in plan.shots]:
+        raise ValueError("Edited timeline does not preserve the planned shot ids/order")
+    shots = []
+    for shot, new in zip(plan.shots, edited):
+        old = shot.model_dump(mode="json")
+        if {k: v for k, v in old.items() if k not in EDITED_TIMING_FIELDS} != {
+                k: v for k, v in new.items() if k not in EDITED_TIMING_FIELDS}:
+            raise ValueError(f"Edited timeline changed more than timing for shot {shot.shot_id}")
+        if [o.get("text") for o in old.get("overlays") or []] != [o.get("text") for o in new.get("overlays") or []]:
+            raise ValueError(f"Edited timeline changed overlay copy for shot {shot.shot_id}")
+        shots.append(type(shot).model_validate({**old, **{k: new[k] for k in EDITED_TIMING_FIELDS if k in new}}))
+    if abs(sum(s.duration_s for s in shots) - sum(s.duration_s for s in plan.shots)) > 1e-6:
+        raise ValueError("Edited timeline changed the total programme duration")
+    return plan.model_copy(update={"shots": shots})
+
+
 def op_key(action: NextAction | None, rnd: int) -> str:
     """Operation class of the next round (CORE-020): its duration is estimated from the same class only."""
     if action is None or rnd == 0:
@@ -515,6 +548,9 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
         return
     if plan.is_legacy:
         tracer.note(plan_intent="legacy: no declared shot intent or brief facts; intent unknown, not verified")
+    # Production always receives the admitted plan; a rhythm edit is re-derived from it (and inherited by repairs).
+    # Measurement, local repairs and policy use the edit that was actually rendered (see adopt_edited_timing).
+    planned = plan
 
     action: NextAction | None = None
     parent: Candidate | None = None
@@ -540,7 +576,7 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
         with tracer.step(step_name, {"round": rnd, "feedback": action,
                                      "parent_id": parent.candidate_id if parent else None,
                                      "remaining_s": round(deadline.remaining(), 3)}) as s:
-            render_kw = dict(plan=plan, brief=brief, feedback=action, parent=parent, workdir=work)
+            render_kw = dict(plan=planned, brief=brief, feedback=action, parent=parent, workdir=work)
             if rep_id is not None and _declares(modules.render, "replicate_id"):
                 render_kw["replicate_id"] = rep_id       # a fresh, deliberately distinct full cut (HAPE-017)
             if parent is not None and lineage and lineage[-1].evaluation is not None and _declares(modules.render, "evidence"):
@@ -594,6 +630,11 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
         entry = Entry(cand, remeasures=(lineage[-1].remeasures + 1) if remeasure else 0)
         lineage.append(entry)
         if not remeasure:
+            # Rhythm editing moved cut points inside production: measure and repair against the edit that was
+            # actually rendered (one canonical timeline), never against the pre-edit shot lengths.
+            edited = adopt_edited_timing(planned, cand)
+            if edited is not planned:          # local visual/semantic repairs keep the parent's edited timing
+                plan = edited
             for d in cand.degradations():
                 tracer.degrade(f"media:{d}")
             qc = ((cand.params or {}).get("render") or {}).get("qc") or {}
