@@ -196,6 +196,7 @@ def measure(*, candidate: Candidate, plan: Plan, workdir: Path, **kw) -> list[Vi
     total_plan = sum(s.duration_s for s in plan.shots) or 1.0
     scale = (candidate.duration_s or total_plan) / total_plan      # the cut may be longer/shorter than planned
     checks, t = [], 0.0
+    deadline = kw.get("deadline")
     starts = {}
     for s in plan.shots:
         starts[s.shot_id] = t
@@ -205,7 +206,9 @@ def measure(*, candidate: Candidate, plan: Plan, workdir: Path, **kw) -> list[Vi
         png = Path(workdir) / f"text-{candidate.candidate_id}-{s.shot_id}.png"
         t0 = time.monotonic()
         try:
-            seen, backend = _ocr(_frame(candidate.asset_uri, mid, png))
+            if deadline is not None and deadline.remaining() < 3:
+                raise TimeoutError("deadline reached before OCR")
+            seen, backend = _ocr(_frame(candidate.asset_uri, mid, png, deadline=deadline), deadline=deadline)
         except Exception as e:
             checks.append(VisualCheck(name=f"text:{s.shot_id}", score=0.5, severity="info", confidence=0.0,
                                       evidence=f"OCR unavailable: {type(e).__name__}", state="NOT_VERIFIED"))
@@ -278,8 +281,12 @@ def read_text(*, candidate: Candidate, plan: Plan, workdir: Path, deadline=None)
             failures.append(f"{sample.surface_key}: {exc}")
             continue
         except Exception as e:                           # noqa: BLE001
-            error = f"OCR failed at {t:.2f}s: {type(e).__name__}: {str(e)[:200]}"
-            break                                         # TXT-004: keep the reads obtained so far
+            failures.append(f"OCR failed at {t:.2f}s: {type(e).__name__}: {str(e)[:200]}")
+            # An individual failed frame must not discard independent later samples.
+            # The existing frame cap and shared deadline still bound the remaining work.
+            if deadline is not None and deadline.remaining() < 3:
+                break
+            continue
         reads.append(TextRead(text=seen, time_s=t, surface_key=sample.surface_key))
     if failures:
         error = "; ".join(filter(None, [error, *dict.fromkeys(failures)]))

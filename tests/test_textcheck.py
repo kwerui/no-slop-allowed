@@ -59,3 +59,44 @@ def test_live_ocr_passes_right_text_and_fails_garbled(tmp_path, backend):
     assert g[0].score == 1.0 and g[0].severity == "info"
     assert b[0].severity in ("fail", "warn") and b[0].score < 0.85
     assert backend in g[0].tool_calls[0].tool or (backend == "gx10" and "chandra" in g[0].tool_calls[0].tool)
+
+
+def test_measure_passes_shared_deadline_to_frame_and_ocr(tmp_path, monkeypatch):
+    class Deadline:
+        def remaining(self):
+            return 10
+    deadline = Deadline()
+    calls = []
+    def frame(video, t, out, deadline=None):
+        calls.append(("frame", deadline))
+        return out
+    def ocr(path, deadline=None):
+        calls.append(("ocr", deadline))
+        return "COPY", "fixture"
+    monkeypatch.setattr(textcheck, "available", lambda: True)
+    monkeypatch.setattr(textcheck, "_frame", frame)
+    monkeypatch.setattr(textcheck, "_ocr", ocr)
+    plan = Plan(brief_id="b", concept="c", format="f", duration_s=2,
+                shots=[Shot(shot_id="s", duration_s=2, description="d", on_screen_text="COPY")])
+    candidate = Candidate(brief_id="b", plan_id=plan.plan_id, asset_uri=str(tmp_path/"test.mp4"), duration_s=2)
+    assert textcheck.measure(candidate=candidate, plan=plan, workdir=tmp_path, deadline=deadline)[0].score == 1
+    assert calls == [("frame", deadline), ("ocr", deadline)]
+
+
+def test_independent_ocr_samples_survive_one_failed_frame(tmp_path, monkeypatch):
+    from core.requirements import OCRSample
+    import core.requirements as requirements
+    plan = Plan(brief_id="b", concept="c", format="f", duration_s=2,
+                shots=[Shot(shot_id="s", duration_s=2, description="d", on_screen_text="COPY")])
+    candidate = Candidate(brief_id="b", plan_id=plan.plan_id, asset_uri=str(tmp_path/"test.mp4"), duration_s=2)
+    monkeypatch.setattr(textcheck, "available", lambda: True)
+    monkeypatch.setattr(requirements, "ocr_sample_plan", lambda *a, **kw: ([OCRSample(.4), OCRSample(1.), OCRSample(1.6)], []))
+    def frame(video, t, out, deadline=None):
+        if t == .4:
+            raise ValueError("bad frame")
+        return out
+    monkeypatch.setattr(textcheck, "_frame", frame)
+    monkeypatch.setattr(textcheck, "_ocr_cached", lambda *a, **kw: ("COPY", "fixture"))
+    reads, error = textcheck.read_text(candidate=candidate, plan=plan, workdir=tmp_path)
+    assert [r.time_s for r in reads] == [1., 1.6]
+    assert "bad frame" in error
