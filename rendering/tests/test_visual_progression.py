@@ -124,3 +124,21 @@ def test_creative_production_keeps_surface_receipt_with_final_progression(tmp_pa
     assert progression["semantic_status"]=="NOT_VERIFIED"
     assert Path(reports["environmental_tracking"]).is_file()
     assert len(output["candidate"]["params"]["storyboard_snapshot"]["shots"][0]["environmental_text"])==3
+
+
+@pytest.mark.parametrize("mode,expected",[("static","FAIL"),("continuous","PASS")])
+def test_saved_rhythm_timeline_remeasures_delivered_pixels(tmp_path,mode,expected):
+    from rendering.api import render_timeline_file
+    source=asset("product",product_media(tmp_path/"source.mp4",mode,seconds=3),"video")
+    original=render(tmp_path,[{"shot_id":"s","asset_id":"product","duration_s":3}],[source])
+    assert original["physical_status"]==expected
+    saved=tmp_path/"render"/"timeline.json"
+    out=tmp_path/"rerender"
+    doc=render_timeline_file(timeline=saved,out_dir=out,timeout_s=55)
+    report=json.loads(Path(doc["reports"]["visual_progression"]).read_text(encoding="utf-8"))
+    assert report["source_sha256"]==doc["sha256"]
+    assert report["timeline_id"]==doc["timeline_id"]
+    assert report["frame_count"]==72
+    assert report["physical_status"]==expected
+    assert report["semantic_status"]=="NOT_VERIFIED"
+    assert report["semantic_evidence"]==[]
