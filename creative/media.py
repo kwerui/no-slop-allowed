@@ -180,15 +180,28 @@ def _copy_allowed_local(uri, destination, *, allowed_local_roots, deadline):
     return copy_local(source, destination, deadline=deadline)
 
 
+def _fetch_result(*, url, dst, allowed_hosts, max_bytes, deadline):
+    from core.fetch import fetch, TransientFetchError
+    # Retry only the read-only GET, never the paid inference request. Keep
+    # both attempts inside the one worker's original absolute allowance.
+    for attempt in range(2):
+        deadline.admit("media.download.attempt", min_s=.1)
+        try:
+            return fetch(url, dst, allowed_hosts=allowed_hosts, max_bytes=max_bytes,
+                         deadline=deadline)
+        except TransientFetchError:
+            if attempt or deadline.remaining() < .1:
+                raise
+
+
 async def materialize(uri, destination, *, deadline, allowed_hosts=(), allowed_local_roots=()):
     destination = Path(destination)
     if str(uri).startswith('https://'):
-        from core.fetch import fetch
         parts = urlsplit(uri)
         if parts.username or parts.password:
             raise ValueError('Unapproved HTTPS credentials')
         # The shared fetch streams, bounds redirects/bytes/time and atomically publishes.
-        await offload(fetch, deadline=deadline, operation='media.download', max_s=120,
+        await offload(_fetch_result, deadline=deadline, operation='media.download', max_s=120,
             url=uri, dst=destination, allowed_hosts=tuple(allowed_hosts),
             max_bytes=256 * 1024 * 1024, pass_deadline=True)
     else:

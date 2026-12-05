@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import http.client
 import os
 import time
 import urllib.error
@@ -29,6 +30,10 @@ DEFAULT_ALLOWED_HOSTS = ("fal.media", "fal.run", "fal.ai", "storage.googleapis.c
 
 class FetchError(RuntimeError):
     pass
+
+
+class TransientFetchError(FetchError):
+    """A read-only transfer can safely be retried without repeating generation."""
 
 
 def safe_url(url: str) -> str:
@@ -80,7 +85,17 @@ def fetch(url: str, dst: str | Path, *, deadline: Deadline | None = None, timeou
     try:
         try:
             resp = opener.open(url, timeout=max(0.05, min(30.0, end - clock())))
-        except (urllib.error.URLError, OSError) as e:
+        except urllib.error.HTTPError as e:
+            cls = TransientFetchError if e.code in (408, 425, 429, 500, 502, 503, 504) else FetchError
+            e.close()
+            raise cls(f"download HTTP {e.code} for {safe_url(url)}") from None
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            # Certificate verification and malformed TLS are not transient.
+            import ssl
+            reason = getattr(e, "reason", e)
+            cls = FetchError if isinstance(reason, ssl.SSLError) else TransientFetchError
+            raise cls(f"download failed for {safe_url(url)}: {type(e).__name__}") from None
+        except OSError as e:
             raise FetchError(f"download failed for {safe_url(url)}: {type(e).__name__}") from None
         with resp:
             declared = resp.headers.get("Content-Length") if getattr(resp, "headers", None) else None
@@ -93,7 +108,10 @@ def fetch(url: str, dst: str | Path, *, deadline: Deadline | None = None, timeou
                 while True:
                     if clock() >= end:
                         raise FetchError(f"download of {safe_url(url)} exceeded its {budget:.1f}s allowance")
-                    block = resp.read(256 * 1024)
+                    try:
+                        block = resp.read(256 * 1024)
+                    except (TimeoutError, ConnectionError, http.client.IncompleteRead) as e:
+                        raise TransientFetchError(f"interrupted download: {type(e).__name__}") from None
                     if not block:
                         break
                     n += len(block)
@@ -101,6 +119,12 @@ def fetch(url: str, dst: str | Path, *, deadline: Deadline | None = None, timeou
                         raise FetchError(f"download exceeded the {max_bytes}-byte limit")
                     h.update(block)
                     f.write(block)
+        if declared and declared.isdigit() and n != int(declared):
+            raise TransientFetchError("downloaded byte count differs from Content-Length")
+        if clock() >= end:
+            raise FetchError("download deadline reached before publication")
+        if deadline is not None:
+            deadline.admit("download.publish", min_s=0)
         digest = h.hexdigest()
         if expected_sha256 and digest != expected_sha256:
             raise FetchError("downloaded bytes do not match the expected sha256")
