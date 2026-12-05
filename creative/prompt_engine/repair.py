@@ -36,6 +36,13 @@ FAMILY_COMPONENT = {
     "composition": {"keyframe": "composition"},
     "text": {"keyframe": "composition", "motion": "continuity"},
 }
+
+def component_for_check(check, stage):
+    if stage == "keyframe" and check.check_id.startswith("action:start_compatible@"):
+        return "composition"
+    return FAMILY_COMPONENT.get(check.family, {}).get(stage)
+
+
 WORDING = {   # fixed, grounded clarifications; no facts, no copy, no camera-behaviour change
     "action": "performed clearly and completely within the shot",
     "temporal": "in one continuous, unbroken take",
@@ -62,7 +69,7 @@ def bind_target(target: RepairTarget, report: EvaluationReport, *, shot_id: str,
     if not report.subject_sha256:
         raise NoAdmissiblePatch("evidence is not bound to measured media bytes; remeasure")
     failing = [c.check_id for c in report.checks if c.mandatory and c.state == "FAIL" and _concerns(c, shot_id)
-               and stage in FAMILY_COMPONENT.get(c.family, {})]
+               and component_for_check(c, stage) is not None]
     if target.defect_ids:
         unknown = set(target.defect_ids) - {c.check_id for c in report.checks}
         if unknown:
@@ -80,7 +87,7 @@ def propose_patch(parent: PromptVersion, *, plan: Plan, shot: Shot, target: Repa
     replacements: dict[str, str] = {}
     for defect in target.defect_ids:
         family = checks[defect].family
-        name = FAMILY_COMPONENT[family][target.stage]
+        name = component_for_check(checks[defect], target.stage)
         if name in parent.locked_components or name not in STAGE_PATHS[target.stage]:
             continue                                   # e.g. a locked camera: never rewritten by a repair
         current = parent.component(name)
@@ -89,7 +96,10 @@ def propose_patch(parent: PromptVersion, *, plan: Plan, shot: Shot, target: Repa
             base = shot.action.strip()
         from core.temporal_events import is_stage_check, stage_specs
         stages = stage_specs(plan, shot.shot_id) if is_stage_check(defect) else []
-        if stages:
+        if target.stage == "keyframe" and defect == f"action:start_compatible@{shot.shot_id}":
+            addition = ("Show the exact opening state, with the visible subject and relevant contact points "
+                        f"in position before movement begins: {shot.description}")
+        elif stages:
             wanted = stages if not defect.startswith("event:") else [
                 st for st in stages if defect == f"event:{shot.shot_id}:{st['stage_id']}"]
             if not wanted:

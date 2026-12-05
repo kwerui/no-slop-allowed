@@ -52,6 +52,7 @@ def sem(cid="c", coverage=1.0, pres=None, **extra):
 
 
 CLIP_SHA = "c" * 64            # the clip report is bound to the candidate's motion asset bytes (CORE-027)
+ANCHOR_SHA = "a" * 64          # the motion asset's approved keyframe (source_hashes / provenance:keyframe)
 
 
 def clip_pass():
@@ -60,6 +61,12 @@ def clip_pass():
     return EvaluationReport(kind="clip", subject_uri="clip.mp4", shot_ids=["s1"], plan_id="p",
                             plan_hash=plan_hash(PLAN), evaluator_version=EVALUATOR_VERSION,
                             subject_sha256=CLIP_SHA, checks=[
+        # D2: complete generated-motion inventory including the measured anchor
+        *[CheckResult(check_id=cid, family=fam, mandatory=True, state="PASS",
+                      observed={"keyframe_sha256": ANCHOR_SHA} if fam == "provenance" else {})
+          for cid, fam in (("technical:decode", "technical"), ("delivery:aspect", "delivery"),
+                           ("delivery:duration", "delivery"), ("provenance:keyframe@s1", "provenance"),
+                           ("temporal:single_take@s1", "temporal"))],
         CheckResult(check_id="action:s1", family="action", mandatory=True, state="PASS"),
         CheckResult(check_id="deformation:s1", family="deformation", mandatory=True, state="PASS")])
 
@@ -70,7 +77,8 @@ def decide_with(cut, v=None, s=None, *, reads=(TextRead("$4,000 in prizes", 0.9,
     # a revision (parent "c0"): must_keep preservation applies to revisions (SEM-001)
     cand = Candidate(candidate_id="c", brief_id="b", plan_id="p", asset_uri=str(cut), parent_id="c0",
                      assets=[MediaAsset(asset_id="m1", shot_id="s1", stage="motion", uri="clip.mp4", sha256=CLIP_SHA,
-                                        actual_media_type="video")])
+                                        actual_media_type="video", source_hashes=[ANCHOR_SHA], keyframe_asset_id="k1",
+                                        conditioning={"input_hashes": [ANCHOR_SHA], "input_ids": ["asset:k1"]})])
     if cand_update:
         cand = cand.model_copy(update=cand_update)
     ev = evaluate_advertisement(candidate=cand, plan=PLAN, visual=v, semantic=s,

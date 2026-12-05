@@ -158,7 +158,8 @@ def test_overlay_repair_retains_accepted_source_in_when_new_evidence_prefers_ano
     s=setup;p=s.make()
     async def late_action(**kw):
         report=await fake_evaluator(**kw)
-        return report.model_copy(update={'checks':[c.model_copy(update={'observed':{'action_range_s':[2,3.75]}})
+        return report.model_copy(update={'evaluator_version':late_action.version,
+            'checks':[c.model_copy(update={'observed':{'action_range_s':[2,3.75]}})
             if c.family in {'action','camera'} else c for c in report.checks]})
     late_action.version='MOCK_LATE_ACTION'
     parent=run(s.execute(p,evaluate_asset=late_action))
@@ -167,7 +168,8 @@ def test_overlay_repair_retains_accepted_source_in_when_new_evidence_prefers_ano
     async def earlier_action(**kw):
         report=await fake_evaluator(**kw)
         center=prior+p.shots[0].duration_s/2
-        return report.model_copy(update={'checks':[c.model_copy(update={'observed':{'action_range_s':[center-.05,center+.05]}})
+        return report.model_copy(update={'evaluator_version':earlier_action.version,
+            'checks':[c.model_copy(update={'observed':{'action_range_s':[center-.05,center+.05]}})
             if c.family in {'action','camera'} else c for c in report.checks]})
     earlier_action.version='MOCK_EARLIER_ACTION'
     calls=len(s.transport.calls)
@@ -273,6 +275,55 @@ def setup(tmp_path, monkeypatch):
     return SimpleNamespace(**locals())
 
 
+def test_v2_renewed_anchor_rejection_refreshes_only_one_shot(setup, monkeypatch):
+    from core.schemas import thaw
+    from creative import production
+
+    s = setup
+    base = s.make(motion_shots=2)
+    concept = thaw(base.creative_planning['selected_concept'])
+    concept['shots'][0]['permitted_fallback'] = 'retry_same_stage'
+    plan = to_plan(s.brief, concept, s.direction, base.creative_planning['selection'], 4,
+                   capabilities=s.caps)
+    shot_id, sibling = [shot.shot_id for shot in plan.shots[:2]]
+    replacement = s.tmp_path/'replacement.png'
+    Image.new('RGB', (32,32), '#CC4422').save(replacement)
+    real_evaluate = production.evaluate
+    real_transport_result = s.transport.result
+    rejected = []
+
+    async def evaluate(asset, shot, plan, evaluator, deadline, **kw):
+        report = await real_evaluate(asset,shot,plan,evaluator,deadline,**kw)
+        if (asset.stage == 'keyframe' and shot.shot_id == shot_id and getattr(asset,'evaluation',None) and not rejected):
+            rejected.append(asset.sha256)
+            changed = [c.model_copy(update={'state':'FAIL'}) if c.check_id.startswith('action:start_compatible@')
+                       else c for c in report.checks]
+            raise production.AssetRejected(asset, report.model_copy(update={'checks':changed}))
+        return report
+
+    async def transport_result(endpoint, request_id):
+        if endpoint == 'mock/image' and rejected and not used_replacement:
+            used_replacement.append(request_id)
+            return TransportResult({'images':[{'url':str(replacement)}]})
+        return await real_transport_result(endpoint,request_id)
+
+    used_replacement = []
+    monkeypatch.setattr(production,'evaluate',evaluate)
+    monkeypatch.setattr(s.transport,'result',transport_result)
+    result = run(s.execute(plan,max_parallel_shots=1))
+    assets = {(a.shot_id,a.stage):a for a in result.assets}
+    assert rejected == [digest(s.image)]
+    assert assets[shot_id,'keyframe'].sha256 == digest(replacement)
+    assert assets[shot_id,'motion'].source_hashes == [digest(replacement)]
+    assert assets[shot_id,'motion'].keyframe_asset_id == assets[shot_id,'keyframe'].asset_id
+    assert assets[sibling,'keyframe'].sha256 == digest(s.image)
+    assert sum(route == 'mock/image' for route,_ in s.transport.calls) == 3
+    assert sum(route == 'mock/motion' for route,_ in s.transport.calls) == 2
+    resumed = run(s.execute(plan,max_parallel_shots=1))
+    assert {(a.shot_id,a.stage):a.sha256 for a in resumed.assets} == {k:a.sha256 for k,a in assets.items()}
+    assert len(s.transport.calls) == 5
+
+
 def test_real_async_planner_uses_shared_gateway(setup):
     s=setup; response={'concepts':[s.concept]}
     transport=FakeTransport(s.image,s.video,response=response)
@@ -311,6 +362,7 @@ def test_cr_020_independent_shots_overlap_but_motion_waits_for_its_keyframe(setu
             if kw['asset'].stage=='keyframe':
                 transport.evaluated+=1;approved.add(kw['shot'].shot_id)
             return await fake_evaluator(**kw)
+        evaluator.version = fake_evaluator.version
         candidate=await render(plan=s.make(motion_shots=2),brief=s.brief,workdir=s.tmp_path/'parallel',
             deadline=Deadline.after(30),gateway=gateway,routes=s.routes,render_fn=s.renderer,
             local_result_roots=(s.tmp_path,),provider_authorized=True,allow_reference_upload=True,evaluate_asset=evaluator)
@@ -461,6 +513,7 @@ def test_keyframe_evaluation_blocks_animation(setup):
     async def reject(**kw):
         report=await fake_evaluator(**kw)
         return report.model_copy(update={'checks':[CheckResult(check_id='technical:decode',family='technical',mandatory=True,state='FAIL')]})
+    reject.version = fake_evaluator.version
     with pytest.raises(ValueError,match='required asset check'):
         run(s.execute(s.make(),evaluate_asset=reject))
     assert [x[0] for x in s.transport.calls]==['mock/image']
@@ -750,7 +803,8 @@ def test_published_a2_evaluator_adapter_uses_real_local_keyframe_checks(setup):
     analyzers=Analyzers(ocr=lambda *a,**k:[],identity=judge,
         inspect_image=lambda path,questions,**kw:{q.question_id:judge() for q in questions})
     report=run(evaluate(asset,shot,p,asset_evaluator(analyzers),Deadline.after(30)))
-    assert report.eligible and report.evaluator_version=='unflat-eval/2.3.0'
+    from core.evaluation import EVALUATOR_VERSION
+    assert report.eligible and report.evaluator_version==EVALUATOR_VERSION
     assert any(c.check_id=='technical:decode' and c.method!='MOCK' for c in report.checks)
     with pytest.raises(ValueError,match='required asset check'):
         run(evaluate(asset,shot,p,asset_evaluator(Analyzers()),Deadline.after(30)))
@@ -1018,14 +1072,15 @@ def test_production_admission_prices_bounded_evaluator_and_rejects_consumed_budg
     for item in admission['request_items']:
         bucket=final if item.get('scope')=='final_cut' else counts
         bucket[item['route']]=bucket.get(item['route'],0)+item['count']
-    assert (counts[VLM_ENDPOINT],counts[OCR_ENDPOINT],counts['upload'])==(76,4,168)
+    # One source-ending check and one possibly different final trim each reserve an evaluation and upload.
+    assert (counts[VLM_ENDPOINT],counts[OCR_ENDPOINT],counts['upload'])==(78,4,170)
     expected={}
     for item in final_cut_items(p):expected[item['route']]=expected.get(item['route'],0)+item['count']
     assert final==expected and final[VLM_ENDPOINT]>=3 and final['upload']>0
     final_usd=sum(n*{VLM_ENDPOINT:.01,OCR_ENDPOINT:.002,'upload':0}[r] for r,n in final.items())
-    total=250+sum(final.values())
+    total=254+sum(final.values())
     assert admission['exposure']['requests_bound']==total
-    assert admission['exposure']['usd_bound']==pytest.approx(.888+final_usd)
+    assert admission['exposure']['usd_bound']==pytest.approx(.908+final_usd)
     s.transport.paid=True
     gateway=ProviderGateway(s.transport,journal=s.tmp_path/'journal.jsonl',
         spending=SpendingPolicy(paid_authorized=True,uploads_authorized=True,max_total_usd=2,max_requests=total))
@@ -1252,6 +1307,7 @@ def test_inconclusive_asset_remeasured_without_regeneration(setup, stage):
                     c.model_copy(update={"state":"NOT_VERIFIED","evidence":[]})
                     if c.check_id.startswith(target) else c for c in report.checks]})
         return report
+    uncertain_once.version = fake_evaluator.version
     candidate=run(s.execute(s.make(),evaluate_asset=uncertain_once))
     assert candidate.assets
     assert len(seen)>=2 and len(set(seen))==1
@@ -1269,6 +1325,7 @@ def test_unresolved_asset_measurement_stops_after_one_retry(setup):
             c.model_copy(update={"state":"NOT_VERIFIED","evidence":[]})
             if c.check_id.startswith("composition:subject_visible@") else c
             for c in report.checks]})
+    uncertain.version = fake_evaluator.version
     with pytest.raises(ValueError,match="required asset check"):
         run(s.execute(s.make(),evaluate_asset=uncertain))
     assert len(seen)==2 and seen[0]==seen[1]
@@ -1285,6 +1342,7 @@ def test_confirmed_asset_failure_is_not_remeasured_until_pass(setup):
             c.model_copy(update={"state":"FAIL"})
             if c.check_id.startswith("composition:subject_visible@") else c
             for c in report.checks]})
+    failed.version = fake_evaluator.version
     with pytest.raises(ValueError,match="required asset check"):
         run(s.execute(s.make(),evaluate_asset=failed))
     assert len(seen)==1

@@ -167,4 +167,4 @@ def compile_prompt(*, version: PromptVersion, verification: IntentVerification, 
                           profile_sha256=profile.sha256(), schema_sha256=schema_sha,
                           source_prompt_hash=version.content_hash(), verification_hash=verification.content_hash(),
                           stage=stage, temporal_mode=temporal, spatial_mode=spatial, limitations=limitations,
-                          fingerprint=canonical_hash(body))
+                          fingerprint=canonical_hash(body), anchor_sha256=anchor_sha256)

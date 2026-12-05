@@ -6,6 +6,7 @@ becomes a typed CheckResult; absence of evidence is NOT_VERIFIED, never a passin
 """
 from __future__ import annotations
 
+import math
 import re
 from typing import Any, Iterable, NamedTuple
 
@@ -276,7 +277,32 @@ def degradation_allowed(shot, actual_media: str | None, text: str) -> tuple[bool
     return True, f"declared fallback (allowed_fallbacks={list(shot.allowed_fallbacks)}): {text}"
 
 
-def visual_checks(visual, candidate_id: str) -> list[CheckResult]:
+def _localized_visual_defect(plan, candidate, region):
+    """Use a decoded delivery span that belongs to exactly one unblended shot."""
+    from rendering.rational import parse_fps
+
+    start, end = region.get("t_start_s"), region.get("t_end_s")
+    if not all(type(t) in (int, float) and math.isfinite(t) for t in (start, end)) or not 0 <= start <= end:
+        return None
+    reports = (candidate.params.get("render") or {}).get("reports") or {}
+    timeline = reports.get("timeline") or {}
+    track = timeline.get("video_track") or []
+    try:
+        rate = float(parse_fps(timeline["fps"]))
+        first, last = math.floor(start * rate), math.floor(end * rate)
+        owners = [s["shot_id"] for s in track if first < s["timeline_in"] + s["duration_ticks"]
+                  and last >= s["timeline_in"]]
+        if len(owners) != 1:
+            return None
+        span = next(s for s in track if s["shot_id"] == owners[0])
+        if not span["timeline_in"] <= first <= last < span["timeline_in"] + span["duration_ticks"]:
+            return None
+    except (KeyError, TypeError, ValueError):
+        return None
+    return next((shot for shot in plan.shots if shot.shot_id == owners[0]), None)
+
+
+def visual_checks(visual, candidate_id: str, *, plan=None, candidate=None) -> list[CheckResult]:
     if visual is None:
         return [_c("visual:report", "artifact", "NOT_VERIFIED", reason="visual measurement missing",
                    suggestion=_remeasure())]
@@ -291,10 +317,21 @@ def visual_checks(visual, candidate_id: str) -> list[CheckResult]:
         fam = "deformation" if v.name in GEOMETRY_CHECKS else "artifact"
         if v.severity == "fail":
             reg = v.region or {}
+            shot = _localized_visual_defect(plan, candidate, reg) if plan is not None and candidate is not None else None
+            suggestion = None
+            if (shot is not None and shot.modality == "generated_video" and v.evidence
+                    and v.name in {"geometry", "physics", "motion", "stability"}
+                    and v.confidence is not None and v.confidence >= .8):
+                suggestion = CorrectionSuggestion(operation="regenerate_motion",
+                    target=RepairTarget(shot_ids=[shot.shot_id], stage="motion",
+                        instructions="Correct the measured temporal visual defect while preserving the approved opening."),
+                    must_remain_unchanged=["keyframe", "other shots", "exact copy", "soundtrack"])
             out.append(_c(f"visual:{v.name}", fam, "FAIL", observed={"score": v.score}, defects=[v.evidence or v.name],
                           confidence=v.confidence, method=visual.producer,
                           time_s=(reg["t_start_s"], reg["t_end_s"]) if "t_start_s" in reg and "t_end_s" in reg else None,
-                          region={"bbox": reg["bbox"]} if "bbox" in reg else None))
+                          region={"bbox": reg["bbox"]} if "bbox" in reg else None,
+                          shot_ids=[shot.shot_id] if shot is not None else [], suggestion=suggestion,
+                          reason="" if suggestion else "No verified, supported shot-local visual correction"))
         else:   # warn/info: diagnostic only, legacy score kept for Q
             out.append(_c(f"visual:{v.name}", fam, "PASS", mandatory=False, observed={"score": v.score,
                           "severity": v.severity}, evidence=[v.evidence] if v.evidence else []))
@@ -727,6 +764,14 @@ def shot_evidence(plan: Plan, candidate, shot_reports: list[EvaluationReport], *
         else:
             checks = [c for c in r.checks if c.mandatory and not is_stage_check(c.check_id)
                       and not c.check_id.startswith(("technical:", "delivery:"))]
+        if s.modality in {"generated_video", "source_video"}:
+            from .evaluation import asset_required_checks, missing_asset_checks
+            required = asset_required_checks(plan, s, "motion")
+            missing = missing_asset_checks(r, required, unresolved=True) if r is not None else required
+            if missing:
+                out.append(_c(f"asset_coverage@{s.shot_id}", "provenance", "NOT_VERIFIED",
+                              shot_ids=[s.shot_id], observed={"missing":missing},
+                              reason="mandatory clip evidence is incomplete", suggestion=_remeasure()))
         out += checks
         for requirement in motion_inventory(s):
             ids = requirement.split("|")
@@ -890,7 +935,8 @@ def advertisement_checks(*, candidate, plan: Plan, digest: str | None, visual=No
                          shot_reports: list[EvaluationReport] = ()) -> list[CheckResult]:
     reads = list(text_reads) if text_reads is not None else None
     return [*technical_qc(candidate, digest), *provenance(candidate, plan, digest),
-            *visual_checks(visual, candidate.candidate_id), *preservation_checks(semantic, plan, candidate.candidate_id, candidate),
+            *visual_checks(visual, candidate.candidate_id, plan=plan, candidate=candidate),
+            *preservation_checks(semantic, plan, candidate.candidate_id, candidate),
             *creative_finding_checks(semantic, plan), *text_checks(plan, brief, reads, text_error),
             *fact_coverage_checks(plan), *unexpected_text_checks(plan, reads, text_error),
             *shot_evidence(plan, candidate, list(shot_reports), delivered_digest=digest),

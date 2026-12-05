@@ -195,9 +195,21 @@ def default_evaluate(*, candidate, plan, brief, visual, semantic, workdir: Path,
             break
         if not Path(a.uri).exists() or evaluation.sha256_file(a.uri) != a.sha256:
             continue                                  # integrity fault, not missing evidence: never re-measured
-        reports.append(evaluation.evaluate_clip(video_uri=a.uri, shot=shots[a.shot_id], plan=plan,
-                                                workdir=workdir, deadline=deadline, analyzers=analyzers,
-                                                candidate_id=candidate.candidate_id))
+        shot = shots[a.shot_id]
+        try:
+            anchor = evaluation.resolve_motion_anchor(candidate, a, shot, plan)
+        except (ValueError, OSError):
+            continue
+        measured = evaluation.evaluate_clip(video_uri=a.uri, shot=shot, plan=plan, keyframe_uri=anchor,
+                                           workdir=workdir, deadline=deadline, analyzers=analyzers,
+                                           candidate_id=candidate.candidate_id)
+        fresh, _ = evaluation.bound_clip_report(measured, asset=a, shot=shot, plan=plan)
+        if fresh is not None:
+            previous = next((report for report in reports if report.subject_sha256 == a.sha256
+                             and report.shot_ids == [shot.shot_id]), None)
+            if previous is not None:
+                reports.remove(previous)
+            reports.append(evaluation.merge_clip_measurements(previous, fresh))
     report = evaluation.evaluate_advertisement(candidate=candidate, plan=plan, brief=brief, workdir=workdir,
                                                visual=visual, semantic=semantic, text_reads=text_reads,
                                                text_error=text_error, deadline=deadline, analyzers=analyzers,

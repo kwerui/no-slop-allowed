@@ -150,6 +150,18 @@ def terminal_measurement(check: CheckResult) -> bool:
             and check.method == "decoded_final_frames" and check.suggestion is None)
 
 
+def compatible_repair_batch(targets, shots):
+    """Pick a single executor transaction, leaving other mandatory defects open."""
+    media = {"keyframe", "motion", "overlay", "edit"}
+    groups = (
+        ("creative", [t for t in targets if t.stage in media]),
+        ("vision", [t for t in targets if t.stage == "grade"]),
+        ("creative", [t for t in targets if t.stage == "audio" and
+                      (not t.shot_ids or set(t.shot_ids) == shots)]),
+    )
+    return next(((route, batch) for route, batch in groups if batch), (None, []))
+
+
 def safe_route(plan: Plan, ev: EvaluationReport) -> tuple[NextAction | None, list[str]]:
     """Turn blocking checks into the smallest safe correction. Returns (action or None, reasons)."""
     blocking = ev.blocking
@@ -159,7 +171,7 @@ def safe_route(plan: Plan, ev: EvaluationReport) -> tuple[NextAction | None, lis
     why: list[str] = []
     if fails:
         targets: list[RepairTarget] = []
-        notes: list[str] = []
+        notes = {}
         unsupported: list[str] = []
         for c in fails:
             sug = c.suggestion
@@ -184,18 +196,22 @@ def safe_route(plan: Plan, ev: EvaluationReport) -> tuple[NextAction | None, lis
                 unsupported.append(f"{c.check_id}: unknown shot ids {unknown}")
                 continue
             targets.append(tgt.model_copy(update={"defect_ids": [c.check_id]}))
-            notes.append(f"[{c.check_id} @ {','.join(tgt.shot_ids)}:{tgt.stage}] {'; '.join(c.defects) or c.check_id}"
-                         + (f" -> {sug.instructions}" if sug.instructions else ""))
+            notes[c.check_id] = (f"[{c.check_id} @ {','.join(tgt.shot_ids)}:{tgt.stage}] "
+                                 f"{'; '.join(c.defects) or c.check_id}"
+                                 + (f" -> {sug.instructions}" if sug.instructions else ""))
         why += unsupported
-        if not targets:
+        route_to, batch = compatible_repair_batch(targets, shots)
+        selected = {d for t in batch for d in t.defect_ids}
+        pending = [f"{d}: deferred from this compatible repair batch" for t in targets for d in t.defect_ids
+                   if d not in selected]
+        why += pending
+        if not batch:
             return None, why + ["no safe correction for the failed checks; keeping the current candidate"]
-        stages = {t.stage for t in targets}
-        route_to = "vision" if stages == {"grade"} else "creative"
-        keep = sorted(shots - {x for t in targets for x in t.shot_ids})
-        head = (f"Fix only these {len(targets)} targets; keep every other shot unchanged"
+        keep = sorted(shots - {x for t in batch for x in t.shot_ids})
+        head = (f"Fix only these {len(batch)} targets; keep every other shot unchanged"
                 + (f" ({', '.join(keep)})" if keep else "") + ".")
-        return NextAction(route_to=route_to, instructions="\n".join([head, *notes]),
-                          targets=sorted({x for t in targets for x in t.shot_ids}), repair_targets=targets), why
+        return NextAction(route_to=route_to, instructions="\n".join([head, *(line for d,line in notes.items() if d in selected)]),
+                          targets=sorted({x for t in batch for x in t.shot_ids}), repair_targets=batch), why
     if unverified:
         unverified = [c for c in unverified if not terminal_measurement(c)]
         if not unverified:

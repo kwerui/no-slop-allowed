@@ -111,7 +111,8 @@ class FixtureEvaluator:
         if asset.stage != "motion" and keyframe_art_direction(plan, shot):
             families.append(("composition:art_direction@" + shot.shot_id, "composition"))
         existing = {cid for cid, _ in families}
-        families.extend((cid, cid.split(':')[0].split('@')[0])
+        # temporal event stage checks (event:<stage>@shot) belong to the action family, as in core.temporal_events
+        families.extend((cid, "action" if cid.startswith("event:") else cid.split(':')[0].split('@')[0])
                         for cid in asset_required_checks(plan, shot, asset.stage) if cid not in existing)
         checks = []
         for cid, fam in families:

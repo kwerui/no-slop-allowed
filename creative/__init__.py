@@ -28,12 +28,14 @@ def _shot_prompt(plan: Plan, shot: Shot, feedback: NextAction | None) -> str:
     return p
 
 
-def _motion_prompt(plan: Plan, shot: Shot, feedback: NextAction | None) -> str:
+def _motion_prompt(plan: Plan, shot: Shot, feedback: NextAction | None, *, delivery_cue: str = '') -> str:
     from .planning import instructions_for
     compiled = instructions_for(plan, shot)
     if compiled and not compiled['motion']:
         raise ValueError('This intentional still/graphic shot does not request I2V')
     prompt = compiled['motion'] if compiled else f"{shot.description}. Camera: {shot.camera or 'steady'}."
+    if delivery_cue:
+        prompt += '\n' + delivery_cue
     from .audio import foreground_prompt
     if audio := foreground_prompt(shot):
         prompt += '\n' + audio

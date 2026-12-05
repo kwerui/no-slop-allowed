@@ -65,8 +65,8 @@ def _canonical(plan: Plan, shot: Shot):
     from creative.planning import instructions_for
     instructions_for(plan, shot)                                   # raises on divergence; HAPE never bypasses it
     source = next(s for s in concept["shots"] if s["shot_id"] == shot.shot_id)
-    from creative.shot_direction import ShotDirection
-    return ShotDirection.from_spec(source), dict(source)
+    from creative.shot_direction import ShotDirection, film_look
+    return ShotDirection.from_spec(source, film_look(concept)), dict(source)
 
 
 def _style_text(plan: Plan) -> str:
@@ -81,7 +81,8 @@ def _style_text(plan: Plan) -> str:
 
 
 def structure_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage: str, config, run_id: str,
-                     segments: list[TemporalSegment] = (), endpoint: str | None = None) -> PromptVersion:
+                     segments: list[TemporalSegment] = (), endpoint: str | None = None,
+                     delivery_cue: str = "", alternative=None) -> PromptVersion:
     """Deterministic structured version from the canonical plan only (no LLM). With pre-production metadata the
     components come from the selected concept (shot composition/lighting, art-direction palette, materials,
     atmosphere, continuity); typography and identity titles stay with the deterministic overlays."""
@@ -116,6 +117,15 @@ def structure_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage: s
     globals_: list[PromptComponent] = []
     constraints = [a.source_text for a in atoms_for(intent, shot.shot_id, mandatory_only=True)
                    if a.kind == "prohibition" and a.origin == "user"]
+    if stage == "motion" and delivery_cue:
+        constraints.append(delivery_cue)
+    evidence_ids = []
+    if alternative is not None:
+        from creative.shot_direction import execution_alternative, staging_cue
+        if not canon or alternative != execution_alternative(canon[1]):
+            raise ExpansionFailed("execution staging is not canonical for this shot")
+        constraints.append(staging_cue(alternative, stage))
+        evidence_ids.append(f"staging:{alternative.id}:{canonical_hash(alternative.model_dump(mode='json'))}")
     if canon:
         direction, spec = canon
         fields = direction.visual_fields()
@@ -144,7 +154,8 @@ def structure_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage: s
                          stage=stage, shot_duration_s=shot.duration_s, intent_sha256=intent.content_hash(),
                          global_components=globals_, components=comps, temporal_segments=list(segments),
                          constraints=constraints, locked_components=locked, references=refs,
-                         template_version=TEMPLATE_VERSION, change_reason="structured from canonical plan")
+                         template_version=TEMPLATE_VERSION, change_reason="structured from canonical plan",
+                         evidence_ids=evidence_ids)
 
 
 def parse_expansion(raw, mode: str = "t2v") -> dict[str, str]:
@@ -186,9 +197,10 @@ def expansion_logical_id(run_scope: str, shot_id: str, stage: str, args: dict, a
 
 async def expand_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage: str, config, gateway, deadline,
                         route: ExpandRoute, run_id: str, run_scope: str, anchor_sha256: str | None = None,
-                        attempt: int = 0, endpoint: str | None = None) -> PromptVersion:
+                        attempt: int = 0, endpoint: str | None = None,
+                        delivery_cue: str = "") -> PromptVersion:
     base = structure_prompt(intent=intent, plan=plan, shot=shot, stage=stage, config=config, run_id=run_id,
-                            endpoint=endpoint)
+                            endpoint=endpoint, delivery_cue=delivery_cue)
     cost = route.cost_estimate_usd
     if cost is None or isinstance(cost, bool) or not math.isfinite(cost) or cost < 0:
         raise ExpansionFailed("expansion route has no verified price; live expansion blocked")

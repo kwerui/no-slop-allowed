@@ -21,13 +21,23 @@ async def approved_source_check(*, asset, shot, plan, deadline):
     refs = {r.reference_id:r.sha256 for r in locked_references(plan, shot)}
     if set(refs.values()) != {info["sha256"]}:
         raise ValueError("Local fixture differs from approved bytes")
+    from pathlib import Path as _Path
+    from core.evaluation import _references, _video_technical, plan_hash
+    # Measured, not scripted: core's own ffprobe/decode delivery checks and approved-reference provenance on the
+    # exact bytes. Bound to the canonical plan and to this fixture evaluator's identity (never the core evaluator's).
+    technical, _ = _video_technical(_Path(asset.uri), plan, shot_ids=[shot.shot_id], want_duration=shot.duration_s,
+                                    deadline=deadline, stage="motion")
+    _, _, provenance = _references(shot, plan)
     return EvaluationReport(kind="clip", subject_uri=asset.uri, subject_sha256=info["sha256"], plan_id=plan.plan_id,
+        plan_hash=plan_hash(plan), evaluator_version=approved_source_check.version,
         shot_ids=[shot.shot_id], reference_hashes=refs, checks=[
-            CheckResult(check_id="technical:decode", family="technical", state="PASS", mandatory=True,
-                        evidence=["Existing media inspection and decode"], method="local-fixture-decode"),
+            *technical, *provenance,
             CheckResult(check_id="identity@"+shot.shot_id, family="identity", state="PASS", mandatory=True,
                         evidence=["Exact local approved source SHA-256"], method="local-source-byte-identity"),
         ])
+
+
+approved_source_check.version = "LOCAL_SOURCE_FIXTURE_DECODE_IDENTITY/1"
 
 
 async def build(root):

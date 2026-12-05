@@ -96,7 +96,10 @@ class TemporalFixture:
                 mandatory=True,state="PASS" if times else "FAIL",shot_ids=[shot.shot_id],
                 time_s=(times[0],times[-1]) if times else None,
                 evidence=[f"Decoded {index} frames and measured {len(times)} matching {name} frames"]))
-        return result.model_copy(update={"checks":[*result.checks,*stage_checks(plan,shot,events)]})
+        # the decoded measurement replaces the base fixture's scripted stage entries (one result per check ID)
+        from core.temporal_events import is_stage_check
+        kept=[c for c in result.checks if not is_stage_check(c.check_id)]
+        return result.model_copy(update={"checks":[*kept,*stage_checks(plan,shot,events)]})
 
 
 async def run(root: Path):

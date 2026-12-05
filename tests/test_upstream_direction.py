@@ -39,9 +39,12 @@ def test_scripted_brief_reaches_real_planner_and_hape(lv, tmp_path):
     baseline, _ = plan_with(lv, [concept_response({"direction": lv[2], "capabilities": CAPS})])
     assert plan.must_keep == baseline.must_keep and plan.facts == baseline.facts
     assert plan.references == baseline.references and plan.shots == baseline.shots
-    assert MATCH in plan.creative_planning["shots"][0]["instructions"]["motion"]
-    assert MATCH in plan.creative_planning["shots"][1]["instructions"]["keyframe"]
-    assert MATCH not in plan.creative_planning["shots"][0]["instructions"]["keyframe"]
+    # Shot-local contract (b99ec01, V2 C1): an editorial match expectation names another shot's subject, so it is kept
+    # in the storyboard for the editor and never written into either shot's generator prompt (collage/leak risk).
+    for index in (0, 1):
+        for stage in ("keyframe", "motion"):
+            assert MATCH not in plan.creative_planning["shots"][index]["instructions"][stage]
+    assert plan.creative_planning["selected_concept"]["shots"][1]["continuity_from_previous"]["expectation"] == MATCH
     session = HapeSession.open(config=ExecutionConfig(hape_enabled=True), brief=lv[0], plan=plan, run_id="fixture")
 
     async def compiled(index, stage):
@@ -59,7 +62,7 @@ def test_scripted_brief_reaches_real_planner_and_hape(lv, tmp_path):
     assert "Opening framing: An extreme close-up" in opening and "Insert: a detail of the stitch" in opening
     assert "moves forward along the lens axis" not in opening and "a push-in would reach" not in opening
     assert "From 0s to 6s:" in motion and plan.shots[0].end_state in motion and plan.shots[0].description in motion
-    assert MATCH in motion and MATCH in next_opening
+    assert MATCH not in opening and MATCH not in motion and MATCH not in next_opening
     assert "from a high angle" in next_opening
     from creative.camera_direction import camera_prompt
     with pytest.raises(ValueError, match="adapter unavailable"):

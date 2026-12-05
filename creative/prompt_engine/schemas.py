@@ -373,6 +373,7 @@ class CompiledPrompt(PromptRecord):
     spatial_mode: ControlMode
     limitations: list[Text] = []
     fingerprint: Sha
+    anchor_sha256: Sha | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def _no_media(self):

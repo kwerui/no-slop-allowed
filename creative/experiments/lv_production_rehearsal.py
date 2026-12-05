@@ -149,7 +149,7 @@ class RecordedWire:
                 path = self.saved_repair if self.saved_repair and "previous_answer" in payload else self.saved
                 raw = json.loads(path.read_text(encoding="utf-8-sig"))
                 return raw if "output" in raw else self.response(raw)
-            data = concept_response(payload, self.fault in {"lv-recover", "lv-exhaust"})
+            data = concept_response(payload, self.fault in {"lv-recover", "lv-exhaust", "lv-resume"})
             first = data["concepts"][0]
             if self.fault == "malformed-json":
                 return {"output": '{"concepts":[broken'}
@@ -188,7 +188,7 @@ class RecordedWire:
                 title = max(border.getextrema()[0]) < 55 and sum(
                     center.convert("L").histogram()[160:]) > 20
             return {"results": self.title if title else ""}
-        if endpoint == "blackforestlabs/flux-3.1/text-to-image" and self.fault in {"lv-recover","lv-exhaust"}:
+        if endpoint == "blackforestlabs/flux-3.1/text-to-image" and self.fault in {"lv-recover","lv-exhaust","lv-resume"}:
             from PIL import Image, ImageDraw
             path = self.work / f"{rid}.png"
             prompt = args['prompt'].lower()
@@ -203,7 +203,8 @@ class RecordedWire:
             for x in range(360,1580,102):
                 draw.ellipse((x,470,x+26,496), fill=(207,161,79))
             draw.rectangle((905,449,1015,626), fill=(221,181,96), outline=(89,65,32),width=6)
-            if opening and (self.fault == 'lv-exhaust' or 'collage' not in self.recovery_injections):
+            if opening and (self.fault == 'lv-exhaust' or
+                            (self.fault == 'lv-recover' and 'collage' not in self.recovery_injections)):
                 self.recovery_injections.add('collage')
                 thumbnail = frame.resize((944,528))
                 frame.paste(thumbnail,(10,10));frame.paste(thumbnail,(966,540))
@@ -312,7 +313,7 @@ class RecordedWire:
         })
 
     def open(self, url, *, timeout):
-        if self.fault in {"media-download", "shutdown-after-capture"} and url.endswith(".mp4"):
+        if not self.resume and self.fault in {"media-download", "shutdown-after-capture", "lv-resume"} and url.endswith(".mp4"):
             # Let all three concurrent motion requests settle before simulating
             # the local ingestion outage. Their completed responses must replay.
             import time
@@ -321,7 +322,7 @@ class RecordedWire:
             while time.monotonic() < stop:
                 ready = [p for p in captures.glob("*.json") if b'"endpoint": "fal-ai/veo3.1/image-to-video"' in p.read_bytes()]
                 if len(ready) == len(SHOTS):
-                    if self.fault == "shutdown-after-capture":
+                    if self.fault in {"shutdown-after-capture", "lv-resume"}:
                         os._exit(130)
                     break
                 time.sleep(.1)
@@ -350,7 +351,7 @@ def main():
     parser.add_argument("--max-rounds", type=int, default=None)
     parser.add_argument("--strict-pilot", action="store_true",
                         help="rehearse the documented hard pilot caps; never enables real transport")
-    parser.add_argument("--fault", choices=("lv-recover", "lv-exhaust", "malformed-json", "missing-metadata", "extra-field",
+    parser.add_argument("--fault", choices=("lv-recover", "lv-exhaust", "lv-resume", "malformed-json", "missing-metadata", "extra-field",
                         "inconsistent-motion", "invalid-duration", "unsupported-parameters", "truncated",
                         "media-download", "asset-text", "missing-capability", "evaluator-partial",
                         "shutdown-after-capture"))

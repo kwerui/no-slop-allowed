@@ -249,9 +249,18 @@ def test_stale_clip_evidence_is_never_reused():
         return EvaluationReport(**{'kind': 'clip', 'subject_uri': 'm.mp4', 'shot_ids': ['s1'], 'plan_id': 'p',
                                    'subject_sha256': 'm' * 64, 'plan_hash': plan_hash(plan),
                                    'evaluator_version': EVALUATOR_VERSION, 'reference_hashes': {'ref:bag': 'r' * 64},
-                                   'checks': [_ok('action:s1', 'action')], **over})
-    used = lambda rep: shot_evidence(plan, cand, [rep])[0].state
+                                   'checks': complete, **over})
+    # D2: the complete generated-motion inventory (base, measured anchor, references, identity, action)
+    complete = [_ok(cid, fam) for cid, fam in (('technical:decode', 'technical'), ('delivery:aspect', 'delivery'),
+                ('delivery:duration', 'delivery'), ('temporal:single_take@s1', 'temporal'),
+                ('provenance:reference:ref:bag@s1', 'provenance'), ('identity@s1', 'identity'),
+                ('action:s1', 'action'))]
+    complete.append(_ok('provenance:keyframe@s1', 'provenance', 'sha256').model_copy(
+        update={'observed': {'keyframe_sha256': 'k' * 64}}))
+    from core.schemas import aggregate_state
+    used = lambda rep: aggregate_state([c for c in shot_evidence(plan, cand, [rep]) if c.check_id.endswith('s1')])
     assert used(clip()) == 'PASS'
+    assert used(clip(checks=[c for c in complete if c.check_id != 'provenance:keyframe@s1'])) == 'NOT_VERIFIED'
     for stale in ({'plan_hash': 'old-requirements'}, {'evaluator_version': 'unflat-eval/1.0'},
                   {'reference_hashes': {'ref:bag': 'old' * 16}}, {'reference_hashes': {}}):
         assert used(clip(**stale)) == 'NOT_VERIFIED', stale

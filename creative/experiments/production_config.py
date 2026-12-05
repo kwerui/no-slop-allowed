@@ -153,6 +153,7 @@ def assess(plan, config):
     from agent.planner import PLANNING_MAX_TOKENS, PLANNING_OPERATIONS, _planning_request_cost
     from core.admission import admit_live, evaluator_fingerprint, exposure_bound
     from core.deadline import Deadline
+    from creative.production import shot_recovery_scopes
     from creative.route_selection import catalog, select, validate_paid_routes
 
     fingerprint = evaluator_fingerprint()["fingerprint"]
@@ -170,7 +171,9 @@ def assess(plan, config):
         deadline = Deadline.after(config.budget_s)
         routes = select(plan, deadline)
         generated = [s for s in plan.shots if s.modality in {"generated_video","generated_still"}]
-        quote = validate_paid_routes(plan,routes,generated,deadline,repair_shots={s.shot_id for s in generated})
+        repair_shots, refresh_shots = shot_recovery_scopes(plan, generated)
+        quote = validate_paid_routes(plan,routes,generated,deadline,repair_shots=repair_shots,
+                                    refresh_shots=refresh_shots)
         planning = _planning_request_cost(endpoint=config.planning_endpoint,arguments={
             "model":config.planning_model,"max_tokens":PLANNING_MAX_TOKENS,
             "system_prompt":"No-call check of the approved planning envelope","prompt":"Validation only"})
@@ -203,6 +206,9 @@ def main(argv=None) -> int:
     mode.add_argument("--plan", type=Path, help="Read-only quote for a saved production plan or plan checkpoint")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--max-rounds", type=int, default=3)
+    # The no-call quote must admit routes against the same wall clock the launch will use (agent CLI --budget-min);
+    # route latency admission depends on it. Default unchanged (20 min).
+    ap.add_argument("--budget-min", type=float, default=20.0)
     a = ap.parse_args(argv)
     if a.assets:
         print(json.dumps(build(a.assets, a.out), indent=1))
@@ -210,7 +216,7 @@ def main(argv=None) -> int:
     from core.config import ExecutionConfig
     from core.schemas import Plan
     saved = json.loads(a.plan.read_text(encoding="utf-8"))
-    cfg = ExecutionConfig.resolve(budget_s=1200, max_rounds=a.max_rounds, hape_enabled=True)
+    cfg = ExecutionConfig.resolve(budget_s=a.budget_min * 60, max_rounds=a.max_rounds, hape_enabled=True)
     report = assess(Plan.model_validate(saved.get("plan",saved)),cfg)
     a.out.write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
     print(json.dumps(report,indent=2))

@@ -11,7 +11,6 @@ import asyncio
 from dataclasses import asdict, dataclass, field
 import json
 import math
-from fractions import Fraction
 from functools import partial
 from pathlib import Path
 import re
@@ -26,6 +25,10 @@ EVALUATION_CHECKPOINT='5595466ddeeb8538657427a441118553278169dd'
 
 class _ShotNotStarted(RuntimeError):
     """A preceding unexpected shot failure stopped new work admission."""
+
+
+class _DrainExpired(TimeoutError):
+    """A healthy in-flight shot was cancelled only because another shot's failure ended production."""
 
 
 async def _collect_shots(shots, produce, *, deadline, max_parallel_shots, cancel_reserve=1):
@@ -63,7 +66,7 @@ async def _collect_shots(shots, produce, *, deadline, max_parallel_shots, cancel
             for task in expired:
                 task.cancel()
             await asyncio.gather(*expired,return_exceptions=True)
-        return [TimeoutError("admitted shot exceeded the recovery drain allowance")
+        return [_DrainExpired("admitted shot exceeded the recovery drain allowance")
                 if task in expired else task.result() for task in tasks]
     except BaseException:
         for task in tasks:
@@ -385,17 +388,24 @@ class AssetRejected(ValueError):
         super().__init__('NOT_VERIFIED/FAIL required asset check: '+details)
 
 
+class MalformedAssetEvidence(ValueError):
+    """The measurement envelope is invalid, not a confirmed creative defect."""
+
+
 def validate_report(raw,asset,shot,plan,version=None):
-    report = raw if isinstance(raw,EvaluationReport) else EvaluationReport.model_validate(raw)
+    try:
+        report = raw if isinstance(raw,EvaluationReport) else EvaluationReport.model_validate(raw)
+    except ValueError as error:
+        raise MalformedAssetEvidence("NOT_VERIFIED: malformed asset evaluation") from error
     expected_kind = 'clip' if asset.stage == 'motion' else 'keyframe'
     expected_refs = {r.reference_id:r.sha256 for r in locked_references(plan,shot)}
     if report.kind != expected_kind or report.subject_sha256 != asset.sha256 or report.plan_id != plan.plan_id or report.shot_ids != [shot.shot_id] or report.reference_hashes != expected_refs:
-        raise ValueError('NOT_VERIFIED: A2 evaluation hash/plan/reference binding mismatch')
+        raise MalformedAssetEvidence('NOT_VERIFIED: A2 evaluation hash/plan/reference binding mismatch')
     from core.evaluation import asset_required_checks, plan_hash
     if version is not None and (report.evaluator_version != version or report.plan_hash != plan_hash(plan)):
-        raise ValueError('NOT_VERIFIED: asset evaluator version or canonical plan hash differs')
+        raise MalformedAssetEvidence('NOT_VERIFIED: asset evaluator version or canonical plan hash differs')
     if len({c.check_id for c in report.checks}) != len(report.checks):
-        raise ValueError('NOT_VERIFIED: duplicate asset check IDs')
+        raise MalformedAssetEvidence('NOT_VERIFIED: duplicate asset check IDs')
     required = asset_required_checks(plan, shot, asset.stage)
     if asset.stage == 'motion':
         from core.temporal_events import is_stage_check, required_ids, stage_checks
@@ -408,10 +418,9 @@ def validate_report(raw,asset,shot,plan,version=None):
             if anchor and anchor.state == 'PASS' and (not asset.source_hashes
                     or anchor.observed.get('keyframe_sha256') != asset.source_hashes[0]):
                 raise ValueError('NOT_VERIFIED: accepted anchor hash differs from the assessed motion anchor')
+    from core.evaluation import missing_asset_checks
     checks = {c.check_id:c for c in report.checks}
-    ocr = lambda c: c.family == 'text' or str(c.method or '').lower().startswith(('ocr', 'textcheck'))
-    missing = [rid for rid in required if rid not in checks or not checks[rid].mandatory
-               or (rid != 'technical:decode' and ocr(checks[rid]))]
+    missing = missing_asset_checks(report, required)
     if missing:
         raise AssetRejected(asset, report, missing=missing)
     if not report.eligible or any(checks[rid].state!='PASS' for rid in required):
@@ -425,11 +434,6 @@ async def evaluate(asset, shot, plan, evaluator, deadline, *, recovery_dir=None)
     from core.evaluation import EVALUATOR_VERSION
     cached=getattr(asset,'evaluation',None)
     version=getattr(evaluator,'version',EVALUATOR_VERSION)
-    if cached and cached.get('evaluator_version')==version and getattr(asset,'evaluation_intent_hash',None)==evaluation_intent(shot,plan):
-        # Exact bytes are re-inspected by the caller. Reuse only the same evaluator,
-        # intent and approved reference ledger; no paid remeasurement of unchanged media.
-        return await offload(validate_report, deadline=deadline, operation='creative.evidence.bind',
-            raw=cached, asset=asset, shot=shot, plan=plan, version=version)
     from .evaluation_adapter import asset_remeasurement, require_known_outcomes
     async def acquire():
         raw = await evaluator(asset=asset, shot=shot, plan=plan, deadline=deadline)
@@ -437,13 +441,19 @@ async def evaluate(asset, shot, plan, evaluator, deadline, *, recovery_dir=None)
             raw=raw, asset=asset, shot=shot, plan=plan, version=version)
 
     try:
+        if cached and cached.get('evaluator_version')==version and getattr(asset,'evaluation_intent_hash',None)==evaluation_intent(shot,plan):
+            # Exact bytes are re-inspected by the caller. Reuse only the same evaluator,
+            # intent and approved reference ledger; no paid remeasurement of unchanged media.
+            return await offload(validate_report, deadline=deadline, operation='creative.evidence.bind',
+                raw=cached, asset=asset, shot=shot, plan=plan, version=version)
         return await acquire()
-    except AssetRejected as rejected:
+    except (AssetRejected, MalformedAssetEvidence) as rejected:
+        report = rejected.report if isinstance(rejected, AssetRejected) else None
         # A confirmed mandatory defect is never retried until the evaluator
         # changes its mind. The existing HAPE path owns scoped defect repair.
-        if any(c.state == 'FAIL' for c in rejected.report.blocking):
+        if report is not None and any(c.state == 'FAIL' for c in report.blocking):
             raise
-        if not rejected.missing and not any(c.state == 'NOT_VERIFIED' for c in rejected.report.blocking):
+        if report is not None and not rejected.missing and not any(c.state == 'NOT_VERIFIED' for c in report.blocking):
             raise
         if deadline.remaining() < .2:
             raise
@@ -457,8 +467,9 @@ async def evaluate(asset, shot, plan, evaluator, deadline, *, recovery_dir=None)
             await offload(write_json,deadline=deadline,operation='creative.remeasure.receipt',
                 destination=recovery_dir / ('remeasure-' + identity + '.json'),
                 value={'asset_sha256':asset.sha256,'shot_id':shot.shot_id,'stage':asset.stage,
-                       'first_report':rejected.report.model_dump(mode='json'),
-                       'missing_mandatory_checks':list(rejected.missing)})
+                       'first_report':report.model_dump(mode='json') if report is not None else None,
+                       'first_error':str(rejected),
+                       'missing_mandatory_checks':list(getattr(rejected,'missing',()))})
         if await offload(digest,deadline=deadline,operation='creative.remeasure.hash',path=asset.uri) != asset.sha256:
             raise ValueError('Asset bytes changed before remeasurement')
         with asset_remeasurement(identity):
@@ -500,13 +511,18 @@ def _reference_payload(refs, *, allow_reference_upload):
 
 async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, deadline,
                     provider_authorized, allow_reference_upload, download_hosts, evaluate_asset, plan,
-                    local_result_roots=(), compiled=None, replicate_id=None, interval=None, resample_of=None):
+                    local_result_roots=(), compiled=None, replicate_id=None, interval=None, resample_of=None,
+                    measure_ending=None):
     if not provider_authorized or gateway is None:
         raise ValueError('Provider work not authorized or shared Gateway unavailable')
     if stage == 'motion':
         if source is None:
             raise ValueError('Motion requires a validated keyframe')
-        await inspect_media(source.uri, 'image', deadline=deadline)
+        anchor_meta = await inspect_media(source.uri, 'image', deadline=deadline)
+        if anchor_meta.get('sha256') != source.sha256:
+            raise ValueError('Motion anchor bytes changed after approval')
+        if compiled is not None and compiled.anchor_sha256 != source.sha256:
+            raise ValueError('Compiled motion prompt refers to a different approved keyframe')
         await evaluate(source, shot, plan, evaluate_asset, deadline, recovery_dir=root)
     inputs = refs if stage == 'keyframe' else [source]
     route.validate(stage, inputs)
@@ -586,10 +602,55 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
         raise
     if stage == 'motion' and interval is not None:
         report = interval(shot, meta.get('duration_s'), report)
+        if report.eligible and measure_ending is not None:
+            measured = next(c for c in report.checks if ':usable_interval@' in c.check_id)
+            report = await measure_ending(asset, report, measured.observed['source_in_s'])
         if not report.eligible:                      # BUG-28: no usable interval is an acceptance failure
             raise AssetRejected(asset, report)
     return asset.model_copy(update={'validation': 'PASS', 'evaluation': report.model_dump(mode='json'),
                                     'evaluation_intent_hash':evaluation_intent(shot,plan)})
+
+
+async def verify_interval_ending(*, asset, report, start, shot, ticks, fps, analyzer, root, deadline):
+    """Check the exact source frame the renderer maps to the last pure delivery frame."""
+    from core.evaluation import Question, _ask
+    from core.schemas import CheckResult, CorrectionSuggestion, RepairTarget
+    from rendering.render import video_source_filters
+    from rendering.tools import media_arg, require_tool
+
+    start_tick = round(start * fps)
+    end_tick = start_tick + ticks - 1
+    cid = f'end_state:usable_interval@{shot.shot_id}'
+    expected = {'source_sha256':asset.sha256, 'source_tick':end_tick, 'fps':str(fps)}
+    prior = next((c for c in report.checks if c.check_id == cid and
+                  all(c.observed.get(k) == v for k,v in expected.items()) and c.state == 'PASS'), None)
+    if prior is not None:
+        return report
+    checks = [c for c in report.checks if c.check_id != cid]
+    frame = root / ('ending-' + fingerprint([shot.shot_id,expected]) + '.png')
+    question = Question(cid,'action',f'This exact delivery frame must visibly show the required ending: {shot.end_state}',
+                        shot.shot_id)
+    evaluate_by = deadline.child(25,name='creative.interval.ending')
+    try:
+        if await offload(digest, deadline=evaluate_by, operation='creative.ending.source', path=asset.uri) != asset.sha256:
+            raise ValueError('source bytes changed')
+        filters = [*video_source_filters(start_tick,fps),f"select='eq(n,{ticks-1})'",'scale=768:-2']
+        await process([require_tool('ffmpeg'),'-nostdin','-v','error','-y','-i',media_arg(Path(asset.uri)),
+                       '-frames:v','1','-vf',','.join(filters),media_arg(frame)],
+                      evaluate_by.admit('creative.ending.frame',min_s=.1,cap_s=10),deadline=evaluate_by)
+        frame_hash = await offload(digest, deadline=evaluate_by, operation='creative.ending.frame.hash', path=frame)
+        repair = CorrectionSuggestion(operation='regenerate_motion',
+            target=RepairTarget(shot_ids=[shot.shot_id],stage='motion'))
+        measured, _ = await offload(partial(_ask,analyzer), deadline=evaluate_by, operation='creative.ending.inspect',
+            subject=[(float(end_tick/fps),frame)], questions=[question], pass_deadline=True,
+            suggestion_for=lambda _: repair, label='selected interval ending')
+        if await offload(digest, deadline=evaluate_by, operation='creative.ending.frame.recheck', path=frame) != frame_hash:
+            raise ValueError('sampled frame bytes changed')
+        check = measured[0].model_copy(update={'observed':{**expected,'frame_sha256':frame_hash}})
+    except (ValueError, OSError, RuntimeError) as error:
+        check = CheckResult(check_id=cid, family='action', mandatory=True, state='NOT_VERIFIED',
+            shot_ids=[shot.shot_id], reason=str(error)[:250], observed=expected)
+    return report.model_copy(update={'checks':[*checks,check]})
 
 
 async def _prepare_audio(plan,previous,root,deadline,*,replace=False):
@@ -762,13 +823,16 @@ def admit_paid_execution(gateway,admission,*,provider_authorized,allow_reference
         raise ValueError('Production admission blocked: per-request cost exceeds the Gateway cap')
 
 
-def _hape_admit(hape, generated, scope, gateway, admission, *, repair_shots=()):
+def _hape_admit(hape, generated, scope, gateway, admission, *, repair_shots=(), refresh_shots=()):
     """HAPE-015: HAPE's extra LLM requests join the admitted production workload before any generation. Live
     work needs a verified price for every HAPE route and the combined bound within the run's USD/request caps."""
     from creative.prompt_engine.session import HapeBlocked
     pairs = [(s.shot_id, st) for s in generated for st in (['keyframe','motion'] if s.modality == 'generated_video'
              else ['keyframe']) if st in scope.get(s.shot_id, set()) or (st == 'motion' and 'keyframe' in scope.get(s.shot_id, set()))]
     pairs.extend(pair for pair in tuple(pairs) if pair[0] in repair_shots)
+    pairs.extend((sid, stage) for sid in sorted(refresh_shots) for stage in ('keyframe', 'motion')
+                 for _ in range(ANCHOR_REFRESH_GENERATIONS))
+    pairs.extend((sid, 'keyframe') for sid in sorted(refresh_shots))  # refused keyframe patch then canonical prepare
     extra = hape.exposure(pairs)
     if not gateway.paid:
         return extra
@@ -787,12 +851,18 @@ def _hape_admit(hape, generated, scope, gateway, admission, *, repair_shots=()):
 def _hape_preflight(hape, plan, generated, scope, routes):
     """BUG-27: every HAPE stage this run will prepare is checked deterministically before the first submission."""
     from creative.prompt_engine.session import preflight
+    from creative.shot_direction import execution_alternative
+    concept = (getattr(plan, 'creative_planning', None) or {}).get('selected_concept') or {}
+    specs = {s['shot_id']:s for s in concept.get('shots', ())}
     for s in generated:
+        alternative = execution_alternative(specs[s.shot_id]) if s.shot_id in specs else None
         for st in (['keyframe', 'motion'] if s.modality == 'generated_video' else ['keyframe']):
             if st in scope.get(s.shot_id, set()) or (st == 'motion' and 'keyframe' in scope.get(s.shot_id, set())):
                 route = routes.get(s.shot_id + ':' + st, routes.get(st))
                 if route is not None:
                     preflight(hape, plan=plan, shot=s, stage=st, route=route)
+                    if alternative is not None and (st == 'motion' or alternative.refresh_anchor):
+                        preflight(hape, plan=plan, shot=s, stage=st, route=route, alternative=alternative)
 
 
 def group_targets(targets, shot_id):
@@ -811,11 +881,28 @@ def group_targets(targets, shot_id):
     return targets[0].model_copy(update={'shot_ids': [shot_id], 'defect_ids': defects, 'instructions': text[:2000]})
 
 
-async def _hape_prepare(hape, *, plan, shot, stage, route, source, prior, feedback, evidence, workdir, gateway, deadline):
+async def _hape_prepare(hape, *, plan, shot, stage, route, source, prior, feedback, evidence, workdir, gateway, deadline,
+                        delivery_cue='', rejected_anchor=None, alternative=None):
     """Parent prompt lineage for an invalidated stage: a Core target for exactly this shot/stage is a prompt
     repair; a dependent stage (motion after a keyframe repair) re-verifies the parent's exact prompt version."""
     from creative.prompt_engine.session import HapeBlocked, parent_version, prepare
     parent_v, target = None, None
+    if rejected_anchor is not None:
+        from core.schemas import RepairTarget
+        from creative.prompt_engine.repair import component_for_check
+
+        defects = [c.check_id for c in rejected_anchor.report.blocking
+                   if c.state == 'FAIL' and component_for_check(c, 'keyframe')]
+        if defects and rejected_anchor.asset.prompt_provenance:
+            try:
+                return await prepare(hape, plan=plan, shot=shot, stage='keyframe', route=route,
+                    anchor_sha256=None, gateway=gateway, deadline=deadline, workdir=workdir,
+                    parent_version=parent_version(rejected_anchor.asset, workdir=workdir),
+                    repair_target=RepairTarget(shot_ids=[shot.shot_id], stage='keyframe', defect_ids=defects),
+                    evidence=rejected_anchor.report)
+            except HapeBlocked:
+                # An unpatchable opening may be resampled from the same canonical, still-verified version.
+                pass
     full_cut = bool(feedback and any(t.full_cut for t in feedback.repair_targets))
     if prior is not None and not full_cut:
         parent_v = parent_version(prior, workdir=workdir)
@@ -824,7 +911,8 @@ async def _hape_prepare(hape, *, plan, shot, stage, route, source, prior, feedba
             target = group_targets(own, shot.shot_id)                       # narrow, never broaden
     return await prepare(hape, plan=plan, shot=shot, stage=stage, route=route,
         anchor_sha256=source.sha256 if source else None, gateway=gateway, deadline=deadline, workdir=workdir,
-        parent_version=parent_v, repair_target=target, evidence=evidence)
+        parent_version=parent_v, repair_target=target, evidence=evidence, delivery_cue=delivery_cue,
+        alternative=alternative)
 
 
 async def _hape_bind(prepared, *, asset, prior, root, deadline):
@@ -864,6 +952,47 @@ def permits_asset_repair(plan, shot):
 # admissible (locked or already-stated component) - the fresh sample alone. creative.route_selection quotes
 # exactly this many extra generations and evaluations; nothing beyond it is ever submitted.
 ASSET_RECOVERY_GENERATIONS = 2
+ANCHOR_REFRESH_GENERATIONS = 1
+
+
+@dataclass
+class ShotRecoveryState:
+    """One scoped escalation after the local two-step recovery ladder."""
+    rejected_anchor: AssetRejected | None = None
+    alternative: object | None = None
+    transition_sha: str | None = None
+
+    def refresh(self, rejection, active_anchor, *, authorized):
+        if (not authorized or self.transition_sha is not None or active_anchor is None
+                or rejection.asset.stage != 'keyframe'
+                or rejection.asset.asset_id != active_anchor.asset_id
+                or rejection.asset.sha256 != active_anchor.sha256
+                or recovery_class(rejection) != 'content'
+                or not any(c.state == 'FAIL' for c in rejection.report.blocking)):
+            return False
+        self.rejected_anchor = rejection
+        self.transition_sha = rejection.asset.sha256
+        return True
+
+    def restage(self, alternative, rejection, *, authorized):
+        from .shot_direction import staging_defects
+
+        if (not authorized or alternative is None or self.transition_sha is not None
+                or recovery_class(rejection) != 'content'
+                or not staging_defects(rejection).intersection(alternative.applicable_defects)):
+            return False
+        if rejection.asset.stage == 'keyframe' and not alternative.refresh_anchor:
+            return False
+        self.alternative = alternative
+        self.transition_sha = rejection.asset.sha256
+        return True
+
+
+def shot_recovery_scopes(plan, generated, *, scope=None):
+    repairable = {s.shot_id for s in generated if permits_asset_repair(plan, s)}
+    refreshable = {s.shot_id for s in generated if s.modality == 'generated_video'
+                   and s.shot_id in repairable and (scope is None or 'keyframe' in scope[s.shot_id])}
+    return repairable, refreshable
 
 
 def recovery_class(rejection) -> str:
@@ -896,7 +1025,7 @@ async def _generate_checked(*, hape, prepared, workdir, repair_eligible, cache_k
     A cached asset that the current evaluation rejects (`cached_rejection`) enters the same ladder as a freshly
     generated one (B1): its rejection is the first step and no initial generation is spent."""
     from core.schemas import RepairTarget
-    from creative.prompt_engine.repair import FAMILY_COMPONENT
+    from creative.prompt_engine.repair import component_for_check
     from creative.prompt_engine.session import HapeBlocked, prepare
     shot, stage, deadline = args['shot'], args['stage'], args['deadline']
 
@@ -918,7 +1047,7 @@ async def _generate_checked(*, hape, prepared, workdir, repair_eligible, cache_k
 
     async def reject_version(used, rejection):
         # BUG-23: only a version whose generated asset was rejected becomes REJECTED in the HAPE history
-        if any(c.state == 'FAIL' for c in rejection.report.blocking):
+        if rejection.asset.stage == stage and any(c.state == 'FAIL' for c in rejection.report.blocking):
             await set_state(used, 'rejected', 'asset rejected: '+str(rejection)[:200])
 
     steps = []
@@ -957,7 +1086,7 @@ async def _generate_checked(*, hape, prepared, workdir, repair_eligible, cache_k
         and set(c.observed.get('failed_events') or ()) == failed_events and failed_events)]
     used, last = 0, first
     patch_targets = [c.check_id for c in defects if c.state == 'FAIL'
-                     and stage in FAMILY_COMPONENT.get(c.family, {})]
+                     and component_for_check(c, stage) is not None]
     patchable = prepared is not None and prepared.mode != 'patched' and patch_targets
     repair = None
     if patchable:
@@ -991,7 +1120,7 @@ async def _generate_checked(*, hape, prepared, workdir, repair_eligible, cache_k
             steps.append({'step': 'prompt_patch', 'outcome': 'rejected', 'sha256': child_rejection.asset.sha256,
                           'blocking': [[c.check_id, c.state] for c in child_rejection.report.blocking]})
             last = child_rejection
-            if recovery_class(child_rejection) != 'content':
+            if child_rejection.asset.stage != stage or recovery_class(child_rejection) != 'content':
                 await receipt('terminal')
                 raise
     if used >= ASSET_RECOVERY_GENERATIONS:
@@ -1281,7 +1410,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     admission = None
     # BUG-02: every generated shot of an initial production may recover a rejected asset within the quoted bound
     # (HAPE prompt patch when available, otherwise a fresh sample); repairs of a parent are scoped by Core.
-    repair_shots={s.shot_id for s in generated if parent is None and permits_asset_repair(plan,s)}
+    repair_shots, refresh_shots = shot_recovery_scopes(plan, generated, scope=scope if parent is not None else None)
     namespace=[plan.plan_id, parent.candidate_id if parent else None,
                feedback.model_dump(mode='json') if feedback else None]
     if replicate_id is not None:namespace.extend(['replicate',replicate_id])
@@ -1306,9 +1435,15 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         replayed = [k for k in replayed if any(s.shot_id == k[0] for s in generated)]
         preserved = {(shot.shot_id, 'keyframe') for shot in generated
                      if parent is not None and 'keyframe' not in scope.get(shot.shot_id, set())}
+        # A stage label cannot pay for a request using a replacement anchor. Re-admit this
+        # authorized bounded pair conservatively and let the Gateway replay exact logical IDs.
+        cached_stages = [key for key in cached_stages if key[0] not in refresh_shots]
+        replayed = [key for key in replayed if key[0] not in refresh_shots]
         cached_stages = sorted(set(cached_stages) | set(replayed) | preserved)
         admission = await offload(validate_paid_routes,deadline=deadline,operation='creative.production_admission',
-            plan=plan,routes=routes,generated=generated,repair_shots=repair_shots,cached_stages=cached_stages,
+            plan=plan,routes=routes,generated=generated,repair_shots=repair_shots,refresh_shots=refresh_shots,
+            ending_edit_shots={sid for sid,stages in scope.items() if 'edit' in stages},
+            cached_stages=cached_stages,
             pass_deadline=True)
         admit_paid_execution(gateway,admission,provider_authorized=provider_authorized,
                              allow_reference_upload=allow_reference_upload)
@@ -1334,7 +1469,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     if foreground and (gateway is None or not provider_authorized or not allow_reference_upload):
         raise ValueError('NOT_VERIFIED: foreground listening requires the admitted Gateway and audio transfer')
     if hape is not None and generated:
-        _hape_admit(hape, generated, scope, gateway, admission, repair_shots=repair_shots)
+        _hape_admit(hape, generated, scope, gateway, admission, repair_shots=repair_shots,
+                    refresh_shots=refresh_shots)
         _hape_preflight(hape, plan, generated, scope, routes)
     if parent and any('audio' in stages for stages in scope.values()):
         raise ValueError('Mixed audio/visual repair must use separate scoped child operations')
@@ -1351,20 +1487,28 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     output = getattr(plan, 'production_output', None) or delivery_output(configuration, plan.aspect_ratio)
     output=dict(output)
     if design.get('background'):output.setdefault('background',design['background'])
-    from rendering.rational import frame_span,parse_fps,seconds_to_ticks,to_fraction
+    from rendering.rational import parse_fps, seconds_to_ticks
+    from .shot_direction import delivery_windows, execution_alternative, motion_delivery_cue
     delivery_fps=parse_fps(output['fps'])
-    from .route_selection import outgoing_dissolves
-    outgoing={sid:seconds_to_ticks(seconds,delivery_fps) for sid,seconds in outgoing_dissolves(plan).items()}
-    clear_starts = {shot.shot_id: seconds_to_ticks(transition['duration_s'],delivery_fps)
-                    for shot in plan.shots
-                    if isinstance(transition := (getattr(shot, 'rendering', None) or {}).get('transition_in'),dict)
-                    and transition.get('type') == 'dissolve'}
-
-    delivery_ticks={};cursor=Fraction(0)
-    for shot in plan.shots:
-        end=cursor+to_fraction(shot.duration_s)
-        delivery_ticks[shot.shot_id]=frame_span(cursor,end,delivery_fps)
-        cursor=end
+    windows = delivery_windows(plan, delivery_fps)
+    delivery_ticks = {sid:ticks for sid,(ticks,_,_) in windows.items()}
+    clear_starts = {sid:clear for sid,(_,clear,_) in windows.items()}
+    outgoing = {sid:handle for sid,(_,_,handle) in windows.items()}
+    motion_cues = {}
+    alternatives = {}
+    canon = (getattr(plan, 'creative_planning', None) or {}).get('selected_concept') or {}
+    specs = {s['shot_id']:s for s in canon.get('shots', ())}
+    for shot in generated:
+        if shot.modality == 'generated_video':
+            ticks, clear, handle = windows[shot.shot_id]
+            motion_cues[shot.shot_id] = motion_delivery_cue(shot, windows[shot.shot_id], delivery_fps)
+            if shot.shot_id in specs:
+                alternatives[shot.shot_id] = execution_alternative(specs[shot.shot_id],
+                    start_s=float(clear/delivery_fps), finish_by_s=float((ticks-1)/delivery_fps))
+            from .routes import route_duration_s
+            route = routes.get(shot.shot_id + ':motion', routes.get('motion'))
+            if route_duration_s(route.arguments) + 1e-8 < float((ticks+handle)/delivery_fps):
+                raise ValueError(f'{shot.shot_id}: motion route cannot cover the delivery frames and outgoing handle')
     await offload(_preflight_storyboard, deadline=deadline, operation='creative.render.preflight',
                   plan=plan, output=output, design=design, font=selected_font, root=root)
     cache_lock=asyncio.Lock()
@@ -1417,9 +1561,21 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
             return own_assets,spec,own_reports,None
         stage = 'motion' if shot.modality in {'generated_video', 'source_video'} else 'keyframe'
         kind = 'video' if stage == 'motion' else 'image'
+        from core.requirements import subject_ending
+        inspect_ending = getattr(analyzers, 'inspect_frames', None)
+        ending = (partial(verify_interval_ending, shot=shot, ticks=delivery_ticks[shot.shot_id], fps=delivery_fps,
+                          analyzer=inspect_ending, root=root, deadline=deadline)
+                  if shot.modality == 'generated_video' and subject_ending(shot) and inspect_ending is not None else None)
         final = None
+        recovery = ShotRecoveryState()
+        transition_path = root / f'shot-recovery-{shot.shot_id}.json'
+        queue = ['keyframe', 'motion'] if shot.modality == 'generated_video' else [stage]
         # Stage-aware reuse: motion repair preserves anchor; overlay/edit repair preserves every media byte.
-        for wanted in (['keyframe', 'motion'] if shot.modality == 'generated_video' else [stage]):
+        while queue:
+            wanted = queue.pop(0)
+            upstream = recovery.rejected_anchor
+            variant = recovery.alternative
+            escalated = recovery.transition_sha is not None
             prior = previous.get((shot.shot_id, wanted))
             invalidated = wanted in stages or (wanted == 'motion' and 'keyframe' in stages)
             if parent is not None and not invalidated and prior is None:
@@ -1445,14 +1601,36 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                 if route is None:
                     raise ValueError('Missing explicit model route: ' + wanted)
                 source = next((a for a in reversed(own_assets) if a.shot_id == shot.shot_id and a.stage == 'keyframe'), None)
+                if (wanted == 'motion' and source is not None and not escalated and not audio_retry
+                        and shot.shot_id in refresh_shots and transition_path.is_file()):
+                    saved = await offload(read_json, deadline=deadline, operation='creative.recovery.restore',
+                                          path=transition_path)
+                    if (saved.get('anchor_sha256') == source.sha256 and
+                            saved.get('intent') == evaluation_intent(shot,evaluation_plan)):
+                        from core.evaluation import EVALUATOR_VERSION
+                        try:
+                            await offload(validate_report, deadline=deadline, operation='creative.recovery.bind',
+                                raw=saved['rejection'], asset=source, shot=shot, plan=evaluation_plan,
+                                version=getattr(evaluate_asset,'version',EVALUATOR_VERSION))
+                        except AssetRejected as recorded:
+                            if recovery.refresh(recorded,source,authorized=True):
+                                own_assets[:] = [a for a in own_assets if a.asset_id != source.asset_id]
+                                own_reports[:] = [r for r in own_reports if r.get('subject_sha256') != source.sha256]
+                                queue[:] = ['keyframe','motion']
+                                continue
                 prepared = None
                 if hape is None:
                     own_feedback = stage_feedback(feedback,shot.shot_id,wanted)
-                    prompt = _shot_prompt(plan, shot, own_feedback) if wanted == 'keyframe' else _motion_prompt(plan, shot, own_feedback)
+                    prompt = _shot_prompt(plan, shot, own_feedback) if wanted == 'keyframe' else _motion_prompt(
+                        plan, shot, own_feedback, delivery_cue=motion_cues.get(shot.shot_id, ''))
                 else:
                     prepared = await _hape_prepare(hape, plan=evaluation_plan, shot=shot, stage=wanted, route=route,
-                        source=source, prior=prior if invalidated else None, feedback=feedback, evidence=evidence,
-                        workdir=workdir, gateway=gateway, deadline=deadline)
+                        source=source, prior=prior if invalidated and not escalated else None,
+                        feedback=feedback, evidence=evidence,
+                        workdir=workdir, gateway=gateway, deadline=deadline,
+                        delivery_cue=motion_cues.get(shot.shot_id, '') if wanted == 'motion' else '',
+                        rejected_anchor=upstream if wanted == 'keyframe' else None,
+                        alternative=variant)
                     prompt = prepared.compiled.prompt_text
                 identity = {'shot': shot.model_dump(mode='json'), 'stage': wanted,
                     'prompt': prompt, 'route': asdict(route), 'references': [r.sha256 for r in refs],
@@ -1462,6 +1640,10 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     identity['hape'] = prepared.cache_identity()   # intent/prompt/compiled/profile/schema/versions
                 if replicate_id is not None:identity['replicate_id']=replicate_id
                 if audio_retry and wanted == 'motion':identity['foreground_retry_of']=audio_retry
+                if escalated:
+                    identity['recovery_of'] = recovery.transition_sha
+                    if variant is not None:
+                        identity['execution_staging'] = variant.model_dump(mode='json')
                 key = fingerprint(identity)
                 interval_fn = (lambda sh, dur, rep: interval_check(sh, dur, rep, fps=float(delivery_fps),
                     delivery_ticks=delivery_ticks[sh.shot_id], outgoing_ticks=outgoing.get(sh.shot_id,0), clear_start_ticks=clear_starts.get(sh.shot_id,0)))
@@ -1483,6 +1665,9 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                         raise
                     if wanted == 'motion':                 # B2: real trim/handle check, as for a fresh clip
                         report = interval_fn(shot, meta.get('duration_s'), report)
+                        if report.eligible and ending is not None:
+                            interval = next(c for c in report.checks if ':usable_interval@' in c.check_id)
+                            report = await ending(asset=hit, report=report, start=interval.observed['source_in_s'])
                         if not report.eligible:
                             raise AssetRejected(hit, report)
                     return hit.model_copy(update={'evaluation': report.model_dump(mode='json'),
@@ -1497,19 +1682,42 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                                      (' but the current evaluation rejected it' if cached_rejection is not None
                                       else ' but its cache entry no longer matches')+'; re-admit before generating')
                 if asset is None:
-                    asset, prepared, rejected_asset = await _generate_checked(hape=hape, prepared=prepared, workdir=workdir,
+                    try:
+                        asset, prepared, rejected_asset = await _generate_checked(hape=hape, prepared=prepared, workdir=workdir,
                         cached_rejection=cached_rejection,
                         # the foreground-audio retry is itself the shot's one re-generation: it never enters the
                         # asset recovery ladder, so a cue motion executes at most 1 + ASSET_RECOVERY_GENERATIONS
-                        repair_eligible=shot.shot_id in repair_shots and not audio_retry, cache_key=key, reuse=reuse,
+                        repair_eligible=shot.shot_id in repair_shots and not audio_retry and not escalated,
+                        cache_key=key, reuse=reuse,
                         shot=shot, stage=wanted, prompt=prompt, route=route, refs=refs,
                         source=source, root=root, gateway=gateway, deadline=deadline,
                         provider_authorized=provider_authorized, allow_reference_upload=allow_reference_upload,
                         download_hosts=download_hosts, evaluate_asset=evaluate_asset, plan=evaluation_plan,
                         local_result_roots=local_result_roots,
                         compiled=prepared.compiled if prepared is not None else None,replicate_id=replicate_id,
-                        resample_of=audio_retry if wanted == 'motion' else None,
-                        interval=interval_fn)
+                        resample_of=recovery.transition_sha if escalated else (
+                            audio_retry if wanted == 'motion' else None),
+                        interval=interval_fn, measure_ending=ending)
+                    except AssetRejected as rejection:
+                        authorized = shot.shot_id in refresh_shots and not audio_retry
+                        changed = recovery.restage(alternatives.get(shot.shot_id), rejection,
+                            authorized=authorized and hape is not None and hape.judge_route is not None)
+                        if changed or (wanted == 'motion' and recovery.refresh(rejection, source, authorized=authorized)):
+                            if recovery.rejected_anchor is not None:
+                                await offload(write_json,deadline=deadline,operation='creative.recovery.checkpoint',
+                                    destination=transition_path,value={'anchor_sha256':source.sha256,
+                                        'intent':evaluation_intent(shot,evaluation_plan),
+                                        'rejection':rejection.report.model_dump(mode='json')})
+                            if changed and not recovery.alternative.refresh_anchor:
+                                queue[:0] = ['motion']
+                            else:
+                                if source is not None:
+                                    own_assets[:] = [a for a in own_assets if a.asset_id != source.asset_id]
+                                    own_reports[:] = [r for r in own_reports if r.get('subject_sha256') != source.sha256]
+                                queue[:] = ['keyframe', 'motion']
+                            continue
+                        raise
+                    motion_repaired = motion_repaired or (wanted == 'motion' and escalated)
                     motion_repaired = motion_repaired or (wanted == 'motion' and rejected_asset is not None)
                     asset = asset.model_copy(update={'cache_key': key if rejected_asset is None else asset.cache_key,
                         **({'replicate_id':replicate_id} if replicate_id else {})})
@@ -1550,6 +1758,14 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                 rhythm_phase=rhythm_phase, clear_start_ticks=clear_start, avoid_start=avoid_start,
                 outgoing_ticks=outgoing.get(shot.shot_id,0))
                 if shot.motion_requirement!='none' else (required_start or 0))
+            if ending is not None and required_start is None:
+                selected = await ending(asset=final, report=report, start=spec['source_in_s'])
+                if not selected.eligible:
+                    previous_ending = next((c for c in report.checks
+                        if c.check_id == f'end_state:usable_interval@{shot.shot_id}' and c.state == 'PASS'),None)
+                    if previous_ending is None or avoid_start is not None:
+                        raise AssetRejected(final,selected)
+                    spec['source_in_s'] = (previous_ending.observed['source_tick'] - delivery_ticks[shot.shot_id] + 1) / float(delivery_fps)
             spec['transition_handle_evidence']={'source_sha256':final.sha256,'evidence_ref':report.report_id,
                 'usable_ranges_s':[[v.start_s,v.end_s] for v in report.usable_intervals
                     if v.action_state=='PASS' and v.action_evidence]}
@@ -1662,7 +1878,10 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         except Exception:
             # A diagnostic write must not hide the actual production error.
             pass
-        raise next(exc for _,exc in failed if not isinstance(exc,_ShotNotStarted))
+        # Report the shot failure that ended production, not a sibling cancelled while draining (shot order is
+        # not causal order); a drain expiry alone is still raised when nothing else failed.
+        causes = [exc for _,exc in failed if not isinstance(exc,_ShotNotStarted)]
+        raise next((exc for exc in causes if not isinstance(exc,_DrainExpired)), causes[0])
     audio_blockers = [blocker for blocker in blockers if blocker['stage'] == 'foreground_audio_assessment']
     if audio_blockers:
         await offload(write_json, deadline=deadline, operation='creative.audio.blocked_receipt',

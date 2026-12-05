@@ -246,14 +246,19 @@ def _ad(media, **plan_kw):
                                                          fact_ids=["fact:prize"])])
     p = plan(s, facts=[BriefFact(fact_id="fact:prize", value="$4,000 in prizes", source_id="brief#L3")],
              must_keep=["bag"], **plan_kw)
-    clip = evaluate_clip(video_uri=str(media / "moving.mp4"), shot=s, plan=p, analyzers=ALL_PASS, workdir=media)
+    # D1: generated motion is measured against its actual approved keyframe (still.png), so the clip report carries
+    # provenance:keyframe and the motion asset is bound to that anchor by id, URI, SHA-256 and conditioning.
+    from eval_fixtures import approved_anchor
+    anchor, binding, _ = approved_anchor(media, p, s, image=media / "still.png")
+    clip = evaluate_clip(video_uri=str(media / "moving.mp4"), shot=s, plan=p, analyzers=ALL_PASS, workdir=media,
+                         keyframe_uri=anchor.uri)
     # W2 contract: clip evidence counts only when bound to the candidate's exact motion asset bytes
     # (CORE-027), and must_keep preservation applies to a revision of a parent (SEM-001)
     from core.schemas import MediaAsset
     cand = Candidate(candidate_id="c1", brief_id="b", plan_id="p1", asset_uri=str(media / "cut.mp4"),
-                     parent_id="c0", assets=[MediaAsset(asset_id="m1", shot_id="s1", stage="motion",
+                     parent_id="c0", assets=[anchor, MediaAsset(asset_id="m1", shot_id="s1", stage="motion",
                                                         uri=str(media / "moving.mp4"), sha256=clip.subject_sha256,
-                                                        actual_media_type="video")])
+                                                        actual_media_type="video", **binding)])
     vis = VisualReport(candidate_id="c1", checks=[VisualCheck(name="composition", score=0.8)])
     sem = SemanticReport(candidate_id="c1", reference_id="b", brief_coverage=0.9,
                          preservation=[Preservation(element="bag", score=0.9, status="kept")])
@@ -265,6 +270,16 @@ def test_advertisement_passes_with_complete_evidence(media):
     r = evaluate_advertisement(candidate=cand, plan=p, visual=vis, semantic=sem, shot_reports=[clip],
                                text_reads=[TextRead("$4,000 IN PRIZES", 0.9, time_s=1.0)])
     assert r.verdict == "PASS", [(c.check_id, c.state, c.reason, c.defects) for c in r.blocking]
+
+
+def test_advertisement_without_measured_motion_anchor_is_not_verified(media):
+    """Negative of the D1 migration: the same clip measured without its keyframe has no anchor evidence."""
+    s, p, cand, _, vis, sem = _ad(media)
+    unanchored = evaluate_clip(video_uri=str(media / "moving.mp4"), shot=s, plan=p, analyzers=ALL_PASS, workdir=media)
+    r = evaluate_advertisement(candidate=cand, plan=p, visual=vis, semantic=sem, shot_reports=[unanchored],
+                               text_reads=[TextRead("$4,000 IN PRIZES", 0.9, time_s=1.0)])
+    coverage = next(c for c in r.checks if c.check_id == "asset_coverage@s1")
+    assert r.verdict == "NOT_VERIFIED" and coverage.observed["missing"] == ["provenance:keyframe@s1"]
 
 
 @pytest.mark.parametrize("case,expect,check_prefix", [

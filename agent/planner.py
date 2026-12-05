@@ -44,6 +44,15 @@ shots (2..8). Each shot: shot_id,narrative_purpose,subject,subject_identity,bran
 modality (generative_motion|still_photography|deterministic_graphics|source_footage),subject_actions (0..1),
 camera_movement,composition,lighting,reference_ids,requires_exact_identity,duration_s,end_state,keyframe,
 Optional shot-local setting, materials, palette and atmosphere strings. Keep film-wide progression and future locations out of every individual shot.
+Optional concept film_look {palette:[six-digit hex colours], tone:neutral|warm|cool|muted|high_contrast,
+texture:clean|fine_grain|soft_diffusion, materials:[{name,finish,shot_ids}]} gives invariant physical appearance.
+Use only wood, glass, leather, metal, paper, fabric, stone, ceramic or plastic for name and matte, polished,
+brushed, woven, grained or uncoated for finish. Scope materials to the shots where they are visible.
+For a difficult generated subject action you may supply one execution_alternatives entry {id,
+authorization:"same_intent_staging", opening, action_execution, completion_window:{start_s,finish_by_s},
+applicable_defects:[start_compatible|action|end_state|usable_interval], refresh_anchor:bool}.
+It must stage the exact same action and ending in the same framing, setting and duration.
+Use refresh_anchor:true when changing the opening or addressing start_compatible.
 audio_intent (description),audio_mode (music|voice|sound|silence|unspecified),
 permitted_text (exact approved lettering allowed inside generated imagery; otherwise []),
 complexity (1..2),permitted_fallback (fail|retry_same_stage|hold_as_designed),

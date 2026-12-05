@@ -83,7 +83,14 @@ def test_hape_026_disabled_hape_leaves_the_recovery_path_byte_identical(tmp_path
         e.session(config=ExecutionConfig())
     cand, transport, _ = e.render(hape=None)
     shot = e.plan.shots[0]
-    assert [a["prompt"] for _, a in transport.calls] == [_shot_prompt(e.plan, shot, None), _motion_prompt(e.plan, shot, None)]
+    # B4: the legacy motion prompt carries the same delivery-window cue as HAPE, from the canonical delivered clock
+    from creative.shot_direction import delivery_windows, motion_delivery_cue
+    from rendering.rational import parse_fps
+    from creative.routes import delivery_output
+    fps = parse_fps((getattr(e.plan, "production_output", None) or delivery_output(None, e.plan.aspect_ratio))["fps"])
+    cue = motion_delivery_cue(shot, delivery_windows(e.plan, fps)[shot.shot_id], fps)
+    assert [a["prompt"] for _, a in transport.calls] == [_shot_prompt(e.plan, shot, None),
+                                                          _motion_prompt(e.plan, shot, None, delivery_cue=cue)]
     assert "hape" not in cand.params and not any(getattr(a, "prompt_provenance", None) for a in cand.assets)
     assert not (e.work / HISTORY_DIR).exists()
     key = asset(cand, "keyframe")

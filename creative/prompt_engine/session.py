@@ -133,7 +133,7 @@ def _duration(route, stage: str) -> float | None:
         raise HapeBlocked("motion route duration is not numeric") from None
 
 
-def preflight(session: HapeSession, *, plan, shot, stage: str, route) -> None:
+def preflight(session: HapeSession, *, plan, shot, stage: str, route, alternative=None) -> None:
     """BUG-27: the deterministic part of `prepare` for one generation stage, run for every stage before the first
     paid submission so a stage that can never compile stops the run while nothing has been spent. Checks the
     profile, pinned schema, generation duration, route-parameter compatibility and request shape, and that the
@@ -142,7 +142,7 @@ def preflight(session: HapeSession, *, plan, shot, stage: str, route) -> None:
     try:
         profile = session.profile(route.endpoint, stage)
         version = structure_prompt(intent=session.intent, plan=plan, shot=shot, stage=stage, config=session.config,
-                                   run_id=session.run_id, endpoint=route.endpoint)
+                                   run_id=session.run_id, endpoint=route.endpoint, alternative=alternative)
         params = preflight_request(version=version, shot=shot, stage=stage, profile=profile,
                                    generation_duration_s=_duration(route, stage))
     except (CompileBlocked, ExpansionFailed, ValueError) as e:
@@ -165,11 +165,19 @@ def _versions(store: Path, shot_id: str, stage: str) -> list[dict]:
 
 
 async def prepare(session: HapeSession, *, plan, shot, stage: str, route, anchor_sha256: str | None, gateway, deadline,
-                  workdir, parent_version: PromptVersion | None = None, repair_target=None, evidence=None) -> Prepared:
+                  workdir, parent_version: PromptVersion | None = None, repair_target=None, evidence=None,
+                  delivery_cue: str = "", alternative=None) -> Prepared:
     store = Path(workdir).resolve() / HISTORY_DIR
     cfg = session.config
     refs, patch = [], None
-    if parent_version is not None and repair_target is not None:
+    if alternative is not None:
+        if session.judge_route is None or parent_version is not None:
+            raise HapeBlocked("execution staging needs admitted semantic verification of the original shot")
+        version = structure_prompt(intent=session.intent, plan=plan, shot=shot, stage=stage, config=cfg,
+                                   run_id=session.run_id, endpoint=route.endpoint, delivery_cue=delivery_cue,
+                                   alternative=alternative)
+        mode = "structured_staging"
+    elif parent_version is not None and repair_target is not None:
         if evidence is None:
             raise HapeBlocked("prompt repair needs the bound evaluation evidence; remeasure first")
         repairs = sum(1 for v in history.lineage(parent_version.content_hash(), workdir=store) if v.parent_hash)
@@ -194,7 +202,8 @@ async def prepare(session: HapeSession, *, plan, shot, stage: str, route, anchor
                 version = await expand_prompt(intent=session.intent, plan=plan, shot=shot, stage=stage, config=cfg,
                                               gateway=gateway, deadline=deadline, route=session.expand_route,
                                               run_id=session.run_id, run_scope=session.run_scope,
-                                              anchor_sha256=anchor_sha256, attempt=attempt, endpoint=route.endpoint)
+                                              anchor_sha256=anchor_sha256, attempt=attempt, endpoint=route.endpoint,
+                                              delivery_cue=delivery_cue)
                 break
             except ExpansionFailed as e:
                 errors.append(str(e))
@@ -205,15 +214,22 @@ async def prepare(session: HapeSession, *, plan, shot, stage: str, route, anchor
         mode = "expanded"
     else:
         version = structure_prompt(intent=session.intent, plan=plan, shot=shot, stage=stage, config=cfg,
-                                   run_id=session.run_id, endpoint=route.endpoint)
+                                   run_id=session.run_id, endpoint=route.endpoint, delivery_cue=delivery_cue)
         mode = "structured"
     refs.append(history.save(version, workdir=store, deadline=deadline))
     if patch is not None:
         refs.append(history.save(patch, workdir=store, deadline=deadline))
     if session.judge_route is not None:
+        scope = None
+        if alternative is not None:
+            scope = (f"Only this shot may appear. Preserve the opening composition and setting of "
+                     f"{shot.description!r}; camera {shot.camera!r}; original action {shot.action!r}; "
+                     f"original visible ending {shot.end_state!r}; duration {shot.duration_s:g}s. "
+                     "Execution staging must introduce no other actions, future settings, composition changes "
+                     "or new claims. An opening image shows only the initial instant. A motion prompt is one take.")
         verification = await verify_semantic(version, session.intent, plan=plan, shot=shot, gateway=gateway,
                                              deadline=deadline, llm_route=session.judge_route,
-                                             run_scope=session.run_scope)
+                                             run_scope=session.run_scope, shot_scope=scope)
     else:
         verification = verify_deterministic(version, session.intent, plan=plan, shot=shot)
     refs.append(history.save(verification, workdir=store, deadline=deadline))

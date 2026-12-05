@@ -158,6 +158,9 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
     from .art_direction import rendering_intent
     try:rendering_intent(style)
     except ValueError as exc:add('ART_RENDERING',str(exc))
+    from .shot_direction import film_look
+    try:film_look(concept)
+    except ValueError as exc:add('FILM_LOOK', str(exc))
     facts = {f['id']: f for f in direction['facts']}
     sources = {s['id']:s['text'] for s in direction['sources']}
     claims=concept.get('claims',[])
@@ -180,6 +183,11 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
     shots = concept.get('shots', [])
     if not isinstance(shots, list) or not 2 <= len(shots) <= 8:
         add('SHOTS', 'Use 2..8 purposeful shots'); shots=[]
+    from .shot_direction import execution_alternative
+    for spec in shots:
+        if isinstance(spec, dict) and 'execution_alternatives' in spec:
+            try:execution_alternative(spec)
+            except (KeyError, TypeError, ValueError) as exc:add('EXECUTION_STAGING', str(exc), sid=spec.get('shot_id'))
     ids, durations, overlays = [], [], []
     refs={r.get('id'):r for r in direction['references']}
     for shot in shots:
@@ -365,9 +373,9 @@ def select_concept(concepts, direction, *, capabilities=None, purpose='productio
         'originality_evidence': 'NOT_VERIFIED; no comparative professional or audience study performed'}
 
 
-def compile_instructions(concept, shot):
-    from .shot_direction import ShotDirection
-    local = ShotDirection.from_spec(shot)
+def compile_instructions(concept, shot, *, alternative=None):
+    from .shot_direction import ShotDirection, execution_alternative, film_look, staging_cue
+    local = ShotDirection.from_spec(shot, film_look(concept))
     appearance = ' '.join(f'{name.title()}: {value}.' for name, value in local.visual_fields().items())
     keyframe = f'{local.opening}. {appearance} Render one coherent opening view, with no panels or scene changes.'
     motion='' if shot['modality'] in ('still_photography','deterministic_graphics') and not shot.get('subject_actions') and shot['camera_movement']=='hold' else (
@@ -385,6 +393,12 @@ def compile_instructions(concept, shot):
         motion += ' Preserve the approved subject shape, colour, proportions and materials throughout.'
     if motion:
         motion += f' Maintain the shot-local appearance ({appearance}). No cuts, dissolves, panels or scene replacement.'
+    if alternative is not None:
+        if alternative != execution_alternative(shot):
+            raise ValueError('Execution staging is not canonical for this shot')
+        if alternative.refresh_anchor:
+            keyframe += ' ' + staging_cue(alternative, 'keyframe')
+        motion += ' ' + staging_cue(alternative, 'motion')
     return {'keyframe':keyframe,'motion':motion,'overlays':deepcopy(shot.get('overlays',[])),
             'narrative_purpose':shot['narrative_purpose'],'duration_s':shot['duration_s'],
             'audio':{'mode':shot.get('audio_mode','unspecified'),'intent':shot.get('audio_intent','')},
@@ -447,7 +461,7 @@ def to_plan(brief, concept, direction, selection, seed, *, capabilities=None, pu
                 **({'production_design':design} if design else {}))
 
 
-def instructions_for(plan, shot):
+def instructions_for(plan, shot, *, alternative=None):
     data=getattr(plan,'creative_planning',{}) or {}
     stored=next((s.get('instructions') for s in data.get('shots',[]) if s['shot_id']==shot.shot_id),None)
     concept=data.get('selected_concept')
@@ -456,7 +470,7 @@ def instructions_for(plan, shot):
     if source is None:raise ValueError('Shot is missing from selected concept metadata')
     compiled=compile_instructions(concept,source)
     if stored!=compiled:raise ValueError('Stored instructions diverged from canonical selected concept')
-    return compiled
+    return compile_instructions(concept,source,alternative=alternative) if alternative is not None else compiled
 
 
 def ensure_generation_ready(plan, *, executor=None):

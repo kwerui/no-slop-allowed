@@ -709,6 +709,55 @@ def current_reference_hashes(shot: Shot, plan: Plan) -> dict[str, str]:
     return out
 
 
+def missing_asset_checks(report, required, *, unresolved=False):
+    """Inventory is authoritative; evidence may bind without covering it."""
+    checks = {c.check_id:c for c in report.checks if c.mandatory}
+    return [key for key in required if key not in checks
+            or (unresolved and checks[key].state not in {"PASS", "FAIL"})
+            or (key != "technical:decode" and (checks[key].family == "text"
+                or (checks[key].method or "").lower().startswith(("ocr", "textcheck"))))]
+
+
+def resolve_motion_anchor(candidate, asset, shot, plan):
+    """The same active, approved opening bytes used by generation and paid remeasurement."""
+    if shot.modality != "generated_video":
+        return None
+    matches = [a for a in candidate.assets if a.asset_id == getattr(asset, "keyframe_asset_id", None)]
+    if len(matches) != 1:
+        raise ValueError("motion anchor is missing or ambiguous")
+    anchor = matches[0]
+    uri = getattr(asset, "keyframe_uri", None)
+    conditioning = getattr(asset, "conditioning", {}) or {}
+    if (anchor.stage != "keyframe" or anchor.shot_id != shot.shot_id or anchor.validation != "PASS"
+            or not anchor.sha256 or list(asset.source_hashes) != [anchor.sha256]
+            or list(conditioning.get("input_hashes", ())) != [anchor.sha256]
+            or list(conditioning.get("input_ids", ())) != ["asset:" + anchor.asset_id]
+            or not uri):
+        raise ValueError("motion anchor identity or conditioning differs")
+    path = _local(anchor.uri)
+    origin = _local(uri)
+    if path is None or origin is None or sha256_file(path) != anchor.sha256 or (
+            origin.resolve() != path.resolve() and sha256_file(origin) != anchor.sha256):
+        raise ValueError("motion anchor bytes differ")
+    from PIL import Image
+    with Image.open(path) as image:
+        image.verify()
+    from creative.production import validate_report
+    validate_report(getattr(anchor, "evaluation", None), anchor, shot, plan, version=EVALUATOR_VERSION)
+    return str(path)
+
+
+def merge_clip_measurements(previous, fresh):
+    """Acquire missing coverage without reversing an observed defect on identical bytes."""
+    if previous is None:
+        return fresh
+    checks = {c.check_id: c for c in previous.checks}
+    checks.update({c.check_id: c for c in fresh.checks
+                   if c.check_id not in checks or (checks[c.check_id].state != "FAIL"
+                                                  and c.state in {"PASS", "FAIL"})})
+    return fresh.model_copy(update={"checks":list(checks.values())})
+
+
 def bound_clip_report(raw, *, asset, shot: Shot, plan: Plan, digest: str | None = None,
                       ref_hashes: dict[str, str] | None = None):
     """A2: the one validity predicate for a stored motion-clip report (core.analyzers.default_evaluate uses it to
@@ -723,7 +772,7 @@ def bound_clip_report(raw, *, asset, shot: Shot, plan: Plan, digest: str | None 
         return None, "report not bound to this shot's clip"
     if not asset.sha256 or r.subject_sha256 != asset.sha256:
         return None, "report bound to other media bytes"
-    if r.plan_hash != (digest or plan_hash(plan)):
+    if r.plan_id not in (None, plan.plan_id) or r.plan_hash != (digest or plan_hash(plan)):
         return None, "report bound to another plan"
     if r.evaluator_version != EVALUATOR_VERSION:
         return None, f"report from evaluator {r.evaluator_version or 'unknown'}"
@@ -741,9 +790,9 @@ def bound_clip_report(raw, *, asset, shot: Shot, plan: Plan, digest: str | None 
             anchor = checks.get(f'provenance:keyframe@{shot.shot_id}')
             if not anchor or not asset.source_hashes or anchor.observed.get('keyframe_sha256') != asset.source_hashes[0]:
                 return None, "unverified motion anchor"
-        if not any(c.state == 'FAIL' for c in checks.values()) and any(
-                rid not in checks or checks[rid].state != 'PASS' for rid in required):
-            return None, "incomplete mandatory clip measurements"
+        missing = missing_asset_checks(r, required, unresolved=True)
+        if missing:
+            return r, "incomplete mandatory clip measurements: " + ",".join(missing)
     return r, None
 
 
@@ -760,16 +809,33 @@ def clip_report_plan(candidate, plan: Plan):
             continue
         refs = current_reference_hashes(shots[a.shot_id], plan)
         found, why = None, "no report for this clip"
-        for raw in reversed(raws):
+        for raw in raws:
             if (raw.get("shot_ids") if isinstance(raw, dict) else getattr(raw, "shot_ids", None)) != [a.shot_id]:
                 continue
-            found, why = bound_clip_report(raw, asset=a, shot=shots[a.shot_id], plan=plan, digest=digest,
-                                           ref_hashes=refs)
-            if found is not None:
-                break
+            bound, reason = bound_clip_report(raw, asset=a, shot=shots[a.shot_id], plan=plan,
+                                              digest=digest, ref_hashes=refs)
+            if bound is not None:
+                found = merge_clip_measurements(found, bound)
+            elif found is None:
+                why = reason
+        shot = shots[a.shot_id]
+        if found is not None:
+            _, why = bound_clip_report(found, asset=a, shot=shot, plan=plan, digest=digest, ref_hashes=refs)
+        needs_measurement = found is None or bool(why)
+        if shot.modality in {"generated_video", "source_video"}:
+            try:
+                source = _local(a.uri)
+                if source is None or sha256_file(source) != a.sha256:
+                    raise ValueError("motion source bytes differ")
+                resolve_motion_anchor(candidate, a, shot, plan)
+                if set(refs) != set(shot.reference_ids):
+                    raise ValueError("approved reference bytes unavailable")
+            except (ValueError, OSError) as error:
+                rejected.append((a.asset_id, str(error)))
+                continue
         if found is not None:
             valid.append(found)
-        else:
+        if needs_measurement:
             missing.append(a)
             rejected.append((a.asset_id, why))
     return valid, missing, rejected

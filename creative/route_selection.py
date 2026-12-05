@@ -201,7 +201,8 @@ def require_deliverable_ocr(plan):
                          'or admit more OCR frames before generating')
 
 
-def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=(),cached_stages=()):
+def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=(),refresh_shots=(),cached_stages=(),
+                         ending_edit_shots=()):
     from core.admission import exposure_bound, evaluator_fingerprint
     from core.analyzers import VLM_ENDPOINT, OCR_ENDPOINT
     from core.clip_checks import IDENTITY_MAX_SAMPLES
@@ -236,8 +237,9 @@ def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=(),cached
             # (prompt patch + fresh sample); a foreground-cue motion reserves one re-generation for audio that
             # FAILS listening, used only when the visual recovery used none (creative.production).
             from .audio import foreground_cue
-            from .production import ASSET_RECOVERY_GENERATIONS
+            from .production import ANCHOR_REFRESH_GENERATIONS, ASSET_RECOVERY_GENERATIONS
             extra=ASSET_RECOVERY_GENERATIONS if shot.shot_id in repair_shots else 0
+            if shot.shot_id in refresh_shots:extra+=ANCHOR_REFRESH_GENERATIONS
             if stage=='motion' and foreground_cue(shot) is not None:extra=max(extra,1)
             items.append({'kind':'generation','route':route.endpoint,
                           'count':1+extra,'usd_each':bound['price']['usd']})
@@ -247,19 +249,31 @@ def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=(),cached
     motions=[len(s.reference_ids) for s in plan.shots
              for _ in range(2 if s.modality=='generated_video' else 1)
              if s.modality in {'generated_video','source_video'}]
-    from .production import ASSET_RECOVERY_GENERATIONS as _recover
+    from .production import ANCHOR_REFRESH_GENERATIONS as _refresh, ASSET_RECOVERY_GENERATIONS as _recover
     from .audio import foreground_cue as _cue
+    from core.requirements import subject_ending
     # each recovery generation is evaluated cold; a recovered keyframe is re-checked once more before motion
     keyframes.extend(len(s.reference_ids) for s in generated if s.shot_id in repair_shots
                      for _ in range(_recover * (2 if s.modality=='generated_video' else 1)))
     motions.extend(len(s.reference_ids) for s in generated if s.modality=='generated_video'
                    for _ in range(_recover if s.shot_id in repair_shots else (1 if _cue(s) else 0)))
+    keyframes.extend(len(s.reference_ids) for s in generated if s.shot_id in refresh_shots for _ in range(2*_refresh))
+    motions.extend(len(s.reference_ids) for s in generated if s.shot_id in refresh_shots for _ in range(2*_refresh))
     checks=asset_items(keyframes=keyframes,motions=motions,identity_samples=IDENTITY_MAX_SAMPLES,
                        frame_samples=6,vlm_endpoint=VLM_ENDPOINT,ocr_endpoint=OCR_ENDPOINT)
     # Each cold asset evaluation may acquire evidence once more when the
     # first report is inconclusive. Reserve that exposure before generation.
     from .evaluation_adapter import ASSET_MEASUREMENT_ATTEMPTS
     checks=[{**item,'count':item['count']*ASSET_MEASUREMENT_ATTEMPTS} for item in checks]
+    ending_checks = sum(2 + max(_recover if s.shot_id in repair_shots else 0, int(bool(_cue(s))))
+                        + (_refresh if s.shot_id in refresh_shots else 0)
+                        for s in generated if s.modality=='generated_video' and subject_ending(s))
+    generated_ids = {s.shot_id for s in generated}
+    ending_checks += sum(s.modality=='generated_video' and subject_ending(s)
+                         and s.shot_id in ending_edit_shots and s.shot_id not in generated_ids for s in plan.shots)
+    if ending_checks:
+        checks.extend([{'kind':'upload','route':'upload','count':ending_checks},
+                       {'kind':'evaluation','route':VLM_ENDPOINT,'count':ending_checks}])
     if surface:
         checks.append({'kind':'upload','route':'upload','count':len(surface['targets'])})
     from .continuity import required_boundaries

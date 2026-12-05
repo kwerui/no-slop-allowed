@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from core.evaluation import EvaluationReport, TextRead, audio_intent, compare_candidates, evaluate_advertisement
+from core.evaluation import (EvaluationReport, TextRead, audio_intent, compare_candidates, evaluate_advertisement,
+                             sha256_file)
 from core.requirements import shot_evidence, text_checks
 from core.schemas import Candidate, CheckResult, MediaAsset, OverlaySpec, Plan, Shot, aggregate_state
 from core.textmatch import match
@@ -209,12 +210,27 @@ def test_missing_expected_mandatory_check_is_not_pass():
 
 
 # ── CORE-027 / CORE-028 / CORE-001: hash-bound shot evidence ─────────────────────────────────────
-def _clip(sha, kind="clip", plan_id="p", checks=None, plan=None):
+ANCHOR_SHA = "K" * 64
+
+
+def _base(sid="s1", anchor_sha=ANCHOR_SHA):
+    # D1/D2: the complete generated-motion base inventory, including the measured anchor (scripted states)
+    return [CheckResult(check_id=cid, family=fam, mandatory=True, state="PASS",
+                        observed={"keyframe_sha256": anchor_sha} if fam == "provenance" else {})
+            for cid, fam in (("technical:decode", "technical"), ("delivery:aspect", "delivery"),
+                             ("delivery:duration", "delivery"), (f"provenance:keyframe@{sid}", "provenance"),
+                             (f"temporal:single_take@{sid}", "temporal"))]
+
+
+def _clip(sha, kind="clip", plan_id="p", checks=None, plan=None, anchor_sha=ANCHOR_SHA):
     # bound to the plan requirements and evaluator it judged (BUG-21); default: the plan of _motion_plan()
     from core.evaluation import EVALUATOR_VERSION, plan_hash
+    measured = checks or [CheckResult(check_id="action:s1", family="action", mandatory=True, state="PASS")]
+    if kind == "clip":
+        measured = [*_base(anchor_sha=anchor_sha), *measured]
     return EvaluationReport(kind=kind, subject_uri="x", shot_ids=["s1"], plan_id=plan_id, subject_sha256=sha,
                             plan_hash=plan_hash(plan or _motion_plan()), evaluator_version=EVALUATOR_VERSION,
-                            checks=checks or [CheckResult(check_id="action:s1", family="action", mandatory=True, state="PASS")])
+                            checks=measured)
 
 
 def _motion_plan(**kw):
@@ -234,7 +250,12 @@ def test_hashless_or_stale_clip_report_satisfies_nothing():
         st = {c.check_id: c.state for c in shot_evidence(plan, _cand(), [rep])}
         assert st.get("motion:s1") == "NOT_VERIFIED" and "action:s1" not in st
     st = {c.check_id: c.state for c in shot_evidence(plan, _cand(), [_clip("AAA")])}
-    assert st == {"action:s1": "PASS"}
+    assert st == {"provenance:keyframe@s1": "PASS", "temporal:single_take@s1": "PASS", "action:s1": "PASS"}
+    # a bound report that lacks the anchor measurement certifies nothing for the shot (D2 completeness)
+    unanchored = _clip("AAA").model_copy(update={"checks": [c for c in _clip("AAA").checks
+                                                             if not c.check_id.startswith("provenance:keyframe")]})
+    st = {c.check_id: c.state for c in shot_evidence(plan, _cand(), [unanchored])}
+    assert st["asset_coverage@s1"] == "NOT_VERIFIED"
     unbound = Candidate(brief_id="b", plan_id="p", asset_uri="x.mp4", assets=[
         MediaAsset(asset_id="m1", shot_id="s1", stage="motion", uri="m.mp4", actual_media_type="video")])
     assert "action:s1" not in {c.check_id for c in shot_evidence(plan, unbound, [_clip("AAA")])}
@@ -276,11 +297,26 @@ def test_legacy_shot_reports_key_is_read_once(monkeypatch, tmp_path):
         seen["n"] = len(kw["shot_reports"])
         return EvaluationReport(kind="advertisement", subject_uri="x")
     monkeypatch.setattr(evaluation, "evaluate_advertisement", fake_adv)
-    raw = _clip("AAA").model_dump(mode="json")
-    cand = _cand().model_copy(update={"asset_uri": str(tmp_path / "x.mp4"), "params": {"shot_reports": [raw]}})
+    cand, sha, anchor = _anchored_cand(tmp_path)
+    raw = _clip(sha, anchor_sha=anchor.sha256).model_dump(mode="json")
+    cand = cand.model_copy(update={"params": {"shot_reports": [raw]}})
     analyzers.default_evaluate(candidate=cand, plan=_motion_plan(), brief=None, workdir=tmp_path,
                                deadline=None, visual=None, semantic=None)
     assert seen["n"] == 1
+
+
+def _anchored_cand(tmp_path, plan=None):
+    """A motion asset with real local bytes, bound to its real approved keyframe (production provenance)."""
+    from eval_fixtures import approved_anchor
+    plan = plan or _motion_plan()
+    anchor, binding, _ = approved_anchor(tmp_path, plan, plan.shots[0])
+    clip = tmp_path / "m.mp4"
+    clip.write_bytes(b"clip bytes")
+    sha = sha256_file(clip)
+    cand = Candidate(brief_id="b", plan_id="p", asset_uri=str(tmp_path / "x.mp4"), assets=[
+        anchor, MediaAsset(asset_id="m1", shot_id="s1", stage="motion", uri=str(clip), sha256=sha,
+                           actual_media_type="video", **binding)])
+    return cand, sha, anchor
 
 
 @pytest.mark.parametrize("stale", ["sha", "plan", "evaluator", "shot", "malformed"])
@@ -288,32 +324,30 @@ def test_stale_clip_report_is_refreshed_and_quoted_by_the_same_rule(monkeypatch,
     """A2: default_evaluate and final_cut._clip_items share one validity predicate."""
     from core import analyzers, evaluation
     from core.final_cut import _clip_items
-    good = _clip("AAA").model_dump(mode="json")
-    bad = {"sha": _clip("BBB").model_dump(mode="json"),
-           "plan": _clip("AAA", plan=_motion_plan(camera="pan left")).model_dump(mode="json"),
+    cand, sha, anchor = _anchored_cand(tmp_path)
+    clip = Path(cand.assets[1].uri)
+    good = _clip(sha, anchor_sha=anchor.sha256).model_dump(mode="json")
+    bad = {"sha": _clip("BBB", anchor_sha=anchor.sha256).model_dump(mode="json"),
+           "plan": _clip(sha, plan=_motion_plan(camera="pan left"), anchor_sha=anchor.sha256).model_dump(mode="json"),
            "evaluator": {**good, "evaluator_version": "unflat-eval/0.0.1"},
            "shot": {**good, "kind": "keyframe"},
            "malformed": {**good, "checks": "not a list"}}[stale]
-    clip = tmp_path / "m.mp4"
-    clip.write_bytes(b"clip bytes")
-    sha = evaluation.sha256_file(clip)
-    cand = Candidate(brief_id="b", plan_id="p", asset_uri=str(tmp_path / "x.mp4"), params={"clip_reports": [bad]},
-                     assets=[MediaAsset(asset_id="m1", shot_id="s1", stage="motion", uri=str(clip), sha256=sha,
-                                        actual_media_type="video")])
+    cand = cand.model_copy(update={"params": {"clip_reports": [bad]}})
     plan = _motion_plan()
     assert evaluation.clip_report_plan(cand, plan)[1]                       # missing evidence ...
     assert _clip_items(plan, cand)                                         # ... is quoted
     seen, fresh = {}, []
-    monkeypatch.setattr(evaluation, "evaluate_clip", lambda **kw: fresh.append(kw["video_uri"]) or
-                        _clip(sha).model_copy(update={"report_id": "fresh"}))
+    # D1: the remeasurement is made against the motion's actual approved anchor bytes
+    monkeypatch.setattr(evaluation, "evaluate_clip", lambda **kw: fresh.append((kw["video_uri"], kw["keyframe_uri"]))
+                        or _clip(sha, anchor_sha=anchor.sha256).model_copy(update={"report_id": "fresh"}))
     monkeypatch.setattr(evaluation, "evaluate_advertisement",
                         lambda **kw: seen.update(ids=[r.report_id for r in kw["shot_reports"]]) or
                         EvaluationReport(kind="advertisement", subject_uri="x"))
     analyzers.default_evaluate(candidate=cand, plan=plan, brief=None, workdir=tmp_path, deadline=None,
                                visual=None, semantic=None)
-    assert fresh == [str(clip)] and seen["ids"] == ["fresh"]               # ... and refreshed, never trusted
+    assert fresh == [(str(clip), str(Path(anchor.uri)))] and seen["ids"] == ["fresh"]   # ... refreshed, never trusted
     # the matching valid report is neither re-evaluated nor quoted
-    ok = cand.model_copy(update={"params": {"clip_reports": [_clip(sha).model_dump(mode="json")]}})
+    ok = cand.model_copy(update={"params": {"clip_reports": [good]}})
     assert not evaluation.clip_report_plan(ok, plan)[1] and not _clip_items(plan, ok)
 
 

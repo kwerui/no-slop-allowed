@@ -114,16 +114,23 @@ async def mock_evaluator(*,asset,shot,plan,**kw):
               ('action:'+shot.shot_id,'action'),('camera:'+shot.shot_id,'camera')]
     if asset.stage!='motion':   # the real keyframe evaluator always asks these Vision questions (BUG-18)
         families+=[('composition:subject_visible@'+shot.shot_id,'composition'),('artifact:severe@'+shot.shot_id,'artifact')]
+    from core.evaluation import plan_hash
     from core.requirements import keyframe_art_direction, subject_ending
     if asset.stage=='motion' and subject_ending(shot):
         families.append(('end_state:'+shot.shot_id,'action'))
     if asset.stage!='motion' and keyframe_art_direction(plan,shot):
         families.append(('composition:art_direction@'+shot.shot_id,'composition'))
+    # the complete mandatory inventory the production gate now requires; every entry is an explicit mock state
+    from core.evaluation import asset_required_checks
+    known={cid for cid,_ in families}
+    families+=[(cid,'action' if cid.startswith('event:') else cid.split(':')[0].split('@')[0])
+               for cid in asset_required_checks(plan,shot,asset.stage) if cid not in known]
     checks=[CheckResult(check_id=cid,family=family,mandatory=True,state='PASS',shot_ids=[shot.shot_id],
         method='MOCK_NOT_MEASURED',evidence=['Explicit offline control-flow fixture'],
-        observed={'action_range_s':[0,4]} if family in {'action','camera'} else {}) for cid,family in families]
+        observed=({'keyframe_sha256':asset.source_hashes[0]} if cid.startswith('provenance:keyframe@')
+                  else {'action_range_s':[0,4]} if family in {'action','camera'} else {})) for cid,family in families]
     return EvaluationReport(kind='clip' if asset.stage=='motion' else 'keyframe',subject_uri=asset.uri,
-        subject_sha256=asset.sha256,plan_id=plan.plan_id,shot_ids=[shot.shot_id],checks=checks,
+        subject_sha256=asset.sha256,plan_id=plan.plan_id,plan_hash=plan_hash(plan),shot_ids=[shot.shot_id],checks=checks,
         reference_hashes={r.reference_id:r.sha256 for r in plan.references if r.reference_id in shot.reference_ids},
         evaluator_version='MOCK_FLOW_ONLY_W2',usable_intervals=[UsableInterval(start_s=0,end_s=4,
             action_state='PASS',action_evidence='MOCK complete interval; not empirical action evidence')])

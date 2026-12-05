@@ -333,12 +333,19 @@ def merge(base: IntentVerification, semantic: dict[str, AtomVerdict], mandatory:
 
 
 async def verify_semantic(version: PromptVersion, manifest: IntentManifest, *, plan: Plan, shot: Shot, gateway,
-                          deadline, llm_route: JudgeRoute, run_scope: str) -> IntentVerification:
+                          deadline, llm_route: JudgeRoute, run_scope: str,
+                          shot_scope: str | None = None) -> IntentVerification:
     """At most one Gateway call for the atoms the deterministic pass left UNKNOWN."""
     base = verify_deterministic(version, manifest, plan=plan, shot=shot)
     atoms = {a.atom_id: a for a in expected_atoms(manifest, shot, version.stage)}
     mandatory = {i for i, a in atoms.items() if a.mandatory}
     pending = [atoms[v.atom_id] for v in base.verdicts if v.verdict == "UNKNOWN"]
+    if shot_scope is not None:
+        pending.append(IntentAtom(atom_id="shot-scope", kind="relation", source_id="canonical-shot",
+            source_sha256=version.plan_sha256, start_char=0, end_char=len(shot_scope),
+            source_text=shot_scope, shot_ids=[shot.shot_id]))
+        if base.state == "PASS":
+            base = base.model_copy(update={"state":"UNKNOWN"})
     if not pending or base.state == "FAIL":
         return base
     cost = llm_route.cost_estimate_usd
@@ -358,4 +365,15 @@ async def verify_semantic(version: PromptVersion, manifest: IntentManifest, *, p
         raw = llm_output(getattr(result, "output", None), direct=("verdicts",))
     except ValueError:
         return base
-    return merge(base, parse_judgement(raw, pending, version.text()), mandatory)
+    judged = parse_judgement(raw, pending, version.text())
+    merged = merge(base, judged, mandatory)
+    if shot_scope is None:
+        return merged
+    scope = judged["shot-scope"]
+    if scope.verdict == "PRESERVED":
+        check = DeterministicCheck(check_id="check:shot_scope", state="PASS", detail=scope.evidence)
+        return merged.model_copy(update={"checks":[*merged.checks, check]})
+    if scope.verdict in {"MISSING", "CONTRADICTED"}:
+        check = DeterministicCheck(check_id="check:shot_scope", state="FAIL", detail=scope.reason or scope.evidence)
+        return merged.model_copy(update={"state":"FAIL", "checks":[*merged.checks, check]})
+    return merged.model_copy(update={"state":"UNKNOWN"}) if merged.state != "FAIL" else merged
