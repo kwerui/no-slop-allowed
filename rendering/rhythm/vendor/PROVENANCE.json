@@ -1,0 +1,43 @@
+{
+  "schema": "unflat.vendor_provenance/1",
+  "policy": "Files are byte-identical copies of the pinned upstream revision unless listed under patches. Do not edit; adapt in UNFLAT wrapper modules.",
+  "packages": {
+    "hyperframes": {
+      "repository": "https://github.com/heygen-com/hyperframes",
+      "commit": "b0e785d0afdb7abf9c52ab3938f063410a7fe804",
+      "license": "Apache-2.0",
+      "files": {
+        "audioRhythm.ts": "9ccb0da2066b969ba8985da6279734337ef7f355988627ff29f8aeef7203e4b6",
+        "audioResample.ts": "fddbc580bdd517d275708ce0aaf64a66ec8dccc91f592ca2f2943e117bcd199c",
+        "audioSteps.ts": "09ab204384df448154e061324b96c5c552b76c14543b080ca0d2a46afc5f4c7b",
+        "fft.ts": "6e6aaf2d6a7ffa9a032f7b07d06ca63eb61496e300f373e706838694eec20dc6"
+      }
+    },
+    "openkatana": {
+      "repository": "https://github.com/rk0neki/OpenKatana",
+      "commit": "b9282bf0740a7df5b5a8862b5e289ef4cd642641",
+      "license": "MIT",
+      "files": {
+        "audio_analysis.py": "4675b03d295eeaa53bc5323842454ef3028a52eb0eb06401b924e68f8eab683c",
+        "music_plan.py": "92ed0fcc75bf5bf004e4d52fee86e4da3fa2149c0fb058e06c56cc47055d2757",
+        "reference_measure.py": "76ed6a0e5c7f02dbfab99b6c662805603aa5c5ce34d61793480b388383f0cea2",
+        "contracts.py": "470be603c868c91f5849aaa2bc9c84300a7da805da2723073324863f1dfd89b3",
+        "sfx.py": "c159190bed60886bb2574401bc4a763c7fd72dfef99ce7f41aa3cee83aff167b"
+      },
+      "shims": {
+        "render.py": "contains only upstream write_json, used by reference_measure"
+      }
+    },
+    "beat_synced_edit": {
+      "repository": "https://github.com/ZiadAbdelkarim/beat-synced-edit",
+      "commit": "48c09c92ee69c2d89b7e44b146bbd7b9c26fff08",
+      "license": "MIT",
+      "files": {
+        "clip_tag_motion.py": "84f016cc8557a521d34eb0f59dce2ef134cf463a6b844aca7f8cf467db8e1dac"
+      },
+      "patches": {
+        "clip_tag_motion.py": "UNFLAT-PATCH BSE-D2 (adjacent-frame motion) and BSE-D3 (no silent defaults); see file header"
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+........................................................................ [ 37%]
+........................................................................ [ 75%]
+......................................ssssssss                           [100%]
+============================== warnings summary ===============================
+tests/test_creative_production.py::test_bug62_contact_sheet_preserves_native_detail_and_does_not_upscale
+  K:\no-slop-wt\lead\tests\test_creative_production.py:1225: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+    red=sum(1 for pixel in sheet.crop((640,28,1280,388)).getdata() if pixel==(255,0,0))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+182 passed, 8 skipped, 1 warning in 18.27s
