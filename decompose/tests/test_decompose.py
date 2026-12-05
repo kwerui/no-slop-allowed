@@ -89,7 +89,7 @@ class DecomposeVideoTest(unittest.TestCase):
     def test_background_reconstructed_behind_objects(self):
         plate, _ = read_video(self.proj_dir / "media" / "background_plate.mp4")
         obj = self.gt_m.any(0)
-        err = np.abs(plate.astype(int) - self.gt_bg.astype(int)).max(-1)
+        err = np.abs(plate.astype(np.int16) - self.gt_bg.astype(np.int16)).max(-1)
         self.assertLess(err[obj].mean(), err[~obj].mean() + 4)  # as close as encoding noise elsewhere
         self.assertGreater(self.project["layers"][0]["reconstruction"]["temporal_fill_ratio"], 0.9)
 
@@ -104,7 +104,7 @@ class DecomposeVideoTest(unittest.TestCase):
         edit(p, {"op": "delete", "layer_id": self.product["layer_id"]})
         out = composite(d, p)
         area = self.gt_m[0] & ~self.gt_m[1]
-        err = np.abs(out.astype(int) - self.gt_bg.astype(int)).max(-1)
+        err = np.abs(out.astype(np.int16) - self.gt_bg.astype(np.int16)).max(-1)
         self.assertLess(err[area].mean(), 12)
         red = (out[..., 0] > 150) & (out[..., 1] < 80) & (out[..., 2] < 90)
         self.assertLess((red & self.gt_m[0]).sum() / self.gt_m[0].sum(), 0.005)
@@ -123,10 +123,10 @@ class DecomposeVideoTest(unittest.TestCase):
         core = m[t] & ~self.gt_m[0][t]
         ys, xs = np.nonzero(core)
         sel = ys - 100 >= 0
-        moved = out[t][ys[sel] - 100, xs[sel]].astype(int)
-        self.assertLess(np.abs(moved - self.src_frames[t][ys[sel], xs[sel]].astype(int)).mean(), 3)
+        moved = out[t][ys[sel] - 100, xs[sel]].astype(np.int16)
+        self.assertLess(np.abs(moved - self.src_frames[t][ys[sel], xs[sel]].astype(np.int16)).mean(), 3)
         old = core & ~np.roll(core, -100, axis=0)
-        err = np.abs(out[t].astype(int) - self.gt_bg[t].astype(int)).max(-1)
+        err = np.abs(out[t].astype(np.int16) - self.gt_bg[t].astype(np.int16)).max(-1)
         self.assertLess(err[old].mean(), 15)  # old place shows the background
         edit(p, {"op": "scale", "layer_id": lid, "factor": 1.5})
         edit(p, {"op": "rotate", "layer_id": lid, "deg": 30})
@@ -192,8 +192,8 @@ class DecomposeVideoTest(unittest.TestCase):
     def test_temporal_consistency_of_fill(self):
         d, p = self._fresh("temporal")
         edit(p, {"op": "delete", "layer_id": self.product["layer_id"]})
-        out = composite(d, p).astype(int)
-        gt = self.gt_bg.astype(int)
+        out = composite(d, p).astype(np.int16)
+        gt = self.gt_bg.astype(np.int16)
         area = self.gt_m[0][1:] & self.gt_m[0][:-1] & ~self.gt_m[1][1:] & ~self.gt_m[1][:-1]
         flicker = np.abs((out[1:] - out[:-1]) - (gt[1:] - gt[:-1])).max(-1)
         rest = ~(self.gt_m.any(0)[1:] | self.gt_m.any(0)[:-1])
