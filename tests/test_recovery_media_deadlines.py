@@ -135,3 +135,50 @@ def test_cr003_reference_edit_audio_synthesis_runs_off_the_event_loop(tmp_path, 
     with pytest.raises(Stop):
         asyncio.run(reference_edit.build(tmp_path / "out"))
     assert seen and loop_thread and seen[0] != loop_thread[0]
+
+def test_materialize_retries_only_transient_get(tmp_path, monkeypatch):
+    from core import fetch
+    calls = []
+    def get(url, dst, *, deadline, **kwargs):
+        calls.append((url, deadline))
+        if len(calls) == 1:
+            raise fetch.TransientFetchError("interrupted connection")
+        Path(dst).write_bytes(b"recovered")
+    monkeypatch.setattr(fetch, "fetch", get)
+    dest = tmp_path / "motion.mp4"
+    asyncio.run(media.materialize("https://fal.media/result.mp4", dest,
+                                  deadline=Deadline.after(5), allowed_hosts=("fal.media",)))
+    assert dest.read_bytes() == b"recovered"
+    assert len(calls) == 2 and calls[0] == calls[1]
+
+
+def test_materialize_does_not_retry_permanent_failure(tmp_path, monkeypatch):
+    from core import fetch
+    calls = []
+    def get(*args, **kwargs):
+        calls.append(1)
+        raise fetch.FetchError("disallowed destination")
+    monkeypatch.setattr(fetch, "fetch", get)
+    dest = tmp_path / "motion.mp4"
+    with pytest.raises(fetch.FetchError):
+        asyncio.run(media.materialize("https://fal.media/result.mp4", dest,
+                                      deadline=Deadline.after(5), allowed_hosts=("fal.media",)))
+    assert len(calls) == 1 and not dest.exists()
+
+
+def test_truncated_download_is_not_published(tmp_path):
+    import io
+    from core.fetch import fetch, TransientFetchError
+    class Response(io.BytesIO):
+        headers = {"Content-Length": "100"}
+        def geturl(self):
+            return "https://fal.media/result.mp4"
+    class Opener:
+        def open(self, *args, **kwargs):
+            return Response(b"short")
+    dest = tmp_path / "motion.mp4"
+    dest.write_bytes(b"previous verified bytes")
+    with pytest.raises(TransientFetchError, match="Content-Length"):
+        fetch("https://fal.media/result.mp4", dest, opener=Opener(), deadline=Deadline.after(5))
+    assert dest.read_bytes() == b"previous verified bytes"
+    assert list(tmp_path.iterdir()) == [dest]
