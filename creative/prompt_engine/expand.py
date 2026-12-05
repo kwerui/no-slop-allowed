@@ -86,6 +86,10 @@ def structure_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage: s
     atmosphere, continuity); typography and identity titles stay with the deterministic overlays."""
     _require(config, shot, stage)
     canon = _canonical(plan, shot)
+    if not segments and canon and stage == "motion" and canon[1].get("action_stages"):
+        # Temporal choreography: the planned stages of the one declared action become the existing segments.
+        from creative.action_stages import segments_for
+        segments = segments_for(canon[1], atom_ids=_ids(intent, shot, ("action", "event_order")))
     camera, boundary = ("", "")
     if canon:
         camera, boundary = camera_prompt(plan.creative_planning["selected_concept"], shot.shot_id, stage, endpoint)
@@ -187,8 +191,10 @@ async def expand_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage
     atoms = [{"atom_id": a.atom_id, "kind": a.kind, "text": a.source_text, "polarity": a.polarity}
              for a in atoms_for(intent, shot.shot_id, mandatory_only=True)]
     delegated = any(a.kind == "delegation" for a in intent.atoms)
+    canon = _canonical(plan, shot) if base.temporal_segments else None
     args = expansion_payload(shot=shot, fixed={c.name: c.text for c in base.components}, atoms=atoms,
-                             delegated=delegated, mode=mode, max_tokens=config.hape_max_output_tokens, model=route.model)
+                             delegated=delegated, mode=mode, max_tokens=config.hape_max_output_tokens, model=route.model,
+                             segments=base.temporal_segments, art_direction=canon[0] if canon else None)
     logical = expansion_logical_id(run_scope, shot.shot_id, stage, args, attempt)
     result = await gateway.call(route.endpoint, args, operation="hape.expand", deadline=deadline,
                                 timeout_s=route.timeout_s, endpoint_class="llm", requested_model=route.model,

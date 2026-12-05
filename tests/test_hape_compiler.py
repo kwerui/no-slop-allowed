@@ -201,7 +201,7 @@ def test_vendored_extracts_are_verbatim_licensed_and_locked():
     from pathlib import Path
     lock = json.loads(Path("docs/research/hape/UPSTREAM_LOCK.json").read_text(encoding="utf-8"))
     by = {s["id"]: s for s in lock["sources"]}
-    assert set(by) == {f"U0{i}" for i in range(1, 9)}
+    assert set(by) == {f"U0{i}" for i in range(1, 10)} | {"U10"}
     vendor = Path("creative/prompt_engine/vendor")
     assert (vendor / "LICENSE-APACHE-2.0.txt").read_text(encoding="utf-8").lstrip().startswith("Apache License")
     for sid in ("U01", "U02"):
@@ -214,7 +214,14 @@ def test_vendored_extracts_are_verbatim_licensed_and_locked():
     for sid in ("U04", "U05", "U06"):
         assert by[sid]["license"] == "LICENSE_UNCONFIRMED" and not any(f.get("copied") for f in by[sid]["files"])
     assert sorted(p.name for p in vendor.iterdir() if p.suffix == ".py") == [
-        "__init__.py", "direction_excerpts.py", "ltx_prompt_enhance.py", "wan_system_prompt.py"]
+        "__init__.py", "direction_excerpts.py", "ltx_prompt_enhance.py", "tempact_prompts.py", "wan_system_prompt.py"]
+    # Temporal choreography extracts (TempAct, VGIF-Score) carry their own upstream license bytes.
+    licences = {"U09": vendor / "LICENSE-TempAct.txt", "U10": Path("core/vendor/LICENSE-VGIF-Score.txt")}
+    for sid, licence in licences.items():
+        assert by[sid]["license"] == "Apache-2.0" and licence.read_text(encoding="utf-8").lstrip().startswith("Apache License")
+        for f in by[sid]["files"]:
+            assert f["copied"] == "verbatim_extract"
+            assert f["license_sha256"] == hashlib.sha256(licence.read_bytes()).hexdigest()
     # The MIT adoption has its own provenance and must not be mistaken for an Apache verbatim extract.
     provenance = (vendor / "UPSTREAM.md").read_text(encoding="utf-8")
     for pin in ("8e467a3547dcd2118e4d08fa58099553677d52ff",

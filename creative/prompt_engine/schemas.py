@@ -202,6 +202,11 @@ class TemporalSegment(PromptRecord):
     start_state: Text = ""
     end_state: Text = ""
     overlap_reason: Text = ""               # explicit justification for an overlapping segment
+    # Progression metadata (temporal choreography): a VGIF-style dependency expression over other segment_ids of
+    # the same version (core/temporal_dependency), and the reason a deliberate cinematic hold may exceed the
+    # no-progression limit. Both default to "" so earlier versions keep their fields.
+    depends_on: Text = ""
+    hold_reason: Text = ""
 
     @model_validator(mode="after")
     def _interval(self):
@@ -275,6 +280,17 @@ class PromptVersion(PromptRecord):
         for a, b in zip(segs, segs[1:]):
             if b.start_s < a.end_s and not b.overlap_reason:
                 raise ValueError(f"segments {a.segment_id}/{b.segment_id} overlap without a stated reason")
+        if any(s.depends_on for s in self.temporal_segments):
+            from core.temporal_dependency import DependencyError, validate_graph
+            try:
+                deps = validate_graph([{"id": s.segment_id, "depends_on": s.depends_on} for s in self.temporal_segments])
+            except DependencyError as e:
+                raise ValueError(f"temporal segment dependencies: {e}") from e
+            start = {s.segment_id: s.start_s for s in self.temporal_segments}
+            for sid, refs in deps.items():
+                late = [r for r in refs if start[r] >= start[sid]]
+                if late:
+                    raise ValueError(f"segment {sid} depends on {late}, which do not start earlier")
         if self.temporal_segments and self.temporal_mode == "native":
             raise ValueError("native temporal control must be granted by a compiler profile, not a prompt version")
         if self.spatial_mode == "native":

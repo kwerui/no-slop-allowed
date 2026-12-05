@@ -227,6 +227,8 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
         if modality in ('generative_motion','still_photography') and re.search(r'(?:readable|legible|screen|sign|label).{0,60}(?:words|text|code|interface|reads|spells)',shot.get('keyframe',''),re.I):
             add('GENERATED_TEXT','Readable generated interfaces/copy are not a supported production method',sid=sid)
         if shot.get('complexity',1) not in (1,2): add('COMPLEXITY','Complex transformations unsupported in Round 1',sid=sid)
+        from .action_stages import validate_stages
+        for code,msg,state in validate_stages(shot): add(code,msg,state,sid)
         fallback=shot.get('permitted_fallback')
         if fallback not in ('fail','retry_same_stage','hold_as_designed'):
             add('FALLBACK','No silent modality substitution allowed',sid=sid)
@@ -347,6 +349,9 @@ def compile_instructions(concept, shot):
     keyframe+=f" Overall lighting intent: {art['lighting']}; the explicit scene lighting governs this composition."
     motion='' if shot['modality'] in ('still_photography','deterministic_graphics') and not shot.get('subject_actions') and shot['camera_movement']=='hold' else (
         f"Start from the approved keyframe: {shot['keyframe']}. Subject action: {'; '.join(shot.get('subject_actions',[])) or 'none'}. Camera: {shot['camera_movement']}. End state: {shot['end_state']}. Duration: {shot['duration_s']:g} seconds. One continuous shot.")
+    if motion and shot.get('action_stages'):
+        from .action_stages import stage_text
+        motion += ' ' + stage_text(shot)
     if motion and shot.get('requires_exact_identity'):
         motion += ' Preserve the approved subject shape, colour, proportions and materials throughout.'
     if motion:
