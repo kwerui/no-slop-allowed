@@ -151,7 +151,9 @@ class StageBudgets:
         return StageBudgets(
             plan_cap=self.plan_cap, plan_fallback_cap=self.plan_fallback_cap, render_cap=self.render_cap,
             render_min=self.render_min * f, measure_cap=self.measure_cap, measure_min=self.measure_min * f,
-            measure_reserve=self.measure_reserve * f, package_reserve=max(2.0, self.package_reserve * f),
+            # Publishing the cut and trace has fixed filesystem overhead even
+            # when the content deadline is short. Keep up to 10% for that work.
+            measure_reserve=self.measure_reserve * f, package_reserve=min(self.package_reserve, budget_s * .1),
             repair_caps=dict(self.repair_caps), repair_min={k: v * f for k, v in self.repair_min.items()},
             round_margin=self.round_margin)
 

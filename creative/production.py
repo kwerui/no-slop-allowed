@@ -1281,7 +1281,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     for own_assets,spec,own_reports in produced:
         assets.extend(own_assets);board_shots.append(spec);shot_reports.extend(own_reports)
     from .continuity import assess as assess_continuity
-    continuity_checks=await assess_continuity(plan=plan,assets=assets,shots=board_shots,root=root,
+    continuity_checks=await assess_continuity(plan=evaluation_plan,assets=assets,shots=board_shots,root=root,
         deadline=deadline,analyzers=analyzers,gateway=gateway,paid_admission=admission,delivery_fps=output['fps'])
     # Audio is an explicit approved local source. It is preserved on every visual repair.
     audio,audio_config=await _prepare_audio(plan,previous,root,deadline)

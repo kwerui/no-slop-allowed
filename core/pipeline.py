@@ -666,8 +666,13 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
         if d.verdict == "accept":
             accepted.append(entry)
             final[0] = _select_final(tracer, accepted)
+        # On a terminal decision with no in-flight provider work, _finish publishes
+        # the same cut and trace immediately. Leave the finalization reserve to that
+        # single publication, especially on slow workspaces near the deadline.
+        if d.verdict == "reject" and (gateway is None or not gateway.open_requests):
+            break
         out.stage = "checkpoint"
-        try:                                          # checkpoint every round, bounded by the deadline
+        try:                                          # checkpoint before another round or provider cleanup
             _package(out_dir, tracer, lineage, final[0], deadline=deadline)
         except Exception as e:                        # a failed checkpoint must not end the run
             tracer.degrade(f"package_checkpoint:failed:r{rnd}")

@@ -122,9 +122,10 @@ def concept(payload):
 
 
 class RehearsalWire(RecordedWire):
-    def __init__(self, refs, work):
+    def __init__(self, refs, work, surface_ocr_script=None):
         super().__init__(refs, work, None, False)
         self.title = TITLE
+        self.surface_ocr_script = surface_ocr_script
         self.boundaries = 0
 
     async def result_async(self, endpoint, rid):
@@ -155,8 +156,16 @@ class RehearsalWire(RecordedWire):
                 pixels = np.asarray(image.convert("RGB"))
             height, width = pixels.shape[:2]
             center = pixels[height//3:2*height//3, width//8:7*width//8]
-            if width / height > 2 and pixels[0,0,0] > 100 and float((center.max(axis=-1)<70).mean()) > .03:
-                return {"results": TITLE}
+            if width / height > 2 and float(np.median(pixels[:,:,0])) > 100:
+                if self.surface_ocr_script:
+                    import asyncio
+                    scan = await asyncio.to_thread(subprocess.run, [
+                        "powershell.exe", "-NoProfile", "-File", str(self.surface_ocr_script),
+                        "-Image", str(self.uploads[args["image_url"]]),
+                    ], check=True, capture_output=True, text=True, timeout=15)
+                    return {"results": scan.stdout.strip()}
+                if float((center.max(axis=-1)<70).mean()) > .03:
+                    return {"results": TITLE}
             if pixels[0,0,0]<55 and (center.min(axis=-1)>160).sum() > height*width*.002:
                 return {"results": SIGNATURE}
             return {"results": ""}
@@ -209,7 +218,9 @@ class RehearsalWire(RecordedWire):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
-    out = parser.parse_args().out.resolve()
+    parser.add_argument("--surface-ocr-script", type=Path, help="Optional local Windows OCR command for rectified pixels")
+    options = parser.parse_args()
+    out = options.out.resolve()
     out.mkdir(parents=True)
     brief, config, reference_file = fixture(out)
     from agent.cli import main as production_cli, production_inputs
@@ -220,7 +231,7 @@ def main():
     with ExitStack() as stack:
         stack.enter_context(patch.dict(os.environ, {"SLON_CREATIVE_CONFIG": str(config), "SLON_GX10_AUTHORIZED": "0"}))
         refs, _ = production_inputs(reference_file)
-        wire = RehearsalWire(refs, artifacts)
+        wire = RehearsalWire(refs, artifacts, options.surface_ocr_script)
         stack.enter_context(patch("fal_client.submit_async", wire.submit_async))
         stack.enter_context(patch("fal_client.result_async", wire.result_async))
         stack.enter_context(patch("fal_client.upload_file_async", wire.upload_file_async))
@@ -241,6 +252,7 @@ def main():
         finally:
             from collections import Counter
             write(out / "fixture-wire.json", {"production_argv": command, "inference": "simulated wire only",
+                "surface_ocr": "local Windows OCR" if options.surface_ocr_script else "pixel-conditioned fixture",
                 "spend_usd_actual": 0, "requests": Counter(endpoint for endpoint, _ in wire.requests.values()),
                 "uploads": len(wire.uploads), "boundary_responses": wire.boundaries})
     return exit_code
