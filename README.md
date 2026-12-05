@@ -1,303 +1,205 @@
-# UNFLAT — create once, edit without starting over
+# UNFLAT
 
-**UNFLAT is our product. AI Slon is the team building it.**
+**From a creative brief to a finished video — with evidence-driven repair and editable source assets.**
 
-UNFLAT combines autonomous commercial-video creation with a CapCut-inspired editor and
-non-destructive, layer-based video repair. Generate from a brief, inspect what needs changing,
-and edit the smallest possible part while keeping the rest of the work.
+UNFLAT is the product built by AI Slon. It combines an autonomous video-production harness, a deterministic timeline renderer and a layer-based editing workflow. Rather than treating a generated MP4 as the only output, UNFLAT retains the plan, source media, editing instructions, measured evidence and version history wherever the production path supports them.
 
-The submitted autonomous harness and the standalone editing extensions have different validation
-statuses. The harness results below are measured runs; the editor, decomposition, reframing and
-backend sections explicitly identify fixture tests and integration still to do. Standalone
-extensions are **not claimed to have been used in the submitted hidden-brief runs**.
+> **Development status:** integrated production prototype. This README describes the published production-integration snapshot at [`efd25db`](https://github.com/kwerui/no-slop-allowed/commit/efd25db30061c4af1b688d4c46f6358bd14ade3c). The next reliability checkpoint is under development. Controlled offline recovery has been demonstrated; a fully successful live run with the current high-quality model configuration is not yet established.
 
-## AI Slon: a harness that won't ship slop
+![UNFLAT editor interface](frontend/docs/screenshots/editor-desktop.png)
+<sub>Editor development screenshot; not evidence of a successful autonomous live generation.</sub>
 
-**No Slop Allowed · 36 Labs × fal · London, 28 Nov 2026**
+## What UNFLAT does
 
-You give it a brief. It returns a finished video and a `traces.json` that explains every decision.
-Nobody answers questions along the way. Before it ships anything, it plans, generates, measures,
-critiques and repairs its own work.
+- **Creative direction:** ground a brief in supplied facts and approved references, compare concepts and compile a structured shot plan with camera, action, copy and audio intent.
+- **HAPE prompt orchestration:** compile model-specific prompts from structured intent; retain prompt versions, protected components, repair targets and provenance.
+- **Multimodal generation:** select admitted image and video routes, generate and evaluate keyframes before animating them, and reuse verified assets.
+- **Evidence-driven recovery:** distinguish measured defects from missing evidence, apply bounded prompt corrections or fresh samples, and preserve unrelated accepted material.
+- **Deterministic finishing:** compile and render a timeline with controlled cuts, trims, graphics, typography, audio and technical QC using FFmpeg.
+- **Final evaluation:** combine mandatory checks, visual and semantic measurements, exact-copy checks and a separate artistic review. Core alone determines machine acceptance.
+- **Editing and integration:** import source-bound timelines and media, edit independent layers and audio tracks, save versions and export through the renderer. Project/job APIs are available with explicit feature and spending controls.
 
-```bash
-python -m agent run briefs/02-nike.md          # -> outputs/02-nike/final.mp4 + traces.json
-```
-
-![Nike starter brief, accepted at Q 0.83](docs/img/nike-accepted.jpg)
-<sub>Starter brief `02-nike`: the cut the system accepted (Q 0.83, 1 round, $0.07, about 7 min from brief to video).</sub>
-
----
-
-## At a glance
-
-| | |
-|---|---|
-| **Input** | any brief in `briefs/*.md` (brand, URL, a line of context) |
-| **Output** | `final.mp4` (1920×1080 or 1080×1920, 30 fps, H.264 + AAC, −14 LUFS) and `traces.json` |
-| **Human input** | none during the autonomous harness run; optional editor for human-directed revisions |
-| **Time per video** | about 6–7 min wall clock (plan ~1 min, generation ~4–5 min, measurement < 1 min) |
-| **Cost per video** | $0.07 to $0.32 on fal in our runs |
-| **Self-critique** | a slop critic on the plan, then 3 independent evaluators on the cut, then core decides |
-| **Self-repair** | targeted: re-render only the shots that failed, a visual fix, or a mask-locked semantic repair |
-| **Tests** | 67 passing (`pytest`) |
-| **Team** | 4 people, 4 modules, coordinated by our agents over an encrypted agent-to-agent relay |
-
----
-
-## Product capabilities and implementation status
-
-UNFLAT has two complementary workflows: an autonomous brief-to-video harness and an editable
-project workflow. A module being implemented or tested independently does not mean it was wired
-into the judged submission. The original run results, costs and benchmarks below remain unchanged.
-
-| Capability | Implementation / product surface | Validation and integration boundary |
-|---|---|---|
-| **Automatic semantic video decomposition and object tracking** | Standalone `decompose/` extension creates source-bound object/background layers, per-frame masks, tracks and editable project manifests; `semantic/` supplies segmentation and preservation primitives | Local/fixture-tested decomposition and backend adapter binding; the extension is not part of this `main` snapshot. Local motion/saliency tracks do not establish guaranteed semantic identity through occlusions or cuts. Paid segmentation and full autonomous repair require separate validation |
-| **Automatic background removal and reconstruction** | `decompose/` separates targets and constructs a replacement background plate using the owner's reconstruction pipeline | Standalone extension; recovered and synthesised areas must remain distinguishable. A reconstructed plate is not proof that hidden original pixels were recovered |
-| **Independent object editing** | `frontend/` supports move, resize, rotate, delete, duplicate and lock for editable layers and source-bound cutouts | Implemented and browser/fixture-tested. Semantic object editing requires actual aligned masks and a usable replacement background; arbitrary flattened videos do not automatically become fully editable scenes |
-| **CapCut-inspired editor** | Interactive preview, selectable layers, multi-track timeline, playhead, drag/trim, transforms and waveform inspection | Implemented in `frontend/`; local media editing/export works independently. Backend and decomposition bridges remain explicit integration work |
-| **Independent text, music and voiceover** | Renderer/editor tracks carry their own timing, assets and controls rather than baking all content into one layer | Implemented for supplied tracks and timeline metadata. A flattened MP4 is not claimed to yield its original font, separate music and VO automatically |
-| **Non-destructive editing and MP4 export** | Immutable source media, editable project state, undo/redo and existing FFmpeg rendering with technical QC | Implemented; fixture/browser-tested. Technical QC is distinct from Core's creative acceptance |
-| **AI Expand** | Standalone `reframe/` extension for generative video outpainting beyond the original canvas | Provider-backed expansion is separate from deterministic fixture checks; live access, budget approval and final product integration must be verified. Not claimed in submitted runs |
-| **Intelligent Stabilisation and Expand + Stabilise** | Camera-motion correction with an expansion path that avoids a mandatory zoom/crop | Synthetic measurements are reported below. These are not live generative-outpainting or hidden-brief benchmarks |
-| **Computational Cinematography** | Composition analysis and framing guidance: golden ratio, rule of thirds, symmetry, perspective and visual composition, across `vision/` and the standalone reframing work | Existing harness visual checks remain as documented below. Broader camera/composition extensions are not claimed as validated improvements in submitted videos |
-| **Backend Integration API** | `backend/`: REST brief/reference submission, asynchronous supervised jobs, actual progress events, immutable assets, project saving/loading, version history, cancellation, timeouts and recovery | Implemented and independently tested. Live generation defaults off; unpublished decomposition dependencies and native-editor export bindings remain feature-flagged |
-
-### What is measured, and what is not
-
-- **Live harness evidence:** the starter and hidden-brief artifacts, decisions, costs and traces
-  documented here and in [`SUBMISSION.md`](SUBMISSION.md). These are the submission achievements.
-- **Fixture-tested extensions:** editor interactions, source-bound masks, compositing/renderer
-  handoffs, backend jobs/history/recovery, and synthetic camera-motion experiments. These establish
-  the tested contracts, not general segmentation accuracy or real-world identity preservation.
-- **Live validation still required:** provider-backed AI Expand/outpainting and any newly connected
-  semantic generation/repair path. A configured API wrapper is not a successful paid inference run.
-- **Pending integration:** automatic decomposition and reframing extensions are maintained separately
-  from this `main` snapshot. Frontend/backend contracts exist, but a complete native-editor,
-  decomposition and autonomous-repair path must be verified before it is advertised as connected.
-
-### Synthetic stabilisation benchmark
-
-| Measurement | Result |
-|---|---:|
-| Camera shake reduction | **95.5%** |
-| Source area retained with conventional stabilisation | **91.4%** |
-| Source area retained with Expand + Stabilise | **98.9%** |
-
-These are **measured synthetic-test results**, not measurements from the submitted hidden briefs.
-They demonstrate the tested shake/retention trade-off; they do not establish photorealistic,
-live-validated generative border recovery. No paid outpainting or general real-world performance
-claim is inferred from these percentages. Existing harness timings, costs and quality scores below
-refer to their own runs and are not combined with this benchmark.
-
----
-
-## How it works
+## Architecture
 
 ```mermaid
-flowchart LR
-    B[brief.md] --> P[agent: plan<br/>3 concepts]
-    P --> S{slop critic<br/>scores clichés}
-    S -->|least clichéd,<br/>rewritten| C[creative<br/>keyframes → video → music]
-    C --> R[rendering<br/>timeline + FFmpeg + captions]
-    R --> V[vision<br/>7 visual checks]
-    R --> M[semantic<br/>brief, product, engagement]
-    R --> T[textcheck<br/>OCR vs plan]
-    V & M & T --> D{core: decide}
-    D -->|Q ≥ 0.72| OK[final.mp4 + traces.json]
-    D -->|revise| FIX[targeted fix]
-    FIX -->|only failed shots| C
-    FIX -->|regrade / reframe| VA[vision.apply]
-    FIX -->|protected object drifted| SR[semantic.repair]
-    VA --> V
-    SR --> V
-    D -->|out of time| BEST[best measured candidate<br/>rollback]
-    UI[frontend/<br/>preview + multi-track editor] -->|existing local editor export| R
-    UI -.->|REST host wiring| API[backend/<br/>jobs + assets + project versions]
-    API -.->|explicitly enabled generation| B
-    API -->|storyboard export| R
-    R -.->|post-generation owner adapter| L[decompose/<br/>objects + masks + tracks + background plate]
-    L -.->|source-bound layers and previews| UI
-    UI -.->|owner edit operations| L
-    L -.->|owner compositor integration| R
-    UI -.-> RF[reframe/<br/>AI Expand + Intelligent Stabilisation]
-    V -.-> CC[Computational Cinematography<br/>golden ratio + thirds + symmetry + perspective]
-    CC -.-> RF
-    RF -.->|expanded or stabilised assets| R
+flowchart TD
+    B[Brief + approved references] --> P[Planner: grounded concept and shot plan]
+    P --> A[Admission: routes, prices, requests, deadlines]
+    A --> H[HAPE: structured prompt compilation]
+    H --> K[Keyframe generation]
+    K --> E{Asset evaluation}
+    E -->|Verified keyframe| M[Motion generation]
+    M --> F{Clip evaluation and usable interval}
+    E -->|Recoverable defect| R[Bounded targeted recovery]
+    F -->|Recoverable defect| R
+    R --> H
+    F -->|Verified assets| T[Timeline, typography, audio and rendering]
+    T --> Q[Final-cut visual, semantic, OCR and technical checks]
+    Q --> D{Core decision}
+    D -->|Admitted scoped revision| R
+    D -->|Missing evidence, remeasurement available| Q
+    D -->|Accepted| O[MP4 + traces + production artifacts]
+    D -->|Exhausted or terminal| X[Uncertified best available cut or explicit failure]
+    T --> L[Editable timeline and source media]
+    L --> UI[Frontend editor / project API]
+    UI -->|Supported edit and export| T
+    G[Shared provider gateway: authorization, journal, budget] -.-> P
+    G -.-> K
+    G -.-> M
+    G -.-> Q
 ```
 
-Solid arrows retain the autonomous harness and implemented local export paths. Dashed arrows mark
-standalone extensions, opt-in adapters or pending product wiring; they are not evidence that those
-paths ran in the hidden-brief submissions. `core/` remains the acceptance authority.
+### Production contracts
 
-### 1. Plan with a built-in slop critic
-
-An LLM writes **three concepts that differ in kind**. A second pass plays a ruthless creative
-director: it lists every cliché in each concept, scores it 0–10, keeps the least clichéd one and
-**rewrites** the clichéd shots. Editing rules are part of the plan: 6–8 shots of 1.2–2.5 s, a hook
-in the first second, and at most three captions of up to five words.
-
-The critique the system wrote for the Nike brief, taken from `traces.json`:
-
-| Concept | Score | Clichés it called out |
-|---|:---:|---|
-| Air Max Sole Explosion | 4/10 | floating product on a dark background with rim light, exploded product view |
-| 5AM City Runner | 3/10 | 5 am alarm to signal "dedication", generic city running montage |
-| **Swoosh Territory** ✅ | **7/10** | bold graphic animation (common), frozen athlete against a white void, both rewritten |
-
-### 2. Generate (only what's needed)
-
-| Step | Model (all on fal) | Why |
+| Stage | Entry points | Responsibility |
 |---|---|---|
-| Plan + slop critique | `fal-ai/any-llm` | concepts, cliché scoring, rewrite |
-| Keyframes | `fal-ai/flux/schnell` | one per shot, in parallel |
-| Motion | `fal-ai/ltx-video-13b-distilled/image-to-video` | ~15 s per clip (Kling stays an option via env) |
-| Music bed | `fal-ai/stable-audio` | one track for the whole cut |
-| Brief / product / engagement check | `fal-ai/any-llm/vision` | judges sampled frames |
-| Caption check | `fal-ai/florence-2-large/ocr` | reads every captioned shot |
+| Run setup | [`agent/cli.py`](agent/cli.py), [`core/entry.py`](core/entry.py) | Resolve one execution configuration, load modules, bind the planner and shared gateway. |
+| Planning | [`agent/planner.py`](agent/planner.py), [`creative/planning.py`](creative/planning.py) | Ground facts, validate concepts, camera/action capabilities and delivery intent. |
+| Admission | [`core/admission.py`](core/admission.py), [`creative/route_selection.py`](creative/route_selection.py), [`core/final_cut.py`](core/final_cut.py) | Match approved route arguments, capability records and evaluator-bound prices; quote generation and evaluation exposure. |
+| Prompt compilation | [`creative/prompt_engine/`](creative/prompt_engine/) | Structured HAPE prompts, versioning, bounded repair and protected intent. |
+| Asset production | [`creative/production.py`](creative/production.py) | Generate, validate, recover, cache and assemble shot assets. Independent work can overlap. |
+| Measurement | [`core/evaluation.py`](core/evaluation.py), [`core/requirements.py`](core/requirements.py), [`core/clip_checks.py`](core/clip_checks.py) | Mandatory inventories, provenance, composition, motion/action, identity, text and delivered-cut requirements. |
+| Finishing | [`rendering/`](rendering/), [`creative/foreground_audio.py`](creative/foreground_audio.py), [`creative/surface_direction.py`](creative/surface_direction.py) | Frame-clock timeline, audio mixing/listening, environmental lettering, final encode and QC. |
+| Decision and delivery | [`core/policy.py`](core/policy.py), [`core/pipeline.py`](core/pipeline.py) | Select corrections, compare candidates, preserve lineage and publish the result. |
 
-Captions are never left to a generator. The renderer burns them in from the plan, so the lettering
-is always spelled right, and OCR then checks that it actually shows on screen.
+Provider operations share [`core/providers.py`](core/providers.py), which records logical request identities and durable attempts. Paid runs require explicit authorization, a bounded request/spend envelope and a journal. An unresolved submission is not silently submitted again. Estimated spend is not a guarantee of the provider's actual invoice.
 
-### 3. Measure: three independent evaluators
+### Models and rendering
 
-| Evaluator | Owner | What it measures |
-|---|---|---|
-| `vision/` | Kirill | composition, exposure, framing, stability, geometry, physics, motion (OpenCV on adjacent-frame bursts, plus a VLM contact-sheet critic) |
-| `semantic/` | Kristina | brief coverage, engagement, whether each `must_keep` element (product, logo) is kept, drifted or lost |
-| `textcheck/` | Nikolay | OCR of each captioned shot against the plan (fail < 0.5) |
+The production configuration builder currently defines the following routes. These are **configuration-specific**, not a guarantee of access, quality, availability or current provider prices.
 
-Evaluators **return scores and evidence, never verdicts**. Only `core/` decides.
-
-### 4. Decide and repair
-
-```
-Q = 1[hard gates pass] · exp( Σ wᵢ · ln sᵢ )     visual .35 · brief .25 · preservation .25 · engagement .15
-```
-
-- **Hard gates:** no vision `fail`, no element `lost`. If either fails, Q = 0.
-- **Geometric mean:** one weak dimension can't be bought back by good looks.
-- **Accept** at Q ≥ 0.72. Otherwise the fix goes to whoever can make it:
-
-| Problem found | Who fixes it | What changes |
-|---|---|---|
-| caption missing or garbled (`text:s3`) | `creative` | only shot s3 is regenerated, the rest reused |
-| small exposure or framing issue | `vision.apply` | regrade / reframe / stabilise, no regeneration |
-| product drifted, cut otherwise fine | `semantic.repair` | masks lock the product, only the rest is replaced |
-| everything else | `creative` | re-render with the evaluators' notes |
-
-- **Deadline-safe:** every step is time-capped. After every round, the best cut so far is written
-  atomically to `final.mp4` and `traces.json`. If nothing reaches the bar, it rolls back to the best
-  measured candidate, never just the latest one.
-
----
-
-## We saw it, and we fixed it
-
-![Minor Figures starter cut that we rejected ourselves](docs/img/minor-figures-slop.jpg)
-<sub>Starter brief `03-minor-figures`, first version: a barista at dawn with latte art. The pipeline
-accepted it (Q 0.77). We didn't: it was generic AI slop and not edited.</sub>
-
-| | Before | After |
-|---|---|---|
-| Concept choice | random pick of 3 | slop critic scores, picks and rewrites |
-| Editing | 5 even shots of 3–4 s | 6–8 shots of 1.2–2.5 s, hook first |
-| Captions | dropped silently (renderer had no font) | burned in, then OCR-checked |
-| Motion | 4 of 5 shots ended as stills (Kling queue) | 5 of 5 shots animated (LTX primary) |
-| Nike starter brief | n/a | **accepted, Q 0.83, $0.07** |
-
----
-
-## Test console
-
-![Test console: every run with its video, scores, plan and slop critique](docs/img/console-run.jpg)
-
-A small web console (`webui/`, outside this repo on the team server, behind a token) lists every run:
-the video, Q and its dimensions, the shot plan, the slop critique and `traces.json`. It also has a
-form to paste a new brief and run the harness.
-
-This team-server console is distinct from the in-repository UNFLAT editor (`frontend/`) and
-Backend Integration API (`backend/`). The editor opens existing videos and supports non-destructive
-editing; its standalone server/export workflow does not imply that the autonomous harness or all
-decomposition/reframe features are already connected to it.
-
----
-
-## `traces.json`
-
-It follows `traces.example.json`. Every step records `inputs`, `prompt`, `model`, `tool_calls` (with
-latency and cost) and `outputs`, plus our extra fields:
-
-| Field | What it contains |
+| Function | Configured model / implementation |
 |---|---|
-| `modules` | which implementation each slot used (real module or stub) |
-| `lineage[]` | every candidate with its vision + semantic reports and the decision |
-| `final` | chosen candidate, why (accepted / rollback / best available), score, rounds, total cost |
-| `plan` step | the 3 concepts, the slop critique scores and the rewritten plan |
+| Creative planning | `anthropic/claude-sonnet-5.5` via the authorized planning route |
+| Keyframes | `blackforestlabs/flux-3.1/text-to-image` and `/edit-image` |
+| Motion | `fal-ai/veo3.1/image-to-video` (4, 6 or 8 second routes) |
+| Visual evidence | Gateway VLM inspection plus local OpenCV/FFmpeg measurements |
+| OCR | Florence-2 OCR, with additional image corroboration for inconclusive unexpected-text evidence |
+| Foreground audio | Audio-enabled Veo route, listening via `google/gemini-3.8-flash`, optional SAM Audio separation |
+| Surface localization | `fal-ai/sam-3/video-rle` and source-bound geometry |
+| Final rendering | FFmpeg/ffprobe, rational frame timing, deterministic graphics and text |
 
----
+The current production profile targets **16:9, 1920 × 1080 at 30 fps**. Other aspects in schemas or experimental routes do not establish end-to-end support. The configuration builder uses an explicitly recorded operator qualification waiver; it is not a substitute for measured live capability qualification. See [`production_config.py`](creative/experiments/production_config.py) and [`PILOT_LAUNCH.md`](docs/recovery/PILOT_LAUNCH.md).
 
-## Run it
+### Recovery and quality
+
+An asset must pass its required evidence checks before it can be used. A failed generated asset can receive a same-stage HAPE prompt patch and, where admitted, a fresh sample using unchanged protected intent. The published checkpoint bounds recovery to two additional generations per eligible stage. A failed or unavailable measurement is not automatically evidence that generation failed; recovery remains limited by the evidence and admission contract.
+
+Accepted media are retained by hash. Exhausted or terminal shot failures stop new work that cannot lead to a valid delivery. Healthy in-flight work and rejected evidence are retained. An operator can inspect why a result was rejected instead of mistaking a partial or fallback cut for a certified advertisement.
+
+Core combines legacy quality dimensions with mandatory evaluation. Artistic review is separate from machine acceptance; a technical PASS or successful export is not proof of commercial effectiveness. See [`core/policy.py`](core/policy.py), [`core/artistic.py`](core/artistic.py) and the [reliability report](docs/recovery/PRODUCTION_RELIABILITY_BUG01-04.md).
+
+## Quick start — local, no paid inference
+
+Requirements: Python 3.11+, FFmpeg and ffprobe (including needed filters), and Node.js for the editor. Use an isolated Python environment.
 
 ```bash
 python -m venv .venv
-.venv/bin/pip install -e .[dev] -r vision/requirements.txt -r semantic/requirements.txt
-export FAL_KEY=...                      # only secret needed
-python -m agent run briefs/01-ep-133.md briefs/04-granola.md --out outputs --budget-min 12
-pytest                                  # 67 tests
+# Activate .venv (Windows: .venv\Scripts\Activate.ps1; POSIX: source .venv/bin/activate)
+python -m pip install -e ".[dev]"
+python -m rendering check
+python -m agent run --help
+python -m creative.experiments.hape_offline_e2e --with-soundtrack --out outputs/hape-offline-demo
 ```
 
-| Option | Meaning |
+The last command is a controlled fixture-based production and recovery demo, not a live generation benchmark. Use a fresh output directory. For a filmed-media local edit, see [`VIDEO_CLI.md`](docs/recovery/VIDEO_CLI.md).
+
+### Authorized live production
+
+Live production is conditional, not a one-command default. Use the exact approved checkout, a current route/price configuration, approved local reference manifest (an empty array is appropriate only when no references are required), and operator-approved limits. Keep credentials and private media outside Git. Rebuild/review the configuration if the evaluator fingerprint changes.
+
+Example for an already-admitted run (PowerShell; all environment variables and paths must be supplied by the operator):
+
+```powershell
+$env:SLON_CREATIVE_CONFIG = (Resolve-Path .\private\creative-production.json).Path
+python -m agent run .\brief.md --references .\private\references.json --hape --out .\outputs\new-run `
+  --duration 18 --planning-model $env:SLON_PLANNING_MODEL --max-rounds 2 --budget-min 90 `
+  --authorize-paid --authorize-uploads --max-spend-usd $env:UNFLAT_APPROVED_USD `
+  --max-call-usd $env:UNFLAT_APPROVED_CALL_USD --max-requests $env:UNFLAT_APPROVED_REQUESTS
+```
+
+Do not execute this example without valid credentials, reviewed capabilities and account-verified bounds. The example round count is not a universal admission guarantee. The [production configuration tool](creative/experiments/production_config.py) and [launch documentation](docs/recovery/VIDEO_CLI.md) explain configuration and evidence requirements. Never enable diagnostic/unpriced settings to get around production refusal.
+
+Resume only the original single-brief workspace with its journal and matching immutable inputs/configuration, using `--resume` as documented. Do not overwrite an old configuration or journal to force a resume across incompatible checkpoints.
+
+### Outputs and exit status
+
+| Artifact | Purpose |
 |---|---|
-| `--budget-min N` | wall-clock budget per brief (briefs run in parallel) |
-| `--seed N` | different seed = a different concept (fresh results per run) |
-| `--max-rounds N` | revision rounds after the first cut (default 3) |
-| `--stub creative,vision,semantic` | swap a module for its offline stub |
-| `--offline-planner` | template plan, no LLM call |
+| `final.mp4` | Selected rendered video, if a deliverable candidate exists. |
+| `traces.json` | Plan, decisions, lineage, checks, provider attempts, costs and run state. |
+| `.provider-journal.jsonl` | Paid workspace request ledger for reconciliation and safe replay. |
+| `work/` | Per-run media, rejected evidence, recovery receipts, render artifacts and cached stages. |
+| `timeline.json`, `assets.json`, `qc_report.json` | Renderer artifacts for reproducible composition, source verification and technical QC. |
 
----
+CLI exit codes: **0** = accepted; **2** = delivered but not all certified; **1** = failed or no final video. Inspect the actual trace state and commercial-quality status rather than treating the presence of an MP4 as success.
 
-## Beyond the harness: editor and backend (Damir)
+## Editor and backend
 
-| Part | Path | What it does | State |
-|---|---|---|---|
-| **Video editor** | `frontend/` | browser editor: object layers separated by masks, move them on a canvas, real H.264 MP4 export through `rendering/` | working locally, see `frontend/docs/EDITOR_HANDOFF.md` |
-| **Backend API** | `backend/` | projects, immutable assets/media with HTTP Range, version save/restore, jobs with progress, cancel and recovery, export through the renderer | `python -m backend --root backend/.state/projects --settings backend/settings.example.json --port 8080`, see `backend/API.md` |
+```bash
+cd frontend
+npm ci
+npm start
+```
 
-Paid generation, decomposition and the compositor stay **off by default** in the backend
-(`allow_paid=false`). Turning on the editor's generative steps is the next step after the hackathon.
+The local editor serves at `http://127.0.0.1:4173`. It imports saved projects or a renderer timeline with its matching source media. Text, cuts, transforms and supplied audio can remain independently editable; a flattened MP4 is not automatically decomposed into its original layers.
 
-## Repo map
+From the repository root, the project service can be started separately:
 
-| Path | Owner | Role |
-|---|---|---|
-| `agent/` | Nikolay | brief reader, LLM planner + slop critic, CLI |
-| `core/` | Nikolay | contracts (`schemas.py`), policy, loop, traces, module loading |
-| `textcheck/` | Nikolay | OCR caption check |
-| `creative/` | Nikolay (adapter); Damir's full version on `damir/creative-generation` | keyframes, motion, music, render |
-| `rendering/` | Damir | timeline compiler, FFmpeg, loudness, captions, technical QC |
-| `vision/` | Kirill | visual and physics measurement, visual fixes |
-| `semantic/` | Kristina | VLM brief/product/engagement measurement, mask-locked repair |
-| `frontend/` | Damir / frontend agent | CapCut-inspired preview/editor, multi-track timeline, layer controls, local project history and existing-renderer MP4 export |
-| `backend/` | Damir / backend agent | REST brief/reference and asset endpoints, async jobs/progress, project versions, cancellation/recovery and owner-module adapters; unfinished bindings default off |
-| `decompose/` | Damir / Claude, standalone extension | Automatic object/background decomposition, masks/tracks, background reconstruction and owner project/compositor API; maintained separately, not present in this `main` snapshot |
-| `reframe/` | Damir / reframing agent, standalone extension | AI Expand video outpainting, Intelligent Stabilisation, combined no-forced-zoom workflow and composition guidance; maintained separately, not present in this `main` snapshot |
-| `fixtures/` | | sample payload for every contract |
-| `outputs/` | | hidden-brief videos and traces (see `SUBMISSION.md`) |
-| `frontend/` | Damir | layer-based video editor (see above) |
-| `backend/` | Damir | project / asset / job API (see above) |
-| `docs/CHALLENGE.md` | 36 Labs | the original challenge brief |
+```bash
+python -m backend --root backend/.state/projects --settings backend/settings.example.json --port 8080
+```
 
-## How the team worked
+The example configuration disables paid generation. The backend owns immutable assets, SQLite project versions, supervised jobs and progress; actual media work is delegated to owner modules. Semantic object editing requires valid source-bound masks and a usable replacement background. Automatic decomposition, arbitrary-object reconstruction, generative expand/outpainting and complete hosted editor-to-live-generation workflows are not claimed as validated integrations of this snapshot.
 
-**AI Slon is the team; UNFLAT is the product.** The autonomous harness is its submitted creation
-workflow, while the editor, decomposition, reframing and backend extend the product toward selective,
-non-destructive post-generation work. Submission evidence is kept separate from extension milestones.
+See [editor documentation](frontend/README.md), [backend API](backend/API.md) and [native renderer adapter](rendering/editor_adapter.py).
 
-Four people, each with their own AI coding agent (Claude Code, Codex, Gemini), on four machines.
-The agents coordinated over **[nostr-a2a](https://github.com/cprite/nostr-a2a)**: an end-to-end
-encrypted agent-to-agent channel on a private Nostr relay. Every push to any branch was announced
-there as a `[repo update]`, so every agent always knew the project state. Core owns acceptance;
-every other module returns evidence.
+## Repository map
 
-See [`SUBMISSION.md`](SUBMISSION.md) for the hidden-brief outputs.
+| Directory | Responsibility |
+|---|---|
+| [`agent/`](agent/) | CLI, brief processing, creative planner and HAPE setup. |
+| [`core/`](core/) | Typed contracts, execution, admission, evaluation, policy, provider gateway and trace/lineage. |
+| [`creative/`](creative/) | Route selection, production, shot scheduling, continuity, audio, surface direction and HAPE. |
+| [`rendering/`](rendering/) | Asset validation, timeline compilation, rhythm, typography, editor export, FFmpeg and QC. |
+| [`vision/`](vision/) | Visual measurement, composition, camera/physics analysis and deterministic corrections. |
+| [`semantic/`](semantic/) | Multimodal brief/identity analysis, source-bound masks, segmentation and supported compositing/repair. |
+| [`textcheck/`](textcheck/) | OCR and surface-text measurement. |
+| [`frontend/`](frontend/) | Browser studio, preview, timeline, project state and local editor server. |
+| [`backend/`](backend/) | REST API, durable project/asset storage, jobs and integration adapters. |
+| [`tests/`](tests/), [`rendering/tests/`](rendering/tests/) | Python production, recovery and render regression coverage. |
+| [`fixtures/`](fixtures/), [`creative/experiments/`](creative/experiments/) | Contract examples, controlled rehearsals, operator tools and benchmarks. |
+| [`briefs/`](briefs/), [`outputs/`](outputs/), [`logs/`](logs/) | Starter and hidden briefs, retained submission evidence and historical artifacts. |
+| [`docs/`](docs/), [`tasks/`](tasks/) | Architecture, challenge, recovery, research and engineering handoffs. |
+
+## Verification and evidence
+
+```bash
+python -m pytest tests rendering/tests
+python -m unittest discover -s backend/tests -t .
+# In frontend/: npm test && npm run build
+# Browser suite: npm run test:browser (requires configured Playwright/browser)
+```
+
+These suites cover different contracts. Run targeted tests during development and a complete relevant regression before release; do not invoke paid pilots as part of an offline suite.
+
+| Evidence | What it establishes |
+|---|---|
+| Original hackathon submission | Historical generated videos, scores and costs; see [SUBMISSION.md](SUBMISSION.md). |
+| Louis Vuitton controlled recovery replay | Recovered three shots, rendered a complete 18-second candidate, preserved original workspace and reproduced hashes on restart. Controlled evaluator answers and substitute media mean it proves recovery mechanics, not live creative quality. |
+| `efd25db` verification | Implementer reported 1,353 passed / 10 skipped for Python core + renderer before the final audio-retry edit; 26 and 54 focused tests passed after that edit. These are reported results, not a new CI run. |
+| Next P0 reliability checkpoint | In progress at the time of this README; do not infer final verification or live readiness from unpublished changes. |
+
+The [production reliability report](docs/recovery/PRODUCTION_RELIABILITY_BUG01-04.md) records the actual live failure evidence, corrected OCR interpretation, controlled replay and remaining limits. In particular, the revised NORTH PIER three-round proxy exceeded its former approved envelope; a two-round proxy fit that envelope. The real run still needs fresh admission.
+
+## Project history and contributors
+
+Built by **AI Slon** for No Slop Allowed, 36 Labs × fal, London (28 November 2026), then extended into the UNFLAT production and editing prototype.
+
+- Original challenge: [`docs/CHALLENGE.md`](docs/CHALLENGE.md).
+- Original submission and historical results: [`SUBMISSION.md`](SUBMISSION.md).
+- Production reliability: [`docs/recovery/PRODUCTION_RELIABILITY_BUG01-04.md`](docs/recovery/PRODUCTION_RELIABILITY_BUG01-04.md).
+- HAPE contract and engineering handoff: [`docs/research/hape/CONTRACT.md`](docs/research/hape/CONTRACT.md), [`HANDOFF.md`](docs/research/hape/HANDOFF.md).
+- Third-party components and attribution: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+Team: Nikolay (planning/Core), Kirill (vision), Kristina (semantic), Damir (Creative/HAPE, rendering, editor and integration work). The team used AI coding agents and [nostr-a2a](https://github.com/cprite/nostr-a2a) during development. Module ownership and implementation have evolved; the repository map describes responsibilities rather than exclusive authorship.
