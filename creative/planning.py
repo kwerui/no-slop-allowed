@@ -428,6 +428,7 @@ def to_plan(brief, concept, direction, selection, seed, *, capabilities=None, pu
                           identity_ids=[f"identity:{direction['advertised_identity']}"] if s.get('requires_exact_identity') else [],
                           overlays=overlay_specs,allowed_fallbacks=[],
                           **({'surface_text':deepcopy(s['surface_text'])} if s.get('surface_text') else {}),
+                          **({'visual_intent':deepcopy(s['visual_intent'])} if s.get('visual_intent') else {}),
                           **({'rendering':deepcopy(s['rendering'])} if s.get('rendering') else {})))
     return Plan(brief_id=brief.brief_id,concept=concept['name'],format=concept.get('format',f"{direction['delivery']['duration_s']:g}s {direction['delivery']['aspect_ratio']} directed advertisement"),
                 aspect_ratio=direction['delivery']['aspect_ratio'],duration_s=sum(s.duration_s for s in shots),
@@ -494,6 +495,6 @@ def ensure_generation_ready(plan, *, executor=None):
             raise ValueError('Typed storyboard diverged from validated planning metadata')
         if [o.text for o in shot.overlays] != [o['text'] for o in spec.get('overlays', [])]:
             raise ValueError('Exact overlays diverged from grounded planning metadata')
-        for field in ('description', 'camera', 'on_screen_text', 'modality', 'motion_requirement', 'action', 'end_state', 'reference_ids', 'identity_ids', 'allowed_fallbacks', 'overlays', 'background', 'audio', 'audio_intent', 'permitted_text','rendering','surface_text'):
+        for field in ('description', 'camera', 'on_screen_text', 'modality', 'motion_requirement', 'action', 'end_state', 'reference_ids', 'identity_ids', 'allowed_fallbacks', 'overlays', 'background', 'audio', 'audio_intent', 'permitted_text','rendering','surface_text','visual_intent'):
             if getattr(shot, field, None) != getattr(typed, field, None):
                 raise ValueError('Typed production intent diverged: ' + field)

@@ -153,6 +153,9 @@ def preflight(session: HapeSession, *, plan, shot, stage: str, route) -> None:
     det = verify_deterministic(version, session.intent, plan=plan, shot=shot)
     if det.state == "FAIL":
         failed = [c.check_id for c in det.checks if c.state == "FAIL"]
+        required = {a.atom_id for a in session.intent.atoms if a.mandatory}
+        failed.extend(f"{v.atom_id}: {v.reason}" for v in det.verdicts
+                      if v.atom_id in required and v.verdict in {"MISSING", "CONTRADICTED"})
         raise HapeBlocked(f"{where}: deterministic intent verification FAIL: " + ", ".join(failed)[:400])
 
 
@@ -217,6 +220,8 @@ async def prepare(session: HapeSession, *, plan, shot, stage: str, route, anchor
     if verification.state != "PASS":
         open_ = [f"{v.atom_id}={v.verdict}" for v in verification.verdicts if v.verdict != "PRESERVED"]
         failed = [c.check_id for c in verification.checks if c.state == "FAIL"]
+        if session.intent.coverage_state != "complete":
+            failed.append("source intent extraction has uncovered clauses")
         raise HapeBlocked(f"{shot.shot_id}:{stage} intent verification {verification.state}: "
                           + ", ".join(open_ + failed)[:600])
     try:

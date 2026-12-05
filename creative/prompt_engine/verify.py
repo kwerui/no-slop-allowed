@@ -41,9 +41,19 @@ def _camera_value(text: str) -> str:
 
 
 def _overlay_texts(plan: Plan, shot: Shot) -> tuple[set[str], set[str]]:
-    here = {o.text for o in shot.overlays} | ({shot.on_screen_text} if shot.on_screen_text else set())
-    everywhere = {o.text for s in plan.shots for o in s.overlays} | {s.on_screen_text for s in plan.shots if s.on_screen_text}
-    return here, everywhere
+    from creative.surface_direction import validate_intents
+
+    def planned_copy(scene):
+        copy = {item.text for item in scene.overlays}
+        if scene.on_screen_text:
+            copy.add(scene.on_screen_text)
+        # The authored placement is deterministic. Delivered surface pixels are still
+        # required to pass the source-bound Core OCR gates after rendering.
+        copy.update(row['text'] for row in validate_intents(scene.model_dump().get('surface_text', []),
+                                                              scene.duration_s))
+        return copy
+
+    return planned_copy(shot), set().union(*(planned_copy(s) for s in plan.shots))
 
 
 def _verdict(a: IntentAtom, v: str, mech: str = "none", evidence: str = "", reason: str = "") -> AtomVerdict:

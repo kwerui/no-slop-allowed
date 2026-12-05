@@ -31,7 +31,8 @@ _CHECKER_MODULES = ("core/evaluation.py", "core/requirements.py", "core/analyzer
                     "core/clip_checks.py", "core/vlm_contract.py", "core/artistic.py", "vision/vlm_critic.py",
                     "semantic/multimodal.py", "vision/engine.py", "vision/physics.py", "semantic/protection.py",
                     "textcheck/__init__.py", "textcheck/surface.py", "core/clip_checks.py",
-                    "core/temporal_events.py", "core/temporal_dependency.py")
+                    "core/temporal_events.py", "core/temporal_dependency.py", "creative/continuity.py",
+                    "semantic/fal_sam.py", "creative/surface_direction.py", "rendering/rhythm/progression.py")
 
 
 class AdmissionError(ValueError):

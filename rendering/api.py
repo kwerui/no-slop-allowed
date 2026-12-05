@@ -188,7 +188,7 @@ def render_storyboard(*, storyboard, assets, out_dir, assets_base_dir=None, time
                 evidence_path = out_dir / "visual-progression.json"
                 result = evaluate(video_path,timeline,clip_reports=progression_evidence)
                 write_json(evidence_path,result)
-                progression_reports = {"visual_progression":str(evidence_path)}
+                progression_reports = {"visual_progression":str(evidence_path),"visual_progression_sha256":sha256_file(evidence_path)}
                 st["outputs"] = {"physical_status":result["physical_status"],
                                  "semantic_status":result["semantic_status"]}
         sha = sha256_file(video_path)
@@ -291,7 +291,7 @@ def render_timeline_file(*, timeline, out_dir, timeout_s=None, loudness=None, vi
                 evidence_path = out_dir / "visual-progression.json"
                 progression = evaluate(video, tl, clip_reports=())
                 write_json(evidence_path, progression)
-                progression_reports["visual_progression"] = str(evidence_path)
+                progression_reports.update(visual_progression=str(evidence_path),visual_progression_sha256=sha256_file(evidence_path))
                 st["outputs"] = {"physical_status": progression["physical_status"],
                                  "semantic_status": progression["semantic_status"]}
     sha = sha256_file(video)

@@ -359,7 +359,7 @@ def test_cr_020_cross_shot_input_dependencies_are_not_silently_ignored(setup):
     assert not s.transport.calls
 
 
-def test_b1_required_continuity_is_checked_before_generation_and_before_candidate(setup):
+def test_b1_required_continuity_keeps_failed_candidate_for_core_repair(setup):
     from core.evaluation import Analyzers,Judgement
     s=setup;p=s.make('source_photo',motion_shots=2)
     concept=p.model_dump(mode='json')['creative_planning']['selected_concept']
@@ -371,11 +371,13 @@ def test_b1_required_continuity_is_checked_before_generation_and_before_candidat
     assert not s.transport.calls and not s.boards
     def reject(path,questions,**kw):
         return {questions[0].question_id:Judgement(state='FAIL',evidence=('MOCK deliberate continuity defect',),method='MOCK_ONLY')}
-    with pytest.raises(ValueError,match='boundary continuity'):
-        run(s.execute(p,analyzers=Analyzers(inspect_image=reject)))
-    assert not s.boards and not s.transport.calls
+    candidate = run(s.execute(p,analyzers=Analyzers(inspect_image=reject)))
+    assert len(s.boards) == 1 and not s.transport.calls
     report=json.loads(next((s.tmp_path/'work').glob('creative-*/continuity.json')).read_text(encoding='utf-8'))
     assert report[0]['state']=='FAIL' and report[0]['mandatory']
+    assert candidate.params['continuity_checks'] == report
+    from core.requirements import expected_inventory
+    assert report[0]['check_id'] in expected_inventory(p)
 
 
 def test_b1_missing_approved_font_cannot_silently_use_default_or_spend(setup):

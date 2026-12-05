@@ -99,6 +99,9 @@ def expected_inventory(plan: Plan) -> list[str]:
             ids.append(f"identity@{s.shot_id}")
         if s.modality in GENERATIVE:
             ids.append(f"text:unexpected@{s.shot_id}")
+    ids.extend(cid for _,_,_,cid in delivered_boundaries(plan))
+    if getattr(plan,"production_visual_rhythm",None):
+        ids.append("progression:physical")
     return list(dict.fromkeys(ids))
 
 
@@ -713,6 +716,116 @@ def shot_evidence(plan: Plan, candidate, shot_reports: list[EvaluationReport], *
     return out
 
 
+def delivered_boundaries(plan):
+    from creative.continuity import boundary_intents
+    intents = boundary_intents(getattr(plan, 'creative_planning', None) or {})
+    for left, right in zip(plan.shots, plan.shots[1:]):
+        mode = intents.get(right.shot_id, {}).get("mode")
+        if mode in {"same_identity","continuous_action"}:
+            yield left, right, mode, f"continuity:{left.shot_id}:{right.shot_id}"
+
+
+def production_edit_checks(plan, candidate, digest):
+    """Use only evidence tied to the cut and return narrow targets to existing Core repair."""
+    from fractions import Fraction
+    import json
+    from pathlib import Path
+    from .evaluation import plan_hash
+    from .fileops import sha256_file
+    from .temporal_events import delivered_timeline
+
+    params = candidate.params or {}
+    boundaries = list(delivered_boundaries(plan))
+    board = params.get('storyboard_snapshot') or {}
+    rhythm = ((board.get('production_timeline') or {}).get('visual_rhythm')
+              or params.get('progression_required') or getattr(plan,'production_visual_rhythm',None))
+    if not boundaries and not rhythm:
+        return []
+    timeline = delivered_timeline(candidate,digest)
+    clips = {c["shot_id"]:c for c in (timeline or {}).get("video_track", [])}
+    checks = []
+    for left,right,mode,cid in boundaries:
+        shot_ids=[left.shot_id,right.shot_id]
+        family="identity" if mode=="same_identity" else "temporal"
+        matches=[c for c in params.get("continuity_checks",[]) if c.get("check_id")==cid]
+        row=matches[0] if len(matches)==1 else {}
+        observed=row.get("observed",{})
+        assets=[(clips.get(sid) or {}).get("asset") for sid in shot_ids]
+        hashes={sid:a["sha256"] for sid,a in zip(shot_ids,assets) if a}
+        incoming=clips.get(right.shot_id,{}).get("transition_in")
+        overlap=incoming["duration_ticks"] if isinstance(incoming,dict) else 0
+        spans=observed.get("frames",[])
+        left_clip,right_clip=(clips.get(sid,{}) for sid in shot_ids)
+        starts=[left_clip.get("source_in_ticks"),right_clip.get("source_in_ticks")]
+        duration=left_clip.get("duration_ticks",0)
+        bound=(timeline is not None and len(hashes)==2 and observed.get("source_hashes")==hashes
+               and observed.get("plan_hash")==plan_hash(plan) and observed.get("mode")==mode
+               and row.get("shot_ids")==shot_ids and observed.get("transition_overlap_ticks")==overlap
+               and observed.get("media_clock")==str(Fraction(timeline["fps"]))
+               and all(v is not None for v in starts) and len(spans)==4
+               and spans[-2].get("source_tick")==starts[1]
+               and spans[1].get("source_tick")==starts[0]+(duration-1))
+        if not bound or row.get("state") not in {"PASS","FAIL"} or not row.get("evidence"):
+            checks.append(_c(cid,family,"NOT_VERIFIED",shot_ids=shot_ids,
+                             reason="No verified continuity judgement matched the delivered sources and cut",suggestion=_remeasure()))
+            continue
+        suggestion=None
+        if row["state"]=="FAIL":
+            stage=("motion" if mode=="continuous_action" and right.modality=="generated_video" else
+                   "keyframe" if mode=="same_identity" and right.modality in {"generated_video","generated_still"} else None)
+            if stage:
+                operation="regenerate_motion" if stage=="motion" else "regenerate_keyframe"
+                instruction="Restore the declared adjoining-shot continuity on the right shot only."
+                suggestion=CorrectionSuggestion(operation=operation,instructions=instruction,
+                    target=RepairTarget(shot_ids=[right.shot_id],stage=stage,instructions=instruction),
+                    must_remain_unchanged=["left shot","other shots","exact copy","soundtrack"])
+        checks.append(CheckResult.model_validate({**row,"mandatory":True,"suggestion":suggestion}))
+
+    if not rhythm:
+        return checks
+    cid="progression:physical"
+    reports=(params.get("render") or {}).get("reports",{})
+    try:
+        path=Path(reports["visual_progression"])
+        if sha256_file(path)!=reports["visual_progression_sha256"]:
+            raise ValueError("report bytes changed")
+        proof=json.loads(path.read_text(encoding="utf-8"))
+        if (timeline is None or proof["source_sha256"]!=digest or proof["timeline_id"]!=timeline["timeline_id"]
+                or proof["schema"]!="unflat.visual_progression/1"
+                or proof["physical_status"] not in {"PASS","FAIL","NOT_VERIFIED"}):
+            raise ValueError("report not bound to this delivery")
+    except (OSError,ValueError,TypeError,KeyError):
+        checks.append(_c(cid,"temporal","NOT_VERIFIED",reason="Missing hash-bound final progression report",suggestion=_remeasure()))
+        return checks
+    target=None
+    if proof["physical_status"]=="FAIL":
+        for repair in proof.get("recommended_corrections",[]):
+            ids=repair.get("shot_ids",[])
+            if repair.get("stage")!="edit" or len(ids)!=1:
+                continue
+            shot=next((s for s in plan.shots if s.shot_id==ids[0]),None)
+            if (shot is None or shot.modality not in {"generated_video","source_video"}
+                    or shot.motion_requirement not in {"subject","camera","subject_and_camera"}
+                    or shot.overlays or shot.on_screen_text or getattr(shot,"surface_text",None)
+                    or clips.get(shot.shot_id,{}).get("environmental_text")
+                    or (getattr(shot,"rendering",{}) or {}).get("protected_regions")):
+                continue
+            target=CorrectionSuggestion(operation="trim",
+                target=RepairTarget(shot_ids=ids,stage="edit",instructions="Select another verified usable interval."),
+                must_remain_unchanged=["complete action","other shots","exact copy","soundtrack"])
+            break
+    status = proof["physical_status"]
+    if status == "NOT_VERIFIED":
+        target = _remeasure()
+    checks.append(_c(cid,"temporal",status,method="decoded_final_frames",
+        reason="Decoded output contains intervals with inconclusive visual change" if status=="NOT_VERIFIED" else "",
+        evidence=[reports["visual_progression_sha256"]],
+        defects=["Confirmed final-cut progression defect"] if proof["physical_status"]=="FAIL" else [],
+        observed={"longest_confirmed_dead_zone":proof.get("longest_confirmed_dead_zone"),
+                  "semantic_status":proof.get("semantic_status")},suggestion=target))
+    return checks
+
+
 def advertisement_checks(*, candidate, plan: Plan, digest: str | None, visual=None, semantic=None, brief=None,
                          text_reads: Iterable | None = None, text_error: str | None = None,
                          shot_reports: list[EvaluationReport] = ()) -> list[CheckResult]:
@@ -721,4 +834,5 @@ def advertisement_checks(*, candidate, plan: Plan, digest: str | None, visual=No
             *visual_checks(visual, candidate.candidate_id), *preservation_checks(semantic, plan, candidate.candidate_id, candidate),
             *creative_finding_checks(semantic, plan), *text_checks(plan, brief, reads, text_error),
             *fact_coverage_checks(plan), *unexpected_text_checks(plan, reads, text_error),
-            *shot_evidence(plan, candidate, list(shot_reports), delivered_digest=digest)]
+            *shot_evidence(plan, candidate, list(shot_reports), delivered_digest=digest),
+            *production_edit_checks(plan,candidate,digest)]

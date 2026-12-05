@@ -209,7 +209,7 @@ def stage_feedback(feedback, sid, stage):
     return feedback.model_copy(update={'instructions':own})
 
 
-def select_interval(shot, duration_s, report, *, fps=24, required_start=None, delivery_ticks=None, rhythm_phase=None, clear_start_ticks=0):
+def select_interval(shot, duration_s, report, *, fps=24, required_start=None, delivery_ticks=None, rhythm_phase=None, clear_start_ticks=0, avoid_start=None, outgoing_ticks=0):
     """Use A2 intervals; cropping additionally needs localized complete-action evidence.
 
     A global action PASS alone does not prove that an arbitrary crop retains it.
@@ -217,6 +217,7 @@ def select_interval(shot, duration_s, report, *, fps=24, required_start=None, de
     may only name sampled frames and cannot authorize a temporal crop.
     """
     length=shot.duration_s if delivery_ticks is None else delivery_ticks/fps
+    handle=outgoing_ticks/fps
     if length<=0:raise ValueError('Shot is shorter than one delivery frame')
     required = ({'action','camera'} if shot.motion_requirement=='subject_and_camera' else
                 {'camera'} if shot.motion_requirement=='camera' else {'action'})
@@ -244,16 +245,16 @@ def select_interval(shot, duration_s, report, *, fps=24, required_start=None, de
             continue
         start, end = interval.start_s, interval.end_s
         action = (min(r[0] for r in ranges),max(r[1] for r in ranges)) if ranges else None
-        if action is None and start == 0 and abs(duration_s-length) < 1e-6:
+        if action is None and start == 0 and handle == 0 and abs(duration_s-length) < 1e-6:
             action = (0,duration_s)  # no temporal crop at all
         numbers = [start,end,*(action or [])]
         if any(isinstance(x,bool) or not isinstance(x,(int,float)) or not math.isfinite(x) for x in numbers):
             continue
-        if not 0 <= start < end <= duration_s + 1e-6 or end-start + 1e-6 < length:
+        if not 0 <= start < end <= duration_s + 1e-6 or end-start + 1e-6 < length+handle:
             continue
         if not action or not start <= action[0] <= action[1] <= end:
             continue
-        low,high = max(start,action[1]-length),min(action[0],end-length)
+        low,high = max(start,action[1]-length),min(action[0],end-length-handle)
         if verified_events:
             latest=max(math.floor(b*fps)+1 for _,b in verified_events)
             earliest=min(a for a,_ in verified_events)-clear_start_ticks/fps
@@ -272,6 +273,11 @@ def select_interval(shot, duration_s, report, *, fps=24, required_start=None, de
                     first=recent
             anchor=(sum(action)/2-phase_target*length)*fps if phase_target is not None else first
             tick=min(last,max(first,round(anchor)))
+            if avoid_start is not None and abs(tick/fps-avoid_start)<.5:
+                bound= [t for t in (first,last) if abs(t/fps-avoid_start)>=.5]
+                if not bound:
+                    continue
+                tick=min(bound,key=lambda t:abs(t-anchor))
             aligned=tick/fps
             windows.append((-len(interval.defects),interval.confidence or 0,-abs(tick-anchor),-aligned,aligned))
     if not windows:
@@ -281,7 +287,7 @@ def select_interval(shot, duration_s, report, *, fps=24, required_start=None, de
     return max(windows)[-1]
 
 
-def interval_check(shot, duration_s, report, *, fps, delivery_ticks):
+def interval_check(shot, duration_s, report, *, fps, delivery_ticks, outgoing_ticks=0):
     """BUG-28: usable-interval validation is part of clip acceptance. The report gains one deterministic mandatory
     check (method production:select_interval, derived only from the evaluator's own usable intervals; not a new
     measurement): PASS when a window preserves the required action for the delivered length, else FAIL, so the
@@ -300,7 +306,8 @@ def interval_check(shot, duration_s, report, *, fps, delivery_ticks):
         state, reason = 'NOT_APPLICABLE', 'interval not judged; the defect is owned by ' + ', '.join(owners)
     else:
         try:
-            start = select_interval(shot, duration_s, report, fps=fps, delivery_ticks=delivery_ticks)
+            start = select_interval(shot, duration_s, report, fps=fps, delivery_ticks=delivery_ticks,
+                                    outgoing_ticks=outgoing_ticks)
             state, reason = 'PASS', ''
         except ValueError as exc:
             state, reason = 'FAIL', str(exc)
@@ -629,7 +636,9 @@ async def _audio_only(plan,brief,parent,scope,root,deadline,render_fn=None):
         duration_s=result['duration_s'],geometric=False,params={'creative_dir':str(root),'render':result,
             'plan_snapshot':plan.model_dump(mode='json'),'storyboard_snapshot':board,'repair_scope':{k:sorted(v) for k,v in scope.items()},
             'origin_plan_snapshot':thaw(parent.params.get('origin_plan_snapshot') or parent.params['plan_snapshot']),
-            'clip_reports':thaw(parent.params.get('clip_reports',[])),'audio_only':True,
+            'clip_reports':thaw(parent.params.get('clip_reports',[])),
+            'continuity_checks':thaw(parent.params.get('continuity_checks',[])),
+            'progression_required':bool(rhythm),'audio_only':True,
             'preserved_video_source_sha256':parent.sha256,'evaluation_checkpoint':EVALUATION_CHECKPOINT})
 
 
@@ -956,11 +965,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     if any(s.overlays or s.on_screen_text for s in plan.shots) or surface_intents or getattr(plan, 'production_environmental_text', None):
         if not selected_font:
             raise ValueError('Required deterministic typography font unavailable before generation')
-    if paid and any(s.modality == 'generated_video' and s.shot_id in surface_intents
-                    and {'keyframe','motion'} & scope.get(s.shot_id, set()) for s in plan.shots):
-        raise ValueError('NOT_VERIFIED: no admitted post-generation semantic surface route; no generation submitted')
     for shot in plan.shots:
-        if shot.shot_id in surface_intents and shot.modality == 'source_video':
+        if not paid and shot.shot_id in surface_intents and shot.modality == 'source_video':
             if not any(ref.sha256 in mask_manifests for ref in refs_by_shot[shot.shot_id]):
                 raise ValueError('NOT_VERIFIED: approved footage has no source-bound semantic surface manifest')
     if evaluate_asset is None and analyzers is not None and analyzers.inspect_image is not None:
@@ -1053,6 +1059,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     if design.get('background'):output.setdefault('background',design['background'])
     from rendering.rational import frame_span,parse_fps,seconds_to_ticks,to_fraction
     delivery_fps=parse_fps(output['fps'])
+    from .route_selection import outgoing_dissolves
+    outgoing={sid:seconds_to_ticks(seconds,delivery_fps) for sid,seconds in outgoing_dissolves(plan).items()}
     delivery_ticks={};cursor=Fraction(0)
     for shot in plan.shots:
         end=cursor+to_fraction(shot.duration_s)
@@ -1188,7 +1196,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                         local_result_roots=local_result_roots,
                         compiled=prepared.compiled if prepared is not None else None,replicate_id=replicate_id,
                         interval=lambda sh, dur, rep: interval_check(sh, dur, rep, fps=float(delivery_fps),
-                            delivery_ticks=delivery_ticks[sh.shot_id]))
+                            delivery_ticks=delivery_ticks[sh.shot_id], outgoing_ticks=outgoing.get(sh.shot_id,0)))
                     asset = asset.model_copy(update={'cache_key': key if rejected_asset is None else asset.cache_key,
                         **({'replicate_id':replicate_id} if replicate_id else {})})
                     if prepared is not None:
@@ -1221,9 +1229,14 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
             transition = spec.get('transition_in')
             clear_start = (seconds_to_ticks(transition['duration_s'], delivery_fps)
                            if isinstance(transition, dict) else 0)
+            avoid_start=None
+            if parent and feedback and any(t.stage=='edit' and shot.shot_id in t.shot_ids and
+                                           'progression:physical' in t.defect_ids for t in feedback.repair_targets):
+                avoid_start=parent_shots[shot.shot_id].get('source_in_s',0)
             spec['source_in_s'] = (select_interval(shot, meta['duration_s'], report,
                 fps=float(delivery_fps),required_start=required_start,delivery_ticks=delivery_ticks[shot.shot_id],
-                rhythm_phase=rhythm_phase, clear_start_ticks=clear_start)
+                rhythm_phase=rhythm_phase, clear_start_ticks=clear_start, avoid_start=avoid_start,
+                outgoing_ticks=outgoing.get(shot.shot_id,0))
                 if shot.motion_requirement!='none' else (required_start or 0))
             spec['transition_handle_evidence']={'source_sha256':final.sha256,'evidence_ref':report.report_id,
                 'usable_ranges_s':[[v.start_s,v.end_s] for v in report.usable_intervals
@@ -1235,6 +1248,17 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
             manifest = mask_manifests.get(final.sha256)
             if manifest and config_root:
                 manifest = {**manifest, 'path':str(config_root / manifest['path'])}
+            if not manifest and (admission or {}).get('surface_localization'):
+                from .surface_direction import acquire
+                if parent and not ({'keyframe','motion'} & stages):
+                    old_surface=parent_shots.get(shot.shot_id,{}).get('surface_mask_receipt')
+                    if old_surface and old_surface.get('source_sha256')==final.sha256:
+                        manifest=old_surface
+                if not manifest:
+                    manifest=await offload(acquire,deadline=deadline,operation='creative.surface.acquire',
+                        path=final.uri,source_sha=final.sha256,rows=surface_intents[shot.shot_id],
+                        root=root,allowance=admission['surface_localization'],shot_id=shot.shot_id,pass_deadline=True)
+                spec['surface_mask_receipt']=manifest
             spec['environmental_text'] = await offload(
                 resolve, deadline=deadline, operation='creative.surface_evidence', pass_deadline=True,
                 path=final.uri, source_sha=final.sha256, rows=surface_intents[shot.shot_id],
@@ -1259,15 +1283,18 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     from .continuity import assess as assess_continuity
     continuity_checks=await assess_continuity(plan=plan,assets=assets,shots=board_shots,root=root,
         deadline=deadline,analyzers=analyzers,gateway=gateway,paid_admission=admission,delivery_fps=output['fps'])
-    if any(c['mandatory'] and c['state']!='PASS' for c in continuity_checks):
-        raise ValueError('Required boundary continuity failed or NOT_VERIFIED; inspect continuity.json; no final candidate')
     # Audio is an explicit approved local source. It is preserved on every visual repair.
     audio,audio_config=await _prepare_audio(plan,previous,root,deadline)
     if audio:assets.append(audio)
     board = {'brief_id': brief.brief_id, 'storyboard_id': plan.plan_id,
              'output': output, 'shots': board_shots, 'audio': audio_config}
     if visual_rhythm is not None:
-        board['visual_rhythm']=visual_rhythm
+        board['visual_rhythm']={**visual_rhythm}
+        if audio and not visual_rhythm.get('music_analysis'):
+            from rendering.rhythm.music import analyze_music
+            board['visual_rhythm']['music_analysis']=await offload(
+                analyze_music,deadline=deadline,operation='creative.music.rhythm',max_s=45,
+                path=Path(audio.uri),cache_dir=root/'music-analysis',timeout=25)
     surfaces = thaw(getattr(plan, 'production_environmental_text', {}) or {})
     if surfaces:
         if not isinstance(surfaces, dict) or set(surfaces) - {s['shot_id'] for s in board_shots}:
@@ -1303,7 +1330,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
             if parent is not None else evaluation_plan.model_dump(mode='json'),
         'audio_selection':getattr(plan,'production_audio_selection',None),'configured_parallel_shots':max_parallel_shots,
         'clip_reports':list({r['report_id']:r for r in shot_reports}.values()),
-        'continuity_checks':continuity_checks,'art_direction_realized':{'design':design,
+        'continuity_checks':continuity_checks,'progression_required':visual_rhythm is not None,'art_direction_realized':{'design':design,
             'font_policy':'Existing configured local font; no brand typeface approval inferred',
             'generation_style':'Prompt intent, not empirical confirmation of generated appearance'},
         'render':result,'evaluation_contract':'2.1+W6','evaluation_checkpoint':EVALUATION_CHECKPOINT,

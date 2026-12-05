@@ -39,6 +39,16 @@ def catalog():
     return config,result
 
 
+def outgoing_dissolves(plan):
+    """Source handles belong to the shot immediately before each declared dissolve."""
+    overlaps = {}
+    for previous, following in zip(plan.shots, plan.shots[1:]):
+        transition = (getattr(following, 'rendering', None) or {}).get('transition_in')
+        if isinstance(transition, dict) and transition.get('type') == 'dissolve':
+            overlaps[previous.shot_id] = transition['duration_s']
+    return overlaps
+
+
 def compatible(record,route,shot,plan,stage,remaining_s):
     """Exact operation/configuration match; no textual similarity proves action support."""
     if record.get('state')!='VERIFIED' or not record.get('qualification_method'):
@@ -65,7 +75,8 @@ def compatible(record,route,shot,plan,stage,remaining_s):
         from .routes import route_duration_s
         try:duration=route_duration_s(route.arguments)
         except (TypeError,ValueError):return False
-        if not shot.duration_s<=duration<=record['max_duration_s']:return False
+        source_duration = shot.duration_s + outgoing_dissolves(plan).get(shot.shot_id, 0)
+        if not source_duration<=duration<=record['max_duration_s']:return False
     latency=record.get('max_latency_s')
     return type(latency) in (int,float) and math.isfinite(latency) and 0<latency<=remaining_s
 
@@ -165,6 +176,11 @@ def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=(),cached
     from core.clip_checks import IDENTITY_MAX_SAMPLES
     from .experiments.pilot_exposure import asset_items
     configuration,records=catalog();items=[];bindings=[]
+    from .surface_direction import localization_allowance
+    surface=localization_allowance(configuration,records,plan,deadline)
+    if surface:
+        items.append({'kind':'evaluation','route':surface['endpoint'],
+                      'count':sum(surface['targets'].values()),'usd_each':surface['usd']})
     for shot in generated:
         for stage in (['keyframe','motion'] if shot.modality=='generated_video' else ['keyframe']):
             route=routes.get(shot.shot_id+':'+stage,routes.get(stage))
@@ -193,6 +209,8 @@ def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=(),cached
                    if s.shot_id in repair_shots and s.modality=='generated_video')
     checks=asset_items(keyframes=keyframes,motions=motions,identity_samples=IDENTITY_MAX_SAMPLES,
                        frame_samples=6,vlm_endpoint=VLM_ENDPOINT,ocr_endpoint=OCR_ENDPOINT)
+    if surface:
+        checks.append({'kind':'upload','route':'upload','count':len(surface['targets'])})
     from .continuity import required_boundaries
     boundaries=required_boundaries(plan)
     if boundaries:
@@ -215,4 +233,4 @@ def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=(),cached
     if exposure['usd_bound'] is None:raise ValueError('NOT_VERIFIED: unknown complete production exposure: '+','.join(exposure['unknown_price_routes']))
     return {'bindings':bindings,'exposure':exposure,'cached_stages':[tuple(c) for c in cached_stages],'evaluator_fingerprint':fingerprint_,
             'evaluation_prices':costs,'evaluation_price_sources':price_sources,'request_items':items,
-            'config_sha256':configuration['_route_admission']['sha256']}
+            'surface_localization':surface,'config_sha256':configuration['_route_admission']['sha256']}

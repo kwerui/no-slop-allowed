@@ -152,3 +152,86 @@ def resolve(path, source_sha, rows, manifest, font, source_in, delivery_fps, dea
                 for i in range(first,stop)}}
         result.append(validate(spec, asset_sha=source_sha, font_sha=font_sha))
     return result
+
+
+def localization_allowance(config, records, plan, deadline):
+    """Admit the existing SAM RLE route before any paid source generation."""
+    from semantic.fal_sam import SAM3_VIDEO_RLE_ENDPOINT
+    from core.admission import evaluator_fingerprint
+    from .route_selection import _evaluation_price
+    manifests = config.get("surface_mask_manifests",{})
+    refs={r.reference_id:r.sha256 for r in plan.references}
+    targets = {s.shot_id: len(getattr(s, "surface_text", [])) for s in plan.shots
+               if getattr(s,"surface_text",None) and (s.modality=="generated_video" or
+               s.modality=="source_video" and not any(refs.get(r) in manifests for r in s.reference_ids))}
+    if not targets:
+        return None
+    matches = [(r, sha) for r, sha in records if r.get("stage") == "surface"
+               and r.get("endpoint") == SAM3_VIDEO_RLE_ENDPOINT and r.get("state") == "VERIFIED"
+               and r.get("qualification_method")]
+    if len(matches) != 1:
+        raise ValueError("NOT_VERIFIED: one approved SAM RLE localization qualification is required before generation")
+    record, qualification = matches[0]
+    frames = record.get("max_frames")
+    pixels = record.get("max_mask_pixels")
+    latency = record.get("max_latency_s")
+    price = _evaluation_price(config, SAM3_VIDEO_RLE_ENDPOINT, evaluator_fingerprint()["fingerprint"])
+    # Public per-input-frame billing, rounded up. Account review must establish the actual upper bound.
+    if (type(frames) is not int or not 1 <= frames <= 1200 or type(pixels) is not int
+            or not 1 <= pixels <= 512_000_000 or type(latency) not in (int,float)
+            or not math.isfinite(latency) or not 0 < latency <= deadline.remaining()
+            or price is None or price["usd"] + 1e-9 < .005*math.ceil(frames/16)):
+        raise ValueError("NOT_VERIFIED: SAM RLE frame/latency limit or verified upper price is missing")
+    return {"endpoint":SAM3_VIDEO_RLE_ENDPOINT,"usd":price["usd"],"max_frames":frames,"max_mask_pixels":pixels,
+            "max_latency_s":latency,"qualification_sha256":qualification,"targets":targets}
+
+
+def acquire(path, source_sha, rows, root, allowance, shot_id, deadline):
+    """Reuse the SAM adapter, exact source mask binding and existing semantic manifest."""
+    import cv2
+    from dataclasses import replace
+    from pathlib import Path
+    from core.providers import require_gateway_fal_client
+    from .evaluation_adapter import require_known_outcomes
+    from semantic.fal_sam import FalSamVideoSegmenter
+    from semantic.repair import serialize_layers
+    from .media import fingerprint, read_json, write_json
+
+    path=Path(path)
+    if sha256_file(path)!=source_sha or len(rows)!=allowance["targets"].get(shot_id):
+        raise ValueError("NOT_VERIFIED: segmentation source or admitted target count differs")
+    key=fingerprint([source_sha,rows,allowance["qualification_sha256"]])
+    folder=Path(root)/("surface-"+key[:24])
+    receipt=folder/"receipt.json"
+    if receipt.is_file():
+        result=read_json(receipt)
+        if result.get("source_sha256")==source_sha and sha256_file(Path(result["path"]))==result["sha256"]:
+            return result
+        raise ValueError("NOT_VERIFIED: semantic cache receipt changed")
+    capture=cv2.VideoCapture(str(path))
+    try:
+        width=int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
+        height=int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        frames=int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
+        fps=capture.get(cv2.CAP_PROP_FPS)
+    finally:
+        capture.release()
+    if (not 0<frames<=allowance["max_frames"] or not 0<width*height*frames*len(rows)<=allowance["max_mask_pixels"]
+            or not math.isfinite(fps) or fps<=0):
+        raise ValueError("NOT_VERIFIED: SAM input exceeds its qualified frame/pixel envelope")
+    timeout=deadline.admit("creative.surface.submit",min_s=.1,cap_s=allowance["max_latency_s"])
+    client=require_gateway_fal_client(operation=f"semantic.sam3:{shot_id}:{key[:16]}",
+        endpoint_class="video",timeout_s=timeout,cost_estimate_usd=allowance["usd"])
+    require_known_outcomes(client.gw.ctx.gateway)
+    targets=[(r["surface_id"], (r["target_surface"]+" of the "+r["target_object"]).replace(","," ")) for r in rows]
+    layers=FalSamVideoSegmenter(client).segment_many(path,targets,height=height,width=width)
+    if len(layers)!=len(rows) or any(layer.masks.frame_count!=frames for layer in layers):
+        raise ValueError("NOT_VERIFIED: semantic masks do not align to the exact source frames")
+    layers=[replace(layer,metadata={"target_object":row["target_object"],"target_surface":row["target_surface"]})
+            for layer,row in zip(layers,rows,strict=True)]
+    if sha256_file(path)!=source_sha:
+        raise ValueError("NOT_VERIFIED: source changed during segmentation")
+    manifest=Path(serialize_layers(layers,folder,fps=fps,source=path))
+    result={"path":str(manifest),"sha256":sha256_file(manifest),"source_sha256":source_sha}
+    write_json(receipt,result)
+    return result
