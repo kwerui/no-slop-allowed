@@ -577,6 +577,26 @@ def stray_text(text: str, phrases, rendered=()) -> list[str]:
     return stray
 
 
+CUT_TEXT_SAMPLES = 5   # stray-text samples recorded per shot; core.evaluation corroborates each distinct frame
+
+
+def cut_text_corroboration_frames(plan: Plan, max_frames: int) -> dict[str, int]:
+    """Upper bound of distinct delivered frames per generative shot that corroborate_cut_text may inspect: the
+    admitted generic (non-surface) OCR samples inside the shot, capped at CUT_TEXT_SAMPLES (follow-up 1)."""
+    start = _shot_start(plan)
+    times = sorted({round(x.time_s, 3) for x in ocr_sample_plan(plan, max_frames, detailed=True)[0]
+                    if getattr(x, "surface_key", None) is None})
+    out = {}
+    for s in plan.shots:
+        if s.modality not in GENERATIVE:
+            continue
+        a, b = start[s.shot_id], start[s.shot_id] + s.duration_s
+        n = sum(a - 0.05 <= t <= b + 0.05 for t in times)
+        if n:
+            out[s.shot_id] = min(n, CUT_TEXT_SAMPLES)
+    return out
+
+
 def unexpected_text_checks(plan: Plan, text_reads, text_error: str | None) -> list[CheckResult]:
     """TXT-005: OCR inside each generative shot may show only planned overlay text or permitted text
     (must_keep, facts, references, Shot.permitted_text). Gibberish or stray lettering on a text-free product
@@ -608,18 +628,23 @@ def unexpected_text_checks(plan: Plan, text_reads, text_error: str | None) -> li
             on_screen = [o.text for sh, o, oa, ob in ovs if sh.shot_id == s.shot_id and oa - 0.05 <= r.time_s <= ob + 0.05]
             extra = stray_text(r.text, [*base, *on_screen], rendered=on_screen)
             if extra:
-                stray.append((r, extra))
+                stray.append((r, extra, on_screen))
         if not stray:
             out.append(_c(cid, "text", "PASS", **common, method="ocr",
                           observed={"reads": [r.text[:120] for r in reads]}))
             continue
         r0 = stray[0][0]
         out.append(_c(cid, "text", "FAIL", **common, method="ocr",
-                      observed={"unexpected": [r.text[:120] for r, _ in stray],
-                                # BUG-01: where each stray read was sampled and whether it is conclusive on its own
+                      observed={"unexpected": [r.text[:120] for r, _, _ in stray],
+                                # BUG-01: where each stray read was sampled and whether it is conclusive on its own;
+                                # the permitted text and the overlays on screen then let the corroboration tell
+                                # unauthorized lettering from authorized copy (follow-up 2)
                                 "samples": [{"time_s": r.time_s, "text": r.text[:120], "spans": e[:6],
-                                             "conclusive": ocr_read_conclusive(r)} for r, e in stray][:5]},
-                      defects=[f"unplanned text at {r.time_s}s: {', '.join(e[:6])}" for r, e in stray][:5],
+                                             "conclusive": ocr_read_conclusive(r),
+                                             "permitted": [x[:120] for x in base][:6],
+                                             "overlays": [x[:120] for x in shown][:6]}
+                                            for r, e, shown in stray][:CUT_TEXT_SAMPLES]},
+                      defects=[f"unplanned text at {r.time_s}s: {', '.join(e[:6])}" for r, e, _ in stray][:5],
                       region={"bbox": list(r0.bbox)} if getattr(r0, "bbox", None) else None,
                       suggestion=CorrectionSuggestion(
                           operation="regenerate_keyframe" if s.modality == "generated_still" else "regenerate_motion",

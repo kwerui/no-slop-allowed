@@ -742,7 +742,7 @@ def test_published_a2_evaluator_adapter_uses_real_local_keyframe_checks(setup):
     analyzers=Analyzers(ocr=lambda *a,**k:[],identity=judge,
         inspect_image=lambda path,questions,**kw:{q.question_id:judge() for q in questions})
     report=run(evaluate(asset,shot,p,asset_evaluator(analyzers),Deadline.after(30)))
-    assert report.eligible and report.evaluator_version=='unflat-eval/2.2.0'
+    assert report.eligible and report.evaluator_version=='unflat-eval/2.3.0'
     assert any(c.check_id=='technical:decode' and c.method!='MOCK' for c in report.checks)
     with pytest.raises(ValueError,match='required asset check'):
         run(evaluate(asset,shot,p,asset_evaluator(Analyzers()),Deadline.after(30)))

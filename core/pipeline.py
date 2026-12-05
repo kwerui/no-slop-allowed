@@ -671,7 +671,7 @@ async def _loop(brief, plan_fn, fallback_plan_fn, modules: Modules, policy: pol.
             s.set(decision=d)
         tracer.doc["lineage"].append({"candidate": cand, "visual": entry.visual, "semantic": entry.semantic,
                                       "evaluation": entry.evaluation, "decision": d, "errors": entry.errors})
-        if prev_best is not None and d.score < prev_best + policy.min_gain:
+        if prev_best is not None and d.score < prev_best + policy.min_gain and not blockers_resolved(lineage):
             no_gain += 1
         else:
             no_gain = 0
@@ -758,6 +758,20 @@ async def _final_cut_allowance(tracer: Tracer, plan: Plan, cand: Candidate, rnd:
         return allowance
 
 
+def blockers_resolved(lineage) -> bool:
+    """C2: progress that the score cannot show. A cut with blocking mandatory checks scores the same (Q=0) whether
+    it has one blocker or five, so patience also counts a round as progress when the latest evaluation blocks on
+    a strict subset of the previous candidate's blockers (some resolved, none new). Round, time, cost and request
+    bounds are unchanged."""
+    if len(lineage) < 2:
+        return False
+    prev, cur = lineage[-2].evaluation, lineage[-1].evaluation
+    if prev is None or cur is None:
+        return False
+    before, after = {c.check_id for c in prev.blocking}, {c.check_id for c in cur.blocking}
+    return bool(before) and after < before
+
+
 async def _evaluate(modules: Modules, tracer: Tracer, entry: Entry, plan: Plan, brief: Brief, work: Path,
                     deadline: Deadline, b: StageBudgets) -> EvaluationReport | None:
     """Mandatory-check evaluation within what is left of the measure allowance. Failure = None, which the
@@ -771,9 +785,16 @@ async def _evaluate(modules: Modules, tracer: Tracer, entry: Entry, plan: Plan, 
             tracer.degrade(f"unevaluated:skipped_no_time:r{cand.round}")
             return None
         try:
-            rep = await asyncio.wait_for(call(fn, candidate=cand, plan=plan, brief=brief, visual=entry.visual,
-                                              semantic=entry.semantic, workdir=work, analyzers=modules.analyzers,
-                                              deadline=deadline.child(allow, name="evaluate")), allow)
+            from contextlib import nullcontext
+            from .providers import fresh_measurement
+            # A3: a remeasure round is an admitted round; its evaluator requests get a deterministic identity of
+            # their own (candidate + remeasure count) instead of replaying the inconclusive first answers
+            scope = (fresh_measurement(f"{cand.candidate_id}:{entry.remeasures}") if entry.remeasures
+                     else nullcontext())
+            with scope:
+                rep = await asyncio.wait_for(call(fn, candidate=cand, plan=plan, brief=brief, visual=entry.visual,
+                                                  semantic=entry.semantic, workdir=work, analyzers=modules.analyzers,
+                                                  deadline=deadline.child(allow, name="evaluate")), allow)
             if not isinstance(rep, EvaluationReport):
                 raise ValueError(f"invalid mandatory evaluation report type: {type(rep).__name__}")
             from .evaluation import EVALUATOR_VERSION, validate_advertisement_report

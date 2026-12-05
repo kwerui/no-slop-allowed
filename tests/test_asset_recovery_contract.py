@@ -173,3 +173,24 @@ def test_recoverable_failure_does_not_stop_admission_and_terminal_failure_does(t
     # a recovered shot never reaches _collect_shots as an exception; an exhausted one stops new admissions
     assert isinstance(out[0], AssetRejected) and 'a5' not in order
     assert all(type(x).__name__ == '_ShotNotStarted' for x, sid in zip(out, ['a1', *'2345']) if sid not in order)
+
+
+def test_cached_asset_rejected_by_current_evaluation_enters_recovery(tmp_path):
+    """B1: a cache hit re-evaluated under a new evaluator and rejected is recovered by the same bounded ladder
+    (no initial generation is spent on it), instead of terminating the shot."""
+    e = repairable(tmp_path)
+    first, t1, _ = e.render()
+    cached = motion(first).sha256
+    newer = ByBytes({cached})
+    newer.version = 'FIXTURE_EVAL/2'                   # the evaluator changed: cached verdicts are not reused
+    t2 = FakeMediaTransport(tmp_path / 'provider2')
+    again, _, g2 = e.render(transport=t2, evaluator=newer)
+    calls = _motion_calls(t2)
+    assert 1 <= len(calls) <= ASSET_RECOVERY_GENERATIONS          # only recovery generations, never an initial one
+    assert motion(again).sha256 != cached
+    r = _receipt(e)
+    assert r['steps'][0] == {**r['steps'][0], 'step': 'initial', 'cached': True, 'sha256': cached}
+    assert r['outcome'] == 'recovered'
+    assert sum(1 for x, _ in t2.calls if 'flux' in x) == 0        # the accepted keyframe was reused, not regenerated
+    assert any(json.loads(p.read_text(encoding='utf-8'))['asset']['sha256'] == cached
+               for p in e.work.rglob('rejected-*.json'))

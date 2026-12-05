@@ -30,7 +30,7 @@ from .schemas import (CheckResult, CheckState, ComparisonResult, CorrectionSugge
 
 log = logging.getLogger("core.evaluation")
 
-EVALUATOR_VERSION = "unflat-eval/2.2.0"
+EVALUATOR_VERSION = "unflat-eval/2.3.0"
 ASPECTS = {"16:9": 16 / 9, "9:16": 9 / 16, "1:1": 1.0}
 ASPECT_TOLERANCE = 0.02          # relative; covers even-dimension rounding, not a different framing
 DURATION_TOLERANCE_S = 0.10      # about two frames at 24 fps
@@ -279,17 +279,39 @@ def ocr_read_conclusive(read) -> bool:
         and read.confidence >= OCR_CONCLUSIVE_CONFIDENCE
 
 
-def text_corroboration_question(check_id: str, shot_id: str, texts) -> Question:
-    """Image-inspection statement that decides an unlocalized OCR read (BUG-01). TRUE = no writing is visible;
-    FALSE = visible writing (the read is real); null = cannot tell. The OCR strings are quoted only as a hint of
-    what to look for; they are bounded and never become prompt instructions."""
-    seen = ", ".join(repr(str(t)[:40]) for t in list(texts)[:3])
-    return Question(check_id + "#corroboration", "text",
-                    "The image contains NO legible written characters anywhere: no letters, digits, numerals, "
-                    "words, signage, labels, captions, or printed, stitched, embossed or engraved writing. Stitches, "
-                    "tools, hardware, seams, textures, grain and reflections that merely resemble characters are "
-                    f"not writing. An automatic OCR pass reported {seen}; inspect where such characters could be. "
-                    "FALSE if any written character is legibly present.", shot_id)
+def _quoted(items, n=6, width=60) -> str:
+    return ", ".join(repr(str(x)[:width]) for x in list(dict.fromkeys(str(i) for i in items if str(i).strip()))[:n])
+
+
+def text_corroboration_question(check_id: str, shot_id: str, texts, *, permitted=(), overlays=(),
+                                image: str | None = None, question_id: str | None = None) -> Question:
+    """Image-inspection statement that decides an unlocalized OCR read (BUG-01). TRUE = no unauthorized writing is
+    visible; FALSE = unauthorized writing is legibly present (the read is real); null = cannot tell.
+
+    Follow-up 2: text the plan permits (shot permitted text, reference names) and the deterministic overlays on
+    screen at this moment are named, so their presence does not decide the statement. They are allowed only
+    exactly as written: an altered, misspelt or re-numbered version is unauthorized here, and the exact-copy check
+    (`text:rendered`) still verifies every overlay independently. OCR strings are quoted only as a hint of where to
+    look; all quoted strings are bounded and never become prompt instructions."""
+    where = f"In {image}, the" if image else "The"
+    allowed = _quoted(permitted)
+    shown = _quoted(overlays)
+    exemptions = ""
+    if shown:
+        exemptions += (f" Deterministic text overlays placed by the editor are expected on screen: {shown}; they are "
+                       "not unauthorized.")
+    if allowed:
+        exemptions += f" Lettering the brief permits in the picture: {allowed}; it is not unauthorized."
+    if exemptions:
+        exemptions += (" A permitted or overlay text counts as authorized only when it reads exactly as quoted; any "
+                       "other word, letter or digit, or a misspelt, altered or re-numbered version, is unauthorized.")
+    return Question(question_id or check_id + "#corroboration", "text",
+                    f"{where} image contains NO unauthorized legible writing anywhere: no letters, digits, numerals, "
+                    "words, signage, labels, captions, or printed, stitched, embossed or engraved writing."
+                    f"{exemptions} Stitches, tools, hardware, seams, textures, grain and reflections that merely "
+                    f"resemble characters are not writing. An automatic OCR pass reported {_quoted(texts, 3, 40)}; "
+                    "inspect where such characters could be. FALSE if any unauthorized written character is legibly "
+                    "present.", shot_id)
 
 
 def resolve_text_evidence(ocr_fail: CheckResult, corroboration: CheckResult | None) -> CheckResult:
@@ -359,7 +381,7 @@ def _keyframe_text_check(path: Path, plan: Plan, shot: Shot, analyzers: Analyzer
                                                                  "no text in the image; text is overlaid later")))
     if any(ocr_read_conclusive(r) for r in stray):
         return fail, None
-    return fail, text_corroboration_question(cid, shot.shot_id, [r.text for r in stray])
+    return fail, text_corroboration_question(cid, shot.shot_id, [r.text for r in stray], permitted=allowed)
 
 
 def evaluate_keyframe(*, image_uri: str, shot: Shot, plan: Plan, workdir: str | Path | None = None,
@@ -635,45 +657,168 @@ def evaluate_advertisement(*, candidate, plan: Plan, brief=None, workdir: str | 
                             expected_checks=expected)
 
 
+def current_reference_hashes(shot: Shot, plan: Plan) -> dict[str, str]:
+    """sha256 of each of the shot's approved references as they are on disk now (unresolvable ones omitted)."""
+    refs = {r.reference_id: r for r in plan.references}
+    out = {}
+    for rid in shot.reference_ids:
+        r = refs.get(rid)
+        p = _local(r.uri) if r is not None and r.approved else None
+        if p is not None:
+            out[rid] = sha256_file(p)
+    return out
+
+
+def bound_clip_report(raw, *, asset, shot: Shot, plan: Plan, digest: str | None = None,
+                      ref_hashes: dict[str, str] | None = None):
+    """A2: the one validity predicate for a stored motion-clip report (core.analyzers.default_evaluate uses it to
+    decide what to re-evaluate, core.final_cut._clip_items to quote exactly that). A report counts only when it
+    parses and is bound to this shot, these media bytes, this plan, the current evaluator and the references now
+    on disk. Returns (report | None, reason)."""
+    try:
+        r = raw if isinstance(raw, EvaluationReport) else EvaluationReport.model_validate(raw)
+    except Exception as e:                          # noqa: BLE001 - malformed report = missing evidence
+        return None, f"malformed report: {type(e).__name__}"
+    if r.kind != "clip" or r.shot_ids != [asset.shot_id]:
+        return None, "report not bound to this shot's clip"
+    if not asset.sha256 or r.subject_sha256 != asset.sha256:
+        return None, "report bound to other media bytes"
+    if r.plan_hash != (digest or plan_hash(plan)):
+        return None, "report bound to another plan"
+    if r.evaluator_version != EVALUATOR_VERSION:
+        return None, f"report from evaluator {r.evaluator_version or 'unknown'}"
+    now = current_reference_hashes(shot, plan) if ref_hashes is None else ref_hashes
+    if any(r.reference_hashes.get(rid) != sha for rid, sha in now.items()):
+        return None, "report bound to other reference bytes"
+    return r, None
+
+
+def clip_report_plan(candidate, plan: Plan):
+    """(valid reports, motion assets that need a fresh clip evaluation, rejected [(asset_id, reason)])."""
+    params = candidate.params or {}
+    # canonical key is "clip_reports"; "shot_reports" is accepted as a legacy alias (CORE-001)
+    raws = [*(params.get("clip_reports") or []), *(params.get("shot_reports") or [])]
+    shots = {s.shot_id: s for s in plan.shots}
+    digest = plan_hash(plan)
+    valid, missing, rejected = [], [], []
+    for a in getattr(candidate, "assets", []) or []:
+        if a.stage != "motion" or a.shot_id not in shots:
+            continue
+        refs = current_reference_hashes(shots[a.shot_id], plan)
+        found, why = None, "no report for this clip"
+        for raw in reversed(raws):
+            if (raw.get("shot_ids") if isinstance(raw, dict) else getattr(raw, "shot_ids", None)) != [a.shot_id]:
+                continue
+            found, why = bound_clip_report(raw, asset=a, shot=shots[a.shot_id], plan=plan, digest=digest,
+                                           ref_hashes=refs)
+            if found is not None:
+                break
+        if found is not None:
+            valid.append(found)
+        else:
+            missing.append(a)
+            rejected.append((a.asset_id, why))
+    return valid, missing, rejected
+
+
+CUT_CORROBORATION_MAX_FRAMES = 5   # = the samples unexpected_text_checks records per shot; admission counts the same
+
+
 def corroborate_cut_text(checks: list[CheckResult], path: Path, *, analyzers: Analyzers, workdir,
                          deadline) -> list[CheckResult]:
     """BUG-01 at the final cut: an unexpected-text FAIL resting only on unlocalized, confidence-free OCR reads is
-    decided by one image inspection of the exact delivered frame that OCR read (one upload + one VLM request per
-    such shot, priced in core.final_cut.items). Exact-copy and fact checks are not touched."""
+    decided by image inspection of the exact delivered frames OCR read (follow-up 1): every distinct suspicious
+    frame is extracted, bound by its SHA-256 and inspected in ONE bounded multi-image request per shot (at most
+    CUT_CORROBORATION_MAX_FRAMES uploads; priced in core.final_cut.items). Clearance needs every frame cleared;
+    one confirmed frame fails the shot; anything else is NOT_VERIFIED. Exact-copy and fact checks are untouched."""
     out = []
     for c in checks:
         samples = c.observed.get("samples") if c.check_id.startswith("text:unexpected@") else None
         if c.state != "FAIL" or not samples or any(x.get("conclusive") for x in samples):
             out.append(c)
             continue
-        sid = c.check_id.split("@", 1)[1]
-        first = samples[0]
-        if analyzers.inspect_image is None or first.get("time_s") is None:
-            out.append(resolve_text_evidence(c, None))
-            continue
-        left = _time_left(deadline)
-        if left is not None and left < MIN_ANALYZER_S:
-            out.append(resolve_text_evidence(c, _from_judgement(
-                text_corroboration_question(c.check_id, sid, []), None,
-                missing_reason=f"not enough time left for text corroboration ({left:.1f}s)")))
-            continue
-        question = text_corroboration_question(c.check_id, sid, [x["text"] for x in samples])
-        try:
-            from .procs import run_bounded
-            from rendering.tools import require_tool
-            frame = Path(workdir or path.parent) / f"text-corroboration-{sid}-{float(first['time_s']):.3f}.png"
-            frame.parent.mkdir(parents=True, exist_ok=True)
-            run_bounded([require_tool("ffmpeg"), "-nostdin", "-y", "-loglevel", "error", "-ss",
-                         f"{max(0.0, float(first['time_s'])):.3f}", "-i", str(path), "-frames:v", "1", str(frame)],
-                        timeout_s=60, deadline=deadline, operation="eval.text_corroboration.frame", check=True)
-            answer = (analyzers.inspect_image(frame, [question], deadline=deadline) or {}).get(question.question_id)
-            got = _from_judgement(question, answer, missing_reason="image inspection returned no answer")
-            got = got.model_copy(update={"evidence": [*got.evidence, f"frame_sha256:{sha256_file(frame)}"]})
-        except Exception as e:                # noqa: BLE001 - evaluator failure is missing evidence
-            got = _from_judgement(question, None,
-                                  missing_reason=f"text corroboration failed: {type(e).__name__}: {e}"[:300])
-        out.append(resolve_text_evidence(c, got))
+        out.append(_corroborate_cut_check(c, samples, path, analyzers=analyzers, workdir=workdir,
+                                          deadline=deadline))
     return out
+
+
+def _corroborate_cut_check(c: CheckResult, samples, path: Path, *, analyzers: Analyzers, workdir, deadline):
+    sid = c.check_id.split("@", 1)[1]
+    times: dict[float, list[dict]] = {}
+    for x in samples:
+        if x.get("time_s") is not None:
+            times.setdefault(round(float(x["time_s"]), 3), []).append(x)
+    if not times or len(times) > CUT_CORROBORATION_MAX_FRAMES or len(times) < len(
+            {round(float(x["time_s"]), 3) if x.get("time_s") is not None else None for x in samples}):
+        return resolve_text_evidence(c, None if not times else _from_judgement(
+            text_corroboration_question(c.check_id, sid, []), None,
+            missing_reason="suspicious OCR samples without a bounded set of frame times"))
+    inspect_many = analyzers.inspect_frames if len(times) > 1 else None
+    if analyzers.inspect_image is None or (len(times) > 1 and inspect_many is None):
+        return resolve_text_evidence(c, None)
+    left = _time_left(deadline)
+    if left is not None and left < MIN_ANALYZER_S:
+        return resolve_text_evidence(c, _from_judgement(
+            text_corroboration_question(c.check_id, sid, []), None,
+            missing_reason=f"not enough time left for text corroboration ({left:.1f}s)"))
+    try:
+        from .procs import run_bounded
+        from rendering.tools import require_tool
+        frames = []                                    # (time_s, path, sha256, samples) per distinct frame
+        for t, xs in sorted(times.items()):
+            frame = Path(workdir or path.parent) / f"text-corroboration-{sid}-{t:.3f}.png"
+            frame.parent.mkdir(parents=True, exist_ok=True)
+            frame.unlink(missing_ok=True)              # never inspect a frame left by an earlier extraction
+            run_bounded([require_tool("ffmpeg"), "-nostdin", "-y", "-loglevel", "error", "-ss", f"{max(0.0, t):.3f}",
+                         "-i", str(path), "-frames:v", "1", str(frame)],
+                        timeout_s=60, deadline=deadline, operation="eval.text_corroboration.frame", check=True)
+            if not frame.is_file() or frame.stat().st_size == 0:
+                raise RuntimeError(f"no frame decoded at {t:.3f}s")
+            frames.append((t, frame, sha256_file(frame), xs))
+        unique = list({sha: (t, f, sha, xs) for t, f, sha, xs in frames}.values())   # identical frames: one image
+        multi = len(unique) > 1
+        questions = []
+        for k, (t, f, sha, xs) in enumerate(unique):
+            same = [x for tt, _, s2, ys in frames if s2 == sha for x in ys]
+            questions.append(text_corroboration_question(
+                c.check_id, sid, [x.get("text", "") for x in same],
+                permitted=[p for x in same for p in x.get("permitted", ())],
+                overlays=[o for x in same for o in x.get("overlays", ())],
+                image=f"image {k + 1} of {len(unique)} (the frame at {t:.2f}s)" if multi else None,
+                question_id=f"{c.check_id}#corroboration" + (f"@{k}" if multi else "")))
+        if multi:
+            answers = inspect_many([(t, f) for t, f, _, _ in unique], questions, deadline=deadline) or {}
+        else:
+            answers = analyzers.inspect_image(unique[0][1], questions, deadline=deadline) or {}
+        per = []
+        for (t, f, sha, _), q in zip(unique, questions):
+            got = _from_judgement(q, answers.get(q.question_id), missing_reason="image inspection returned no answer")
+            per.append((t, sha, got))
+    except Exception as e:                    # noqa: BLE001 - evaluator failure is missing evidence
+        return resolve_text_evidence(c, _from_judgement(
+            text_corroboration_question(c.check_id, sid, []), None,
+            missing_reason=f"text corroboration failed: {type(e).__name__}: {e}"[:300]))
+    bound = [{"time_s": t, "frame_sha256": sha, "state": g.state, "confidence": g.confidence} for t, sha, g in per]
+    evidence = [f"frame_sha256@{t:.3f}s:{sha}" for t, sha, _ in per]
+    failed = [g for _, _, g in per if g.state == "FAIL"]
+    cleared = all(g.state == "PASS" and (g.confidence is None or g.confidence >= TEXT_CORROBORATION_MIN_CONFIDENCE)
+                  for _, _, g in per)
+    if failed:
+        combined = failed[0]
+    elif cleared:
+        combined = per[0][2].model_copy(update={
+            "confidence": min((g.confidence for _, _, g in per if g.confidence is not None), default=None)})
+    else:
+        undecided = next(g for _, _, g in per if not (g.state == "PASS" and (
+            g.confidence is None or g.confidence >= TEXT_CORROBORATION_MIN_CONFIDENCE)))
+        combined = undecided.model_copy(update={
+            "state": "NOT_VERIFIED" if undecided.state == "PASS" else undecided.state,
+            "reason": undecided.reason or "a suspicious frame was not cleared with sufficient confidence"})
+    combined = combined.model_copy(update={"evidence": [*evidence, *combined.evidence][:8]})
+    resolved = resolve_text_evidence(c, combined)
+    return resolved.model_copy(update={"observed": {**resolved.observed, "corroboration_frames": bound},
+                                       "evidence": [*evidence, *[e for e in resolved.evidence
+                                                                 if e not in evidence]][:12]})
 
 
 SILENCE_WORDS = ("silence", "silent", "no audio", "no sound", "mute", "muted", "без звука", "тишина")

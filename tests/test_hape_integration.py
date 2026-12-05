@@ -360,3 +360,28 @@ def test_hape_007_stale_reference_bytes_block_before_hape_or_any_call(tmp_path):
     assert t.calls == [] and not (e.work / HISTORY_DIR).exists()
     # the motion request's compiled identity binds the actual keyframe anchor: see HAPE-023 (new anchor ->
     # new compiled fingerprint with the same prompt version) and HAPE-018 (motion source_hashes == keyframe sha)
+
+
+def test_c1_compatible_targets_for_one_shot_stage_are_grouped_into_one_patch(env):
+    """C1: two Core targets for s1 motion become one HAPE repair (union of defects), not a HapeBlocked stop."""
+    report = cut_report(env.parent, env.plan, states={"action:s1": "FAIL", "camera:s1": "FAIL"})
+    fb = NextAction(route_to="creative", instructions="fix", targets=["s1"], repair_targets=[
+        RepairTarget(shot_ids=["s1"], stage="motion", defect_ids=["action:s1"], instructions="complete the action"),
+        RepairTarget(shot_ids=["s1"], stage="motion", defect_ids=["camera:s1"], instructions="hold the camera move")])
+    child, t, _ = env.render(parent=env.parent, feedback=fb, evidence=report)
+    assert t.generation_calls() == [KLING]                                   # one motion generation, keyframe kept
+    prov = asset(child, "motion").prompt_provenance
+    assert prov["mode"] == "patched" and set(prov["defect_ids"]) == {"action:s1", "camera:s1"}
+    assert asset(child, "keyframe").sha256 == asset(env.parent, "keyframe").sha256
+
+
+def test_c1_group_targets_rules():
+    from creative.production import group_targets
+    a = RepairTarget(shot_ids=["s1", "s2"], stage="motion", defect_ids=["action:s1"], instructions="x")
+    b = RepairTarget(shot_ids=["s1"], stage="motion", defect_ids=["camera:s1", "action:s1"], instructions="x")
+    g = group_targets([a, b], "s1")
+    assert g.shot_ids == ["s1"] and g.defect_ids == ["action:s1", "camera:s1"] and g.instructions == "x"
+    every = RepairTarget(shot_ids=["s1"], stage="motion")
+    assert group_targets([a, every], "s1").defect_ids == []                  # "every measured defect" absorbs
+    with pytest.raises(ValueError):
+        group_targets([a, RepairTarget(shot_ids=["s1"], stage="audio")], "s1")

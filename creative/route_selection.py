@@ -184,11 +184,29 @@ def admitted_evaluation_prices():
     return prices,sources
 
 
+def require_deliverable_ocr(plan):
+    """C4: refuse a plan before any media spend when its mandatory final-cut OCR samples (overlay copy, surface
+    crops, generative-shot probes) exceed the admitted frame cap: those checks would stay NOT_VERIFIED and the
+    paid cut could never be certified. Samples are never silently dropped; the cap is never raised here."""
+    try:
+        import textcheck
+    except ImportError:
+        return
+    from core.requirements import ocr_sample_plan
+    cap = textcheck.max_ocr_frames()
+    admitted, refused = ocr_sample_plan(plan, cap, detailed=True)
+    if refused:
+        raise ValueError(f'Plan needs {len(admitted)+len(refused)} mandatory OCR frames but SLON_MAX_OCR_FRAMES '
+                         f'admits {cap}; the cut could not be certified. Reselect a plan with fewer text samples '
+                         'or admit more OCR frames before generating')
+
+
 def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=(),cached_stages=()):
     from core.admission import exposure_bound, evaluator_fingerprint
     from core.analyzers import VLM_ENDPOINT, OCR_ENDPOINT
     from core.clip_checks import IDENTITY_MAX_SAMPLES
     from .experiments.pilot_exposure import asset_items
+    require_deliverable_ocr(plan)
     configuration,records=catalog();items=[];bindings=[]
     from .foreground_audio import allowance as foreground_allowance, exposure as foreground_exposure
     foreground = foreground_allowance(configuration, records, plan, deadline)

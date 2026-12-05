@@ -174,17 +174,33 @@ CAMERA_SIGN = {"push_in": (1, 1), "pull_out": (1, -1), "pan_right": (2, -1), "pa
 CAMERA_PAIR_SHARE = 0.1   # heuristic (uncalibrated): a pair is part of the move if it carries >=10% of the peak step
 
 
-def _span(idx) -> tuple[float, float] | None:
+def source_time(t: float, clock=None) -> float:
+    """A proxy-clock boundary on the clip's own frame clock (follow-up 3). `clock` = (source fps, verified media
+    duration), either may be None. The time snaps to the nearest source frame boundary (monotone, so an action
+    contained in an interval stays contained) and never exceeds the verified duration: a 12 fps proxy of a clip
+    whose frame count is not a multiple of the proxy step would otherwise end after the clip."""
+    fps, duration = clock if clock else (None, None)
+    if fps:
+        from fractions import Fraction
+        f = Fraction(fps)
+        t = float(Fraction(round(Fraction(t) * f)) / f)
+    t = round(max(0.0, t), 3)
+    if duration is not None and math.isfinite(duration) and duration > 0 and t > duration:
+        t = math.floor(float(duration) * 1000) / 1000        # reported to the ms, never past the last frame
+    return t
+
+
+def _span(idx, clock=None) -> tuple[float, float] | None:
     if not idx:
         return None
     dt = 1.0 / PROXY_FPS
-    return round(min(idx) * dt, 3), round((max(idx) + 1) * dt, 3)
+    return source_time(min(idx) * dt, clock), source_time((max(idx) + 1) * dt, clock)
 
 
 def action_range(s: dict) -> tuple[float, float] | None:
     """[start_s, end_s] spanning every frame pair with clear subject motion, i.e. the smallest interval that
     contains the whole observed action (CORE-003). None when no subject motion was localized."""
-    return _span(s.get("moving_idx") or [])
+    return _span(s.get("moving_idx") or [], s.get("clock"))
 
 
 def camera_range(s: dict, label: str) -> tuple[float, float] | None:
@@ -197,7 +213,7 @@ def camera_range(s: dict, label: str) -> tuple[float, float] | None:
     peak = max((v for _, v in steps), default=0.0)
     if peak <= 0:
         return None
-    return _span([i for i, v in steps if v >= CAMERA_PAIR_SHARE * peak])
+    return _span([i for i, v in steps if v >= CAMERA_PAIR_SHARE * peak], s.get("clock"))
 
 
 def localize_action(check: CheckResult, s: dict, rng: tuple[float, float] | None = None) -> CheckResult:
@@ -239,8 +255,9 @@ def usable_intervals(s: dict, n_frames: int, shot: Shot, action_state: str, subj
         if i in bad or i == n_frames - 1:
             end = i if i in bad else n_frames
             if end - start >= 2:
-                dur = (end - start) * dt
-                a, b = round(start * dt, 3), round(end * dt, 3)
+                # boundaries on the source frame clock, never past the verified media end (follow-up 3)
+                a, b = source_time(start * dt, s.get("clock")), source_time(end * dt, s.get("clock"))
+                dur = b - a
                 state, evidence = action_state, f"residual_p90_median={s['residual_p90_median']:.3f}px, camera={camera}"
                 if action_state == "PASS":
                     if action is None or not (a - 1e-6 <= action[0] and action[1] <= b + 1e-6):
@@ -352,6 +369,7 @@ def temporal_checks(path: Path, shot: Shot, plan, *, analyzers, ref_paths: dict,
                    reason=f"only {len(frames)} frames decoded", suggestion=CorrectionSuggestion(operation="remeasure"))
                 ], [], False
     s = summarize(pairs)
+    s["clock"] = (info.fps, float(info.duration) if info.duration is not None else None)
     dt = 1.0 / PROXY_FPS
     dur = len(frames) * dt
     evidence = [f"pairs={s['pairs']} frozen={s['frozen_pairs']} cuts={len(s['cuts'])} "
@@ -419,6 +437,9 @@ def temporal_checks(path: Path, shot: Shot, plan, *, analyzers, ref_paths: dict,
                 state, why = "NOT_VERIFIED", "too few reliable feature tracks on changed frames to confirm a static camera"
         elif cam_label == want and cam_mag > BANDS.camera_clear:
             state, why = "PASS", ""
+        elif cam_mag < BANDS.camera_none and unmeasured:
+            # A4: missing tracks are not zero motion; a camera move is not confirmed absent
+            state, why = "NOT_VERIFIED", "too few reliable feature tracks on changed frames to confirm the camera did not move"
         elif cam_mag < BANDS.camera_none or (cam_label != want and cam_mag > BANDS.camera_clear):
             state, why = "FAIL", ""
         else:

@@ -277,10 +277,58 @@ def test_legacy_shot_reports_key_is_read_once(monkeypatch, tmp_path):
         return EvaluationReport(kind="advertisement", subject_uri="x")
     monkeypatch.setattr(evaluation, "evaluate_advertisement", fake_adv)
     raw = _clip("AAA").model_dump(mode="json")
-    cand = Candidate(brief_id="b", plan_id="p", asset_uri=str(tmp_path / "x.mp4"), params={"shot_reports": [raw]})
+    cand = _cand().model_copy(update={"asset_uri": str(tmp_path / "x.mp4"), "params": {"shot_reports": [raw]}})
     analyzers.default_evaluate(candidate=cand, plan=_motion_plan(), brief=None, workdir=tmp_path,
                                deadline=None, visual=None, semantic=None)
     assert seen["n"] == 1
+
+
+@pytest.mark.parametrize("stale", ["sha", "plan", "evaluator", "shot", "malformed"])
+def test_stale_clip_report_is_refreshed_and_quoted_by_the_same_rule(monkeypatch, tmp_path, stale):
+    """A2: default_evaluate and final_cut._clip_items share one validity predicate."""
+    from core import analyzers, evaluation
+    from core.final_cut import _clip_items
+    good = _clip("AAA").model_dump(mode="json")
+    bad = {"sha": _clip("BBB").model_dump(mode="json"),
+           "plan": _clip("AAA", plan=_motion_plan(camera="pan left")).model_dump(mode="json"),
+           "evaluator": {**good, "evaluator_version": "unflat-eval/0.0.1"},
+           "shot": {**good, "kind": "keyframe"},
+           "malformed": {**good, "checks": "not a list"}}[stale]
+    clip = tmp_path / "m.mp4"
+    clip.write_bytes(b"clip bytes")
+    sha = evaluation.sha256_file(clip)
+    cand = Candidate(brief_id="b", plan_id="p", asset_uri=str(tmp_path / "x.mp4"), params={"clip_reports": [bad]},
+                     assets=[MediaAsset(asset_id="m1", shot_id="s1", stage="motion", uri=str(clip), sha256=sha,
+                                        actual_media_type="video")])
+    plan = _motion_plan()
+    assert evaluation.clip_report_plan(cand, plan)[1]                       # missing evidence ...
+    assert _clip_items(plan, cand)                                         # ... is quoted
+    seen, fresh = {}, []
+    monkeypatch.setattr(evaluation, "evaluate_clip", lambda **kw: fresh.append(kw["video_uri"]) or
+                        _clip(sha).model_copy(update={"report_id": "fresh"}))
+    monkeypatch.setattr(evaluation, "evaluate_advertisement",
+                        lambda **kw: seen.update(ids=[r.report_id for r in kw["shot_reports"]]) or
+                        EvaluationReport(kind="advertisement", subject_uri="x"))
+    analyzers.default_evaluate(candidate=cand, plan=plan, brief=None, workdir=tmp_path, deadline=None,
+                               visual=None, semantic=None)
+    assert fresh == [str(clip)] and seen["ids"] == ["fresh"]               # ... and refreshed, never trusted
+    # the matching valid report is neither re-evaluated nor quoted
+    ok = cand.model_copy(update={"params": {"clip_reports": [_clip(sha).model_dump(mode="json")]}})
+    assert not evaluation.clip_report_plan(ok, plan)[1] and not _clip_items(plan, ok)
+
+
+def test_changed_source_bytes_are_an_integrity_fault_not_remeasured(monkeypatch, tmp_path):
+    from core import analyzers, evaluation
+    clip = tmp_path / "m.mp4"
+    clip.write_bytes(b"other bytes")
+    cand = Candidate(brief_id="b", plan_id="p", asset_uri=str(tmp_path / "x.mp4"),
+                     assets=[MediaAsset(asset_id="m1", shot_id="s1", stage="motion", uri=str(clip), sha256="AAA",
+                                        actual_media_type="video")])
+    monkeypatch.setattr(evaluation, "evaluate_clip", lambda **kw: pytest.fail("evaluated unbound bytes"))
+    monkeypatch.setattr(evaluation, "evaluate_advertisement",
+                        lambda **kw: EvaluationReport(kind="advertisement", subject_uri="x"))
+    analyzers.default_evaluate(candidate=cand, plan=_motion_plan(), brief=None, workdir=tmp_path, deadline=None,
+                               visual=None, semantic=None)
 
 
 # ── SEM-001 / SEM-002 / SEM-006: initial compliance vs revision preservation, typed must_keep ────

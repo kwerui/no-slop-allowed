@@ -22,6 +22,8 @@ Outcomes are results, not exceptions. Only the caller's own cancellation propaga
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import asyncio
 import concurrent.futures
 import enum
@@ -250,6 +252,26 @@ def _cancel_outcome(v: Any) -> CancelOutcome:
         return CancelOutcome(str(v))
     except ValueError:
         return CancelOutcome.FAILED
+
+
+_FRESH_MEASUREMENT = contextvars.ContextVar("fresh_measurement", default=None)
+
+
+@contextlib.contextmanager
+def fresh_measurement(identity: str):
+    """A3: a deliberate, admitted re-measurement of the same bytes. Inside it, evaluator requests made through
+    SyncGateway get a logical id that includes `identity`, so they are not answered by replaying the first
+    (inconclusive) response, while repeating the same re-measurement after a restart replays it. Uploads keep
+    their content-addressed dedup; OCR caching keys on the identity too (textcheck._ocr_cached)."""
+    token = _FRESH_MEASUREMENT.set(str(identity))
+    try:
+        yield
+    finally:
+        _FRESH_MEASUREMENT.reset(token)
+
+
+def fresh_measurement_scope() -> str | None:
+    return _FRESH_MEASUREMENT.get()
 
 
 def default_logical_id(run_id: str | None, operation: str, endpoint: str, arguments: dict) -> str:
@@ -1242,6 +1264,10 @@ class SyncGateway:
             raise TimeoutError("gateway call outlived the run deadline")
 
     def call(self, endpoint: str, arguments: dict, **kw) -> ProviderResult:
+        scope = _FRESH_MEASUREMENT.get()
+        if scope is not None and kw.get("logical_id") is None and kw.get("operation"):
+            kw["logical_id"] = default_logical_id(self.ctx.run_id, kw["operation"] + ":remeasure:" + scope,
+                                                  endpoint, arguments)
         return self._run(lambda: self.ctx.gateway.call(endpoint, arguments, **kw))
 
     def upload(self, path, **kw) -> ProviderResult:

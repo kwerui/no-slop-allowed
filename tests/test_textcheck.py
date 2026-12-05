@@ -100,3 +100,21 @@ def test_independent_ocr_samples_survive_one_failed_frame(tmp_path, monkeypatch)
     reads, error = textcheck.read_text(candidate=candidate, plan=plan, workdir=tmp_path)
     assert [r.time_s for r in reads] == [1., 1.6]
     assert "bad frame" in error
+
+
+def test_legacy_measure_agrees_with_the_canonical_exact_copy_rule(monkeypatch, tmp_path):
+    """A1: the legacy midpoint read uses core.textmatch, the same comparison as text:rendered."""
+    import textcheck
+    from core.schemas import Candidate, Plan, Shot
+    plan = Plan(plan_id="p", brief_id="b", concept="c", format="ad", duration_s=2,
+                shots=[Shot(shot_id="s1", duration_s=2, description="d", on_screen_text="Only $49 today")])
+    cand = Candidate(brief_id="b", plan_id="p", asset_uri=str(tmp_path / "x.mp4"), duration_s=2)
+    monkeypatch.setattr(textcheck, "available", lambda: True)
+    monkeypatch.setattr(textcheck, "_frame", lambda uri, t, png, deadline=None: png)
+    got = {}
+    for seen in ("ONLY $49 TODAY!", "Only €49 today", "Only"):
+        monkeypatch.setattr(textcheck, "_ocr", lambda p, deadline=None, s=seen: (s, "fal"))
+        got[seen] = textcheck.measure(candidate=cand, plan=plan, workdir=tmp_path)[0].severity
+    assert got == {"ONLY $49 TODAY!": "info",        # exact under canonical folding: never a fuzzy fail
+                   "Only €49 today": "fail",         # a different critical value is a genuine failure
+                   "Only": "warn"}                   # missing words: presence is owned by text:rendered

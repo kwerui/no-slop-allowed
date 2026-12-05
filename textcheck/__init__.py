@@ -169,7 +169,9 @@ _OCR_CACHE: dict[tuple[str, str], tuple[str, str]] = {}   # (frame sha256, backe
 def _ocr_cached(png: Path, deadline=None) -> tuple[str, str]:
     """One OCR call per distinct frame bytes per backend family (TXT-002)."""
     from core.fileops import sha256_file
-    key = (sha256_file(png), "fal" if _fal_ok() else "gx10")
+    from core.providers import fresh_measurement_scope
+    # A3: an admitted fresh re-measurement reads the frame again instead of the cached first answer
+    key = (sha256_file(png), "fal" if _fal_ok() else "gx10", fresh_measurement_scope())
     if key not in _OCR_CACHE:
         _OCR_CACHE[key] = _ocr(png, deadline=deadline)
     return _OCR_CACHE[key]
@@ -213,11 +215,20 @@ def measure(*, candidate: Candidate, plan: Plan, workdir: Path, **kw) -> list[Vi
             checks.append(VisualCheck(name=f"text:{s.shot_id}", score=0.5, severity="info", confidence=0.0,
                                       evidence=f"OCR unavailable: {type(e).__name__}", state="NOT_VERIFIED"))
             continue
-        sc = similarity(s.on_screen_text, seen)
-        sev = "fail" if sc < 0.5 else ("warn" if sc < 0.85 else "info")
+        # A1: graded with the same canonical comparison as the mandatory text:rendered check, so the two can
+        # never disagree about the same copy. An exact match passes; a frame that shows a DIFFERENT critical
+        # value (amount, currency, URL, percent, quantity) fails; a frame that merely misses words (fade,
+        # blur) is only a warning here: whether the copy appears at all is owned by text:rendered.
+        from core.textmatch import match as canonical_match
+        ok, diffs = canonical_match(s.on_screen_text, seen)
+        contradiction = [d for d in diffs if d.startswith(("currency mismatch", "url mismatch", "percent missing",
+                                                            "quantity association changed"))]
+        sc = 1.0 if ok else similarity(s.on_screen_text, seen)
+        sev = "info" if ok else ("fail" if contradiction else "warn")
         checks.append(VisualCheck(
             name=f"text:{s.shot_id}", score=sc, severity=sev, confidence=0.8,
-            evidence=f'expected "{s.on_screen_text}", frame at {mid:.1f}s reads "{seen[:120]}"',
+            evidence=(f'expected "{s.on_screen_text}", frame at {mid:.1f}s reads "{seen[:120]}"'
+                      + (f"; {'; '.join(diffs[:3])}" if diffs else "")),
             region={"t_start_s": round(mid, 2), "t_end_s": round(mid, 2)},
             tool_calls=[ToolCall(tool=backend, arguments={"frame_s": round(mid, 2)},
                                  result={"text": seen[:200]}, duration_ms=int((time.monotonic() - t0) * 1000))]))

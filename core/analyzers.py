@@ -187,23 +187,17 @@ def default_evaluate(*, candidate, plan, brief, visual, semantic, workdir: Path,
         except ImportError:
             text_reads, text_error = None, "textcheck not installed"
     shots = {s.shot_id: s for s in plan.shots}
-    reports = []
-    params = candidate.params or {}
-    # canonical key is "clip_reports"; "shot_reports" is accepted as a legacy alias (CORE-001)
-    raws = [*(params.get("clip_reports") or []), *(params.get("shot_reports") or [])]
-    for raw in raws:
-        try:
-            reports.append(evaluation.EvaluationReport.model_validate(raw))
-        except Exception:                             # noqa: BLE001 - malformed external report is ignored
-            continue
-    have = {r.shot_ids[0] for r in reports if len(r.shot_ids) == 1}
-    for a in getattr(candidate, "assets", []) or []:
-        if a.stage == "motion" and a.shot_id in shots and a.shot_id not in have and Path(a.uri).exists():
-            if deadline is not None and deadline.remaining() < 5:
-                break
-            reports.append(evaluation.evaluate_clip(video_uri=a.uri, shot=shots[a.shot_id], plan=plan,
-                                                    workdir=workdir, deadline=deadline, analyzers=analyzers,
-                                                    candidate_id=candidate.candidate_id))
+    # A2: one validity predicate (bound to shot, media bytes, plan, evaluator and references) decides which stored
+    # clip reports count; core.final_cut._clip_items quotes exactly the re-evaluations this loop may run.
+    reports, missing, _ = evaluation.clip_report_plan(candidate, plan)
+    for a in missing:
+        if deadline is not None and deadline.remaining() < 5:
+            break
+        if not Path(a.uri).exists() or evaluation.sha256_file(a.uri) != a.sha256:
+            continue                                  # integrity fault, not missing evidence: never re-measured
+        reports.append(evaluation.evaluate_clip(video_uri=a.uri, shot=shots[a.shot_id], plan=plan,
+                                                workdir=workdir, deadline=deadline, analyzers=analyzers,
+                                                candidate_id=candidate.candidate_id))
     report = evaluation.evaluate_advertisement(candidate=candidate, plan=plan, brief=brief, workdir=workdir,
                                                visual=visual, semantic=semantic, text_reads=text_reads,
                                                text_error=text_error, deadline=deadline, analyzers=analyzers,

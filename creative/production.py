@@ -805,6 +805,22 @@ def _hape_preflight(hape, plan, generated, scope, routes):
                     preflight(hape, plan=plan, shot=s, stage=st, route=route)
 
 
+def group_targets(targets, shot_id):
+    """C1: compatible Core targets for one shot and stage (same stage, none a full-cut reroll) become ONE HAPE
+    target: the union of their defect ids and instructions, narrowed to this shot. A target without defect ids
+    already means every measured defect of the stage, so it absorbs the others. Different stages (e.g. audio vs
+    motion) are never grouped: the caller selects one stage at a time."""
+    if not targets:
+        return None
+    stages = {t.stage for t in targets}
+    if len(stages) != 1 or any(t.full_cut for t in targets):
+        raise ValueError('incompatible repair targets cannot be grouped: ' + ', '.join(sorted(stages)))
+    defects = [] if any(not t.defect_ids for t in targets) else list(
+        dict.fromkeys(d for t in targets for d in t.defect_ids))
+    text = '; '.join(dict.fromkeys(t.instructions.strip() for t in targets if t.instructions.strip()))
+    return targets[0].model_copy(update={'shot_ids': [shot_id], 'defect_ids': defects, 'instructions': text[:2000]})
+
+
 async def _hape_prepare(hape, *, plan, shot, stage, route, source, prior, feedback, evidence, workdir, gateway, deadline):
     """Parent prompt lineage for an invalidated stage: a Core target for exactly this shot/stage is a prompt
     repair; a dependent stage (motion after a keyframe repair) re-verifies the parent's exact prompt version."""
@@ -814,10 +830,8 @@ async def _hape_prepare(hape, *, plan, shot, stage, route, source, prior, feedba
     if prior is not None and not full_cut:
         parent_v = parent_version(prior, workdir=workdir)
         own = [t for t in feedback.repair_targets if shot.shot_id in t.shot_ids and t.stage == stage]
-        if len(own) > 1:
-            raise HapeBlocked(f'{shot.shot_id}:{stage} has several repair targets; Core must name one')
         if own:
-            target = own[0].model_copy(update={'shot_ids': [shot.shot_id]})   # narrow, never broaden
+            target = group_targets(own, shot.shot_id)                       # narrow, never broaden
     return await prepare(hape, plan=plan, shot=shot, stage=stage, route=route,
         anchor_sha256=source.sha256 if source else None, gateway=gateway, deadline=deadline, workdir=workdir,
         parent_version=parent_v, repair_target=target, evidence=evidence)
@@ -877,7 +891,8 @@ def recovery_class(rejection) -> str:
     return 'content'
 
 
-async def _generate_checked(*, hape, prepared, workdir, repair_eligible, cache_key=None, reuse=None, **args):
+async def _generate_checked(*, hape, prepared, workdir, repair_eligible, cache_key=None, reuse=None,
+                            cached_rejection=None, **args):
     """Keep rejected evidence and recover a rejected asset within the admitted bound (BUG-02/03).
 
     1. A confirmed defect the prompt can address gets one bound, same-stage HAPE repair. The repaired child is
@@ -887,7 +902,9 @@ async def _generate_checked(*, hape, prepared, workdir, repair_eligible, cache_k
        journaled request identity (`resample_of` the first rejected bytes). Protected intent (camera, subject,
        references, copy, duration, accepted keyframe) is unchanged by construction.
     3. Evidence that could not be acquired at all is terminal: no generation is spent on it.
-    Every rejected asset and every decision is written next to the production cache."""
+    Every rejected asset and every decision is written next to the production cache.
+    A cached asset that the current evaluation rejects (`cached_rejection`) enters the same ladder as a freshly
+    generated one (B1): its rejection is the first step and no initial generation is spent."""
     from core.schemas import RepairTarget
     from creative.prompt_engine.repair import FAMILY_COMPONENT
     from creative.prompt_engine.session import HapeBlocked, prepare
@@ -921,15 +938,21 @@ async def _generate_checked(*, hape, prepared, workdir, repair_eligible, cache_k
             value={'shot_id': shot.shot_id, 'stage': stage, 'parent_cache_key': cache_key,
                    'max_recovery_generations': ASSET_RECOVERY_GENERATIONS, 'steps': steps, 'outcome': outcome})
 
-    try:
-        return await _generate(**args), prepared, None
-    except AssetRejected as rejected:
-        await preserve(rejected)
-        await reject_version(prepared, rejected)
-        first = rejected
+    if cached_rejection is not None:
+        first = cached_rejection
+        await preserve(first)
+        await reject_version(prepared, first)
+    else:
+        try:
+            return await _generate(**args), prepared, None
+        except AssetRejected as rejected:
+            await preserve(rejected)
+            await reject_version(prepared, rejected)
+            first = rejected
     if not repair_eligible or recovery_class(first) != 'content':
         raise first
     steps.append({'step': 'initial', 'asset_id': first.asset.asset_id, 'sha256': first.asset.sha256,
+                  'cached': cached_rejection is not None,
                   'blocking': [[c.check_id, c.state] for c in first.report.blocking]})
     parent_asset = first.asset.model_copy(update={'evaluation': first.report.model_dump(mode='json')})
     blockers = first.report.blocking
@@ -1384,23 +1407,42 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                 if replicate_id is not None:identity['replicate_id']=replicate_id
                 if audio_retry and wanted == 'motion':identity['foreground_retry_of']=audio_retry
                 key = fingerprint(identity)
+                interval_fn = (lambda sh, dur, rep: interval_check(sh, dur, rep, fps=float(delivery_fps),
+                    delivery_ticks=delivery_ticks[sh.shot_id], outgoing_ticks=outgoing.get(sh.shot_id,0)))
                 async def reuse(cache_id, shot=shot, wanted=wanted):
                     hit = cached.get(cache_id)
                     if hit is None:
                         return None
                     hit = await offload(_copy_verified, deadline=deadline, operation='creative.copy',
                         asset=hit, root=root, pass_deadline=True)
-                    await inspect_media(hit.uri, 'video' if wanted == 'motion' else 'image', deadline=deadline)
+                    meta = await inspect_media(hit.uri, 'video' if wanted == 'motion' else 'image', deadline=deadline)
                     # Cache never substitutes a stale quality decision for current evaluation.
-                    report = await evaluate(hit, shot, evaluation_plan, evaluate_asset, deadline, recovery_dir=root)
+                    try:
+                        report = await evaluate(hit, shot, evaluation_plan, evaluate_asset, deadline, recovery_dir=root)
+                    except AssetRejected as rejected:
+                        # B1/B2: same acceptance as a fresh clip (one mandatory inventory, so the rejected cache
+                        # hit and a recovered child stay comparable)
+                        if wanted == 'motion' and not rejected.missing:
+                            raise AssetRejected(hit, interval_fn(shot, meta.get('duration_s'), rejected.report)) from None
+                        raise
+                    if wanted == 'motion':                 # B2: real trim/handle check, as for a fresh clip
+                        report = interval_fn(shot, meta.get('duration_s'), report)
+                        if not report.eligible:
+                            raise AssetRejected(hit, report)
                     return hit.model_copy(update={'evaluation': report.model_dump(mode='json'),
                         'evaluation_intent_hash':evaluation_intent(shot,evaluation_plan)})
-                asset = await reuse(key)
+                cached_rejection = None
+                try:
+                    asset = await reuse(key)
+                except AssetRejected as rejected:       # B1: a rejected cache hit is recovered like a fresh one
+                    asset, cached_rejection = None, rejected
                 if asset is None and admission is not None and (shot.shot_id, wanted) in admission.get('cached_stages', ())                         and f'creative.{wanted}:{shot.shot_id}' not in gateway.replay_only:
                     raise ValueError('Resume admission excluded cached '+shot.shot_id+':'+wanted+
-                                     ' but its cache entry no longer matches; re-admit before generating')
+                                     (' but the current evaluation rejected it' if cached_rejection is not None
+                                      else ' but its cache entry no longer matches')+'; re-admit before generating')
                 if asset is None:
                     asset, prepared, rejected_asset = await _generate_checked(hape=hape, prepared=prepared, workdir=workdir,
+                        cached_rejection=cached_rejection,
                         # the foreground-audio retry is itself the shot's one re-generation: it never enters the
                         # asset recovery ladder, so a cue motion executes at most 1 + ASSET_RECOVERY_GENERATIONS
                         repair_eligible=shot.shot_id in repair_shots and not audio_retry, cache_key=key, reuse=reuse,
@@ -1411,8 +1453,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                         local_result_roots=local_result_roots,
                         compiled=prepared.compiled if prepared is not None else None,replicate_id=replicate_id,
                         resample_of=audio_retry if wanted == 'motion' else None,
-                        interval=lambda sh, dur, rep: interval_check(sh, dur, rep, fps=float(delivery_fps),
-                            delivery_ticks=delivery_ticks[sh.shot_id], outgoing_ticks=outgoing.get(sh.shot_id,0)))
+                        interval=interval_fn)
                     motion_repaired = motion_repaired or (wanted == 'motion' and rejected_asset is not None)
                     asset = asset.model_copy(update={'cache_key': key if rejected_asset is None else asset.cache_key,
                         **({'replicate_id':replicate_id} if replicate_id else {})})

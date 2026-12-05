@@ -146,7 +146,7 @@ def test_final_cut_unexpected_text_is_corroborated_on_the_delivered_frame(cut, t
     out = corroborate_cut_text(checks, cut, analyzers=Analyzers(inspect_image=inspect), workdir=tmp_path,
                                deadline=None)
     assert out[0].state == state and len(calls) == 1
-    assert any(e.startswith("frame_sha256:") for e in out[0].evidence)
+    assert any(e.startswith("frame_sha256") for e in out[0].evidence)
 
 
 def test_final_cut_conclusive_read_and_unavailable_inspection(cut, tmp_path):
@@ -166,3 +166,126 @@ def test_final_cut_quote_includes_the_corroboration_requests():
     p = plan(shot(), shot("s2"))
     eval_vlm = sum(i["count"] for i in items(p) if i["family"] == "eval" and i["route"] == VLM_ENDPOINT)
     assert eval_vlm >= 2
+
+
+# ── follow-up 1: every distinct suspicious frame is corroborated, in one bounded multi-image request ──────
+@pytest.fixture
+def two_frame_cut(tmp_path, lettered):
+    """1 s of a text-free picture, then 1 s of lettering: OCR reads at 0.5 s and 1.5 s land on different frames."""
+    if shutil.which("ffmpeg") is None:
+        pytest.skip("ffmpeg not available")
+    clean = tmp_path / "clean.png"
+    Image.new("RGB", (640, 360), (120, 80, 50)).save(clean)
+    out = tmp_path / "two.mp4"
+    subprocess.run(["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-loop", "1", "-t", "1", "-i", str(clean),
+                    "-loop", "1", "-t", "1", "-i", str(lettered), "-filter_complex",
+                    "[0:v][1:v]concat=n=2:v=1:a=0,fps=24,format=yuv420p", str(out)], check=True)
+    return out
+
+
+def frames_model(per_image):
+    """Controlled multi-image inspection: answer k of the request is per_image[k] (None = cannot tell)."""
+    calls = []
+
+    def inspect_frames(frames, questions, deadline=None):
+        calls.append(([t for t, _ in frames], [q.question_id for q in questions], [q.prompt for q in questions]))
+        return {q.question_id: _judgement({"holds": per_image[k], "confidence": 0.9, "evidence": f"image {k + 1}"},
+                                          "vlm:controlled") for k, q in enumerate(questions)}
+
+    def inspect_image(path, questions, deadline=None):       # must not be used for several frames
+        raise AssertionError("a multi-frame corroboration must be one multi-image request")
+    return Analyzers(inspect_image=inspect_image, inspect_frames=inspect_frames), calls
+
+
+@pytest.mark.parametrize("answers,state", [((True, False), "FAIL"),         # the first frame alone would clear it
+                                           ((True, True), "PASS"),
+                                           ((True, None), "NOT_VERIFIED"),
+                                           ((False, True), "FAIL")])
+def test_final_cut_corroborates_every_suspicious_frame(two_frame_cut, tmp_path, answers, state):
+    p = plan(shot())
+    checks = unexpected_text_checks(p, [TextRead("0", time_s=0.5), TextRead("SALE", time_s=1.5)], None)
+    an, calls = frames_model(answers)
+    out = corroborate_cut_text(checks, two_frame_cut, analyzers=an, workdir=tmp_path, deadline=None)[0]
+    assert out.state == state
+    assert len(calls) == 1 and calls[0][0] == [0.5, 1.5] and len(calls[0][1]) == 2      # one request, two images
+    frames = out.observed["corroboration_frames"]
+    assert [f["time_s"] for f in frames] == [0.5, 1.5]
+    assert len({f["frame_sha256"] for f in frames}) == 2                                  # bound to exact frames
+    assert all(any(f["frame_sha256"] in e for e in out.evidence) for f in frames)
+    assert [f["state"] for f in frames] == [{True: "PASS", False: "FAIL", None: "NOT_VERIFIED"}[a] for a in answers]
+
+
+def test_identical_frames_are_inspected_once(cut, tmp_path):
+    """Two reads of the same delivered frame upload one image, and the single-image path is used."""
+    p = plan(shot())
+    checks = unexpected_text_checks(p, [TextRead("0", time_s=0.5), TextRead("11", time_s=0.5)], None)
+    inspect, calls = model(True)
+    out = corroborate_cut_text(checks, cut, analyzers=Analyzers(inspect_image=inspect), workdir=tmp_path,
+                               deadline=None)[0]
+    assert out.state == "PASS" and len(calls) == 1 and len(out.observed["corroboration_frames"]) == 1
+
+
+def test_several_frames_without_multi_image_inspection_stay_not_verified(two_frame_cut, tmp_path):
+    p = plan(shot())
+    checks = unexpected_text_checks(p, [TextRead("0", time_s=0.5), TextRead("SALE", time_s=1.5)], None)
+    inspect, calls = model(True)
+    out = corroborate_cut_text(checks, two_frame_cut, analyzers=Analyzers(inspect_image=inspect), workdir=tmp_path,
+                               deadline=None)[0]
+    assert out.state == "NOT_VERIFIED" and calls == []
+
+
+def test_admission_counts_one_request_and_every_frame_per_shot(monkeypatch):
+    import textcheck
+    from core.analyzers import VLM_ENDPOINT
+    from core.final_cut import items
+    from core.requirements import cut_text_corroboration_frames
+    from core.schemas import OverlaySpec
+    s1 = shot("s1", overlays=[OverlaySpec(overlay_id="o1", text="Maison 1854", start_s=0.0, end_s=2.0)])
+    s2 = shot("s2")
+    p = plan(s1, s2)
+    frames = cut_text_corroboration_frames(p, textcheck.max_ocr_frames())
+    assert frames == {"s1": 3, "s2": 1}               # 3 overlay samples in s1, the midpoint probe in s2
+    got = [i for i in items(p) if i["family"] == "eval"]
+    assert sum(i["count"] for i in got if i["route"] == VLM_ENDPOINT) >= 2
+    assert sum(i["count"] for i in got if i["kind"] == "upload") >= 4
+
+
+# ── follow-up 2: permitted text and deterministic overlays are named, exactly ────────────────────────────
+def test_corroboration_question_separates_authorized_copy_from_unauthorized_lettering():
+    from core.evaluation import text_corroboration_question
+    q = text_corroboration_question("text:unexpected@s1", "s1", ["MAISON 1B54"], permitted=["Louis"],
+                                    overlays=["Maison 1854"])
+    assert "'Maison 1854'" in q.prompt and "'Louis'" in q.prompt
+    assert "exactly as quoted" in q.prompt and "re-numbered" in q.prompt and "unauthorized" in q.prompt
+    plain = text_corroboration_question("text:unintended@s1", "s1", ["11"])
+    assert "overlay" not in plain.prompt and "NO unauthorized legible writing" in plain.prompt
+
+
+def test_cut_corroboration_names_the_overlay_on_screen(cut, tmp_path):
+    from core.schemas import OverlaySpec
+    s = shot(overlays=[OverlaySpec(overlay_id="o1", text="Maison 1854", start_s=0.0, end_s=2.0)],
+             permitted_text=["Atelier"])
+    checks = unexpected_text_checks(plan(s), [TextRead("Maison 1854 SALE", time_s=1.0)], None)
+    assert checks[0].state == "FAIL"
+    seen = []
+
+    def inspect(path, questions, deadline=None):
+        seen.extend(q.prompt for q in questions)
+        return {q.question_id: _judgement({"holds": False, "confidence": 0.9, "evidence": "SALE"}, "vlm:c")
+                for q in questions}
+    out = corroborate_cut_text(checks, cut, analyzers=Analyzers(inspect_image=inspect), workdir=tmp_path,
+                               deadline=None)[0]
+    assert out.state == "FAIL" and "'Maison 1854'" in seen[0] and "'Atelier'" in seen[0]
+
+
+def test_keyframe_question_names_shot_permitted_text(lettered):
+    s = shot(permitted_text=["Maison"])
+    inspect, _ = model(False)
+    asked = []
+
+    def spy(path, questions, deadline=None):
+        asked.extend(q.prompt for q in questions if q.question_id.endswith("#corroboration"))
+        return inspect(path, questions, deadline)
+    an = Analyzers(ocr=lambda p, deadline=None: [TextRead("SALE")], inspect_image=spy)
+    evaluate_keyframe(image_uri=str(lettered), shot=s, plan=plan(s), analyzers=an)
+    assert asked and "'Maison'" in asked[0]

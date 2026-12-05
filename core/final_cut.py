@@ -77,17 +77,15 @@ def _ocr_frames(plan) -> int:
 
 
 def _clip_items(plan, candidate) -> list[dict]:
-    """Core default_evaluate re-checks a motion asset only when the candidate carries no report for its shot."""
+    """Core default_evaluate re-checks a motion asset whose stored report is not validly bound to it (A2: the
+    same predicate, core.evaluation.clip_report_plan, so a stale report is both refreshed and quoted)."""
     if candidate is None:
         return []
     from .analyzers import OCR_ENDPOINT, VLM_ENDPOINT
     from .clip_checks import IDENTITY_MAX_SAMPLES
-    params = candidate.params or {}
-    have = {(r.get("shot_ids") or [None])[0] for r in [*(params.get("clip_reports") or []),
-                                                       *(params.get("shot_reports") or [])] if isinstance(r, dict)}
+    from .evaluation import clip_report_plan
     shots = {s.shot_id: s for s in plan.shots}
-    motions = [len(shots[a.shot_id].reference_ids or []) for a in candidate.assets or []
-               if a.stage == "motion" and a.shot_id in shots and a.shot_id not in have]
+    motions = [len(shots[a.shot_id].reference_ids or []) for a in clip_report_plan(candidate, plan)[1]]
     if not motions:
         return []
     from creative.experiments.pilot_exposure import asset_items
@@ -109,13 +107,17 @@ def items(plan, candidate=None) -> list[dict]:
         out += [{"family": "textcheck", "kind": "evaluation", "route": OCR_ENDPOINT, "count": n},
                 {"family": "textcheck", "kind": "upload", "route": "upload", "count": n}]
     out += [{**it, "family": "eval"} for it in _clip_items(plan, candidate)]
-    # BUG-01: one image inspection of the delivered frame per generative shot whose unexpected-text read must be
-    # corroborated (core.evaluation.corroborate_cut_text); counted whether or not OCR later reads anything.
-    from .requirements import GENERATIVE
-    corroborations = sum(s.modality in GENERATIVE for s in plan.shots) if n else 0
-    if corroborations:
-        out += [{"family": "eval", "kind": "evaluation", "route": VLM_ENDPOINT, "count": corroborations},
-                {"family": "eval", "kind": "upload", "route": "upload", "count": corroborations}]
+    # BUG-01 / follow-up 1: one multi-image inspection per generative shot whose unexpected-text reads must be
+    # corroborated (core.evaluation.corroborate_cut_text), uploading every distinct OCR-sampled frame of that shot;
+    # counted whether or not OCR later reads anything.
+    frames = {}
+    if n:
+        import textcheck
+        from .requirements import cut_text_corroboration_frames
+        frames = cut_text_corroboration_frames(plan, textcheck.max_ocr_frames())
+    if frames:
+        out += [{"family": "eval", "kind": "evaluation", "route": VLM_ENDPOINT, "count": len(frames)},
+                {"family": "eval", "kind": "upload", "route": "upload", "count": sum(frames.values())}]
     from .requirements import subject_ending
     endings = sum(subject_ending(shot) for shot in plan.shots)
     if endings:
