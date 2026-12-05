@@ -26,7 +26,42 @@ SHOTS = [
 ]
 
 
-def concept_response(payload):
+# Temporal choreography arm (--temporal-stages): camera-reveal stages of each shot's ONE declared move
+# ("slow push in"), and an explicit justified hold on the end card. Same shots, durations and capability.
+STAGES = {
+    "s1": ("the camera travels in over the saddle stitching toward the brass rivet",
+           "the brass rivet slides toward the centre as new stitching enters the frame",
+           "the single ivory stitch and its shadow settle at the centre"),
+    "s2": ("the camera approaches the closed trunk from three-quarters",
+           "the brass corners spread toward the frame edges as the trunk fills the frame",
+           "the centered clasp comes to rest at the centre of the frame"),
+    "s3": ("the camera approaches the structured bag against warm grey",
+           "the handle and leather trim rise into the upper frame as the push continues",
+           "the brass attachment detail settles at the centre of the frame"),
+}
+STAGE_TIMES = ((0.0, 3.0), (3.0, 6.5), (6.5, 8.0))
+
+
+def staged(concept):
+    for shot in concept["shots"]:
+        sid = shot["shot_id"]
+        if sid in STAGES:
+            ids = ("approach", "reveal", "settle")
+            shot["action_stages"] = [
+                {"stage_id": ids[k], "start_s": a, "end_s": b, "event": STAGES[sid][k],
+                 **({"depends_on": ids[k - 1]} if k else {})} for k, (a, b) in enumerate(STAGE_TIMES)]
+        elif shot["modality"] == "deterministic_graphics":
+            shot["overlays"][0]["animation"] = {"type": "fade_in", "duration_s": 1.0}
+            shot["action_stages"] = [
+                {"stage_id": "sign", "start_s": 0.0, "end_s": 1.0,
+                 "event": "the ivory signature fades up from the tobacco field"},
+                {"stage_id": "rest", "start_s": 1.0, "end_s": shot["duration_s"], "depends_on": "sign",
+                 "event": "the signature rests still and legible on tobacco",
+                 "hold_reason": "the brand sign-off holds so the name can be read"}]
+    return concept
+
+
+def concept_response(payload, staged_arm=False):
     direction = payload["direction"]
     identity = direction["advertised_identity"]
     fact = next(f for f in direction["facts"] if "trunk maker" in f["text"])
@@ -82,7 +117,7 @@ def concept_response(payload):
         "continuity_from_previous": {"mode": "intentional_discontinuity", "expectation": "Cut to typography"},
     }
     concept["shots"].append(card)
-    return {"concepts": [concept], "pair_reviews": []}
+    return {"concepts": [staged(concept) if staged_arm else concept], "pair_reviews": []}
 
 
 class RecordedWire:
@@ -96,6 +131,7 @@ class RecordedWire:
         self.requests, self.uploads, self.media = {}, {}, {}
         self.sources = {r["sha256"]: Path(r["path"]) for r in refs}
         self.title = TITLE
+        self.staged = False
         if resume:
             for path in sorted(work.glob("uploads/*/*")):
                 if path.is_file():
@@ -145,7 +181,7 @@ class RecordedWire:
                 path = self.saved_repair if self.saved_repair and "previous_answer" in payload else self.saved
                 raw = json.loads(path.read_text(encoding="utf-8-sig"))
                 return raw if "output" in raw else self.response(raw)
-            data = concept_response(payload)
+            data = concept_response(payload, self.staged)
             first = data["concepts"][0]
             if self.fault == "malformed-json":
                 return {"output": '{"concepts":[broken'}
@@ -205,8 +241,14 @@ class RecordedWire:
             path = self.work / f"{rid}.mp4"
             # Smooth sample motion on the approved fixture, without generating new product imagery.
             frames = duration * 30
+            zoom, pan = f"1+0.30*on/{frames-1}", "0"
+            if self.staged and "intended shot interval" in args["prompt"].lower() and duration == 8:
+                # Fixture "model" following the compiled stage intervals: approach (0-3 s), reveal with a lateral
+                # traverse (3-6.5 s), short settle (6.5-8 s). Labelled fixture motion, not model capability.
+                zoom = "if(lt(on,90),1+0.25*on/90,if(lt(on,195),1.25+0.17*(on-90)/105,1.42+0.03*(on-195)/45))"
+                pan = "if(lt(on,90),0,if(lt(on,195),(on-90)/105,1))*iw*0.05"
             move = (f"scale=3840:2160:force_original_aspect_ratio=increase,crop=3840:2160,"
-                    f"zoompan=z='1+0.30*on/{frames-1}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2'"
+                    f"zoompan=z='{zoom}':x='iw/2-iw/zoom/2+{pan}':y='ih/2-ih/zoom/2'"
                     f":d={frames}:s=1920x1080:fps=30")
             if (self.exercise_repair and source.stem.startswith("offline-")
                 and "closed trunk" in args["prompt"].lower() and "no generated lettering" not in args["prompt"].lower()):
@@ -307,6 +349,8 @@ def main():
                         "media-download", "asset-text", "missing-capability", "evaluator-partial",
                         "shutdown-after-capture"))
     parser.add_argument("--resume", action="store_true", help="resume this local fixture workspace")
+    parser.add_argument("--temporal-stages", action="store_true",
+                        help="fixture planner returns action stages; fixture motion follows the compiled intervals")
     parser.add_argument("--exercise-repair", action="store_true",
                         help="inject a visible stray-text defect in the fixture trunk motion until HAPE patches it")
     args = parser.parse_args()
@@ -328,6 +372,7 @@ def main():
     refs, _ = production_inputs(args.references)
     wire = RecordedWire(refs, fixture_dir, args.saved_planner_response, args.exercise_repair, args.fault,
                         args.resume, args.saved_repair_response)
+    wire.staged = args.temporal_stages
     if args.exercise_repair or args.fault == "asset-text":
         from creative import _font
         font = _font()

@@ -37,7 +37,7 @@ SPATIAL_PARAMS = frozenset({"semantic_layers", "semantic_layers_uri", "semantic_
                             "subject_regions", "tracking_manifest", "vision_subject_regions"})
 MEASUREMENT_PARAMS = frozenset({"evaluation", "visual_report", "semantic_report", "clip_reports",
                                 "preservation_pre", "preservation_post", "media_verification", "qc",
-                                "technical_qc", "text_reads", "ocr"})
+                                "technical_qc", "text_reads", "ocr", "progression"})
 
 
 def canonical_hash(obj: Any) -> str:

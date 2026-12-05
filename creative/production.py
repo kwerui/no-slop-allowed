@@ -1246,6 +1246,10 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         'cost_basis':'gateway conservative exposure; confirmed and estimated amounts separated in spend'}
     if hape_params is not None:
         params['hape'] = hape_params
+    # Temporal choreography: progression measured on the final render; original plan vs actual output timing.
+    from .progression_report import for_production as _progression
+    params['progression']=await offload(_progression,deadline=deadline,operation='creative.progression',
+        result=result,root=root,original_plan=planned_snapshot or params['plan_snapshot'],clip_reports=params['clip_reports'])
     if admission is not None:params['production_admission']=admission
     if replicate_id is not None:params['replicate_id']=replicate_id
     attempts=[a for a in (gateway.attempts if gateway else []) if a.attempt_id not in old_attempts]
