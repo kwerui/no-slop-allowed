@@ -223,3 +223,21 @@ def test_drifted_element_is_regenerated_not_locked_by_semantic_repair(tmp_path):
     t = json.loads(res.trace_path.read_text())
     assert calls == [] and res.rounds == 2
     assert [s["name"] for s in t["steps"] if s["name"] in ("render", "repair_semantic")] == ["render", "render"]
+
+@pytest.mark.parametrize("stage", ["measure_visual", "measure_semantic", "evaluate"])
+@pytest.mark.parametrize("bad", [None, {"unexpected": "response"}])
+def test_malformed_evaluator_result_preserves_completed_video(tmp_path, stage, bad):
+    async def malformed(**kwargs):
+        return bad
+    res = asyncio.run(run_brief(read_brief(BRIEF), _planner,
+        _mods(**{stage: malformed}), tmp_path, policy=pol.Policy(max_rounds=0), budget_s=120))
+    assert res.final_video is not None and res.final_video.is_file()
+    trace = json.loads(res.trace_path.read_text())
+    assert trace["lineage"]
+    if stage == "evaluate":
+        assert not res.success
+        assert trace["lineage"][0]["evaluation"] is None
+    else:
+        field = "visual" if stage == "measure_visual" else "semantic"
+        assert trace["lineage"][0][field] is None
+    assert trace["final"]["candidate_id"] == trace["lineage"][0]["candidate"]["candidate_id"]

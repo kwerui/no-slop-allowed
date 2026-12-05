@@ -38,7 +38,7 @@ from .deadline import Deadline, DeadlineExceeded, StageBudgets
 from .modules import Modules, call
 from .providers import ProviderGateway, redact
 from .schemas import (CONTRACT_VERSION, Brief, Candidate, Decision, EvaluationReport, NextAction, Plan,
-                      SemanticReport, VisualReport, new_id)
+                      SemanticReport, VisualCheck, VisualReport, new_id)
 from .trace import Step, Tracer
 
 try:
@@ -135,7 +135,7 @@ def run_env(modules: Modules | None = None) -> dict:
 
 # ── measurement ─────────────────────────────────────────────────────────────────────────────────
 def _status(e: BaseException) -> str:
-    return "timeout" if isinstance(e, asyncio.TimeoutError) else "failed"
+    return "timeout" if isinstance(e, (asyncio.TimeoutError, DeadlineExceeded)) else "failed"
 
 
 async def _measure(fn: Callable | None, name: str, tracer: Tracer, entry: Entry, *, timeout_s: float | None = None,
@@ -147,6 +147,9 @@ async def _measure(fn: Callable | None, name: str, tracer: Tracer, entry: Entry,
                                           "allowance_s": round(timeout_s, 3)}) as s:
         try:
             rep = await asyncio.wait_for(call(fn, **kw), timeout_s)
+            expected = VisualReport if name == "visual" else SemanticReport
+            if not isinstance(rep, expected):
+                raise ValueError(f"invalid {name} report type: {type(rep).__name__}")
         except Exception as e:                     # a broken evaluator must not kill the run
             entry.errors.append(f"{name}: {type(e).__name__}: {e}")
             s.fail(redact(f"{type(e).__name__}: {e}"), _status(e))
@@ -173,6 +176,8 @@ async def _text(tracer: Tracer, cand: Candidate, plan: Plan, work: Path, timeout
         try:
             checks = await asyncio.wait_for(call(textcheck.measure, candidate=cand, plan=plan, workdir=work,
                                                  deadline=deadline), timeout_s)
+            if not isinstance(checks, list) or not all(isinstance(c, VisualCheck) for c in checks):
+                raise ValueError("invalid OCR check list")
         except Exception as e:
             s.fail(redact(f"{type(e).__name__}: {e}"), _status(e))
             tracer.degrade(f"unmeasured:ocr:r{cand.round}")
@@ -737,7 +742,13 @@ async def _final_cut_allowance(tracer: Tracer, plan: Plan, cand: Candidate, rnd:
             allowance = await asyncio.wait_for(call(lambda: final_cut.admit(
                 plan, gateway, final_cut.admitted_prices(), candidate=cand)), remaining)
         except (final_cut.FinalCutNotAdmitted, DeadlineExceeded, asyncio.TimeoutError) as e:
-            s.fail(str(e), "skipped_budget")
+            s.fail(redact(str(e)), "skipped_budget")
+            tracer.degrade(f"final_cut:not_admitted:r{rnd}")
+            return None
+        except Exception as e:
+            # Unreadable or malformed pricing/configuration is a refusal, not a
+            # reason to abandon an already rendered candidate.
+            s.fail(redact(f"{type(e).__name__}: {e}"))
             tracer.degrade(f"final_cut:not_admitted:r{rnd}")
             return None
         s.set(requests_bound=allowance.exposure["requests_bound"], usd_bound=allowance.exposure["usd_bound"],
@@ -761,6 +772,11 @@ async def _evaluate(modules: Modules, tracer: Tracer, entry: Entry, plan: Plan, 
             rep = await asyncio.wait_for(call(fn, candidate=cand, plan=plan, brief=brief, visual=entry.visual,
                                               semantic=entry.semantic, workdir=work, analyzers=modules.analyzers,
                                               deadline=deadline.child(allow, name="evaluate")), allow)
+            if not isinstance(rep, EvaluationReport):
+                raise ValueError(f"invalid mandatory evaluation report type: {type(rep).__name__}")
+            from .evaluation import EVALUATOR_VERSION, validate_advertisement_report
+            unusable = validate_advertisement_report(rep, cand, plan, brief=brief,
+                                                     evaluator_version=getattr(fn, "version", None) or EVALUATOR_VERSION)
         except Exception as e:                        # evaluator failure is missing evidence, not a pass
             entry.errors.append(f"evaluate: {type(e).__name__}: {e}")
             s.fail(redact(f"{type(e).__name__}: {e}"), _status(e))
@@ -769,10 +785,6 @@ async def _evaluate(modules: Modules, tracer: Tracer, entry: Entry, plan: Plan, 
         if rep is None or (rep.candidate_id not in (None, cand.candidate_id)):
             s.fail("evaluation missing or for another candidate")
             return None
-        from .evaluation import EVALUATOR_VERSION, validate_advertisement_report
-        # the configured evaluator's declared identity (the core evaluator unless it declares another)
-        unusable = validate_advertisement_report(rep, cand, plan, brief=brief,
-                                                 evaluator_version=getattr(fn, "version", None) or EVALUATOR_VERSION)
         if unusable:
             s.fail("evaluation not accepted: " + unusable)
             tracer.degrade(f"unevaluated:invalid_report:r{cand.round}")
