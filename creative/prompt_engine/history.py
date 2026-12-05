@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import json
 import os
+import threading
+import time
 from pathlib import Path
 
 from core.fileops import sha256_file, temp_beside
@@ -44,6 +46,12 @@ def _hash(record) -> str:
     return record.content_hash() if hasattr(record, "content_hash") else canonical_hash(record)
 
 
+# Concurrent shot workers (threads) update the one index: every read-modify-write holds this lock, so no entry or
+# lifecycle transition is lost and Windows never sees a replace racing a reader of the same file.
+_INDEX_LOCK = threading.RLock()
+_REPLACE_TRIES = 8
+
+
 def _atomic_write(path: Path, data: bytes) -> None:
     tmp = temp_beside(path)
     try:
@@ -51,7 +59,14 @@ def _atomic_write(path: Path, data: bytes) -> None:
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, path)
+        for attempt in range(_REPLACE_TRIES):         # bounded: a transient Windows sharing lock (scanner, reader)
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                if attempt == _REPLACE_TRIES - 1:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
     finally:
         if Path(tmp).exists():
             Path(tmp).unlink()
@@ -119,6 +134,11 @@ def lineage(content_hash: str, *, workdir) -> list[PromptVersion]:
 
 
 def _index(root: Path, ref: PromptArtifactRef, record) -> None:
+    with _INDEX_LOCK:
+        _index_locked(root, ref, record)
+
+
+def _index_locked(root: Path, ref: PromptArtifactRef, record) -> None:
     path = root / INDEX
     entries = json.loads(path.read_text(encoding="utf-8"))["entries"] if path.exists() else []
     if any(e["kind"] == ref.kind and e["content_hash"] == ref.content_hash for e in entries):
@@ -138,7 +158,11 @@ def set_version_state(content_hash: str, state: str, *, workdir, reason: str = "
     """Record a version's lifecycle transition (BUG-23), durably and append-only in its transitions."""
     if state not in VERSION_STATES:
         raise HistoryError(f"unknown version state {state!r}")
-    root = Path(workdir).resolve()
+    with _INDEX_LOCK:
+        _set_version_state(content_hash, state, Path(workdir).resolve(), reason)
+
+
+def _set_version_state(content_hash: str, state: str, root: Path, reason: str) -> None:
     path = root / INDEX
     entries = json.loads(path.read_text(encoding="utf-8"))["entries"] if path.exists() else []
     hit = [e for e in entries if e["kind"] == "version" and e["content_hash"] == content_hash]
@@ -160,4 +184,5 @@ def rejected_versions(workdir, shot_id: str, stage: str) -> frozenset[str]:
 
 def index(workdir) -> list[dict]:
     path = Path(workdir).resolve() / INDEX
-    return json.loads(path.read_text(encoding="utf-8"))["entries"] if path.exists() else []
+    with _INDEX_LOCK:
+        return json.loads(path.read_text(encoding="utf-8"))["entries"] if path.exists() else []

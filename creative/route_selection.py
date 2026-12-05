@@ -214,23 +214,28 @@ def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=(),cached
             bindings.append({'shot_id':shot.shot_id,**bound})
             if (shot.shot_id,stage) in {tuple(c) for c in cached_stages}:
                 continue                                   # verified cached bytes: no generation request (BUG-10)
-            # A second motion generation is reserved for a repair-eligible shot (one HAPE asset repair) and for
-            # every foreground-cue shot (one re-generation when its generated audio FAILS listening); at most one
-            # of the two is ever used for a shot (creative.production).
+            # Recovery generations (BUG-02): a repair-eligible stage may use ASSET_RECOVERY_GENERATIONS more
+            # (prompt patch + fresh sample); a foreground-cue motion reserves one re-generation for audio that
+            # FAILS listening, used only when the visual recovery used none (creative.production).
             from .audio import foreground_cue
-            second=shot.shot_id in repair_shots or (stage=='motion' and foreground_cue(shot) is not None)
+            from .production import ASSET_RECOVERY_GENERATIONS
+            extra=ASSET_RECOVERY_GENERATIONS if shot.shot_id in repair_shots else 0
+            if stage=='motion' and foreground_cue(shot) is not None:extra=max(extra,1)
             items.append({'kind':'generation','route':route.endpoint,
-                          'count':1+int(second),'usd_each':bound['price']['usd']})
+                          'count':1+extra,'usd_each':bound['price']['usd']})
     # Count cold evaluations, including a renewed anchor check before motion
     # and a check on the final source before choosing its usable interval.
     keyframes=[len(s.reference_ids) for s in generated for _ in range(2 if s.modality=='generated_video' else 1)]
     motions=[len(s.reference_ids) for s in plan.shots
              for _ in range(2 if s.modality=='generated_video' else 1)
              if s.modality in {'generated_video','source_video'}]
-    keyframes.extend(len(s.reference_ids) for s in generated if s.shot_id in repair_shots)
+    from .production import ASSET_RECOVERY_GENERATIONS as _recover
     from .audio import foreground_cue as _cue
-    motions.extend(len(s.reference_ids) for s in generated
-                   if (s.shot_id in repair_shots or _cue(s)) and s.modality=='generated_video')
+    # each recovery generation is evaluated cold; a recovered keyframe is re-checked once more before motion
+    keyframes.extend(len(s.reference_ids) for s in generated if s.shot_id in repair_shots
+                     for _ in range(_recover * (2 if s.modality=='generated_video' else 1)))
+    motions.extend(len(s.reference_ids) for s in generated if s.modality=='generated_video'
+                   for _ in range(_recover if s.shot_id in repair_shots else (1 if _cue(s) else 0)))
     checks=asset_items(keyframes=keyframes,motions=motions,identity_samples=IDENTITY_MAX_SAMPLES,
                        frame_samples=6,vlm_endpoint=VLM_ENDPOINT,ocr_endpoint=OCR_ENDPOINT)
     # Each cold asset evaluation may acquire evidence once more when the

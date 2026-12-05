@@ -550,7 +550,13 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
     operation=f'creative.{stage}:{shot.shot_id}'
     if replicate_id is not None:operation+=f':replicate:{replicate_id}'
     # resample_of: the SHA-256 of a clip rejected by foreground listening; a new request, never a replay of it.
-    if resample_of is not None:operation+=f':resample:{resample_of[:16]}'
+    if resample_of is not None:
+        base_operation=operation
+        operation+=f':resample:{resample_of[:16]}'
+        # A resample of a stage this run may only replay (restart after a quoted run) is replay-only as well:
+        # it is served from the journal or refused, never submitted outside the admitted quote.
+        if base_operation in gateway.replay_only and operation not in gateway.replay_only:
+            gateway.replay_only=(*gateway.replay_only,operation)
     result = await gateway.call(route.endpoint, args, operation=operation,
         endpoint_class='video' if stage == 'motion' else 'image', requested_model=route.endpoint,
         cost_estimate_usd=route.cost_estimate_usd, deadline=deadline,
@@ -842,19 +848,49 @@ async def _hape_bind(prepared, *, asset, prior, root, deadline):
 
 
 def permits_asset_repair(plan, shot):
-    return any(spec['shot_id']==shot.shot_id and spec.get('permitted_fallback')=='retry_same_stage'
-               for spec in plan.creative_planning.get('selected_concept',{}).get('shots',[]))
+    """BUG-02: bounded asset recovery is part of producing a generated shot, not an optional planner fallback.
+    Only an explicit planner prohibition (`permitted_fallback: fail`) withholds it."""
+    specs = [spec for spec in (getattr(plan,'creative_planning',None) or {}).get('selected_concept',{}).get('shots',[])
+             if spec.get('shot_id')==shot.shot_id]
+    return not any(spec.get('permitted_fallback')=='fail' for spec in specs)
+
+
+# BUG-02/03: generations an admitted repair-eligible asset stage may use after its first sample was rejected:
+# one prompt patch (HAPE) and one fresh sample of the unchanged validated request, or - when no patch is
+# admissible (locked or already-stated component) - the fresh sample alone. creative.route_selection quotes
+# exactly this many extra generations and evaluations; nothing beyond it is ever submitted.
+ASSET_RECOVERY_GENERATIONS = 2
+
+
+def recovery_class(rejection) -> str:
+    """'content' when the rejected bytes themselves were measured as defective or undecidable (a different
+    sample can change the outcome); 'terminal' when evidence could not be acquired at all (missing mandatory
+    evidence, analyzer unavailable or failed, no time): regenerating would spend money without a verdict."""
+    if rejection.missing:
+        return 'terminal'
+    for c in rejection.report.blocking:
+        if c.state == 'FAIL':
+            continue
+        if c.state == 'NOT_VERIFIED' and c.method:
+            continue                     # an analyzer measured this content and could not decide
+        return 'terminal'
+    return 'content'
 
 
 async def _generate_checked(*, hape, prepared, workdir, repair_eligible, cache_key=None, reuse=None, **args):
-    """Keep rejected evidence and allow at most one bound, same-stage HAPE repair.
+    """Keep rejected evidence and recover a rejected asset within the admitted bound (BUG-02/03).
 
-    The repaired child is cached under its own identity (repaired prompt version, linked to the parent key),
-    never under the parent's: a restart that reaches the same authorized repair reuses it, and a run that does
-    not authorize the repair can never receive patched bytes from a parent-identity lookup."""
+    1. A confirmed defect the prompt can address gets one bound, same-stage HAPE repair. The repaired child is
+       cached under its own identity (repaired prompt version, linked to the parent key), never the parent's.
+    2. When no patch is admissible (e.g. a locked camera component), the patch is refused, or the patched child
+       is rejected too, one fresh sample of the unchanged validated request is generated under a distinct,
+       journaled request identity (`resample_of` the first rejected bytes). Protected intent (camera, subject,
+       references, copy, duration, accepted keyframe) is unchanged by construction.
+    3. Evidence that could not be acquired at all is terminal: no generation is spent on it.
+    Every rejected asset and every decision is written next to the production cache."""
     from core.schemas import RepairTarget
     from creative.prompt_engine.repair import FAMILY_COMPONENT
-    from creative.prompt_engine.session import prepare
+    from creative.prompt_engine.session import HapeBlocked, prepare
     shot, stage, deadline = args['shot'], args['stage'], args['deadline']
 
     async def preserve(rejection):
@@ -864,48 +900,106 @@ async def _generate_checked(*, hape, prepared, workdir, repair_eligible, cache_k
             value={'asset':asset.model_dump(mode='json'),'evaluation':report.model_dump(mode='json'),
                    'missing_mandatory_checks':list(rejection.missing)})
 
-    async def reject_version(used, rejection):
-        # BUG-23: only a version whose generated asset was rejected becomes REJECTED in the HAPE history
-        if used is None or hape is None or not any(
-                c.state == 'FAIL' for c in rejection.report.blocking):
+    async def set_state(used, state, reason):
+        if used is None or hape is None:
             return
         from creative.prompt_engine import history
         from creative.prompt_engine.session import HISTORY_DIR
         await offload(history.set_version_state, deadline=deadline, operation='creative.hape.version_state',
-            content_hash=used.version.content_hash(), state='rejected', workdir=Path(workdir).resolve()/HISTORY_DIR,
-            reason='asset rejected: '+str(rejection)[:200])
+            content_hash=used.version.content_hash(), state=state, workdir=Path(workdir).resolve()/HISTORY_DIR,
+            reason=reason)
+
+    async def reject_version(used, rejection):
+        # BUG-23: only a version whose generated asset was rejected becomes REJECTED in the HAPE history
+        if any(c.state == 'FAIL' for c in rejection.report.blocking):
+            await set_state(used, 'rejected', 'asset rejected: '+str(rejection)[:200])
+
+    steps = []
+    async def receipt(outcome):
+        await offload(write_json, deadline=deadline, operation='creative.asset_recovery.receipt',
+            destination=args['root']/f'asset-recovery-{shot.shot_id}-{stage}.json',
+            value={'shot_id': shot.shot_id, 'stage': stage, 'parent_cache_key': cache_key,
+                   'max_recovery_generations': ASSET_RECOVERY_GENERATIONS, 'steps': steps, 'outcome': outcome})
 
     try:
         return await _generate(**args), prepared, None
     except AssetRejected as rejected:
         await preserve(rejected)
         await reject_version(prepared, rejected)
-        blockers = rejected.report.blocking
-        failed_events = {c.check_id for c in blockers if c.state=='FAIL' and c.check_id.startswith('event:')}
-        defects = [c for c in blockers if not (
-            c.check_id == f'temporal:order@{shot.shot_id}' and c.state=='NOT_VERIFIED'
-            and set(c.observed.get('failed_events') or ()) == failed_events and failed_events)]
-        if (not repair_eligible or prepared is None or prepared.mode=='patched' or not defects or rejected.missing
-            or any(c.state!='FAIL' or stage not in FAMILY_COMPONENT.get(c.family,{}) for c in defects)):
-            raise
+        first = rejected
+    if not repair_eligible or recovery_class(first) != 'content':
+        raise first
+    steps.append({'step': 'initial', 'asset_id': first.asset.asset_id, 'sha256': first.asset.sha256,
+                  'blocking': [[c.check_id, c.state] for c in first.report.blocking]})
+    parent_asset = first.asset.model_copy(update={'evaluation': first.report.model_dump(mode='json')})
+    blockers = first.report.blocking
+    failed_events = {c.check_id for c in blockers if c.state=='FAIL' and c.check_id.startswith('event:')}
+    defects = [c for c in blockers if not (
+        c.check_id == f'temporal:order@{shot.shot_id}' and c.state=='NOT_VERIFIED'
+        and set(c.observed.get('failed_events') or ()) == failed_events and failed_events)]
+    used, last = 0, first
+    patchable = (prepared is not None and prepared.mode != 'patched' and defects
+                 and all(c.state == 'FAIL' and stage in FAMILY_COMPONENT.get(c.family, {}) for c in defects))
+    repair = None
+    if patchable:
         target = RepairTarget(shot_ids=[shot.shot_id], stage=stage, defect_ids=[c.check_id for c in defects])
         source = args['source']
-        repair = await prepare(hape, plan=args['plan'], shot=shot, stage=stage, route=args['route'],
-            anchor_sha256=source.sha256 if source else None, gateway=args['gateway'], deadline=deadline,
-            workdir=workdir, parent_version=prepared.version, repair_target=target, evidence=rejected.report)
-        parent_asset = rejected.asset.model_copy(update={'evaluation':rejected.report.model_dump(mode='json')})
+        try:
+            repair = await prepare(hape, plan=args['plan'], shot=shot, stage=stage, route=args['route'],
+                anchor_sha256=source.sha256 if source else None, gateway=args['gateway'], deadline=deadline,
+                workdir=workdir, parent_version=prepared.version, repair_target=target, evidence=first.report)
+        except HapeBlocked as blocked:
+            steps.append({'step': 'prompt_patch', 'outcome': 'not_admissible', 'reason': str(blocked)[:300]})
+    else:
+        steps.append({'step': 'prompt_patch', 'outcome': 'not_applicable',
+                      'reason': 'no confirmed defect a prompt component can address' if prepared is not None
+                                else 'no prompt version to patch'})
+    if repair is not None:
         child_key = repaired_cache_key(cache_key, repair)
         try:
             asset = await reuse(child_key) if reuse is not None and child_key is not None else None
             if asset is None:
+                used += 1
                 asset = await _generate(**{**args,'prompt':repair.compiled.prompt_text,'compiled':repair.compiled})
+            if child_key is not None:
+                asset = asset.model_copy(update={'cache_key': child_key})
+            steps.append({'step': 'prompt_patch', 'outcome': 'accepted', 'sha256': asset.sha256})
+            await receipt('recovered')
+            return asset, repair, parent_asset
         except AssetRejected as child_rejection:
             await preserve(child_rejection)
             await reject_version(repair, child_rejection)
-            raise
-        if child_key is not None:
-            asset = asset.model_copy(update={'cache_key': child_key})
-        return asset, repair, parent_asset
+            steps.append({'step': 'prompt_patch', 'outcome': 'rejected', 'sha256': child_rejection.asset.sha256,
+                          'blocking': [[c.check_id, c.state] for c in child_rejection.report.blocking]})
+            last = child_rejection
+            if recovery_class(child_rejection) != 'content':
+                await receipt('terminal')
+                raise
+    if used >= ASSET_RECOVERY_GENERATIONS:
+        await receipt('exhausted')
+        raise last
+    # Fresh sample: the exact validated request (route, prompt version, references, accepted keyframe), a new
+    # journaled request identity. Never a replay of the rejected response, never a changed requirement.
+    resample_key = fingerprint({'resample_of': cache_key, 'rejected_sha256': first.asset.sha256}) \
+        if cache_key is not None else None
+    try:
+        asset = await reuse(resample_key) if reuse is not None and resample_key is not None else None
+        if asset is None:
+            asset = await _generate(**{**args, 'resample_of': first.asset.sha256})
+    except AssetRejected as alternative:
+        await preserve(alternative)
+        steps.append({'step': 'fresh_sample', 'outcome': 'rejected', 'sha256': alternative.asset.sha256,
+                      'blocking': [[c.check_id, c.state] for c in alternative.report.blocking]})
+        await receipt('exhausted')
+        raise
+    if resample_key is not None:
+        asset = asset.model_copy(update={'cache_key': resample_key})
+    steps.append({'step': 'fresh_sample', 'outcome': 'accepted', 'sha256': asset.sha256,
+                  'resample_of': first.asset.sha256})
+    # the unchanged version produced an accepted asset: record it (append-only transition, BUG-23 lifecycle)
+    await set_state(prepared, 'prepared', 'fresh sample of the unchanged version accepted: ' + asset.sha256[:16])
+    await receipt('recovered')
+    return asset, prepared, parent_asset
 
 
 def repaired_cache_key(parent_key, repair):
@@ -1100,7 +1194,9 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         for ref in refs_by_shot[shot.shot_id]:
             await inspect_media(ref.uri, 'image', deadline=deadline)
     admission = None
-    repair_shots={s.shot_id for s in generated if hape is not None and parent is None and permits_asset_repair(plan,s)}
+    # BUG-02: every generated shot of an initial production may recover a rejected asset within the quoted bound
+    # (HAPE prompt patch when available, otherwise a fresh sample); repairs of a parent are scoped by Core.
+    repair_shots={s.shot_id for s in generated if parent is None and permits_asset_repair(plan,s)}
     namespace=[plan.plan_id, parent.candidate_id if parent else None,
                feedback.model_dump(mode='json') if feedback else None]
     if replicate_id is not None:namespace.extend(['replicate',replicate_id])
@@ -1305,7 +1401,9 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                                      ' but its cache entry no longer matches; re-admit before generating')
                 if asset is None:
                     asset, prepared, rejected_asset = await _generate_checked(hape=hape, prepared=prepared, workdir=workdir,
-                        repair_eligible=shot.shot_id in repair_shots, cache_key=key, reuse=reuse,
+                        # the foreground-audio retry is itself the shot's one re-generation: it never enters the
+                        # asset recovery ladder, so a cue motion executes at most 1 + ASSET_RECOVERY_GENERATIONS
+                        repair_eligible=shot.shot_id in repair_shots and not audio_retry, cache_key=key, reuse=reuse,
                         shot=shot, stage=wanted, prompt=prompt, route=route, refs=refs,
                         source=source, root=root, gateway=gateway, deadline=deadline,
                         provider_authorized=provider_authorized, allow_reference_upload=allow_reference_upload,

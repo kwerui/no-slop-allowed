@@ -131,7 +131,8 @@ def test_production_config_admits_a_generated_lv_cut_within_budget(tmp_path, off
     adm = validate_paid_routes(plan, routes, shots, Deadline.after(9000))
     # The admitted test prices now reserve an additional asset measurement.
     # Six cold cuts exceed the old film cap even before planning is counted.
-    assert adm["exposure"]["usd_bound"] == pytest.approx(15.035)
+    # BUG-01 adds one delivered-frame text corroboration (upload + VLM) per generative shot to the final cut.
+    assert adm["exposure"]["usd_bound"] == pytest.approx(15.14)
     assert 6 * adm["exposure"]["usd_bound"] > 79.9
 
 
@@ -162,6 +163,7 @@ def test_production_config_admits_a_generated_lv_cut_within_budget(tmp_path, off
     deadline = Deadline.after(9000)
     sounding_routes = select(sounded, deadline)
     quote = validate_paid_routes(sounded, sounding_routes, sounded.shots, deadline, repair_shots={shot.shot_id})
+    from creative.production import ASSET_RECOVERY_GENERATIONS
     baseline = validate_paid_routes(plan, routes, shots, deadline, repair_shots={shot.shot_id})
     sound = sounding_routes[f"{shot.shot_id}:motion"]
     premium = sound.cost_estimate_usd - silent.cost_estimate_usd
@@ -169,4 +171,5 @@ def test_production_config_admits_a_generated_lv_cut_within_budget(tmp_path, off
     # Per attempt (first clip and one bounded re-sample): 2 uploads, 2 listens, 1 separation.
     assert quote["exposure"]["requests_bound"] - baseline["exposure"]["requests_bound"] == 10
     assert quote["exposure"]["usd_bound"] - baseline["exposure"]["usd_bound"] == pytest.approx(
-        2 * premium + 4 * listen_usd + 2 * separate_usd)
+        # BUG-02: the repair-eligible cue shot quotes 1 + ASSET_RECOVERY_GENERATIONS audio-enabled motions
+        (1 + ASSET_RECOVERY_GENERATIONS) * premium + 4 * listen_usd + 2 * separate_usd)

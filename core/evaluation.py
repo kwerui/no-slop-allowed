@@ -30,11 +30,15 @@ from .schemas import (CheckResult, CheckState, ComparisonResult, CorrectionSugge
 
 log = logging.getLogger("core.evaluation")
 
-EVALUATOR_VERSION = "unflat-eval/2.1.0"
+EVALUATOR_VERSION = "unflat-eval/2.2.0"
 ASPECTS = {"16:9": 16 / 9, "9:16": 9 / 16, "1:1": 1.0}
 ASPECT_TOLERANCE = 0.02          # relative; covers even-dimension rounding, not a different framing
 DURATION_TOLERANCE_S = 0.10      # about two frames at 24 fps
 MIN_ANALYZER_S = 5.0             # do not start a perception call with less time than this left
+# BUG-01: an OCR read is conclusive on its own only when it is localized and confident. Florence-2 (and the
+# textcheck backends) return plain text with neither, so a stray read must be corroborated by image inspection.
+OCR_CONCLUSIVE_CONFIDENCE = 0.8
+TEXT_CORROBORATION_MIN_CONFIDENCE = 0.5   # an image-inspection "no lettering" below this does not clear OCR
 
 
 # ── analyzer hooks ─────────────────────────────────────────────────────────────────────────────
@@ -269,26 +273,83 @@ def _image_technical(path: Path, plan: Plan, shot: Shot) -> tuple[list[CheckResu
     return out, np.asarray(img)
 
 
-def _keyframe_text_check(path: Path, plan: Plan, shot: Shot, analyzers: Analyzers, deadline) -> CheckResult:
-    """Keyframes must not carry model-drawn text: exact text is a deterministic overlay (OverlaySpec)."""
+def ocr_read_conclusive(read) -> bool:
+    """A read that localizes its text and states a high confidence is evidence on its own (BUG-01)."""
+    return bool(getattr(read, "bbox", None)) and getattr(read, "confidence", None) is not None \
+        and read.confidence >= OCR_CONCLUSIVE_CONFIDENCE
+
+
+def text_corroboration_question(check_id: str, shot_id: str, texts) -> Question:
+    """Image-inspection statement that decides an unlocalized OCR read (BUG-01). TRUE = no writing is visible;
+    FALSE = visible writing (the read is real); null = cannot tell. The OCR strings are quoted only as a hint of
+    what to look for; they are bounded and never become prompt instructions."""
+    seen = ", ".join(repr(str(t)[:40]) for t in list(texts)[:3])
+    return Question(check_id + "#corroboration", "text",
+                    "The image contains NO legible written characters anywhere: no letters, digits, numerals, "
+                    "words, signage, labels, captions, or printed, stitched, embossed or engraved writing. Stitches, "
+                    "tools, hardware, seams, textures, grain and reflections that merely resemble characters are "
+                    f"not writing. An automatic OCR pass reported {seen}; inspect where such characters could be. "
+                    "FALSE if any written character is legibly present.", shot_id)
+
+
+def resolve_text_evidence(ocr_fail: CheckResult, corroboration: CheckResult | None) -> CheckResult:
+    """Combine an unlocalized OCR stray-text FAIL with its image-inspection corroboration (BUG-01).
+
+    Visible writing confirmed -> FAIL (unchanged suggestion). Positively established false positive -> PASS, with
+    both measurements kept as evidence. Anything else (no answer, undecided, low-confidence clearance, analyzer
+    unavailable) -> NOT_VERIFIED with a remeasure suggestion; never a silent pass."""
+    ocr_obs = dict(ocr_fail.observed)
+    if corroboration is None:
+        return ocr_fail.model_copy(update={
+            "state": "NOT_VERIFIED", "method": "ocr+vlm", "defects": [], "observed": {**ocr_obs, "corroboration": None},
+            "reason": "unlocalized OCR read without confidence; no image inspection available to corroborate it",
+            "suggestion": CorrectionSuggestion(operation="remeasure")})
+    corro = {"state": corroboration.state, "method": corroboration.method, "confidence": corroboration.confidence,
+             "evidence": list(corroboration.evidence)[:3], "reason": corroboration.reason}
+    evidence = [*ocr_fail.evidence, *corroboration.evidence][:8]
+    if corroboration.state == "FAIL":
+        return ocr_fail.model_copy(update={
+            "method": "ocr+vlm", "observed": {**ocr_obs, "corroboration": corro}, "evidence": evidence,
+            "region": ocr_fail.region or corroboration.region,
+            "defects": [*ocr_fail.defects, *[f"image inspection: {d}"[:200] for d in corroboration.defects]][:6]})
+    clear = corroboration.state == "PASS" and (
+        corroboration.confidence is None or corroboration.confidence >= TEXT_CORROBORATION_MIN_CONFIDENCE)
+    if clear:
+        return ocr_fail.model_copy(update={
+            "state": "PASS", "method": "ocr+vlm", "defects": [], "suggestion": None, "evidence": evidence,
+            "observed": {**ocr_obs, "corroboration": corro, "ocr_false_positive": True},
+            "reason": "OCR read not corroborated: image inspection finds no visible writing"})
+    return ocr_fail.model_copy(update={
+        "state": "NOT_VERIFIED", "method": "ocr+vlm", "defects": [], "evidence": evidence,
+        "observed": {**ocr_obs, "corroboration": corro},
+        "reason": ("unlocalized OCR read; image inspection could not confirm or exclude visible writing: "
+                   + (corroboration.reason or corroboration.state))[:300],
+        "suggestion": CorrectionSuggestion(operation="remeasure")})
+
+
+def _keyframe_text_check(path: Path, plan: Plan, shot: Shot, analyzers: Analyzers, deadline):
+    """Keyframes must not carry model-drawn text: exact text is a deterministic overlay (OverlaySpec).
+
+    Returns (check, corroboration question or None). A stray read that is not itself conclusive is decided by the
+    image inspection the keyframe already receives (one request; BUG-01)."""
     cid = f"text:unintended@{shot.shot_id}"
     if analyzers.ocr is None:
         return _check(cid, "text", "NOT_VERIFIED", shot_ids=[shot.shot_id], reason="no OCR available",
-                      suggestion=CorrectionSuggestion(operation="remeasure"))
+                      suggestion=CorrectionSuggestion(operation="remeasure")), None
     try:
         reads = analyzers.ocr(path, deadline=deadline)
     except Exception as e:                    # noqa: BLE001
         return _check(cid, "text", "NOT_VERIFIED", shot_ids=[shot.shot_id],
                       reason=f"OCR failed: {type(e).__name__}: {e}"[:300],
-                      suggestion=CorrectionSuggestion(operation="remeasure"))
+                      suggestion=CorrectionSuggestion(operation="remeasure")), None
     from .requirements import shot_permitted_text, stray_text
     allowed = shot_permitted_text(shot, plan)
     stray = [r for r in reads if stray_text(r.text, allowed)]
     if not stray:
         return _check(cid, "text", "PASS", shot_ids=[shot.shot_id], method="ocr",
-                      observed={"reads": [r.text for r in reads]})
+                      observed={"reads": [r.text for r in reads]}), None
     r0 = stray[0]
-    return _check(cid, "text", "FAIL", shot_ids=[shot.shot_id], method="ocr",
+    fail = _check(cid, "text", "FAIL", shot_ids=[shot.shot_id], method="ocr",
                   observed={"unintended": [r.text for r in stray]},
                   region={"bbox": list(r0.bbox)} if r0.bbox else None,
                   confidence=min((r.confidence for r in stray if r.confidence is not None), default=None),
@@ -296,6 +357,9 @@ def _keyframe_text_check(path: Path, plan: Plan, shot: Shot, analyzers: Analyzer
                   suggestion=CorrectionSuggestion(operation="regenerate_keyframe",
                                                   target=_target(shot.shot_id, "keyframe",
                                                                  "no text in the image; text is overlaid later")))
+    if any(ocr_read_conclusive(r) for r in stray):
+        return fail, None
+    return fail, text_corroboration_question(cid, shot.shot_id, [r.text for r in stray])
 
 
 def evaluate_keyframe(*, image_uri: str, shot: Shot, plan: Plan, workdir: str | Path | None = None,
@@ -320,7 +384,7 @@ def evaluate_keyframe(*, image_uri: str, shot: Shot, plan: Plan, workdir: str | 
         idc, lim = _identity_checks(path, shot, ref_paths, analyzers, deadline, "keyframe")
         checks += idc
         limited |= lim
-        checks.append(_keyframe_text_check(path, plan, shot, analyzers, deadline))
+        text_check, corroborate = _keyframe_text_check(path, plan, shot, analyzers, deadline)
         regen = CorrectionSuggestion(operation="regenerate_keyframe", target=_target(shot.shot_id, "keyframe"))
         qs = [Question(f"composition:subject_visible@{shot.shot_id}", "composition",
                        f"The intended subject is clearly visible and unobstructed: {shot.description}", shot.shot_id),
@@ -339,8 +403,16 @@ def evaluate_keyframe(*, image_uri: str, shot: Shot, plan: Plan, workdir: str | 
             qs.append(Question(f"action:start_compatible@{shot.shot_id}", "action",
                                f"This frame is a plausible first frame for: {shot.action or shot.description}",
                                shot.shot_id))
+        if corroborate is not None:
+            qs.append(corroborate)
         got, lim = _ask(analyzers.inspect_image, path, qs, deadline, suggestion_for=lambda q: regen,
                         label="image inspection")
+        if corroborate is not None:
+            answer = next(c for c in got if c.check_id == corroborate.question_id)
+            got = [c for c in got if c is not answer]
+            # no inspection analyzer at all -> nothing measured the image: NOT_VERIFIED, never a pass
+            text_check = resolve_text_evidence(text_check, answer if analyzers.inspect_image else None)
+        checks.append(text_check)
         checks += got
         limited |= lim
     return EvaluationReport(**base, subject_sha256=sha256_file(path), reference_hashes=ref_hashes, checks=checks,
@@ -552,6 +624,7 @@ def evaluate_advertisement(*, candidate, plan: Plan, brief=None, workdir: str | 
     checks += requirements.advertisement_checks(candidate=candidate, plan=plan, digest=digest, visual=visual, brief=brief,
                                                 semantic=semantic, text_reads=text_reads, text_error=text_error,
                                                 shot_reports=list(shot_reports))
+    checks = corroborate_cut_text(checks, path, analyzers=analyzers, workdir=workdir, deadline=deadline)
     checks += delivered_end_states(candidate=candidate, plan=plan, path=path, digest=digest, analyzers=analyzers,
                                    workdir=workdir, deadline=deadline)
     checks += requirements.essential_visual_checks(brief, candidate, digest, semantic)
@@ -560,6 +633,47 @@ def evaluate_advertisement(*, candidate, plan: Plan, brief=None, workdir: str | 
     expected = advertisement_inventory(plan, brief)
     return EvaluationReport(**base, subject_sha256=digest, plan_hash=plan_hash(plan), checks=checks,
                             expected_checks=expected)
+
+
+def corroborate_cut_text(checks: list[CheckResult], path: Path, *, analyzers: Analyzers, workdir,
+                         deadline) -> list[CheckResult]:
+    """BUG-01 at the final cut: an unexpected-text FAIL resting only on unlocalized, confidence-free OCR reads is
+    decided by one image inspection of the exact delivered frame that OCR read (one upload + one VLM request per
+    such shot, priced in core.final_cut.items). Exact-copy and fact checks are not touched."""
+    out = []
+    for c in checks:
+        samples = c.observed.get("samples") if c.check_id.startswith("text:unexpected@") else None
+        if c.state != "FAIL" or not samples or any(x.get("conclusive") for x in samples):
+            out.append(c)
+            continue
+        sid = c.check_id.split("@", 1)[1]
+        first = samples[0]
+        if analyzers.inspect_image is None or first.get("time_s") is None:
+            out.append(resolve_text_evidence(c, None))
+            continue
+        left = _time_left(deadline)
+        if left is not None and left < MIN_ANALYZER_S:
+            out.append(resolve_text_evidence(c, _from_judgement(
+                text_corroboration_question(c.check_id, sid, []), None,
+                missing_reason=f"not enough time left for text corroboration ({left:.1f}s)")))
+            continue
+        question = text_corroboration_question(c.check_id, sid, [x["text"] for x in samples])
+        try:
+            from .procs import run_bounded
+            from rendering.tools import require_tool
+            frame = Path(workdir or path.parent) / f"text-corroboration-{sid}-{float(first['time_s']):.3f}.png"
+            frame.parent.mkdir(parents=True, exist_ok=True)
+            run_bounded([require_tool("ffmpeg"), "-nostdin", "-y", "-loglevel", "error", "-ss",
+                         f"{max(0.0, float(first['time_s'])):.3f}", "-i", str(path), "-frames:v", "1", str(frame)],
+                        timeout_s=60, deadline=deadline, operation="eval.text_corroboration.frame", check=True)
+            answer = (analyzers.inspect_image(frame, [question], deadline=deadline) or {}).get(question.question_id)
+            got = _from_judgement(question, answer, missing_reason="image inspection returned no answer")
+            got = got.model_copy(update={"evidence": [*got.evidence, f"frame_sha256:{sha256_file(frame)}"]})
+        except Exception as e:                # noqa: BLE001 - evaluator failure is missing evidence
+            got = _from_judgement(question, None,
+                                  missing_reason=f"text corroboration failed: {type(e).__name__}: {e}"[:300])
+        out.append(resolve_text_evidence(c, got))
+    return out
 
 
 SILENCE_WORDS = ("silence", "silent", "no audio", "no sound", "mute", "muted", "без звука", "тишина")

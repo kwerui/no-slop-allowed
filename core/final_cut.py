@@ -109,6 +109,13 @@ def items(plan, candidate=None) -> list[dict]:
         out += [{"family": "textcheck", "kind": "evaluation", "route": OCR_ENDPOINT, "count": n},
                 {"family": "textcheck", "kind": "upload", "route": "upload", "count": n}]
     out += [{**it, "family": "eval"} for it in _clip_items(plan, candidate)]
+    # BUG-01: one image inspection of the delivered frame per generative shot whose unexpected-text read must be
+    # corroborated (core.evaluation.corroborate_cut_text); counted whether or not OCR later reads anything.
+    from .requirements import GENERATIVE
+    corroborations = sum(s.modality in GENERATIVE for s in plan.shots) if n else 0
+    if corroborations:
+        out += [{"family": "eval", "kind": "evaluation", "route": VLM_ENDPOINT, "count": corroborations},
+                {"family": "eval", "kind": "upload", "route": "upload", "count": corroborations}]
     from .requirements import subject_ending
     endings = sum(subject_ending(shot) for shot in plan.shots)
     if endings:

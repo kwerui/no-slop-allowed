@@ -250,7 +250,9 @@ def test_no_usable_interval_twice_stops_inside_the_bounded_repair(tmp_path):
     t = FakeMediaTransport(tmp_path / "provider")
     with pytest.raises(AssetRejected, match="usable_interval"):
         e.render(transport=t, evaluator=_short_interval_evaluator(5))
-    assert len([c for c in t.calls if "image-to-video" in c[0]]) == 2           # never more than one repair
+    # BUG-02: one prompt patch plus one fresh sample, never more (creative.production.ASSET_RECOVERY_GENERATIONS)
+    from creative.production import ASSET_RECOVERY_GENERATIONS
+    assert len([c for c in t.calls if "image-to-video" in c[0]]) == 1 + ASSET_RECOVERY_GENERATIONS == 3
 
 
 def test_no_usable_interval_without_repair_permission_is_an_acceptance_rejection(tmp_path):

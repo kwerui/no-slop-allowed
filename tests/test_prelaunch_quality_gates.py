@@ -91,7 +91,7 @@ def test_keyframe_text_check_uses_the_same_shot_permissions(tmp_path):
     from core.evaluation import _keyframe_text_check
     plan = two_shot_plan(permitted_text=['Monogram'])
     run = lambda text: _keyframe_text_check(tmp_path / 'k.png', plan, plan.shots[0], Analyzers(
-        ocr=lambda p, deadline=None: [TextRead(text=text)]), None).state
+        ocr=lambda p, deadline=None: [TextRead(text=text)]), None)[0].state   # OCR stage; BUG-01 corroborates
     assert run('MONOGRAM') == 'PASS'
     assert run('MONOGRAM $499') == 'FAIL' and run('Maison 1854') == 'FAIL'
 

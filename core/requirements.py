@@ -581,6 +581,7 @@ def unexpected_text_checks(plan: Plan, text_reads, text_error: str | None) -> li
     """TXT-005: OCR inside each generative shot may show only planned overlay text or permitted text
     (must_keep, facts, references, Shot.permitted_text). Gibberish or stray lettering on a text-free product
     fails; intentional permitted text is not penalised; a shot without an OCR sample stays NOT_VERIFIED."""
+    from .evaluation import ocr_read_conclusive
     start = _shot_start(plan)
     ovs = [*overlays(plan), *surface_text(plan)]
     out = []
@@ -614,7 +615,10 @@ def unexpected_text_checks(plan: Plan, text_reads, text_error: str | None) -> li
             continue
         r0 = stray[0][0]
         out.append(_c(cid, "text", "FAIL", **common, method="ocr",
-                      observed={"unexpected": [r.text[:120] for r, _ in stray]},
+                      observed={"unexpected": [r.text[:120] for r, _ in stray],
+                                # BUG-01: where each stray read was sampled and whether it is conclusive on its own
+                                "samples": [{"time_s": r.time_s, "text": r.text[:120], "spans": e[:6],
+                                             "conclusive": ocr_read_conclusive(r)} for r, e in stray][:5]},
                       defects=[f"unplanned text at {r.time_s}s: {', '.join(e[:6])}" for r, e in stray][:5],
                       region={"bbox": list(r0.bbox)} if getattr(r0, "bbox", None) else None,
                       suggestion=CorrectionSuggestion(
