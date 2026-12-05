@@ -214,8 +214,13 @@ def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=(),cached
             bindings.append({'shot_id':shot.shot_id,**bound})
             if (shot.shot_id,stage) in {tuple(c) for c in cached_stages}:
                 continue                                   # verified cached bytes: no generation request (BUG-10)
+            # A second motion generation is reserved for a repair-eligible shot (one HAPE asset repair) and for
+            # every foreground-cue shot (one re-generation when its generated audio FAILS listening); at most one
+            # of the two is ever used for a shot (creative.production).
+            from .audio import foreground_cue
+            second=shot.shot_id in repair_shots or (stage=='motion' and foreground_cue(shot) is not None)
             items.append({'kind':'generation','route':route.endpoint,
-                          'count':1+int(shot.shot_id in repair_shots),'usd_each':bound['price']['usd']})
+                          'count':1+int(second),'usd_each':bound['price']['usd']})
     # Count cold evaluations, including a renewed anchor check before motion
     # and a check on the final source before choosing its usable interval.
     keyframes=[len(s.reference_ids) for s in generated for _ in range(2 if s.modality=='generated_video' else 1)]
@@ -223,8 +228,9 @@ def validate_paid_routes(plan,routes,generated,deadline,*,repair_shots=(),cached
              for _ in range(2 if s.modality=='generated_video' else 1)
              if s.modality in {'generated_video','source_video'}]
     keyframes.extend(len(s.reference_ids) for s in generated if s.shot_id in repair_shots)
+    from .audio import foreground_cue as _cue
     motions.extend(len(s.reference_ids) for s in generated
-                   if s.shot_id in repair_shots and s.modality=='generated_video')
+                   if (s.shot_id in repair_shots or _cue(s)) and s.modality=='generated_video')
     checks=asset_items(keyframes=keyframes,motions=motions,identity_samples=IDENTITY_MAX_SAMPLES,
                        frame_samples=6,vlm_endpoint=VLM_ENDPOINT,ocr_endpoint=OCR_ENDPOINT)
     # Each cold asset evaluation may acquire evidence once more when the

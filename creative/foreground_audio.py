@@ -56,7 +56,8 @@ def allowance(config, records, plan, deadline):
 def exposure(plan, admitted):
     if not admitted:
         return []
-    count = sum(bool(foreground_cue(shot)) for shot in plan.shots)
+    # x2: one bounded re-generation of a clip whose audio FAILED is listened to again (creative.production).
+    count = 2 * sum(bool(foreground_cue(shot)) for shot in plan.shots)
     repair = int(SEPARATE in admitted)
     items = [
         dict(kind='upload', route='upload', count=count * (1 + repair)),

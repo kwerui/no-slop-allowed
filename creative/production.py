@@ -510,7 +510,7 @@ def _reference_payload(refs, *, allow_reference_upload):
 
 async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, deadline,
                     provider_authorized, allow_reference_upload, download_hosts, evaluate_asset, plan,
-                    local_result_roots=(), compiled=None, replicate_id=None, interval=None):
+                    local_result_roots=(), compiled=None, replicate_id=None, interval=None, resample_of=None):
     if not provider_authorized or gateway is None:
         raise ValueError('Provider work not authorized or shared Gateway unavailable')
     if stage == 'motion':
@@ -549,10 +549,13 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
         require_known_outcomes(gateway)
     operation=f'creative.{stage}:{shot.shot_id}'
     if replicate_id is not None:operation+=f':replicate:{replicate_id}'
+    # resample_of: the SHA-256 of a clip rejected by foreground listening; a new request, never a replay of it.
+    if resample_of is not None:operation+=f':resample:{resample_of[:16]}'
     result = await gateway.call(route.endpoint, args, operation=operation,
         endpoint_class='video' if stage == 'motion' else 'image', requested_model=route.endpoint,
         cost_estimate_usd=route.cost_estimate_usd, deadline=deadline,
-        logical_id='creative:'+fingerprint([root.name,shot.shot_id,stage,route.endpoint,args]))
+        logical_id='creative:'+fingerprint([root.name,shot.shot_id,stage,route.endpoint,args,
+                                            *([resample_of] if resample_of is not None else [])]))
     if not result.ok:
         raise ValueError(f'{shot.shot_id}:{stage}:{result.status}; no automatic retry or still substitution')
     output = result.output or {}
@@ -1177,8 +1180,11 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         delivery_ticks[shot.shot_id]=frame_span(cursor,end,delivery_fps)
         cursor=end
     cache_lock=asyncio.Lock()
-    async def produce_shot(shot):
+    async def produce_shot(shot, audio_retry=None):
+        # audio_retry: SHA-256 of a motion clip whose generated foreground audio FAILED listening. The accepted
+        # keyframe is reused from the cache and only the motion clip is sampled again (one bounded retry).
         own_assets,own_reports=[],[]
+        motion_repaired=False
         refs = refs_by_shot[shot.shot_id]
         spec = {'shot_id':shot.shot_id,'duration_s':shot.duration_s,'fit':design.get('fit','contain'),
             'strict_source_duration':True,'narrative_purpose':shot.purpose,'audio_intent':shot.audio}
@@ -1280,6 +1286,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                 if prepared is not None:
                     identity['hape'] = prepared.cache_identity()   # intent/prompt/compiled/profile/schema/versions
                 if replicate_id is not None:identity['replicate_id']=replicate_id
+                if audio_retry and wanted == 'motion':identity['foreground_retry_of']=audio_retry
                 key = fingerprint(identity)
                 async def reuse(cache_id, shot=shot, wanted=wanted):
                     hit = cached.get(cache_id)
@@ -1305,8 +1312,10 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                         download_hosts=download_hosts, evaluate_asset=evaluate_asset, plan=evaluation_plan,
                         local_result_roots=local_result_roots,
                         compiled=prepared.compiled if prepared is not None else None,replicate_id=replicate_id,
+                        resample_of=audio_retry if wanted == 'motion' else None,
                         interval=lambda sh, dur, rep: interval_check(sh, dur, rep, fps=float(delivery_fps),
                             delivery_ticks=delivery_ticks[sh.shot_id], outgoing_ticks=outgoing.get(sh.shot_id,0)))
+                    motion_repaired = motion_repaired or (wanted == 'motion' and rejected_asset is not None)
                     asset = asset.model_copy(update={'cache_key': key if rejected_asset is None else asset.cache_key,
                         **({'replicate_id':replicate_id} if replicate_id else {})})
                     if prepared is not None:
@@ -1381,7 +1390,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                 from core.providers import redact
                 return own_assets, spec, own_reports, {
                     'shot_id': shot.shot_id, 'stage': 'foreground_audio_assessment',
-                    'source_sha256': final.sha256, 'reason': redact(str(exc), limit=320)}
+                    'source_sha256': final.sha256, 'reason': redact(str(exc), limit=320),
+                    'motion_repaired': motion_repaired, 'retry_of': audio_retry}
         if shot.shot_id in surface_intents:
             from .surface_direction import resolve
             try:
@@ -1414,6 +1424,23 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     produced=await _collect_shots(plan.shots,produce_shot,deadline=deadline,
                                   max_parallel_shots=max_parallel_shots,
                                   cancel_reserve=gateway.cancel_timeout_s if gateway else 1)
+    # Bounded automatic recovery for generated foreground audio (no manual step). A clip whose stream FAILED
+    # listening (cue missing, unremovable music, unintelligible dialogue) is sampled once more. This is allowed
+    # only where the visual asset repair did not use the second motion generation the quote reserves for every
+    # foreground-cue shot (creative.route_selection.validate_paid_routes). NOT_VERIFIED (provider/evaluator) outcomes are never retried.
+    for index, (shot, result) in enumerate(zip(plan.shots, produced, strict=True)):
+        blocker = None if isinstance(result, Exception) else result[3]
+        if (blocker and blocker['stage'] == 'foreground_audio_assessment' and blocker['reason'].startswith('FAIL:')
+                and not blocker.get('motion_repaired') and not blocker.get('retry_of') and gateway is not None
+                and (shot.shot_id, 'motion') not in {tuple(c) for c in (admission or {}).get('cached_stages', ())}
+                and f'creative.motion:{shot.shot_id}' not in gateway.replay_only):
+            await offload(write_json, deadline=deadline, operation='creative.audio.retry_receipt',
+                          destination=root/f'foreground-retry-{shot.shot_id}.json', value=blocker)
+            try:
+                retried = await produce_shot(shot, audio_retry=blocker['source_sha256'])
+            except Exception as exc:          # the first result stays the reported outcome
+                retried = exc
+            produced[index] = retried       # the failed clip stays on disk, named in the retry receipt
     blockers = []
     failed = []
     for shot, result in zip(plan.shots,produced,strict=True):

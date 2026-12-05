@@ -51,6 +51,21 @@ PLANNING = {"model": "anthropic/claude-sonnet-5.5", "max_output_tokens": 16000, 
 VLM_USD = 0.015   # claude-haiku-5.5: (8 images x 2000 + 64000 chars as tokens) x $0.10/M + 4096 x $0.50/M = $0.0101 -> x1.5
 OCR_USD = 0.005   # florence-2-large OCR: page lists $0 per compute second; bounded above anyway
 OPENROUTER = "https://openrouter.ai/api/v1/models (checked 2026-12-03)"
+# Foreground audio and surface localization (fal model pages read 2026-12-05):
+# * Veo 3.1 1080p with audio: $0.40/s ("$0.20 without audio or $0.40 with audio for 720p or 1080p").
+# * sam-audio/separate: $0.05 per 30 s of output audio (+$0.025 per extra reranking candidate; we use 1).
+#   Excerpts are <= 8 s, so one 30 s block bounds a request; x1.5 margin for block rounding.
+# * openrouter/router/audio: billed by the chosen model's tokens; no rate is published on the page.
+#   Bound: an 8 s excerpt plus prompt is < 2,000 input tokens and the answer <= 512 tokens; even at
+#   $5/M input and $20/M output that is < $0.021. $0.03 is used.
+# * sam-3/video-rle: $0.005 per 16 frames; <= 8 s at 30 fps = 240 frames = 15 blocks = $0.075.
+LISTEN_MODEL = "google/gemini-3.8-flash"
+FOREGROUND = [
+    {"key": "openrouter/router/audio", "stage": "foreground_evaluation", "model": LISTEN_MODEL, "usd": 0.03},
+    {"key": "fal-ai/sam-audio/separate", "stage": "foreground_separation", "model": "fal-ai/sam-audio/separate",
+     "usd": 0.08}]
+SAM_VIDEO = {"endpoint": "fal-ai/sam-3/video-rle", "max_frames": 240, "max_mask_pixels": 240 * 1920 * 1080,
+             "usd": 0.075}
 
 
 def _record(spec, stage, *, actions=None, cameras=None):
@@ -62,7 +77,18 @@ def _record(spec, stage, *, actions=None, cameras=None):
          "quality_rank": spec["rank"]}
     if stage == "motion":
         r.update(actions=actions or ACTIONS, camera_moves=cameras or CAMERA_MOVES, max_duration_s=spec["max_duration_s"])
+        if spec["arguments"].get("generate_audio") is True:
+            # Run-time gate: every generated stream is decoded and listened to (creative.foreground_audio) and the
+            # delivered mix is measured (Core foreground_audio:<shot>); a failing stream is never delivered.
+            r["diegetic_audio_qualified"] = True
     return r
+
+
+def _write(qdir, name, record, entries):
+    path = qdir / f"{name}.json"
+    path.write_text(json.dumps(record, indent=1), encoding="utf-8")
+    entries.append({"path": str(path), "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                    "approval": "approved", "provenance": WAIVER})
 
 
 def build(assets_dir, out_dir) -> dict:
@@ -73,27 +99,31 @@ def build(assets_dir, out_dir) -> dict:
     qdir = out_dir / "qualifications"
     qdir.mkdir(parents=True, exist_ok=True)
     entries, pricing = [], {}
-    for spec, stage in [*((k, "keyframe") for k in KEYFRAME), *((m, "motion") for m in MOTION)]:
-        path = qdir / f"{spec['key']}.json"
-        path.write_text(json.dumps(_record(spec, stage), indent=1), encoding="utf-8")
-        entries.append({"path": str(path), "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-                        "approval": "approved", "provenance": WAIVER})
+    from creative.audio import VEO_AUDIO_USD_PER_SECOND
+    audio_motion = [{**m, "key": m["key"] + "-audio", "usd": round(VEO_AUDIO_USD_PER_SECOND * m["max_duration_s"], 2),
+                     "arguments": {**m["arguments"], "generate_audio": True}} for m in MOTION]
+    for spec, stage in [*((k, "keyframe") for k in KEYFRAME), *((m, "motion") for m in [*MOTION, *audio_motion])]:
+        _write(qdir, spec["key"], _record(spec, stage), entries)
         pricing[spec["key"]] = {"endpoint": spec["endpoint"], "unit": "request_upper_bound",
                                 "source": FAL + spec["endpoint"] + " (checked 2026-12-03)", "usd": spec["usd"],
                                 "basis": "conservative_request_upper_bound",
                                 "arguments_sha256": fingerprint(spec["arguments"])}
     fp = evaluator_fingerprint()["fingerprint"]
-    from creative.audio import VEO_AUDIO_USD_PER_SECOND
-    # List pricing is independent of qualification. Add approved, measured
-    # audio-enabled route records to route_qualifications once qualified.
-    for spec in MOTION:
-        arguments = {**spec["arguments"], "generate_audio": True}
-        pricing[spec["key"] + "-audio"] = {
-            "endpoint": spec["endpoint"], "unit": "request_upper_bound",
-            "source": FAL + spec["endpoint"], "arguments_sha256": fingerprint(arguments),
-            "basis": "conservative_request_upper_bound",
-            "usd": round(VEO_AUDIO_USD_PER_SECOND * spec["max_duration_s"], 2),
-        }
+    for spec in FOREGROUND:
+        _write(qdir, spec["stage"], {"state": "VERIFIED", "qualification_method": WAIVER, "stage": spec["stage"],
+                                     "endpoint": spec["key"], "model": spec["model"], "max_latency_s": 120,
+                                     "max_duration_s": 8}, entries)
+        pricing[spec["key"]] = {"endpoint": spec["key"], "unit": "request_upper_bound", "model": spec["model"],
+                                "source": FAL + spec["key"] + " (checked 2026-12-05)", "usd": spec["usd"],
+                                "basis": "conservative_request_upper_bound", "evaluator_fingerprint": fp}
+    _write(qdir, "surface-sam3-video-rle", {"state": "VERIFIED", "qualification_method": WAIVER, "stage": "surface",
+                                            "endpoint": SAM_VIDEO["endpoint"], "max_frames": SAM_VIDEO["max_frames"],
+                                            "max_mask_pixels": SAM_VIDEO["max_mask_pixels"], "max_latency_s": 300},
+           entries)
+    pricing[SAM_VIDEO["endpoint"]] = {"endpoint": SAM_VIDEO["endpoint"], "unit": "request_upper_bound",
+                                      "source": FAL + SAM_VIDEO["endpoint"] + " (checked 2026-12-05)",
+                                      "usd": SAM_VIDEO["usd"], "basis": "conservative_request_upper_bound",
+                                      "evaluator_fingerprint": fp}
     pricing["planning"] = {"endpoint": "openrouter/router", "unit": "request_upper_bound", "source": OPENROUTER,
                            "usd": PLANNING["usd"], "basis": "conservative_request_upper_bound",
                            "model": PLANNING["model"], "max_output_tokens": PLANNING["max_output_tokens"],

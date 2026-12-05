@@ -1315,7 +1315,7 @@ def test_veo_audio_routes_require_exact_qualification_and_audio_inclusive_price(
     assert 'Petals brush the paper' in wire and 'No score, music' in wire
 
 
-@pytest.mark.parametrize('outcome', ['clean', 'isolated', 'residual_music', 'malformed', 'missing_route'])
+@pytest.mark.parametrize('outcome', ['clean', 'isolated', 'residual_music', 'malformed', 'missing_route', 'retry'])
 def test_automatic_foreground_assessment_and_scoped_repair(setup, monkeypatch, outcome):
     from dataclasses import replace
     from agent.planner import score_whole_film
@@ -1330,6 +1330,10 @@ def test_automatic_foreground_assessment_and_scoped_repair(setup, monkeypatch, o
     ffmpeg('-f','lavfi','-i','color=red:s=32x32:r=24:d=5',
         '-f','lavfi','-i','sine=f=719:r=24000:d=5',
         '-c:v','libx264','-threads','1','-c:a','aac',s.video)
+    resampled = s.tmp_path/'motion-2.mp4'            # a fresh Veo sample: different bytes, same cue
+    ffmpeg('-f','lavfi','-i','color=red:s=32x32:r=24:d=5',
+        '-f','lavfi','-i','sine=f=719:r=24000:d=5',
+        '-c:v','libx264','-threads','1','-crf','30','-c:a','aac',resampled)
     target = s.tmp_path/'isolated.wav'
     # Fallback concept gives s1 three seconds. This fixture has the same
     # timestamped event as the first assessment, in a different audio stem.
@@ -1347,12 +1351,17 @@ def test_automatic_foreground_assessment_and_scoped_repair(setup, monkeypatch, o
             if outcome == 'malformed':
                 return TransportResult({'output':'{"cue":'}, actual_model='test/audio')
             first = calls.count(LISTEN) == 1
+            if outcome == 'retry' and first:          # first clip: the required sound is missing -> FAIL
+                return TransportResult({'output': json.dumps(dict(cue='ABSENT', music='ABSENT', interference='ABSENT',
+                    intelligible='N/A', confidence=.95, reason='Fixture: no cue heard', cue_s=None))},
+                    actual_model='test/audio')
             return TransportResult(answer(outcome in {'isolated','residual_music'} and
                 (first or outcome == 'residual_music')), actual_model='test/audio')
         if endpoint == SEPARATE:
             return TransportResult({'target': {'url': str(target)}}, actual_model=SEPARATE)
         if endpoint == 'fal-ai/veo3.1/image-to-video':
-            return TransportResult({'video': {'url': str(s.video)}}, actual_model=endpoint)
+            second = calls.count(endpoint) == 2
+            return TransportResult({'video': {'url': str(resampled if second else s.video)}}, actual_model=endpoint)
         return TransportResult({'images': [{'url': str(s.image)}]}, actual_model=endpoint)
     async def upload(self, path):
         assert Path(path).is_file()
@@ -1387,10 +1396,29 @@ def test_automatic_foreground_assessment_and_scoped_repair(setup, monkeypatch, o
             run(s.execute(plan))
         proof = json.loads(next((s.tmp_path/'work').rglob('production-blocked.json')).read_text())
         motion = next(asset for asset in proof['completed_assets'] if asset['stage'] == 'motion')
-        assert digest(motion['uri']) == digest(s.video) and not s.boards
-        assert calls.count(SEPARATE) == int(outcome == 'residual_music')
+        assert not s.boards
+        if outcome == 'residual_music':     # FAIL: one bounded re-sample, isolated and re-heard, then blocked
+            assert digest(motion['uri']) == digest(resampled)
+            assert calls.count('fal-ai/veo3.1/image-to-video') == 2 and calls.count(SEPARATE) == 2
+            assert next((s.tmp_path/'work').rglob('foreground-retry-*.json'))
+        else:                               # NOT_VERIFIED evaluator output: never re-generated
+            assert digest(motion['uri']) == digest(s.video)
+            assert calls.count('fal-ai/veo3.1/image-to-video') == 1 and calls.count(SEPARATE) == 0
         return
     candidate = run(s.execute(plan))
+    if outcome == 'retry':
+        # One bounded re-generation of the motion clip only (keyframe reused), then a clean listen.
+        assert calls.count('fal-ai/veo3.1/image-to-video') == 2 and calls.count(LISTEN) == 2
+        assert calls.count(SEPARATE) == 0
+        receipt = json.loads(next((s.tmp_path/'work').rglob('foreground-retry-*.json')).read_text())
+        clips = {digest(s.video), digest(resampled)}
+        assert receipt['reason'].startswith('FAIL:') and receipt['source_sha256'] in clips
+        shot = candidate.params['storyboard_snapshot']['shots'][0]
+        assert shot['foreground_audio']['evidence']['status'] == 'PASS'
+        assert shot['foreground_audio']['source_sha256'] in clips - {receipt['source_sha256']}   # the new sample
+        keyframes = [a for a in candidate.assets if a.stage == 'keyframe']
+        assert len(keyframes) == 1                                   # the accepted keyframe was not re-generated
+        return
     assert calls.count('fal-ai/veo3.1/image-to-video') == 1
     assert calls.count(SEPARATE) == int(outcome == 'isolated')
     assert calls.count(LISTEN) == 1+int(outcome == 'isolated')
