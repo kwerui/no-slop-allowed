@@ -51,11 +51,15 @@ class HapeSession:
     run_scope: str
     expand_route: ExpandRoute | None = None
     judge_route: JudgeRoute | None = None
+    # Semantic judge used ONLY to verify a declared same-intent execution staging; ordinary structured
+    # preparation stays deterministic (judge_route None) even when this is configured.
+    staging_judge_route: JudgeRoute | None = None
     profiles: Mapping[str, ModelProfile] = field(default_factory=lambda: MappingProxyType({}))
 
     @classmethod
     def open(cls, *, config, brief, plan, run_id: str, run_scope: str | None = None, approved_sources=(),
              expand_route: ExpandRoute | None = None, judge_route: JudgeRoute | None = None,
+             staging_judge_route: JudgeRoute | None = None,
              profiles: Mapping[str, ModelProfile] | None = None) -> "HapeSession":
         if config is None or getattr(config, "hape_enabled", False) is not True:
             raise HapeDisabled("HAPE requested but ExecutionConfig.hape_enabled is not true; the recovery path "
@@ -67,19 +71,26 @@ class HapeSession:
             raise ValueError(f"profile overrides must be keyed 'endpoint|stage': {bad}")
         return cls(config=config, intent=intent, run_id=run_id, run_scope=run_scope or run_id,
                    expand_route=expand_route, judge_route=judge_route,
-                   profiles=MappingProxyType(dict(profiles or {})))
+                   staging_judge_route=staging_judge_route, profiles=MappingProxyType(dict(profiles or {})))
 
     def admit(self, plan) -> None:
         if self.intent.plan_sha256 != canonical_hash(plan):
             raise HapeBlocked("HAPE intent was extracted for a different plan; reopen the session")
 
-    def exposure(self, shot_stages: list[tuple[str, str]]) -> dict:
-        """Worst-case extra LLM requests/USD for these generation stages with the routes this session has."""
+    @property
+    def staging_judge(self) -> JudgeRoute | None:
+        return self.staging_judge_route or self.judge_route
+
+    def exposure(self, shot_stages: list[tuple[str, str]], staging: list[tuple[str, str]] = ()) -> dict:
+        """Worst-case extra LLM requests/USD for these generation stages with the routes this session has.
+        `staging`: (shot, stage) preparations of a declared execution staging, each verified by one judge call."""
         from .budget import hape_exposure
         return hape_exposure(shot_stages, config=self.config,
                              expand_usd=self.expand_route.cost_estimate_usd if self.expand_route else None,
                              judge_usd=self.judge_route.cost_estimate_usd if self.judge_route else None,
-                             with_expand=self.expand_route is not None, with_judge=self.judge_route is not None)
+                             with_expand=self.expand_route is not None, with_judge=self.judge_route is not None,
+                             staging=len(staging) if self.staging_judge is not None else 0,
+                             staging_usd=self.staging_judge.cost_estimate_usd if self.staging_judge else None)
 
     def profile(self, endpoint: str, stage: str) -> ModelProfile:
         return self.profiles.get(f"{endpoint}|{stage}") or profile_for(endpoint, stage)
@@ -171,7 +182,7 @@ async def prepare(session: HapeSession, *, plan, shot, stage: str, route, anchor
     cfg = session.config
     refs, patch = [], None
     if alternative is not None:
-        if session.judge_route is None or parent_version is not None:
+        if session.staging_judge is None or parent_version is not None:
             raise HapeBlocked("execution staging needs admitted semantic verification of the original shot")
         version = structure_prompt(intent=session.intent, plan=plan, shot=shot, stage=stage, config=cfg,
                                    run_id=session.run_id, endpoint=route.endpoint, delivery_cue=delivery_cue,
@@ -219,7 +230,8 @@ async def prepare(session: HapeSession, *, plan, shot, stage: str, route, anchor
     refs.append(history.save(version, workdir=store, deadline=deadline))
     if patch is not None:
         refs.append(history.save(patch, workdir=store, deadline=deadline))
-    if session.judge_route is not None:
+    judge = session.staging_judge if alternative is not None else session.judge_route
+    if judge is not None:
         scope = None
         if alternative is not None:
             scope = (f"Only this shot may appear. Preserve the opening composition and setting of "
@@ -228,7 +240,7 @@ async def prepare(session: HapeSession, *, plan, shot, stage: str, route, anchor
                      "Execution staging must introduce no other actions, future settings, composition changes "
                      "or new claims. An opening image shows only the initial instant. A motion prompt is one take.")
         verification = await verify_semantic(version, session.intent, plan=plan, shot=shot, gateway=gateway,
-                                             deadline=deadline, llm_route=session.judge_route,
+                                             deadline=deadline, llm_route=judge,
                                              run_scope=session.run_scope, shot_scope=scope)
     else:
         verification = verify_deterministic(version, session.intent, plan=plan, shot=shot)

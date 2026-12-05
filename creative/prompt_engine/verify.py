@@ -269,6 +269,7 @@ class JudgeRoute:
     cost_estimate_usd: float | None
     max_output_tokens: int = 1200
     timeout_s: float = 60.0
+    max_input_bytes: int | None = None     # priced input envelope; a larger request is never sent (stays UNKNOWN)
 
 
 JUDGE_SYSTEM = ("You check whether a video-generation prompt preserves each numbered requirement. Requirement and "
@@ -352,6 +353,9 @@ async def verify_semantic(version: PromptVersion, manifest: IntentManifest, *, p
     if cost is None or isinstance(cost, bool) or not math.isfinite(cost) or cost < 0:
         return base                                     # unpriced judge: no call, UNKNOWN remains (HAPE-015)
     args = judge_request(version, pending, llm_route)
+    size = len(args["system_prompt"].encode("utf-8")) + len(args["prompt"].encode("utf-8"))
+    if llm_route.max_input_bytes is not None and size > llm_route.max_input_bytes:
+        return base                                     # outside the admitted price envelope: no call
     logical = f"{run_scope}:{shot.shot_id}:{version.stage}:hape.verify:{canonical_hash(args)[:16]}"
     try:
         result = await gateway.call(llm_route.endpoint, args, operation="hape.verify", deadline=deadline,

@@ -277,3 +277,10 @@ def test_v2_selected_ending_uses_the_actual_frame_and_refuses_late_completion(tm
     assert visible.checks[-1].observed['frame_sha256'] != too_early.checks[-1].observed['frame_sha256']
     asyncio.run(verify_interval_ending(report=visible,start=1,**options))
     assert len(observed) == 2
+    # The acceptance path binds the shot options with partial and passes asset/report/start (keyword-only).
+    from functools import partial
+    import inspect as signature
+    from creative import production
+    bound = partial(verify_interval_ending, **{k: v for k, v in options.items() if k != 'asset'})
+    assert asyncio.run(bound(asset=asset, report=baseline, start=1)).checks[-1].state == 'PASS'
+    assert "measure_ending(asset=asset, report=report, start=" in signature.getsource(production._generate)

@@ -604,7 +604,8 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
         report = interval(shot, meta.get('duration_s'), report)
         if report.eligible and measure_ending is not None:
             measured = next(c for c in report.checks if ':usable_interval@' in c.check_id)
-            report = await measure_ending(asset, report, measured.observed['source_in_s'])
+            # verify_interval_ending is keyword-only (bound with partial at the call site)
+            report = await measure_ending(asset=asset, report=report, start=measured.observed['source_in_s'])
         if not report.eligible:                      # BUG-28: no usable interval is an acceptance failure
             raise AssetRejected(asset, report)
     return asset.model_copy(update={'validation': 'PASS', 'evaluation': report.model_dump(mode='json'),
@@ -823,7 +824,19 @@ def admit_paid_execution(gateway,admission,*,provider_authorized,allow_reference
         raise ValueError('Production admission blocked: per-request cost exceeds the Gateway cap')
 
 
-def _hape_admit(hape, generated, scope, gateway, admission, *, repair_shots=(), refresh_shots=()):
+def staging_judge_stages(plan, refresh_shots):
+    """(shot, stage) preparations a declared same-intent staging may verify with the staging judge: one per
+    stage it regenerates (motion, plus keyframe when it refreshes the anchor), at most one staging per shot."""
+    from .shot_direction import execution_alternative
+    concept = (getattr(plan, 'creative_planning', None) or {}).get('selected_concept') or {}
+    out = []
+    for spec in concept.get('shots', ()):
+        if spec.get('shot_id') in refresh_shots and (alt := execution_alternative(spec)) is not None:
+            out += [(spec['shot_id'], 'keyframe')] * alt.refresh_anchor + [(spec['shot_id'], 'motion')]
+    return out
+
+
+def _hape_admit(hape, generated, scope, gateway, admission, *, repair_shots=(), refresh_shots=(), plan=None):
     """HAPE-015: HAPE's extra LLM requests join the admitted production workload before any generation. Live
     work needs a verified price for every HAPE route and the combined bound within the run's USD/request caps."""
     from creative.prompt_engine.session import HapeBlocked
@@ -833,7 +846,8 @@ def _hape_admit(hape, generated, scope, gateway, admission, *, repair_shots=(), 
     pairs.extend((sid, stage) for sid in sorted(refresh_shots) for stage in ('keyframe', 'motion')
                  for _ in range(ANCHOR_REFRESH_GENERATIONS))
     pairs.extend((sid, 'keyframe') for sid in sorted(refresh_shots))  # refused keyframe patch then canonical prepare
-    extra = hape.exposure(pairs)
+    staging = staging_judge_stages(plan, refresh_shots) if plan is not None else []
+    extra = hape.exposure(pairs, staging)
     if not gateway.paid:
         return extra
     if extra['usd_bound'] is None:
@@ -1470,7 +1484,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         raise ValueError('NOT_VERIFIED: foreground listening requires the admitted Gateway and audio transfer')
     if hape is not None and generated:
         _hape_admit(hape, generated, scope, gateway, admission, repair_shots=repair_shots,
-                    refresh_shots=refresh_shots)
+                    refresh_shots=refresh_shots, plan=plan)
         _hape_preflight(hape, plan, generated, scope, routes)
     if parent and any('audio' in stages for stages in scope.values()):
         raise ValueError('Mixed audio/visual repair must use separate scoped child operations')
@@ -1701,7 +1715,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     except AssetRejected as rejection:
                         authorized = shot.shot_id in refresh_shots and not audio_retry
                         changed = recovery.restage(alternatives.get(shot.shot_id), rejection,
-                            authorized=authorized and hape is not None and hape.judge_route is not None)
+                            authorized=authorized and hape is not None and hape.staging_judge is not None)
                         if changed or (wanted == 'motion' and recovery.refresh(rejection, source, authorized=authorized)):
                             if recovery.rejected_anchor is not None:
                                 await offload(write_json,deadline=deadline,operation='creative.recovery.checkpoint',

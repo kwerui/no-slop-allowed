@@ -169,6 +169,26 @@ def _evaluation_price(configuration,endpoint,fingerprint_):
     return price
 
 
+STAGING_JUDGE_KEY = 'hape_staging_judge'
+
+
+def staging_judge_route(model):
+    """The admitted, priced semantic judge used only to verify a declared same-intent execution staging, or None
+    (staging then stays unauthorized). Bound to the approved planning model, an output-token cap and an input
+    envelope; the per-request price is the configuration's conservative upper bound."""
+    from creative.prompt_engine.verify import JudgeRoute
+    configuration,_=catalog()
+    price=configuration['_route_admission']['prices'].get(STAGING_JUDGE_KEY)
+    entry=configuration.get('pricing',{}).get(STAGING_JUDGE_KEY,{})
+    if not (model and price and price['endpoint']=='openrouter/router' and price['unit']=='request_upper_bound'
+            and entry.get('basis')=='conservative_request_upper_bound' and entry.get('model')==model
+            and type(entry.get('max_output_tokens')) is int and 0<entry['max_output_tokens']<=4096
+            and type(entry.get('max_input_bytes')) is int and 0<entry['max_input_bytes']<=128*1024):
+        return None
+    return JudgeRoute(endpoint='openrouter/router',model=model,cost_estimate_usd=price['usd'],
+                      max_output_tokens=entry['max_output_tokens'],max_input_bytes=entry['max_input_bytes'])
+
+
 def admitted_evaluation_prices():
     """(prices, sources) of the evaluation routes (VLM, OCR, upload) from the admitted creative configuration,
     under exactly the rules validate_paid_routes applies. Core's final-cut stage prices its requests from this."""

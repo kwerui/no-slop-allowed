@@ -135,3 +135,67 @@ Full regression on the final tree: `python -m pytest -q --tb=short tests renderi
 5. Unchanged deferrals: B05/B06/B07/B10/B16/B17/B21/B24–B27, as listed above.
 
 No paid inference, uploads or launch were performed. A fresh planner plan must be re-admitted before media generation.
+
+## Controlled live preparation (staging judge, stitching recovery, re-admission)
+
+Offline only: no paid inference, uploads or launch.
+
+### Staging-only semantic judge
+
+- `HapeSession.staging_judge_route` is used only by `prepare(..., alternative=...)`. Ordinary structured preparation
+  keeps `judge_route=None` and stays deterministic, with no provider call (`test_ordinary_structured_prepare_stays_deterministic_with_a_staging_judge`).
+- `agent/cli.configure_structured_hape` opens the session with `route_selection.staging_judge_route(planning_model)`.
+  The route is admitted only from the `hape_staging_judge` pricing entry: the planning model, endpoint `openrouter/router`,
+  a conservative request upper bound, `max_output_tokens <= 4096` and `max_input_bytes <= 128 KiB`. Without the entry,
+  staging stays unauthorized and the recovery ladder ends as before.
+- The call goes through the shared Gateway (`operation=hape.verify`, priced `cost_estimate_usd`). A request larger than the
+  admitted input envelope is never sent (`JudgeRoute.max_input_bytes`), and the judge answer leaves the atoms UNKNOWN.
+- Admission: `HapeSession.exposure(..., staging)` adds `evaluation/hape.staging_verify` per declared staging stage
+  (`production.staging_judge_stages`). The whole-run quote reserves 2 calls (opening and motion) per refreshable
+  generated shot per round.
+
+### Defect found by the end-to-end scenario
+
+`_generate` called the keyword-only `verify_interval_ending` positionally. Any generated shot with a subject ending
+crashed with `TypeError` after a passing evaluation. The live LV run would have failed on its first such shot. The
+call is now keyword-based, with a regression in `test_v2_selected_ending_uses_the_actual_frame_and_refuses_late_completion`.
+
+### End-to-end stitching recovery (`--fault lv-stitch`, actual production CLI)
+
+`python -m creative.experiments.lv_production_rehearsal --config offline-v5-config.json --references
+K:/unflat-production/louis-vuitton-p0/references.json --out v4-cli-stitch --duration 18 --max-rounds 2 --budget-min 90
+--budget-usd 79.96 --fault lv-stitch` ended with exit 0.
+
+- Fixture planner (labelled) shot s1: the original action "a needle draws waxed thread through the leather". The
+  ending "A newly completed ivory stitch sits taut beside the brass rivet." One `same_intent_staging` alternative,
+  with the same opening and no anchor refresh.
+- The fixture Veo completes the stitch only when the prompt carries the declared staging cue. The real optical-flow
+  evaluator and the fixture VLM (answering from decoded pixels) reject the first sample, then the HAPE path, then the
+  fresh sample (`action:s1` FAIL, `end_state:s1` FAIL). The restage escalation made exactly one staging-judge call
+  (atoms plus `shot-scope`). The staged motion was accepted with `action:s1`, `end_state:s1` and `delivered_end_state:s1` PASS.
+- s1 used 4 motion requests (cap 1 + 2 + 1). Prompt mode `structured_staging`. The staged prompt keeps the original
+  action, ending, camera, framing and delivery window, and adds only the declared cue.
+- Final cut: `final.mp4` SHA `d1caec7f…`, 1920×1080, 30/1, 540 frames, 18.000 s; accepted and certified in round 1.
+- Earlier attempts are kept (`v4-cli-stitch-attempt1..4`). In attempts 1–3 the fixture clip did not yet carry
+  measurable subject motion and localized action answers. The validators rejected it correctly and were not changed.
+  Attempt 4 exposed the `TypeError` above.
+
+### Pricing (verified 2026-12-05) and rebuilt configuration
+
+| Route | Provider rate | Config bound |
+|---|---|---|
+| flux-3.1 edit / t2i | $0.06 per image (2K) | $0.06 |
+| Veo 3.1 1080p 4/6/8 s | $0.20/s silent, $0.40/s with audio | $0.80/1.20/1.60; audio $1.60/2.40/3.20 |
+| Sonnet 5.5 planning | $2/$10 per M ($2.20/$11 on some providers) | $0.70 (was $0.64) |
+| Sonnet 5.5 staging judge | same | $0.13 (32 KiB in, 1,200 out, ×1.5) |
+| Haiku 5.5 VLM | $0.10/$0.50 per M ($0.11/$0.55) | $0.017 (was $0.015) |
+| Florence-2 OCR | $0 per compute second | $0.005 |
+| sam-3 video-rle / sam-audio / listen | $0.005 per 16 frames / $0.05 per 30 s / Gemini 3.8 flash | $0.075 / $0.08 / $0.03 |
+
+Config `K:/unflat-production/louis-vuitton-v3/config/creative-production.json` (SHA `f1020eed…`), fingerprint
+`142c0aa57ac1dd80c9cbee68fb7ee492f5f49080fc55cd7091976788e8618e0d`. No-call quote of the archived plan (read-only,
+`62a63babeed0fac5` unchanged), 90 min, `max_rounds=2`, envelope $79.96 / 6,000 / $3.20: **admitted**, $56.471,
+2,210 requests, $0.80 maximum per call, 24 staging-judge calls reserved ($3.12). A fresh planner plan is re-admitted
+by the CLI before any media spend.
+
+Of the earlier blockers, 1 (V2-D at CLI level) and 4 (pricing provenance) are resolved here. Items 2, 3 and 5 are unchanged: they are verified only by focused regressions or are deferred.

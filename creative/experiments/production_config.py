@@ -10,7 +10,7 @@ experiments (2026-12-03). Every generated asset is still gated at run time by Co
 cut by the final-cut and artistic evaluators. The action vocabulary below bounds what the planner may ask the
 motion model to perform; it is not evidence that the model performs it well.
 
-Prices: fal model pages checked 2026-12-03 (generation), OpenRouter public per-token prices (planning, vision),
+Prices: fal model pages re-checked 2026-12-05 (generation), OpenRouter public per-token prices (planning, vision),
 converted to conservative per-request upper bounds over the enforced request envelope.
 """
 from __future__ import annotations
@@ -39,18 +39,23 @@ KEYFRAME = [  # rank: text-to-image wins only where a shot has no reference (it 
     {"key": "kf-flux31-t2i", "endpoint": "blackforestlabs/flux-3.1/text-to-image", "reference_field": None,
      "max_references": 0, "usd": 0.06, "rank": 91,
      "arguments": {"output_format": "png", "aspect_ratio": "16:9", "resolution": "2k", "enable_prompt_expansion": False}}]
-MOTION = [  # Veo 3.1, 1080p, native audio off: $0.20/s (fal page, 2026-12-03); same rank, the cheapest fitting length wins
+MOTION = [  # Veo 3.1, 1080p, native audio off: $0.20/s (fal page, re-read 2026-12-05); same rank, the cheapest fitting length wins
     {"key": f"mo-veo31-{s}s", "endpoint": "fal-ai/veo3.1/image-to-video", "reference_field": "image_url",
      "max_references": 1, "usd": round(0.20 * s, 2), "rank": 95, "max_duration_s": s,
      "arguments": {"duration": f"{s}s", "resolution": "1080p", "aspect_ratio": "16:9", "generate_audio": False,
                    "auto_fix": False}} for s in (4, 6, 8)]
-# Conservative per-request bounds (OpenRouter list prices 2026-12-03, x1.5 margin for router fees):
+# Conservative per-request bounds, x1.5 over the most expensive listed provider. OpenRouter endpoint prices read
+# 2026-12-05 (/api/v1/models/<id>/endpoints and model pages): claude-sonnet-5.5 $2/M in, $10/M out, $2.20/$11 on
+# Bedrock/Vertex/Azure; claude-haiku-5.5 $0.10/$0.50, $0.11/$0.55 on Vertex/Azure/Bedrock (prompts < 100k tokens).
 PLANNING = {"model": "anthropic/claude-sonnet-5.5", "max_output_tokens": 16000, "max_input_bytes": 131072,
-            # 131072 input tokens x $2/M + 16000 output (answer + mandatory reasoning) x $10/M = $0.422 -> x1.5
-            "usd": 0.64}
-VLM_USD = 0.015   # claude-haiku-5.5: (8 images x 2000 + 64000 chars as tokens) x $0.10/M + 4096 x $0.50/M = $0.0101 -> x1.5
-OCR_USD = 0.005   # florence-2-large OCR: page lists $0 per compute second; bounded above anyway
-OPENROUTER = "https://openrouter.ai/api/v1/models (checked 2026-12-03)"
+            # 131072 input tokens x $2.20/M + 16000 output (answer + mandatory reasoning) x $11/M = $0.464 -> x1.5
+            "usd": 0.70}
+# Staging-only HAPE judge (same approved model): 32768 input bytes (<= tokens) x $2.20/M + 1200 output x $11/M
+# = $0.0853 -> x1.5 = $0.128. Used only to verify a declared same-intent execution staging.
+STAGING_JUDGE = {"model": PLANNING["model"], "max_output_tokens": 1200, "max_input_bytes": 32768, "usd": 0.13}
+VLM_USD = 0.017   # claude-haiku-5.5: (8 images x 2000 + 64000 chars as tokens) x $0.11/M + 4096 x $0.55/M = $0.0111 -> x1.5
+OCR_USD = 0.005   # florence-2-large OCR: page lists $0 per compute second (read 2026-12-05); bounded above anyway
+OPENROUTER = "https://openrouter.ai/api/v1/models/<id>/endpoints (checked 2026-12-05)"
 # Foreground audio and surface localization (fal model pages read 2026-12-05):
 # * Veo 3.1 1080p with audio: $0.40/s ("$0.20 without audio or $0.40 with audio for 720p or 1080p").
 # * sam-audio/separate: $0.05 per 30 s of output audio (+$0.025 per extra reranking candidate; we use 1).
@@ -105,7 +110,7 @@ def build(assets_dir, out_dir) -> dict:
     for spec, stage in [*((k, "keyframe") for k in KEYFRAME), *((m, "motion") for m in [*MOTION, *audio_motion])]:
         _write(qdir, spec["key"], _record(spec, stage), entries)
         pricing[spec["key"]] = {"endpoint": spec["endpoint"], "unit": "request_upper_bound",
-                                "source": FAL + spec["endpoint"] + " (checked 2026-12-03)", "usd": spec["usd"],
+                                "source": FAL + spec["endpoint"] + " (checked 2026-12-05)", "usd": spec["usd"],
                                 "basis": "conservative_request_upper_bound",
                                 "arguments_sha256": fingerprint(spec["arguments"])}
     fp = evaluator_fingerprint()["fingerprint"]
@@ -128,6 +133,12 @@ def build(assets_dir, out_dir) -> dict:
                            "usd": PLANNING["usd"], "basis": "conservative_request_upper_bound",
                            "model": PLANNING["model"], "max_output_tokens": PLANNING["max_output_tokens"],
                            "max_input_bytes": PLANNING["max_input_bytes"]}
+    from creative.route_selection import STAGING_JUDGE_KEY
+    pricing[STAGING_JUDGE_KEY] = {"endpoint": "openrouter/router", "unit": "request_upper_bound", "source": OPENROUTER,
+                                  "usd": STAGING_JUDGE["usd"], "basis": "conservative_request_upper_bound",
+                                  "model": STAGING_JUDGE["model"],
+                                  "max_output_tokens": STAGING_JUDGE["max_output_tokens"],
+                                  "max_input_bytes": STAGING_JUDGE["max_input_bytes"]}
     for endpoint, usd, src in [(VLM_ENDPOINT, VLM_USD, OPENROUTER), (OCR_ENDPOINT, OCR_USD, FAL + OCR_ENDPOINT),
                                ("upload", 0, "fal storage upload; no per-request charge listed")]:
         pricing[endpoint] = {"endpoint": endpoint, "unit": "request_upper_bound", "source": src, "usd": usd,
@@ -184,6 +195,14 @@ def assess(plan, config):
         counts = [{**item,"count":item["count"]*(config.max_rounds+1)} for item in quote["request_items"]]
         counts.append({"kind":"planning","route":config.planning_endpoint,"count":len(PLANNING_OPERATIONS)+2,
                        "usd_each":planning})
+        # The staging-only judge: the fresh planner may declare one same-intent staging per generated motion shot,
+        # so reserve the worst case (opening + motion verification) for every refreshable shot in every round.
+        from creative.route_selection import staging_judge_route
+        judge = staging_judge_route(config.planning_model)
+        staging_calls = 2 * sum(1 for s in generated if s.shot_id in refresh_shots and s.modality == "generated_video")
+        if judge is not None and staging_calls:
+            counts.append({"kind":"evaluation","route":"hape.staging_verify",
+                           "count":staging_calls*(config.max_rounds+1),"usd_each":judge.cost_estimate_usd})
         exposure = exposure_bound(counts)
         decision = admit_live(exposure, config)
         if not config.planning_model:
@@ -193,7 +212,12 @@ def assess(plan, config):
         decision["admitted"] = not decision["reasons"]
         return {**result,**exposure,**decision,
                 "endpoints":sorted({item["route"] for item in counts}),
-                "hape":{"mode":"structured" if config.hape_enabled else "disabled","provider_requests":0}}
+                "hape":{"mode":"structured" if config.hape_enabled else "disabled",
+                        "structured_provider_requests":0,
+                        "staging_judge":None if judge is None else {"model":judge.model,
+                            "usd_each":judge.cost_estimate_usd,"max_output_tokens":judge.max_output_tokens,
+                            "max_input_bytes":judge.max_input_bytes,
+                            "requests_reserved":staging_calls*(config.max_rounds+1)}}}
     except (ValueError,OSError,KeyError) as exc:
         return {**result,"admitted":False,"reasons":[str(exc)],
                 "requests_bound":None,"usd_bound":None,"max_call_usd":None}

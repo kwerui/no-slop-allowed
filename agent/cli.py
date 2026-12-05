@@ -105,7 +105,11 @@ def configure_structured_hape(setup):
                         deadline=None,**kw):
         run=current()
         if run is None:raise ValueError('Structured HAPE requires the shared Core run context')
-        session=HapeSession.open(config=setup.config,brief=brief,plan=plan,run_id=run.run_id)
+        # Structured preparation stays deterministic; the admitted semantic judge (if priced in the creative
+        # configuration) is used only to verify a declared same-intent execution staging.
+        from creative.route_selection import staging_judge_route
+        session=HapeSession.open(config=setup.config,brief=brief,plan=plan,run_id=run.run_id,
+                                 staging_judge_route=staging_judge_route(getattr(setup.config,"planning_model",None)))
         return await render(plan=plan,brief=brief,workdir=workdir,feedback=feedback,parent=parent,
                             evidence=evidence,hape=session,replicate_id=replicate_id,deadline=deadline,**kw)
     setup.modules.render=with_hape

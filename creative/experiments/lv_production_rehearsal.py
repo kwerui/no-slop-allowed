@@ -17,6 +17,8 @@ from unittest.mock import patch
 import httpx
 
 ORIGIN = "https://v3b.fal.media"
+STITCH_END = "A newly completed ivory stitch sits taut beside the brass rivet."
+STAGED = "Stage the original required action this way:"
 TITLE = "Louis Vuitton"
 SHOTS = [
     ("lv-leather", "Open on craft at human scale", "An extreme close-up of saddle stitching and a brass rivet.",
@@ -28,7 +30,7 @@ SHOTS = [
 ]
 
 
-def concept_response(payload, lv_recovery=False):
+def concept_response(payload, lv_recovery=False, stitch=False):
     direction = payload["direction"]
     identity = direction["advertised_identity"]
     fact = next(f for f in direction["facts"] if "trunk maker" in f["text"])
@@ -85,6 +87,15 @@ def concept_response(payload, lv_recovery=False):
         "continuity_from_previous": {"mode": "intentional_discontinuity", "expectation": "Cut to typography"},
     }
     concept["shots"].append(card)
+    if stitch:
+        first = concept["shots"][0]
+        first["subject_actions"] = ["a needle draws waxed thread through the leather"]
+        first["end_state"] = STITCH_END
+        first["execution_alternatives"] = [{
+            "id": "alt1", "authorization": "same_intent_staging", "opening": first["keyframe"],
+            "action_execution": "one clear, unhurried pull of the needle seats the new stitch beside the rivet",
+            "completion_window": {"start_s": 0, "finish_by_s": 3.5},
+            "applicable_defects": ["action", "end_state", "usable_interval"], "refresh_anchor": False}]
     return {"concepts": [concept], "pair_reviews": []}
 
 
@@ -100,6 +111,7 @@ class RecordedWire:
         self.sources = {r["sha256"]: Path(r["path"]) for r in refs}
         self.title = TITLE
         self.recovery_injections = set()
+        self.stitch_motions, self.judge_calls = [], []
         if resume:
             for path in sorted(work.glob("uploads/*/*")):
                 if path.is_file():
@@ -142,6 +154,8 @@ class RecordedWire:
             raise AssertionError("Fixture request route mismatch")
         if endpoint == "openrouter/router":
             payload = json.loads(args["prompt"])
+            if "requirements" in payload:
+                return self.judge(payload)
             if "concept" in payload:
                 return self.response({"reason": "Fixture critic retains the draft and source facts."})
             self.title = payload["direction"]["advertised_identity"]
@@ -149,7 +163,8 @@ class RecordedWire:
                 path = self.saved_repair if self.saved_repair and "previous_answer" in payload else self.saved
                 raw = json.loads(path.read_text(encoding="utf-8-sig"))
                 return raw if "output" in raw else self.response(raw)
-            data = concept_response(payload, self.fault in {"lv-recover", "lv-exhaust", "lv-resume"})
+            data = concept_response(payload, self.fault in {"lv-recover", "lv-exhaust", "lv-resume", "lv-stitch"},
+                                    stitch=self.fault == "lv-stitch")
             first = data["concepts"][0]
             if self.fault == "malformed-json":
                 return {"output": '{"concepts":[broken'}
@@ -188,7 +203,7 @@ class RecordedWire:
                 title = max(border.getextrema()[0]) < 55 and sum(
                     center.convert("L").histogram()[160:]) > 20
             return {"results": self.title if title else ""}
-        if endpoint == "blackforestlabs/flux-3.1/text-to-image" and self.fault in {"lv-recover","lv-exhaust","lv-resume"}:
+        if endpoint == "blackforestlabs/flux-3.1/text-to-image" and self.fault in {"lv-recover","lv-exhaust","lv-resume","lv-stitch"}:
             from PIL import Image, ImageDraw
             path = self.work / f"{rid}.png"
             prompt = args['prompt'].lower()
@@ -244,10 +259,19 @@ class RecordedWire:
                 move += (",drawbox=x=64:y=64:w=510:h=100:color=magenta:t=fill"
                          ",drawtext=fontfile=fixture-font.ttf:text=REHEARSAL SENTINEL:"
                          "x=80:y=88:fontsize=44:fontcolor=black")
+            graph = ["-vf", move]
+            if self.fault == "lv-stitch" and "saddle stitching" in args["prompt"].lower():
+                # Fixture model behaviour: only the declared staging moves the working hand through the pull (real local
+                # motion for the optical-flow evaluator) and leaves the completed-stitch marker for the frame inspection.
+                self.stitch_motions.append(STAGED in args["prompt"])
+                if STAGED in args["prompt"]:
+                    graph = ["-filter_complex", f"[0:v]{move}[base];color=c=0xC89A78:s=720x420:r=30[hand];"
+                             "[base][hand]overlay=x='180+200*min(t,3.4)':y=150:shortest=1,"
+                             "drawbox=x=1500:y=820:w=300:h=180:color=0x10E0E0:t=fill:enable='gte(t,1.5)'"]
             import asyncio
             await asyncio.to_thread(subprocess.run, [
                 "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "2",
-                "-filter_threads", "2", "-i", str(source), "-vf", move, "-frames:v", str(frames),
+                "-filter_threads", "2", "-i", str(source), *graph, "-frames:v", str(frames),
                 "-an", "-c:v", "libx264", "-preset", "ultrafast", "-threads", "2", "-pix_fmt", "yuv420p",
                 "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", str(path),
             ], check=True, timeout=90, cwd=self.work)
@@ -261,9 +285,60 @@ class RecordedWire:
         digest = hashlib.sha256(base64.b64decode(encoded, validate=True)).hexdigest()
         return self.sources[digest]
 
+    def judge(self, payload):
+        """Fixture semantic judge (labelled): PRESERVED with an exact prompt span. No model was asked."""
+        prompt = payload["prompt"]
+        self.judge_calls.append([r["atom_id"] for r in payload["requirements"]])
+        span = prompt[prompt.index(STAGED):][:len(STAGED)] if STAGED in prompt else prompt[:80]
+        return self.response({"verdicts": [{
+            "atom_id": r["atom_id"], "verdict": "PRESERVED",
+            "evidence": r["requirement"] if r["requirement"] in prompt else span,
+            "reason": "FIXTURE judge answer; no semantic model was consulted"} for r in payload["requirements"]]})
+
+    def stitch_visible(self, args):
+        from PIL import Image
+        for url in args.get("image_urls", []):
+            with Image.open(self.uploads[url]) as image:
+                view = image.convert("RGB").resize((192, 108))
+                if sum(r < 60 and g > 190 and b > 190 for r, g, b in view.crop((152, 84, 178, 98)).get_flattened_data()) > 120:
+                    return True
+        return False
+
+    def hand_frames(self, args):
+        from PIL import Image
+        found = []
+        for index, url in enumerate(args.get("image_urls", [])):
+            with Image.open(self.uploads[url]) as image:
+                view = image.convert("RGB").resize((192, 108))
+                if sum(abs(r - 200) < 20 and abs(g - 154) < 20 and abs(b - 120) < 20
+                       for r, g, b in view.crop((0, 12, 192, 60)).get_flattened_data()) > 600:
+                    found.append(index)
+        return found
+
     def vision(self, args):
         prompt = args["prompt"]
         statement_ids = re.findall(r"^(\d+)\. ", prompt, re.M)
+        if statement_ids and self.fault == "lv-stitch":
+            descriptions = dict(re.findall(r"^(\d+)\. (.+)$", prompt, re.M))
+            visible = self.stitch_visible(args)
+            asks = {sid for sid, text in descriptions.items() if "newly completed ivory stitch" in text}
+            hands = self.hand_frames(args)
+            answers = []
+            for sid in statement_ids:
+                if "the subject itself performs" in descriptions.get(sid, ""):
+                    # Located from decoded pixels: the frames in which the working hand is visible.
+                    answers.append({"id": sid, "holds": bool(hands), "confidence": .94, "subject_motion": bool(hands),
+                                    **({"frame_range": [hands[0], hands[-1]]} if len(hands) > 1 else {}),
+                                    "evidence": "Fixture: working hand located in decoded frames" if hands else
+                                    "Fixture: no working hand in decoded frames"})
+                elif sid in asks:
+                    answers.append({"id": sid, "holds": visible, "confidence": .94, "evidence":
+                        "Fixture: decoded frames show the completed-stitch marker" if visible else
+                        "Fixture: decoded frames show no completed stitch"})
+                else:
+                    answers.append({"id": sid, "holds": True, "confidence": .94,
+                                    "evidence": "Fixture: continuity from decoded sample images"})
+            return self.response({"answers": answers})
         if statement_ids and self.fault in {"lv-recover","lv-exhaust"}:
             from PIL import Image
             paths = [self.uploads[url] for url in args.get('image_urls', [])]
@@ -351,7 +426,7 @@ def main():
     parser.add_argument("--max-rounds", type=int, default=None)
     parser.add_argument("--strict-pilot", action="store_true",
                         help="rehearse the documented hard pilot caps; never enables real transport")
-    parser.add_argument("--fault", choices=("lv-recover", "lv-exhaust", "lv-resume", "malformed-json", "missing-metadata", "extra-field",
+    parser.add_argument("--fault", choices=("lv-recover", "lv-exhaust", "lv-resume", "lv-stitch", "malformed-json", "missing-metadata", "extra-field",
                         "inconsistent-motion", "invalid-duration", "unsupported-parameters", "truncated",
                         "media-download", "asset-text", "missing-capability", "evaluator-partial",
                         "shutdown-after-capture"))
@@ -425,6 +500,23 @@ def main():
             else:
                 evidence["asset_repair"] = "expected one localized keyframe repair"
                 result = 1
+        if args.fault == "lv-stitch":
+            stitch = {"s1_motion_requests": len(wire.stitch_motions), "staged_motion_requests": sum(wire.stitch_motions),
+                      "staging_judge_calls": len(wire.judge_calls), "judged_atoms": wire.judge_calls}
+            if result == 0:
+                trace = json.loads((out / "louis-vuitton" / "traces.json").read_text(encoding="utf-8"))
+                cut = trace["lineage"][-1]
+                motion = next(a for a in cut["candidate"]["assets"] if a["shot_id"] == "s1" and a["stage"] == "motion")
+                states = {c["check_id"]: c["state"] for c in cut["evaluation"]["checks"]
+                          if c["check_id"] in {"end_state:s1", "delivered_end_state:s1", "action:s1"}}
+                stitch |= {"accepted_motion_sha256": motion["sha256"],
+                           "prompt_mode": (motion.get("prompt_provenance") or {}).get("mode"),
+                           "final_checks": states, "decision": cut["decision"]["verdict"]}
+            ok = (result == 0 and stitch["s1_motion_requests"] <= 4 and stitch["staged_motion_requests"] == 1
+                  and wire.stitch_motions[-1] and stitch["staging_judge_calls"] == 1
+                  and "shot-scope" in wire.judge_calls[0] and stitch.get("decision") == "accept")
+            evidence["stitch_recovery"] = stitch if ok else {"diverged": stitch}
+            result = 0 if ok else 1
         evidence_file = "offline-boundary-resume.json" if args.resume else "offline-boundary.json"
         (out / evidence_file).write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
         process_exit(result)

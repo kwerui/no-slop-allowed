@@ -132,7 +132,8 @@ def test_production_config_admits_a_generated_lv_cut_within_budget(tmp_path, off
     # The admitted test prices now reserve an additional asset measurement.
     # Six cold cuts exceed the old film cap even before planning is counted.
     # BUG-01 adds one delivered-frame text corroboration (upload + VLM) per generative shot to the final cut.
-    assert adm["exposure"]["usd_bound"] == pytest.approx(15.14)
+    # 2026-12-05 price re-check: VLM bound $0.015 -> $0.017 (543 VLM requests x $0.002 = +$1.086 over $15.14).
+    assert adm["exposure"]["usd_bound"] == pytest.approx(16.226)
     assert 6 * adm["exposure"]["usd_bound"] > 79.9
 
 
