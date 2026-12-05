@@ -279,8 +279,9 @@ async def _bounded(s: Step, tracer: Tracer, out: _Outcome, op: str, rnd: int, fn
     try:
         # the module gets a CHILD deadline ending with its allowance, never the global one (Round 2)
         return await asyncio.wait_for(call(fn, deadline=deadline.child(allowance, name=op), **kw), allowance), None
-    except asyncio.TimeoutError:
-        s.fail(f"{op} timed out after {allowance:.1f}s", "timeout")
+    except (asyncio.TimeoutError, DeadlineExceeded) as e:
+        reason = redact(str(e)) if isinstance(e, DeadlineExceeded) else f"{op} timed out after {allowance:.1f}s"
+        s.fail(reason, "timeout")
         tracer.degrade(f"{op}:timeout:r{rnd}")
         return None, "deadline"
     except Exception as e:
