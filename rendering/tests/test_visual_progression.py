@@ -171,3 +171,34 @@ def test_wider_context_distinguishes_slow_dolly_from_static_neighbor():
     static = scan(np.maximum(np.arange(36)-11,0)*.006)
     assert static["state"] == "PHYSICAL_CHANGE"
     assert not static["supported"]
+
+def test_progression_crash_keeps_technically_valid_video(tmp_path, monkeypatch):
+    from rendering.rhythm import progression
+    from rendering.api import render_timeline_file
+
+    def unavailable(*args, **kwargs):
+        raise RuntimeError("progression worker unavailable")
+
+    monkeypatch.setattr(progression, "evaluate", unavailable)
+    source = asset("product", product_media(tmp_path/"source.mp4", "continuous", seconds=3), "video")
+    out = tmp_path/"render"
+    out.mkdir()
+    # A stale successful report must not become evidence for this invocation.
+    (out/"visual-progression.json").write_text('{"physical_status":"PASS"}', encoding="utf-8")
+    artifact = render_storyboard(
+        storyboard={"shots":[{"shot_id":"s","asset_id":"product","duration_s":3}],
+                    "output":{"width":480,"height":270,"fps":"24/1"},
+                    "visual_rhythm":{"style":"luxury"},"audio":{"on_missing":"none"}},
+        assets={"assets":[source]},assets_base_dir=tmp_path,out_dir=out,timeout_s=55)
+    assert Path(artifact.video_path).is_file()
+    assert artifact.qc["technical_pass"]
+    assert "visual_progression" not in artifact.reports
+    assert "visual_progression_sha256" not in artifact.reports
+    assert any("measurement unavailable" in w for w in artifact.warnings)
+    assert any(s["name"] == "rendering.visual_progression" and s["status"] == "error"
+               for s in artifact.trace["steps"])
+    saved = render_timeline_file(timeline=out/"timeline.json",out_dir=tmp_path/"rerender",timeout_s=55)
+    assert (tmp_path/"rerender"/saved["uri"]).is_file()
+    assert saved["qc"]["technical_pass"]
+    assert "visual_progression" not in saved.get("reports",{})
+    assert saved["warnings"]
