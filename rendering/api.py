@@ -77,6 +77,31 @@ def _qc_summary(qc: dict) -> dict:
         "failed_checks": [c["name"] for c in qc["checks"] if not c["passed"]]}
 
 
+def _progression_reports(video, timeline, out_dir, tr, *, clip_reports=()):
+    """Measurement failure is not an encoding failure or evidence of a PASS.
+
+    Keep the technically checked video available to Core. No report is
+    advertised unless this invocation completed its analysis and publication.
+    """
+    try:
+        with tr.step("visual_progression") as st:
+            from .rhythm.progression import evaluate
+            evidence_path = out_dir / "visual-progression.json"
+            result = evaluate(video, timeline, clip_reports=clip_reports)
+            physical, semantic = result["physical_status"], result["semantic_status"]
+            if physical not in {"PASS", "FAIL", "NOT_VERIFIED"} or semantic not in {"PASS", "FAIL", "NOT_VERIFIED"}:
+                raise ValueError("invalid visual progression verdict")
+            write_json(evidence_path, result)
+            reports = {"visual_progression": str(evidence_path),
+                       "visual_progression_sha256": sha256_file(evidence_path)}
+            st["outputs"] = {"physical_status": physical, "semantic_status": semantic}
+            return reports
+    except Exception:
+        # The trace step records the original failure. Do not reuse a previous
+        # report from this directory or invent measurements for the new video.
+        return {}
+
+
 def render_storyboard(*, storyboard, assets, out_dir, assets_base_dir=None, timeout_s: float | None = None,
                       output: dict | None = None, loudness: dict | None = None, typography: dict | None = None,
                       video_name: str = "final.mp4",preserve_video_from: dict | None = None, progression_evidence=()) -> RenderArtifact:
@@ -183,14 +208,8 @@ def render_storyboard(*, storyboard, assets, out_dir, assets_base_dir=None, time
                                 surface_ready and surface_report.is_file()) else {}
         progression_reports = {}
         if timeline.get("visual_rhythm"):
-            from .rhythm.progression import evaluate
-            with tr.step("visual_progression") as st:
-                evidence_path = out_dir / "visual-progression.json"
-                result = evaluate(video_path,timeline,clip_reports=progression_evidence)
-                write_json(evidence_path,result)
-                progression_reports = {"visual_progression":str(evidence_path),"visual_progression_sha256":sha256_file(evidence_path)}
-                st["outputs"] = {"physical_status":result["physical_status"],
-                                 "semantic_status":result["semantic_status"]}
+            progression_reports = _progression_reports(video_path, timeline, out_dir, tr,
+                                                       clip_reports=progression_evidence)
         sha = sha256_file(video_path)
         probe = qc["measurements"]["probe"]
         render_id = "rn_" + hashlib.sha256(f"{timeline['timeline_id']}:{sha}".encode()).hexdigest()[:20]
@@ -242,7 +261,9 @@ def render_storyboard(*, storyboard, assets, out_dir, assets_base_dir=None, time
                  "assets": str(asset_report_path), "trace": str(trace_path), **surface_evidence, **progression_reports},
         qc=_qc_summary(qc),
         trace=fragment,
-        warnings=list(timeline["warnings"]),
+        warnings=list(timeline["warnings"]) + (
+            ["Visual progression measurement unavailable; Core must not certify progression."]
+            if timeline.get("visual_rhythm") and not progression_reports else []),
     )
 
 
@@ -286,14 +307,7 @@ def render_timeline_file(*, timeline, out_dir, timeout_s=None, loudness=None, vi
         qc = run_qc(video, tl, loudness=target, text_layout=enc["text_layout"])
         progression_reports = {}
         if tl.get("visual_rhythm"):
-            from .rhythm.progression import evaluate
-            with tr.step("visual_progression") as st:
-                evidence_path = out_dir / "visual-progression.json"
-                progression = evaluate(video, tl, clip_reports=())
-                write_json(evidence_path, progression)
-                progression_reports.update(visual_progression=str(evidence_path),visual_progression_sha256=sha256_file(evidence_path))
-                st["outputs"] = {"physical_status": progression["physical_status"],
-                                 "semantic_status": progression["semantic_status"]}
+            progression_reports = _progression_reports(video, tl, out_dir, tr)
     sha = sha256_file(video)
     doc = {"schema_version": SCHEMA_VERSION, "timeline_id": tl["timeline_id"], "uri": video.name, "sha256": sha,
            "render_id": "rn_" + hashlib.sha256(f"{tl['timeline_id']}:{sha}".encode()).hexdigest()[:20],
@@ -304,6 +318,8 @@ def render_timeline_file(*, timeline, out_dir, timeout_s=None, loudness=None, vi
            "qc": qc, "trace": tr.fragment()}
     if progression_reports:
         doc["reports"] = progression_reports
+    elif tl.get("visual_rhythm"):
+        doc["warnings"] = ["Visual progression measurement unavailable; Core must not certify progression."]
     write_json(out_dir / "render.json", doc)
     return doc
 
