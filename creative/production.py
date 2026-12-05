@@ -28,7 +28,7 @@ class _ShotNotStarted(RuntimeError):
     """A preceding unexpected shot failure stopped new work admission."""
 
 
-async def _collect_shots(shots, produce, *, deadline, max_parallel_shots):
+async def _collect_shots(shots, produce, *, deadline, max_parallel_shots, cancel_reserve=1):
     """Drain already-admitted independent shots after a local failure.
 
     Stop admitting queued shots on an unexpected error, but do not cancel
@@ -51,8 +51,20 @@ async def _collect_shots(shots, produce, *, deadline, max_parallel_shots):
                 return exc
 
     tasks = [asyncio.create_task(admitted(shot)) for shot in shots]
+    expired = set()
     try:
-        return await asyncio.gather(*tasks)
+        pending = set(tasks)
+        while pending and not stopped:
+            done,pending = await asyncio.wait(pending,return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                task.result()  # External cancellation must still propagate.
+        if pending:
+            _,expired = await asyncio.wait(pending,timeout=max(0,deadline.remaining()-cancel_reserve))
+            for task in expired:
+                task.cancel()
+            await asyncio.gather(*expired,return_exceptions=True)
+        return [TimeoutError("admitted shot exceeded the recovery drain allowance")
+                if task in expired else task.result() for task in tasks]
     except BaseException:
         for task in tasks:
             task.cancel()
@@ -417,7 +429,7 @@ def validate_report(raw,asset,shot,plan):
     return report
 
 
-async def evaluate(asset, shot, plan, evaluator, deadline):
+async def evaluate(asset, shot, plan, evaluator, deadline, *, recovery_dir=None):
     if evaluator is None:
         raise ValueError('NOT_VERIFIED: configured A2 asset evaluator required')
     from core.evaluation import EVALUATOR_VERSION
@@ -451,11 +463,12 @@ async def evaluate(asset, shot, plan, evaluator, deadline):
         # Bind recovery to the exact input bytes and evaluation intent; no
         # changes to keyframe, motion, references or approved plan.
         identity = fingerprint([asset.sha256, shot.shot_id, asset.stage, evaluation_intent(shot,plan)])
-        await offload(write_json,deadline=deadline,operation='creative.remeasure.receipt',
-            destination=Path(asset.uri).parent / ('remeasure-' + identity + '.json'),
-            value={'asset_sha256':asset.sha256,'shot_id':shot.shot_id,'stage':asset.stage,
-                   'first_report':rejected.report.model_dump(mode='json'),
-                   'missing_mandatory_checks':list(rejected.missing)})
+        if recovery_dir is not None:
+            await offload(write_json,deadline=deadline,operation='creative.remeasure.receipt',
+                destination=recovery_dir / ('remeasure-' + identity + '.json'),
+                value={'asset_sha256':asset.sha256,'shot_id':shot.shot_id,'stage':asset.stage,
+                       'first_report':rejected.report.model_dump(mode='json'),
+                       'missing_mandatory_checks':list(rejected.missing)})
         if await offload(digest,deadline=deadline,operation='creative.remeasure.hash',path=asset.uri) != asset.sha256:
             raise ValueError('Asset bytes changed before remeasurement')
         with asset_remeasurement(identity):
@@ -504,7 +517,7 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
         if source is None:
             raise ValueError('Motion requires a validated keyframe')
         await inspect_media(source.uri, 'image', deadline=deadline)
-        await evaluate(source, shot, plan, evaluate_asset, deadline)
+        await evaluate(source, shot, plan, evaluate_asset, deadline, recovery_dir=root)
     inputs = refs if stage == 'keyframe' else [source]
     route.validate(stage, inputs)
     if compiled is None:
@@ -557,7 +570,7 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
             'input_hashes':[item.sha256 for item in inputs],
             'input_ids':['asset:'+source.asset_id] if source else [r.reference_id for r in refs]})
     try:
-        report = await evaluate(asset, shot, plan, evaluate_asset, deadline)
+        report = await evaluate(asset, shot, plan, evaluate_asset, deadline, recovery_dir=root)
     except AssetRejected as rejected:
         # BUG-28: a rejected clip carries the same interval verdict as an accepted one, so parent and repaired
         # child reports keep one mandatory inventory and stay comparable.
@@ -1248,7 +1261,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                         asset=hit, root=root, pass_deadline=True)
                     await inspect_media(hit.uri, 'video' if wanted == 'motion' else 'image', deadline=deadline)
                     # Cache never substitutes a stale quality decision for current evaluation.
-                    report = await evaluate(hit, shot, evaluation_plan, evaluate_asset, deadline)
+                    report = await evaluate(hit, shot, evaluation_plan, evaluate_asset, deadline, recovery_dir=root)
                     return hit.model_copy(update={'evaluation': report.model_dump(mode='json'),
                         'evaluation_intent_hash':evaluation_intent(shot,evaluation_plan)})
                 asset = await reuse(key)
@@ -1281,7 +1294,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     destination=cache_path,value={'assets':[a.model_dump(mode='json') for _,a in sorted(cached.items())]})
         meta = await inspect_media(final.uri, kind, deadline=deadline)
         if kind == 'video':
-            report = await evaluate(final, shot, evaluation_plan, evaluate_asset, deadline)
+            report = await evaluate(final, shot, evaluation_plan, evaluate_asset, deadline, recovery_dir=root)
             own_reports.append(report.model_dump(mode='json'))
             required_start=None
             if parent is not None and not {'edit','keyframe','motion'} & stages:
@@ -1342,7 +1355,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         return own_assets,spec,own_reports,None
 
     produced=await _collect_shots(plan.shots,produce_shot,deadline=deadline,
-                                  max_parallel_shots=max_parallel_shots)
+                                  max_parallel_shots=max_parallel_shots,
+                                  cancel_reserve=gateway.cancel_timeout_s if gateway else 1)
     blockers = []
     failed = []
     for shot, result in zip(plan.shots,produced,strict=True):

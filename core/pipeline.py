@@ -150,6 +150,8 @@ async def _measure(fn: Callable | None, name: str, tracer: Tracer, entry: Entry,
             expected = VisualReport if name == "visual" else SemanticReport
             if not isinstance(rep, expected):
                 raise ValueError(f"invalid {name} report type: {type(rep).__name__}")
+            if rep.candidate_id != entry.candidate.candidate_id:
+                raise ValueError(f"{name} report belongs to a different candidate")
         except Exception as e:                     # a broken evaluator must not kill the run
             entry.errors.append(f"{name}: {type(e).__name__}: {e}")
             s.fail(redact(f"{type(e).__name__}: {e}"), _status(e))

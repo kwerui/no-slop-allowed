@@ -241,3 +241,17 @@ def test_malformed_evaluator_result_preserves_completed_video(tmp_path, stage, b
         field = "visual" if stage == "measure_visual" else "semantic"
         assert trace["lineage"][0][field] is None
     assert trace["final"]["candidate_id"] == trace["lineage"][0]["candidate"]["candidate_id"]
+
+
+@pytest.mark.parametrize("stage,report", [
+    ("measure_visual", VisualReport(candidate_id="another-cut", checks=[])),
+    ("measure_semantic", sem("another-cut")),
+])
+def test_wrong_candidate_evidence_preserves_completed_video(tmp_path, stage, report):
+    async def wrong_candidate(**kwargs):
+        return report
+    result = asyncio.run(run_brief(read_brief(BRIEF), _planner,
+        _mods(**{stage: wrong_candidate}), tmp_path, policy=pol.Policy(max_rounds=0), budget_s=120))
+    assert result.final_video is not None and result.final_video.is_file()
+    trace = json.loads(result.trace_path.read_text())
+    assert trace["lineage"][0]["visual" if stage == "measure_visual" else "semantic"] is None

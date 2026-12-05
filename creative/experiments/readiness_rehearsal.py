@@ -122,13 +122,23 @@ def concept(payload):
 
 
 class RehearsalWire(RecordedWire):
-    def __init__(self, refs, work, surface_ocr_script=None, surface_fault=None):
+    def __init__(self, refs, work, surface_ocr_script=None, surface_fault=None, resilience_faults=False):
         super().__init__(refs, work, None, False)
         self.title = TITLE
         self.surface_ocr_script = surface_ocr_script
         self.boundaries = 0
         self.surface_fault = surface_fault
         self.surface_submissions = []
+        self.resilience_faults = resilience_faults
+        self.interrupted_download = None
+        self.inconclusive_vision = None
+
+    def open(self, url, **kwargs):
+        response = super().open(url, **kwargs)
+        if self.resilience_faults and url.endswith(".mp4") and self.interrupted_download is None:
+            self.interrupted_download = sha256_file(self.media[url])
+            response.read = lambda _size: response.getvalue()[:0]
+        return response
 
     async def submit_async(self, endpoint, *, arguments):
         if endpoint == SAM3_VIDEO_RLE_ENDPOINT:
@@ -140,6 +150,10 @@ class RehearsalWire(RecordedWire):
 
     async def result_async(self, endpoint, rid):
         _, args = self.requests[rid]
+        if (self.resilience_faults and endpoint == "openrouter/router/vision"
+                and self.inconclusive_vision is None and args["prompt"].startswith("One keyframe image")):
+            self.inconclusive_vision = rid
+            return {"output": "{malformed fixture response"}
         if endpoint == "openrouter/router":
             payload = json.loads(args["prompt"])
             if "concept" in payload:
@@ -230,6 +244,8 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--surface-ocr-script", type=Path, help="Optional local Windows OCR command for rectified pixels")
     parser.add_argument("--surface-fault", choices=("transient", "invalid-mask"))
+    parser.add_argument("--resilience-faults", action="store_true",
+                        help="Interrupt one provider-media transfer and return one malformed keyframe assessment")
     options = parser.parse_args()
     out = options.out.resolve()
     out.mkdir(parents=True)
@@ -242,7 +258,8 @@ def main():
     with ExitStack() as stack:
         stack.enter_context(patch.dict(os.environ, {"SLON_CREATIVE_CONFIG": str(config), "SLON_GX10_AUTHORIZED": "0"}))
         refs, _ = production_inputs(reference_file)
-        wire = RehearsalWire(refs, artifacts, options.surface_ocr_script, options.surface_fault)
+        wire = RehearsalWire(refs, artifacts, options.surface_ocr_script, options.surface_fault,
+                             options.resilience_faults)
         stack.enter_context(patch("fal_client.submit_async", wire.submit_async))
         stack.enter_context(patch("fal_client.result_async", wire.result_async))
         stack.enter_context(patch("fal_client.upload_file_async", wire.upload_file_async))
@@ -255,7 +272,9 @@ def main():
         command = ["run", str(brief), "--references", str(reference_file), "--duration", "18", "--hape",
                    "--candidates", "1", "--max-rounds", "3", "--budget-min", "20", "--out", str(out / "production"),
                    "--planning-model", "anthropic/claude-sonnet-5.5", "--authorize-paid", "--authorize-uploads",
-                   "--max-spend-usd", "18", "--max-call-usd", "1.6", "--max-requests", "985"]
+                   # Four cold rounds are reserved with one asset remeasurement each.
+                   # These limits apply exclusively to the simulated wire above.
+                   "--max-spend-usd", "60", "--max-call-usd", "1.6", "--max-requests", "5000"]
         try:
             exit_code = production_cli(command) or 0
         except SystemExit as exc:
@@ -266,7 +285,9 @@ def main():
                 "surface_ocr": "local Windows OCR" if options.surface_ocr_script else "pixel-conditioned fixture",
                 "spend_usd_actual": 0, "requests": Counter(endpoint for endpoint, _ in wire.requests.values()),
                 "uploads": len(wire.uploads), "boundary_responses": wire.boundaries,
-                "surface_fault": options.surface_fault, "surface_submissions": wire.surface_submissions})
+                "surface_fault": options.surface_fault, "surface_submissions": wire.surface_submissions,
+                "interrupted_download_sha256": wire.interrupted_download,
+                "malformed_vision_request_id": wire.inconclusive_vision})
     return exit_code
 
 
