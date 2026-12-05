@@ -268,7 +268,11 @@ def verify_saved_timeline(tl: dict) -> None:
 
 
 def render_timeline_file(*, timeline, out_dir, timeout_s=None, loudness=None, video_name="final.mp4") -> dict:
-    """Re-render an existing timeline.json (CLI `render`). Returns render.json content."""
+    """Re-render an existing timeline.json (CLI `render`) and remeasure its physical progression.
+
+    A saved timeline alone does not carry verified semantic clip reports. Do not reuse
+    prior semantic conclusions for newly delivered bytes; Core may evaluate them separately.
+    """
     tl, _ = _load_json_arg(timeline, "timeline")
     verify_saved_timeline(tl)
     out_dir = Path(out_dir).resolve()
@@ -280,6 +284,16 @@ def render_timeline_file(*, timeline, out_dir, timeout_s=None, loudness=None, vi
         if target is not None:
             normalize_loudness(video, tl, target)
         qc = run_qc(video, tl, loudness=target, text_layout=enc["text_layout"])
+        progression_reports = {}
+        if tl.get("visual_rhythm"):
+            from .rhythm.progression import evaluate
+            with tr.step("visual_progression") as st:
+                evidence_path = out_dir / "visual-progression.json"
+                progression = evaluate(video, tl, clip_reports=())
+                write_json(evidence_path, progression)
+                progression_reports["visual_progression"] = str(evidence_path)
+                st["outputs"] = {"physical_status": progression["physical_status"],
+                                 "semantic_status": progression["semantic_status"]}
     sha = sha256_file(video)
     doc = {"schema_version": SCHEMA_VERSION, "timeline_id": tl["timeline_id"], "uri": video.name, "sha256": sha,
            "render_id": "rn_" + hashlib.sha256(f"{tl['timeline_id']}:{sha}".encode()).hexdigest()[:20],
@@ -288,6 +302,8 @@ def render_timeline_file(*, timeline, out_dir, timeout_s=None, loudness=None, vi
            "codec": {"container": "mp4", "video": qc["measurements"]["probe"]["video_codec"],
                      "audio": qc["measurements"]["probe"]["audio_codec"]},
            "qc": qc, "trace": tr.fragment()}
+    if progression_reports:
+        doc["reports"] = progression_reports
     write_json(out_dir / "render.json", doc)
     return doc
 
