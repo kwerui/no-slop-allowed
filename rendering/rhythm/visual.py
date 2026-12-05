@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import tempfile
 from pathlib import Path
 
@@ -107,6 +108,61 @@ def inventory(path, planned: list[dict], *, label: str | None = None, sample_fra
             'duration_s': round(duration, 4), 'measured_cuts': cuts, 'handle_s': HANDLE_S, 'shots': shots,
             'provenance': {'cuts': 'openkatana reference_measure.detect_cuts @ b9282bf',
                            'motion_brightness': 'beat-synced-edit clip_tag @ 48c09c9 (UNFLAT-PATCH BSE-D2/D3)'}}
+
+
+def motion_profile(path, t0: float, t1: float, *, rate: float = 12.0, width: int = 160) -> list[tuple[float, float]]:
+    """Adjacent-frame mean absolute luma difference (0-255) sampled at `rate` Hz over [t0, t1).
+
+    Same measure as the patched Beat-Synced Edit motion tag (BSE-D2: adjacent frames, never first-vs-last), but as a
+    time series so the editor can find where motion starts and peaks. Raises when frames cannot be read: no defaults.
+    """
+    import cv2
+    import numpy as np
+    cap = cv2.VideoCapture(str(path))
+    if not cap.isOpened():
+        raise InventoryError(f'cannot open {path}')
+    try:
+        out, prev, t = [], None, t0
+        step = 1.0 / rate
+        while t < t1 - 1e-6:
+            cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000.0)
+            ok, frame = cap.read()
+            if not ok:
+                break
+            g = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            h = max(1, round(g.shape[0] * width / g.shape[1]))
+            g = cv2.resize(g, (width, h), interpolation=cv2.INTER_AREA).astype(np.float32)
+            if prev is not None:
+                out.append((round(t, 4), float(np.mean(np.abs(g - prev)))))
+            prev, t = g, t + step
+    finally:
+        cap.release()
+    if not out:
+        raise InventoryError(f'no frames decoded from {path} in [{t0}, {t1})')
+    return out
+
+
+def cut_on_action_start(profile, lo: float, hi: float, *, window_s: float = 0.4, fps: float = 30.0) -> dict:
+    """Choose a source in-point in [lo, hi] (seconds) whose first `window_s` carries the most motion.
+
+    'Cut on action': the incoming shot starts as something moves instead of on a still lead-in. Returns the chosen
+    frame-aligned in-point and the measured motion so the decision is auditable.
+    """
+    if hi < lo:
+        raise ValueError('empty in-point range')
+    first, last = math.ceil(lo * fps - 1e-8), math.floor(hi * fps + 1e-8)
+    if first > last:
+        raise ValueError('in-point range is shorter than one frame')
+    best = None
+    for tick in range(first, last + 1):
+        s = tick / fps
+        vals = [m for t, m in profile if s <= t < s + window_s]
+        score = sum(vals) / len(vals) if vals else -1.0
+        if best is None or score > best[0] + 1e-9:
+            best = (score, s)
+    base = [m for t, m in profile if lo <= t < lo + window_s]
+    return {'source_in_s': best[1], 'motion_at_cut': round(best[0], 3),
+            'motion_at_planned': round(sum(base) / len(base), 3) if base else None}
 
 
 def usable_intervals(inv: dict) -> list[dict]:

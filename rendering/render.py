@@ -124,7 +124,8 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
         for index,clip in enumerate(timeline['video_track'][1:],1):
             label=f'join{index}';transition=clip['transition_in']
             if isinstance(transition,dict):
-                graph.append(current+vlabels[index]+f"xfade=transition=fade:duration={_sec(transition['duration_ticks'],fps)}:offset={_sec(clip['timeline_in'],fps)}[{label}]")
+                from .production_intent import TRANSITIONS
+                graph.append(current+vlabels[index]+f"xfade=transition={TRANSITIONS[transition['type']]['xfade']}:duration={_sec(transition['duration_ticks'],fps)}:offset={_sec(clip['timeline_in'],fps)}[{label}]")
             else:graph.append(current+vlabels[index]+f'concat=n=2:v=1:a=0[{label}]')
             current=f'[{label}]'
         if timeline.get('editor_layers'):

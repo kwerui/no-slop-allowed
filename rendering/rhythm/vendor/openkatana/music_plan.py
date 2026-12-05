@@ -34,12 +34,17 @@ def plan_cuts(analysis, fps, pace='auto', min_shot=.15, burst=True):
         t = t0
         burst_end = t0 + 4 * P if (drop and burst) else t0
         while True:
+            prev = t   # UNFLAT-PATCH OK-D3: see below
             inc = P / 2 if t < burst_end - 1e-6 else step * P
             t = t + inc
             if t >= t1 - 1e-6 or t >= dur - min_shot:
                 break
             pts = half if (inc < P or step < 1) else grid
             ts = snap(t, pts)
+            # UNFLAT-PATCH OK-D3: when the beat grid ends before the section, snap() returns the last grid point,
+            # which is not after `prev`; upstream then loops forever appending the same cut (MemoryError).
+            if ts <= prev + 1e-9:
+                break
             kind = 'burst' if inc < P and pace != 'half' else ('half' if step < 1 else 'beat')
             cuts.append({'t': ts, 'kind': kind, 'section': si})
             t = ts

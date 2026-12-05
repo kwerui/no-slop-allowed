@@ -19,13 +19,19 @@
       "license": "MIT",
       "files": {
         "audio_analysis.py": "4675b03d295eeaa53bc5323842454ef3028a52eb0eb06401b924e68f8eab683c",
-        "music_plan.py": "92ed0fcc75bf5bf004e4d52fee86e4da3fa2149c0fb058e06c56cc47055d2757",
+        "music_plan.py": "1a70ac79625326eaf729f05bb5911626b1f4772b9910d4f137f312ecd2a1b2e8",
         "reference_measure.py": "76ed6a0e5c7f02dbfab99b6c662805603aa5c5ce34d61793480b388383f0cea2",
         "contracts.py": "470be603c868c91f5849aaa2bc9c84300a7da805da2723073324863f1dfd89b3",
         "sfx.py": "c159190bed60886bb2574401bc4a763c7fd72dfef99ce7f41aa3cee83aff167b"
       },
       "shims": {
         "render.py": "contains only upstream write_json, used by reference_measure"
+      },
+      "patches": {
+        "music_plan.py": {
+          "upstream_sha256": "92ed0fcc75bf5bf004e4d52fee86e4da3fa2149c0fb058e06c56cc47055d2757",
+          "patch": "UNFLAT-PATCH OK-D3: plan_cuts stops a cut loop that no longer advances (beat grid ending before the section end caused an infinite loop and MemoryError; reproduced by tests/test_rhythm_edit.py)"
+        }
       }
     },
     "beat_synced_edit": {
