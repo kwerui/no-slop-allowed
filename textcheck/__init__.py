@@ -238,7 +238,7 @@ def read_text(*, candidate: Candidate, plan: Plan, workdir: Path, deadline=None)
     from core.requirements import ocr_sample_plan
     # TXT-002/005: overlay samples first, then one midpoint per generative shot not already covered; at most
     # SLON_MAX_OCR_FRAMES distinct frames are admitted (each one is a billable request or a data transfer)
-    times, refused = ocr_sample_plan(plan, max_ocr_frames())
+    times, refused = ocr_sample_plan(plan, max_ocr_frames(), detailed=True)
     if not times and not refused:
         return [], None
     if candidate.asset_uri.startswith(("http://", "https://")):
@@ -248,17 +248,41 @@ def read_text(*, candidate: Candidate, plan: Plan, workdir: Path, deadline=None)
     reads, error = [], None
     if refused:
         error = f"OCR admission: {len(refused)} frame(s) not admitted (SLON_MAX_OCR_FRAMES={max_ocr_frames()})"
-    for t in times:
+    from .surface import SurfaceUnavailable, rectify, tracking_receipt
+    receipt = None
+    failures = []
+    unadmitted_surfaces = {sample.surface_key for sample in refused if sample.surface_key is not None}
+    for index, sample in enumerate(times):
+        t = sample.time_s
+        if sample.surface_key in unadmitted_surfaces:
+            continue
         if deadline is not None and deadline.remaining() < 3:
             error = "deadline reached before OCR finished"       # TXT-006: no work without time
             break
-        png = Path(workdir) / f"ocr-{candidate.candidate_id}-{t:.2f}.png"
+        png = Path(workdir) / f"ocr-{candidate.candidate_id}-{index}-{t:.2f}.png"
         try:
-            seen, backend = _ocr_cached(_frame(candidate.asset_uri, t, png, deadline=deadline), deadline=deadline)
+            if sample.surface_key is None:
+                png = _frame(candidate.asset_uri, t, png, deadline=deadline)
+            else:
+                if receipt is None:
+                    try:
+                        receipt = tracking_receipt(candidate)
+                    except (OSError, ValueError) as exc:
+                        receipt = SurfaceUnavailable(str(exc))
+                if isinstance(receipt, SurfaceUnavailable):
+                    raise receipt
+                png, t = rectify(candidate.asset_uri, receipt, sample.surface_key,
+                                 sample.fraction, png, deadline=deadline)
+            seen, backend = _ocr_cached(png, deadline=deadline)
+        except SurfaceUnavailable as exc:
+            failures.append(f"{sample.surface_key}: {exc}")
+            continue
         except Exception as e:                           # noqa: BLE001
             error = f"OCR failed at {t:.2f}s: {type(e).__name__}: {str(e)[:200]}"
             break                                         # TXT-004: keep the reads obtained so far
-        reads.append(TextRead(text=seen, confidence=None, bbox=None, time_s=t))
+        reads.append(TextRead(text=seen, time_s=t, surface_key=sample.surface_key))
+    if failures:
+        error = "; ".join(filter(None, [error, *dict.fromkeys(failures)]))
     if not reads and error:
         return None, error
     return reads, error

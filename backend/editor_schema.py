@@ -111,12 +111,12 @@ def validate_editor_project(project, assets):
                             or not _num(layer.get('fontSize')) or not 8 <= layer['fontSize'] <= 300):
             _fail('Invalid caption')
         if 'environmental_text' in layer:
-            from rendering.environmental import validate
+            from rendering.environmental import validate_surfaces
             from rendering.errors import CompileError
             if t != 'video':
                 _fail('Environmental text requires a video layer.')
             try:
-                validate(layer['environmental_text'], asset_sha=source.get('sha256'))
+                validate_surfaces(layer['environmental_text'], asset_sha=source.get('sha256'))
             except CompileError as error:
                 _fail(str(error))
         if layer.get('textBaseHeight') is not None and (not _num(layer['textBaseHeight']) or layer['textBaseHeight'] <= 0):

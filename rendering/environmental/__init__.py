@@ -14,7 +14,7 @@ from ..errors import CompileError
 from .glyphs import TextBorder, TextLayer, TextShadow
 from .planar import Part1Config, PlanarTracker, warp_and_overlay
 
-KEYS = {"text", "source_sha256", "font_sha256", "reference_frame", "quad", "plane",
+KEYS = {"text", "surface_id", "fact_ids", "source_sha256", "font_sha256", "reference_frame", "quad", "plane",
         "visibility", "color", "font_size", "align", "material", "blend", "opacity",
         "texture", "border", "shadow", "tracking", "occlusion"}
 
@@ -39,6 +39,10 @@ def validate(spec, *, asset_sha=None, font_sha=None):
     _require(isinstance(spec, dict) and not set(spec)-KEYS, "invalid specification")
     spec = {"align": "center", "blend": "normal", "material": "printed", "opacity": .88,
             "texture": .65, "border": 0, "shadow": 0, **deepcopy(spec)}
+    _require(isinstance(spec.get("surface_id", "surface"), str) and
+             re.fullmatch(r"[A-Za-z0-9_-]{1,40}", spec.get("surface_id", "surface")), "invalid surface id")
+    facts = spec.get("fact_ids", [])
+    _require(isinstance(facts, list) and all(isinstance(f, str) and f for f in facts), "invalid fact references")
     text = spec.get("text")
     _require(isinstance(text, str) and 0 < len(text) <= 240 and bool(text.strip()) and
              all(c == "\n" or ord(c) >= 32 for c in text), "invalid exact text")
@@ -77,6 +81,16 @@ def validate(spec, *, asset_sha=None, font_sha=None):
     return spec
 
 
+def validate_surfaces(value, **binding):
+    """Continue accepting a legacy single specification alongside an explicit surface list."""
+    rows = value if isinstance(value, list) else [value]
+    _require(0 < len(rows) <= 3 and (len(rows) == 1 or all(
+        isinstance(row, dict) and "surface_id" in row for row in rows)), "requires one to three identified surfaces")
+    specs = [validate(row, **binding) for row in rows]
+    _require(len({row.get("surface_id", "surface") for row in specs}) == len(specs), "duplicate surface id")
+    return specs if isinstance(value, list) else specs[0]
+
+
 def _corners(w, h):
     return np.float32([[0, 0], [w-1, 0], [w-1, h-1], [0, h-1]])
 
@@ -113,7 +127,8 @@ class Surface:
             rectified = cv2.warpPerspective(reference, np.linalg.inv(self.reference_transform), tuple(spec["plane"]))
             self.tracker = PlanarTracker(rectified, Part1Config())
 
-    def apply(self, frame, number):
+    def apply(self, frame, number, *, background=None):
+        background = frame if background is None else background
         spec = self.spec
         if not spec["visibility"][0] <= number < spec["visibility"][1]:
             return frame, None
@@ -124,7 +139,7 @@ class Surface:
         elif number == spec["reference_frame"]:
             points = self.reference_quad
         else:
-            _, corners, evidence = self.tracker.track(frame)
+            _, corners, evidence = self.tracker.track(background)
             points = corners.reshape(4,2) if corners is not None and evidence["inliers"] >= .4*evidence["good"] else None
         if points is None or not _visible(points, w, h):
             return frame, {"state": "LOST"}
@@ -136,7 +151,11 @@ class Surface:
         out = warp_and_overlay(frame, self.glyph, transform, mode=spec["blend"], texture=spec["texture"],
                                distress={"printed": .1, "painted": .2, "distressed": .85}[spec["material"]],
                                opacity=spec["opacity"], foreground=foreground)
-        return out, {"state": "TRACKED", "quad": points.tolist()}
+        occluded = False
+        if foreground is not None:
+            matte = cv2.warpPerspective(self.glyph[..., 3], transform, (w, h))
+            occluded = bool(np.any(foreground & (matte >= 16)))
+        return out, {"state": "TRACKED", "quad": points.tolist(), "occluded": occluded}
 
 
 @contextmanager
@@ -159,7 +178,8 @@ def prepare_sources(timeline, output, timeout):
         for index, (item, key) in enumerate(targets):
             source = item[key]
             path = Path(source["path"])
-            spec = validate(item["environmental_text"], asset_sha=source["sha256"], font_sha=font["sha256"])
+            value = validate_surfaces(item["environmental_text"], asset_sha=source["sha256"], font_sha=font["sha256"])
+            specs = value if isinstance(value, list) else [value]
             _require(sha256_file(path) == source["sha256"], "source bytes changed")
             video = next(v for v in ffprobe_json(path)["streams"] if v["codec_type"]=="video")
             fps = Fraction(video["avg_frame_rate"])
@@ -169,15 +189,19 @@ def prepare_sources(timeline, output, timeout):
                      0 < count <= 1200 and w*h <= 1920*1080 and
                      video.get("sample_aspect_ratio") in (None, "N/A", "1:1") and
                      not video.get("side_data_list"), "requires bounded CFR square-pixel source without rotation")
-            _require(max(spec["reference_frame"]+1, spec["visibility"][1]) <= count, "source frame outside media")
+            _require(all(max(s["reference_frame"]+1, s["visibility"][1]) <= count for s in specs),
+                     "source frame outside media")
             capture = cv2.VideoCapture(str(path))
             try:
                 _require(capture.isOpened(), "cannot decode bound source")
-                reference = None
-                for _ in range(spec["reference_frame"]+1):
-                    ok, reference = capture.read()
+                references = {}
+                last = max(spec["reference_frame"] for spec in specs)
+                for number in range(last + 1):
+                    ok, frame = capture.read()
                     _require(ok, "cannot decode reference frame")
-                surface = Surface(spec, font["path"], reference)
+                    if any(spec["reference_frame"] == number for spec in specs):
+                        references[number] = frame
+                surfaces = [Surface(spec, font["path"], references[spec["reference_frame"]]) for spec in specs]
                 capture.release()
                 capture = cv2.VideoCapture(str(path))
                 target = Path(temp) / f"source-{index}.nut"
@@ -187,21 +211,27 @@ def prepare_sources(timeline, output, timeout):
                     "-pixel_format", "bgr24", "-video_size", f"{w}x{h}", "-framerate", str(fps),
                     "-i", "pipe:0", "-an", "-c:v", "ffv1", "-threads:v", "2", "-f", "nut", str(target)],
                     timeout_s=limit, deadline=current_deadline(), operation="rendering.environmental")
-                frames = {}
+                tracks = [{} for _ in specs]
                 try:
                     for i in range(count):
                         ok, frame = capture.read()
                         _require(ok and frame.shape[:2]==(h,w), "source decoder stopped before declared frame count")
-                        result, evidence = surface.apply(frame, i)
-                        if evidence is not None:
-                            frames[str(i)] = evidence
+                        result = frame
+                        for surface, frames in zip(surfaces, tracks, strict=True):
+                            result, evidence = surface.apply(result, i, background=frame)
+                            if evidence is not None:
+                                frames[str(i)] = evidence
                         writer.write(result.tobytes())
                     writer.close()
                 except BaseException:
                     writer.abort()
                     raise
                 _require(sha256_file(path) == source["sha256"], "source changed during rendering")
-                report.append({"source_sha256": source["sha256"], "text": spec["text"], "frames": frames})
+                for spec, frames in zip(specs, tracks, strict=True):
+                    report.append({"source_sha256": source["sha256"], "text": spec["text"],
+                                   "shot_id": item.get("shot_id"), "surface_id": spec.get("surface_id", "surface"),
+                                   "layer_id": item.get("id"), "source_fps": str(fps), "source_size": [w, h],
+                                   "plane": spec["plane"], "frames": frames})
                 item[key] = {**source, "path": str(target), "color_policy": None}
             finally:
                 capture.release()

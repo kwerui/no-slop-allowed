@@ -68,6 +68,7 @@ class TextRead:
     confidence: float | None = None
     bbox: tuple[int, int, int, int] | None = None   # x, y, w, h
     time_s: float | None = None
+    surface_key: tuple[str, str] | None = None
 
 
 @dataclass

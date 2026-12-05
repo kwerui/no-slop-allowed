@@ -149,8 +149,18 @@ def quantity_claim_issues(concept, direction):
         if not isinstance(shot, dict):
             continue
         sid = shot.get('shot_id')
-        if any(not quantity_supported(s, evidence) for s in strings({k:v for k,v in shot.items() if k != 'overlays'})):
+        if any(not quantity_supported(s, evidence) for s in strings({k:v for k,v in shot.items() if k not in ('overlays', 'surface_text')})):
             issues.append(('UNSUPPORTED_FACT', sid))
+        surface_claims = shot.get('surface_text', [])
+        if isinstance(surface_claims, list):
+            for row in surface_claims:
+                if not isinstance(row, dict) or not isinstance(row.get('text'), str) or not QUANTITY.search(row['text']):
+                    continue
+                ids = row.get('fact_ids') if isinstance(row.get('fact_ids'), list) else []
+                if not any(isinstance(fid, str) and fid in facts and
+                           quantity_supported(row['text'], evidence, fact=facts[fid], allow_bare=True)
+                           for fid in ids):
+                    issues.append(('SURFACE_TEXT', sid))
         for overlay in shot.get('overlays', []):
             if not isinstance(overlay, dict):
                 continue

@@ -127,6 +127,10 @@ def structure_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage: s
             constraints.append("Preserve the approved subject shape, colour, proportions and materials throughout")
     elif _style_text(plan):
         globals_.append(PromptComponent(name="style", text=_style_text(plan), origin="planner"))
+    from creative.surface_direction import bare_surface_cue
+    cue = bare_surface_cue(getattr(shot, "surface_text", []))
+    if cue:
+        constraints.append(cue)
     refs = [r for r in intent.references if not r.shot_ids or shot.shot_id in r.shot_ids]
     locked = ["subject"] + (["camera"] if shot.camera.strip() else [])
     return PromptVersion(run_id=run_id, plan_id=plan.plan_id, plan_sha256=canonical_hash(plan), shot_id=shot.shot_id,

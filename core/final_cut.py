@@ -70,7 +70,7 @@ def _ocr_frames(plan) -> int:
     try:
         import textcheck
         from .requirements import ocr_sample_plan
-        sampled = len(ocr_sample_plan(plan, textcheck.max_ocr_frames())[0])
+        sampled = len(ocr_sample_plan(plan, textcheck.max_ocr_frames(), detailed=True)[0])
     except ImportError:
         return 0
     return sum(1 for s in plan.shots if s.on_screen_text.strip()) + sampled

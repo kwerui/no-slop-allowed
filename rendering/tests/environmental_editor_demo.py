@@ -46,7 +46,7 @@ thread.start()
 try:
     store = service.store
     brief = "North Pier offline environmental lettering"
-    project = store.create_project({"text": brief, "aspect": "16:9", "duration": 11})
+    project = store.create_project({"text": brief, "aspect": "16:9", "duration": candidate["duration_s"]})
     project_id = project["id"]
     base = project["current_version"]
     manifest = store.version(project_id, base)["manifest"]
@@ -80,12 +80,13 @@ try:
     reopen = json.loads(result.stdout)
     assert reopen["native"]["technical_qc"]["technical_pass"] is True
     assert reopen["native"]["acceptance"] == "pending_core"
-    assert reopen["layers"].count("video") == 5 and "text" in reopen["layers"]
+    assert reopen["layers"].count("video") == sum(c["kind"] == "video" for c in timeline["video_track"])
     output = store.asset_path(project_id, reopen["native"]["asset_id"])
     native = evidence / "native-export.mp4"
     shutil.copyfile(output, native)
     qc = probe(native).to_json()
-    assert qc["nb_frames"] == 132 and qc["has_audio"] and qc["width"] == 480 and qc["height"] == 270
+    assert qc["nb_frames"] == timeline["duration_ticks"] and qc["has_audio"]
+    assert (qc["width"], qc["height"]) == (timeline["canvas"]["width"], timeline["canvas"]["height"])
     write(evidence / "editor-evidence.json", {**reopen, "input_sha256": preview["sha256"],
                                            "output_sha256": sha256_file(native), "probe": qc})
 finally:

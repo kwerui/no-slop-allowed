@@ -7,7 +7,7 @@ becomes a typed CheckResult; absence of evidence is NOT_VERIFIED, never a passin
 from __future__ import annotations
 
 import re
-from typing import Any, Iterable
+from typing import Any, Iterable, NamedTuple
 
 from . import textmatch
 from .schemas import CheckResult, CorrectionSuggestion, EvaluationReport, Plan, RepairTarget, Requirement
@@ -48,6 +48,27 @@ def overlays(plan: Plan) -> list[tuple[Any, Any, float, float]]:
     return out
 
 
+def surface_text(plan: Plan):
+    """Requirements shared by admission and verification before any coordinates exist."""
+    from .schemas import OverlaySpec
+    starts = _shot_start(plan)
+    authored = getattr(plan, "production_environmental_text", {}) or {}
+    for shot in plan.shots:
+        rows = getattr(shot, "surface_text", None) or authored.get(shot.shot_id, [])
+        for row in rows if isinstance(rows, list) else [rows]:
+            spec = OverlaySpec(overlay_id="surface:" + row.get("surface_id", "surface"),
+                               text=row["text"], fact_ids=row.get("fact_ids", []))
+            start = starts[shot.shot_id]
+            yield shot, spec, start + row.get("start_s", 0), start + row.get("end_s", shot.duration_s)
+
+
+def _text_items(plan):
+    for item in overlays(plan):
+        yield (*item, None)
+    for shot, spec, start, end in surface_text(plan):
+        yield shot, spec, start, end, (shot.shot_id, spec.overlay_id.removeprefix("surface:"))
+
+
 GENERATIVE = ("generated_video", "generated_still", "unspecified")   # unspecified legacy shots are generated
 
 
@@ -65,7 +86,7 @@ def expected_inventory(plan: Plan) -> list[str]:
     - each shot with identities/references: hash-bound identity evidence;
     - each generative shot: the unexpected-text check (TXT-005)."""
     ids: list[str] = []
-    for s, o, *_ in overlays(plan):
+    for s, o, *_ in _text_items(plan):
         ids += [f"fact:spec:{o.overlay_id}@{s.shot_id}", f"text:rendered:{o.overlay_id}@{s.shot_id}"]
     ids += [f"fact:coverage:{f.fact_id}" for f in _required_facts(plan)]
     ids += [f"preservation:{i}" for i in dict.fromkeys(plan.must_keep)]
@@ -113,10 +134,18 @@ def essential_visual_checks(brief, candidate, digest, semantic) -> list[CheckRes
     return checks
 
 
-def ocr_sample_plan(plan: Plan, max_frames: int) -> tuple[list[float], list[float]]:
-    """(admitted, refused) OCR frame times. Overlay samples (20/50/80 % of each interval) come first; each
-    generative shot not already sampled by an overlay frame gets its midpoint (TXT-005). At most `max_frames`
-    distinct frames are admitted; the rest are refused and their checks stay NOT_VERIFIED."""
+class OCRSample(NamedTuple):
+    time_s: float
+    surface_key: tuple[str, str] | None = None
+    fraction: float | None = None
+
+
+def ocr_sample_plan(plan: Plan, max_frames: int, *, detailed=False):
+    """Admit generic overlays, separate surface crops, then remaining generative midpoints.
+
+    Surface crops at the same time are distinct OCR requests. Legacy callers can
+    request just the timestamps. Admission and execution use the detailed list.
+    """
     start = _shot_start(plan)
     want = sorted({round(a + (b - a) * f, 2) for _, _, a, b in overlays(plan) for f in (0.2, 0.5, 0.8)})
     probes = []
@@ -126,8 +155,14 @@ def ocr_sample_plan(plan: Plan, max_frames: int) -> tuple[list[float], list[floa
         a, b = start[s.shot_id], start[s.shot_id] + s.duration_s
         if not any(a <= t <= b for t in want):
             probes.append(round(a + s.duration_s / 2, 2))
-    ordered = list(dict.fromkeys([*want, *probes]))
+    ordered = [OCRSample(t) for t in want]
+    for shot, spec, a, b in surface_text(plan):
+        key = (shot.shot_id, spec.overlay_id.removeprefix("surface:"))
+        ordered.extend(OCRSample(a + (b-a)*fraction, key, fraction) for fraction in (.2, .5, .8))
+    ordered.extend(OCRSample(t) for t in dict.fromkeys(probes))
     cap = max(0, int(max_frames))
+    if not detailed:
+        ordered = [sample.time_s for sample in ordered]
     return ordered[:cap], ordered[cap:]
 
 
@@ -138,7 +173,7 @@ def inventory(plan: Plan, brief=None) -> list[Requirement]:
     for f in plan.facts:
         if f.required:
             req.append(Requirement(requirement_id=f.fact_id, kind="fact", source_ids=[f.source_id]))
-    for s, o, *_ in overlays(plan):
+    for s, o, *_ in _text_items(plan):
         req.append(Requirement(requirement_id=f"overlay:{s.shot_id}:{o.overlay_id}", kind="overlay",
                                source_ids=list(o.fact_ids), shot_ids=[s.shot_id]))
     for item in plan.must_keep:
@@ -266,7 +301,7 @@ def must_keep_kind(item: str, plan: Plan) -> str:
     for f in plan.facts:
         if low and low in (f.value or "").casefold():
             return "text"
-    for _, o, *_ in overlays(plan):
+    for _, o, *_ in _text_items(plan):
         if low and low in o.text.casefold() and len(low) > 3:
             return "text"
     return "visual"
@@ -285,7 +320,7 @@ def _identity_cover(item: str, plan: Plan) -> list[str]:
 
 def _text_cover(item: str, plan: Plan) -> list[str]:
     """The exact OCR overlay checks that verify a text/fact must_keep item."""
-    return [f"text:rendered:{o.overlay_id}@{s.shot_id}" for s, o, *_ in overlays(plan)
+    return [f"text:rendered:{o.overlay_id}@{s.shot_id}" for s, o, *_ in _text_items(plan)
             if item.casefold() in o.text.casefold() or textmatch.match(item, o.text)[0]]
 
 
@@ -390,7 +425,7 @@ def text_checks(plan: Plan, brief, text_reads, text_error: str | None) -> list[C
     brief_money = set(textmatch.money(getattr(brief, "text", "") or ""))
     fact_money = {m for f in plan.facts for m in textmatch.money(f.value)}
     out = []
-    for shot, o, a, b in overlays(plan):
+    for shot, o, a, b, surface_key in _text_items(plan):
         rid = [f"overlay:{shot.shot_id}:{o.overlay_id}", *o.fact_ids]
         # 1. spec: the planned text asserts the supplied facts exactly
         spec_defects = []
@@ -422,7 +457,8 @@ def text_checks(plan: Plan, brief, text_reads, text_error: str | None) -> list[C
                           else "OCR not run", suggestion=_remeasure()))
             continue
         # partial OCR (TXT-004): reads that succeeded are used; an overlay without a sample stays NOT_VERIFIED
-        reads = [r for r in text_reads if r.time_s is None or a - 0.05 <= r.time_s <= b + 0.05]
+        reads = [r for r in text_reads if getattr(r, "surface_key", None) == surface_key
+                 and (surface_key is not None or r.time_s is None or a - 0.05 <= r.time_s <= b + 0.05)]
         seen = " | ".join(r.text for r in reads)
         if not reads:
             out.append(_c(cid, "text", "NOT_VERIFIED", requirement_ids=rid, shot_ids=[shot.shot_id], time_s=(a, b),
@@ -441,6 +477,11 @@ def text_checks(plan: Plan, brief, text_reads, text_error: str | None) -> list[C
             for cur, amt in textmatch.money(r.text):
                 if want_money and not any(amt == wa and textmatch.same_currency(cur, wc) for wc, wa in want_money):
                     contradictions.append(f"wrong amount shown at {r.time_s}s: {cur}{amt}")
+        if surface_key is not None:
+            from unicodedata import normalize
+            expected = normalize("NFC", " ".join(o.text.split()))
+            wrong = [r for r in reads if normalize("NFC", " ".join(r.text.split())) != expected]
+            contradictions += [f"surface OCR differs at {r.time_s}s: {r.text!r}" for r in wrong]
         ok = any(m for m, _ in per) and not contradictions
         defects = sorted(set(contradictions)) if contradictions else ([] if ok else per[0][1])
         out.append(_c(cid, "text", "PASS" if ok else "FAIL", requirement_ids=rid, shot_ids=[shot.shot_id],
@@ -458,7 +499,7 @@ def text_checks(plan: Plan, brief, text_reads, text_error: str | None) -> list[C
 def fact_coverage_checks(plan: Plan) -> list[CheckResult]:
     """CORE-030: a supplied required fact must be carried by a planned overlay, or it cannot be verified in
     the cut. Exact rendering is then checked by the overlay's fact:spec / text:rendered checks."""
-    ovs = overlays(plan)
+    ovs = [*overlays(plan), *surface_text(plan)]
     out = []
     for f in _required_facts(plan):
         carriers = [f"{o.overlay_id}@{s.shot_id}" for s, o, *_ in ovs
@@ -536,7 +577,7 @@ def unexpected_text_checks(plan: Plan, text_reads, text_error: str | None) -> li
     (must_keep, facts, references, Shot.permitted_text). Gibberish or stray lettering on a text-free product
     fails; intentional permitted text is not penalised; a shot without an OCR sample stays NOT_VERIFIED."""
     start = _shot_start(plan)
-    ovs = overlays(plan)
+    ovs = [*overlays(plan), *surface_text(plan)]
     out = []
     for s in plan.shots:
         if s.modality not in GENERATIVE:
@@ -548,7 +589,8 @@ def unexpected_text_checks(plan: Plan, text_reads, text_error: str | None) -> li
             out.append(_c(cid, "text", "NOT_VERIFIED", **common, suggestion=_remeasure(),
                           reason=f"OCR unavailable: {text_error}" if text_error else "OCR not run"))
             continue
-        reads = [r for r in text_reads if r.time_s is not None and a - 0.05 <= r.time_s <= b + 0.05]
+        reads = [r for r in text_reads if getattr(r, "surface_key", None) is None
+                 and r.time_s is not None and a - 0.05 <= r.time_s <= b + 0.05]
         if not reads:
             out.append(_c(cid, "text", "NOT_VERIFIED", **common, suggestion=_remeasure(),
                           reason="no OCR sample inside this generative shot"

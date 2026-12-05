@@ -169,6 +169,18 @@ def render_storyboard(*, storyboard, assets, out_dir, assets_base_dir=None, time
             write_json(qc_path, qc)
             st["outputs"] = _qc_summary(qc)
 
+        surface_report = out_dir / "environmental-text.json"
+        surface_rows = any(clip.get("environmental_text") for clip in timeline["video_track"]) or any(
+            layer.get("environmental_text") for layer in timeline.get("editor_layers", []))
+        surface_ready = surface_rows and copy_video is None
+        if surface_rows and copy_video is not None:
+            prior = preserve_video_from.get("environmental_tracking")
+            if prior and Path(prior["path"]).is_file() and sha256_file(Path(prior["path"])) == prior["sha256"]:
+                write_json(surface_report, json.loads(Path(prior["path"]).read_text(encoding="utf-8")))
+                surface_ready = True
+        surface_evidence = {"environmental_tracking": str(surface_report),
+                            "environmental_tracking_sha256": sha256_file(surface_report)} if (
+                                surface_ready and surface_report.is_file()) else {}
         sha = sha256_file(video_path)
         probe = qc["measurements"]["probe"]
         render_id = "rn_" + hashlib.sha256(f"{timeline['timeline_id']}:{sha}".encode()).hexdigest()[:20]
@@ -190,7 +202,7 @@ def render_storyboard(*, storyboard, assets, out_dir, assets_base_dir=None, time
             "audio_mode": timeline["audio"]["mode"],
             "qc": qc,
             "reports": {"timeline": timeline_path.name, "qc": qc_path.name, "assets": asset_report_path.name,
-                        "trace": "trace_fragment.json"},
+                        "trace": "trace_fragment.json", **surface_evidence},
             "renderer": {"name": "rendering", "version": __version__, "ffmpeg": ffmpeg_version()},
             "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
@@ -217,7 +229,7 @@ def render_storyboard(*, storyboard, assets, out_dir, assets_base_dir=None, time
         audio_codec=render_doc["codec"]["audio"],
         audio_mode=timeline["audio"]["mode"],
         reports={"render": str(render_path), "timeline": str(timeline_path), "qc": str(qc_path),
-                 "assets": str(asset_report_path), "trace": str(trace_path)},
+                 "assets": str(asset_report_path), "trace": str(trace_path), **surface_evidence},
         qc=_qc_summary(qc),
         trace=fragment,
         warnings=list(timeline["warnings"]),

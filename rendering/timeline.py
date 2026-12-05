@@ -385,14 +385,14 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
     surfaces += [(layer, layer['environmental_text'], layer.get('source'), layer['type'])
                  for layer in timeline.get('editor_layers', []) if 'environmental_text' in layer]
     if surfaces:
-        from .environmental import validate
+        from .environmental import validate_surfaces
         if not typo:
             raise CompileError('Environmental text needs an approved font')
         timeline['_environment_font'] = typo['font']
         for item, spec, asset, kind in surfaces:
             if kind != 'video' or not asset or item.get('freeze_tail_ticks') or item.get('freezeTail'):
                 raise CompileError('Environmental text needs a bound video without frozen padding')
-            item['environmental_text'] = validate(spec, asset_sha=asset['sha256'], font_sha=typo['font']['sha256'])
+            item['environmental_text'] = validate_surfaces(spec, asset_sha=asset['sha256'], font_sha=typo['font']['sha256'])
     timeline["timeline_id"] = timeline_id(timeline)
     return timeline
 

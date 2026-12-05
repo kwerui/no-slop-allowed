@@ -571,12 +571,16 @@ async def _audio_only(plan,brief,parent,scope,root,deadline,render_fn=None):
         **{key:value for key,value in (getattr(a,'metadata',None) or {}).items() if key in {'width','height','duration_s','fps','has_audio'}}) for a in assets]}
     for name,value in [('storyboard',board),('assets',manifest)]:
         await offload(write_json,deadline=deadline,operation='creative.audio.manifest',destination=root/(name+'.json'),value=value)
-    typography=({**timeline['text']['style'],'font_file':timeline['text']['font']['path']} if timeline.get('text') else None)
+    typography=({**timeline['text']['style'],'font_file':timeline['text']['font']['path']} if timeline.get('text')
+                else {'font_file':timeline['_environment_font']['path']} if timeline.get('_environment_font') else None)
+    tracking_path = old['reports'].get('environmental_tracking')
+    tracking = {'path':tracking_path,'sha256':old['reports'].get('environmental_tracking_sha256')} if tracking_path else None
     allowance=deadline.admit('creative.audio.edit',min_s=1,cap_s=120)
     artifact=await offload(render_fn or render_storyboard,deadline=deadline,operation='creative.audio.edit',max_s=allowance,
         storyboard=board,assets=manifest,assets_base_dir=root,out_dir=root/'render',timeout_s=allowance,
         typography=typography,loudness={'target_lufs':-16,'true_peak_dbtp':-1.5} if audio else None,
-        preserve_video_from={'uri':parent.asset_uri,'sha256':parent.sha256,'timeline':timeline,'timeline_id':old['timeline_id']})
+        preserve_video_from={'uri':parent.asset_uri,'sha256':parent.sha256,'timeline':timeline,'timeline_id':old['timeline_id'],
+                             'environmental_tracking':tracking})
     result=artifact.to_dict()
     if not result.get('qc',{}).get('technical_pass'):raise ValueError('Audio-only repair technical QC failed')
     await _publish_editor_board(board,result,root,deadline)
@@ -848,7 +852,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     if any(getattr(s,'depends_on',None) for s in plan.shots):
         raise ValueError('Cross-shot generated-input dependencies lack a supported binding')
     from .config import read_configuration
-    configuration,_=await offload(read_configuration,deadline=deadline,operation='creative.config')
+    configuration,config_root=await offload(read_configuration,deadline=deadline,operation='creative.config')
     if max_parallel_shots is None:
         max_parallel_shots=configuration.get('max_parallel_shots',2)
     if type(max_parallel_shots) is not int or not 1<=max_parallel_shots<=4:
@@ -899,8 +903,24 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     from .art_direction import resolve_font
     selected_font=await offload(lambda: resolve_font(design=getattr(plan,'production_design',{}),fallback=_font()),
         deadline=deadline,operation='creative.typography.prerequisite')
-    if any(s.overlays or s.on_screen_text for s in plan.shots) and not selected_font:
-        raise ValueError('Required deterministic typography font unavailable before generation')
+    from .surface_direction import validate_intents
+    surface_intents = {s.shot_id: validate_intents(getattr(s, 'surface_text', []), s.duration_s)
+                       for s in plan.shots if getattr(s, 'surface_text', None)}
+    mask_manifests = configuration.get('surface_mask_manifests', {})
+    if surface_intents and not isinstance(mask_manifests, dict):
+        raise ValueError('NOT_VERIFIED: invalid approved surface mask registry')
+    if surface_intents and set(surface_intents) & set(getattr(plan, 'production_environmental_text', {}) or {}):
+        raise ValueError('Cannot combine authored and automatically localized surfaces on one shot')
+    if any(s.overlays or s.on_screen_text for s in plan.shots) or surface_intents or getattr(plan, 'production_environmental_text', None):
+        if not selected_font:
+            raise ValueError('Required deterministic typography font unavailable before generation')
+    if paid and any(s.modality == 'generated_video' and s.shot_id in surface_intents
+                    and {'keyframe','motion'} & scope.get(s.shot_id, set()) for s in plan.shots):
+        raise ValueError('NOT_VERIFIED: no admitted post-generation semantic surface route; no generation submitted')
+    for shot in plan.shots:
+        if shot.shot_id in surface_intents and shot.modality == 'source_video':
+            if not any(ref.sha256 in mask_manifests for ref in refs_by_shot[shot.shot_id]):
+                raise ValueError('NOT_VERIFIED: approved footage has no source-bound semantic surface manifest')
     if evaluate_asset is None and analyzers is not None and analyzers.inspect_image is not None:
         from .evaluation_adapter import asset_evaluator
         evaluate_asset = asset_evaluator(analyzers)
@@ -1151,6 +1171,15 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     if v.action_state=='PASS' and v.action_evidence]}
             if spec['source_in_s'] + float(delivery_ticks[shot.shot_id]/delivery_fps) > meta['duration_s'] + 1e-6:
                 raise ValueError('Source clip too short; freezing is prohibited')
+        if shot.shot_id in surface_intents:
+            from .surface_direction import resolve
+            manifest = mask_manifests.get(final.sha256)
+            if manifest and config_root:
+                manifest = {**manifest, 'path':str(config_root / manifest['path'])}
+            spec['environmental_text'] = await offload(
+                resolve, deadline=deadline, operation='creative.surface_evidence', pass_deadline=True,
+                path=final.uri, source_sha=final.sha256, rows=surface_intents[shot.shot_id],
+                manifest=manifest, font=selected_font, source_in=spec.get('source_in_s',0), delivery_fps=delivery_fps)
         spec['asset_id'] = final.asset_id
         return own_assets,spec,own_reports
 

@@ -249,9 +249,27 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
                 add('CAPABILITY','No verified capability evidence for intended action/route','NOT_VERIFIED',sid)
             elif modality not in capability.get('modalities',[]) or not set(action)<=set(capability.get('actions',[])) or shot.get('camera_movement') not in capability.get('camera_moves',[]):
                 add('CAPABILITY','Declared operation exceeds supplied capability evidence',sid=sid)
+        from .surface_direction import validate_intents
+        try:
+            surface_intents = validate_intents(shot.get('surface_text', []), dur)
+            if surface_intents and modality not in ('generative_motion', 'source_footage'):
+                raise ValueError('Environmental text requires a video shot')
+            for row in surface_intents:
+                if set(row['fact_ids']) - set(facts):
+                    raise ValueError('Surface text refers to unknown facts')
+                if any(facts[fid]['text'] not in row['text'] for fid in row['fact_ids']):
+                    raise ValueError('Surface copy changes a supplied fact')
+                if row['text'] not in source_text and not row['fact_ids']:
+                    raise ValueError('Surface copy must be supplied or grounded in an exact fact')
+            overlays.extend(row['text'] for row in surface_intents)
+        except (TypeError, ValueError) as exc:
+            add('SURFACE_TEXT', str(exc), sid=sid)
         shot_overlays=shot.get('overlays',[])
         if not isinstance(shot_overlays,list) or any(not isinstance(o,dict) for o in shot_overlays):raise ValueError('Overlays must be structured objects')
         for overlay in shot_overlays:
+            if any(isinstance(row,dict) and row.get('text') == overlay.get('text')
+                   for row in (shot.get('surface_text') if isinstance(shot.get('surface_text'), list) else [])):
+                add('SURFACE_TEXT','Surface copy must not be duplicated as an overlay',sid=sid)
             if not isinstance(overlay.get('text'),str) or not overlay['text']: add('OVERLAY','Exact nonempty overlay required',sid=sid); continue
             overlays.append(overlay['text'])
             text=overlay['text']; fact=facts.get(overlay.get('fact_id'))
@@ -347,6 +365,12 @@ def compile_instructions(concept, shot):
     keyframe+=f" Overall lighting intent: {art['lighting']}; the explicit scene lighting governs this composition."
     motion='' if shot['modality'] in ('still_photography','deterministic_graphics') and not shot.get('subject_actions') and shot['camera_movement']=='hold' else (
         f"Start from the approved keyframe: {shot['keyframe']}. Subject action: {'; '.join(shot.get('subject_actions',[])) or 'none'}. Camera: {shot['camera_movement']}. End state: {shot['end_state']}. Duration: {shot['duration_s']:g} seconds. One continuous shot.")
+    from .surface_direction import bare_surface_cue
+    cue = bare_surface_cue(shot.get('surface_text', []))
+    if cue:
+        keyframe += ' ' + cue
+        if motion:
+            motion += ' ' + cue
     if motion and shot.get('requires_exact_identity'):
         motion += ' Preserve the approved subject shape, colour, proportions and materials throughout.'
     if motion:
@@ -398,6 +422,7 @@ def to_plan(brief, concept, direction, selection, seed, *, capabilities=None, pu
                           end_state=s['end_state'],reference_ids=s.get('reference_ids',[]),background=s.get('background'),
                           identity_ids=[f"identity:{direction['advertised_identity']}"] if s.get('requires_exact_identity') else [],
                           overlays=overlay_specs,allowed_fallbacks=[],
+                          **({'surface_text':deepcopy(s['surface_text'])} if s.get('surface_text') else {}),
                           **({'rendering':deepcopy(s['rendering'])} if s.get('rendering') else {})))
     return Plan(brief_id=brief.brief_id,concept=concept['name'],format=concept.get('format',f"{direction['delivery']['duration_s']:g}s {direction['delivery']['aspect_ratio']} directed advertisement"),
                 aspect_ratio=direction['delivery']['aspect_ratio'],duration_s=sum(s.duration_s for s in shots),
@@ -464,6 +489,6 @@ def ensure_generation_ready(plan, *, executor=None):
             raise ValueError('Typed storyboard diverged from validated planning metadata')
         if [o.text for o in shot.overlays] != [o['text'] for o in spec.get('overlays', [])]:
             raise ValueError('Exact overlays diverged from grounded planning metadata')
-        for field in ('description', 'camera', 'on_screen_text', 'modality', 'motion_requirement', 'action', 'end_state', 'reference_ids', 'identity_ids', 'allowed_fallbacks', 'overlays', 'background', 'audio', 'audio_intent', 'permitted_text','rendering'):
+        for field in ('description', 'camera', 'on_screen_text', 'modality', 'motion_requirement', 'action', 'end_state', 'reference_ids', 'identity_ids', 'allowed_fallbacks', 'overlays', 'background', 'audio', 'audio_intent', 'permitted_text','rendering','surface_text'):
             if getattr(shot, field, None) != getattr(typed, field, None):
                 raise ValueError('Typed production intent diverged: ' + field)

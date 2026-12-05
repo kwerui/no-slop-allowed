@@ -82,6 +82,15 @@ caption_max_frac/end_card_max_frac .01..0.3, min_frac .001..0.3 and not above ei
 overlay_y_fraction .1..0.9, max_lines integer 1..8; omit rendering keys you do not need.
 """
 SYSTEM += "\n\n" + "\n\n".join((MARKETING, SHOT_DIRECTION, CAMERA_FIELD))
+SYSTEM += """
+For video shots where exact supplied wording belongs on a trackable planar object, use optional
+surface_text (up to three items). Per item return surface_id, exact text, target_object,
+target_surface, font ("configured"), material ("printed", "painted" or "distressed"),
+align ("left", "center" or "right"), color (#RRGGBB), start_s, end_s and fact_ids.
+Choose meaningful specific object and face labels. The face must stay visible and unlettered
+in generated footage. Do not give coordinates. Do not duplicate this copy as an overlay.
+Use supplied exact words and grounded claims only.
+"""
 
 def planning_contract(direction):
     """Exact values the validator binds to, sent with every planning request (not left for the model to guess)."""
@@ -423,6 +432,7 @@ SHOT_ISSUE_FIELDS = {
     'CONTINUITY_INTENT': ('continuity_from_previous',),
     'DEPENDENCY': ('depends_on',),
     'OVERLAY': ('overlays',),
+    'SURFACE_TEXT': ('surface_text',),
     'OVERLAY_FACT': ('overlays',),
     'UNSUPPORTED_FACT': SHOT_TEXT,
     'CURRENCY': SHOT_TEXT,

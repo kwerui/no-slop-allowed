@@ -17,8 +17,9 @@ async function open(versionId) {
 const initial = await open(args.versionId);
 const modified = structuredClone(initial.project);
 const layer = modified.layers.find(item => item.environmental_text);
-assert.equal(layer.environmental_text.text, 'NORTH PIER');
-layer.environmental_text.text = 'SOUTH PIER';
+const first = Array.isArray(layer.environmental_text) ? layer.environmental_text[0] : layer.environmental_text;
+assert.equal(first.text, 'NORTH PIER');
+first.text = 'SOUTH PIER';
 const edited = await initial.save(modified);
 const stored = await client.request(prefix + '/editor');
 assert.deepEqual(stored.project, modified);
