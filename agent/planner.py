@@ -91,6 +91,8 @@ Choose meaningful specific object and face labels. The face must stay visible an
 in generated footage. Do not give coordinates. Do not duplicate this copy as an overlay.
 Use supplied exact words and grounded claims only.
 """
+from creative.prompt_engine.temporal_templates import planner_contract as _stage_contract  # noqa: E402
+SYSTEM += "\n\n" + _stage_contract()
 
 def planning_contract(direction):
     """Exact values the validator binds to, sent with every planning request (not left for the model to guess)."""
@@ -420,7 +422,11 @@ SHOT_ISSUE_FIELDS = {
     'SHOT_GROUNDING': ('fact_ids', 'brand_link'),
     'CAPABILITY': ('capability_id', 'subject_actions', 'camera_movement', 'modality'),
     'MODALITY': ('modality', 'subject_actions', 'camera_movement', 'capability_id', 'permitted_fallback'),
-    'COMPLEXITY': ('subject_actions', 'complexity'),
+    'COMPLEXITY': ('subject_actions', 'complexity', 'action_stages'),
+    'ACTION_STAGES': ('action_stages',),
+    'STAGE_PROGRESSION': ('action_stages',),
+    'STAGE_ORDER': ('action_stages',),
+    'STAGE_DEPENDENCY': ('action_stages',),
     'FALLBACK': ('permitted_fallback',),
     'DURATION': ('duration_s',),
     'AUDIO_INTENT': ('audio_mode',),

@@ -124,6 +124,73 @@
    "fetched": false,
    "files": [],
    "note": "bounded loop stays in core/pipeline.py"
+  },
+  {
+   "id": "U09",
+   "repository": "https://github.com/jingw193/TempAct",
+   "sha": "83096848b86fd58fb7b9fc0ac7ebf6e42391524d",
+   "license": "Apache-2.0",
+   "license_evidence": "LICENSE @ pinned SHA (sha256 c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4), copied to vendor/LICENSE-TempAct.txt; no NOTICE file at pinned SHA",
+   "fetched": true,
+   "recorded": "2026-12-05",
+   "files": [
+    {
+     "path": "self_forcing/causal_pipeline.py",
+     "original_sha256": "07ef9d54a370a0c961997ce1ee42178b9d469aefe931d10bbb63fe7433c542b3",
+     "lines": "584-656 (PE_detail_instruction_prompt), 658-741 (PE_global_instruction_prompt) in llm_rewritting_prompt()",
+     "copied": "verbatim_extract",
+     "destination": "tempact_prompts.py",
+     "license_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+     "changes": "none in vendor file; adapted in temporal_templates.py (style-aware, no photoreal descriptors, no even splitting); model loading, inference loop and repeated-prompt fallback not copied"
+    },
+    {
+     "path": "flow_grpo/llm_judge_score.py",
+     "original_sha256": "3c4a34e3139f5d1e8f9ba52cb54650f2dc5b5b1d900107d6b1850aee47c64991",
+     "lines": "120-222 (_build_judge_single_promptv3 body, inside decomposition_reward_score)",
+     "copied": "verbatim_extract",
+     "destination": "tempact_prompts.py",
+     "license_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+     "changes": "decomposition criteria checked deterministically in creative/action_stages.py; scores, JSON parsing and judge model not used"
+    },
+    {
+     "path": "flow_grpo/qwen3vl_video_reward.py",
+     "original_sha256": "d52796f55af615335b1255d83037ec115892553e5510f344510d8f521cd88973",
+     "lines": "228-303 (build_prompt_clipwise_no_think_smoothprompt body), 306-420 (build_prompt_framewise body)",
+     "copied": "verbatim_extract",
+     "destination": "tempact_prompts.py",
+     "license_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+     "changes": "evidence rules reused in the existing bounded inspect_frames request (core/temporal_events.py) mapped to PASS/FAIL/NOT_VERIFIED; reward scoring, vLLM API client and frame padding not copied"
+    }
+   ]
+  },
+  {
+   "id": "U10",
+   "repository": "https://github.com/PRIS-CV/VGIF-SCORE",
+   "sha": "86a76525eeb2087097f4dd829edff114e69456ce",
+   "license": "Apache-2.0",
+   "license_evidence": "LICENSE @ pinned SHA (sha256 c48bedd268c6618623177eb5a04ea2b92fc5ada09e4e8a5d833153c0c2ee1706, Copyright 2026 VGIF-Score Authors), copied to core/vendor/LICENSE-VGIF-Score.txt",
+   "fetched": true,
+   "recorded": "2026-12-05",
+   "files": [
+    {
+     "path": "code/evaluation/evaluate_video_qa_accuracy.py",
+     "original_sha256": "a3741fcaa7c7a90d7bb36a320441f39460fbc48dd5655ed2135477fee816a8a4",
+     "lines": "495-506 normalize_answer, 647-685 build_dependency_rounds, 927-1057 extract_dependency_ids, evaluate_dependency_expression, evaluate_predictions",
+     "copied": "verbatim_extract",
+     "destination": "core/vendor/vgif_dependency.py",
+     "license_sha256": "c48bedd268c6618623177eb5a04ea2b92fc5ada09e4e8a5d833153c0c2ee1706",
+     "changes": "none in vendor file; adapted in core/temporal_dependency.py (PASS/FAIL/NOT_VERIFIED Kleene logic, strict tokenizer, unknown/duplicate/cycle rejection); aggregate scoring and Gemini client not copied"
+    },
+    {
+     "path": "tests/test_dependency.py",
+     "original_sha256": "ce642077ab17448854b44f7c9e611694a914d024e708925c8ba95b11eed20c33",
+     "lines": "DependencyTests except test_autorubric_prompt_requests_only_paper_dimensions",
+     "copied": "verbatim_extract",
+     "destination": "tests/test_temporal_dependency.py",
+     "license_sha256": "c48bedd268c6618623177eb5a04ea2b92fc5ada09e4e8a5d833153c0c2ee1706",
+     "changes": "imports point at core/vendor/vgif_dependency.py; adapted copies of the same cases added for core/temporal_dependency.py"
+    }
+   ]
   }
  ]
 }

@@ -110,15 +110,17 @@ class GatewayVLM:
             " Return false for background or camera movement alone, and null if uncertain."
             " For holds=true also return frame_range:[first,last] using zero-based indices into these frames."
             " Bracket the complete subject action; exclude background movement, parallax and camera motion."
-            if q.question_id.startswith("action:") else "")) for i, q in enumerate(questions)]
+            if q.question_id.startswith("action:") else
+            " For holds=true also return frame_range:[first,last] using zero-based indices into these frames."
+            if q.question_id.startswith("event:") else "")) for i, q in enumerate(questions)]
         ans = self._ask([p for _, p in frames], st, f"Frames of one shot in time order at {times}.", deadline)
         result = {}
         for i, q in enumerate(questions):
             raw = ans.get(str(i))
             judgement = _judgement(raw, f"vlm:{VLM_MODEL}:frames")
-            if q.question_id.startswith("action:") and judgement.state == "PASS":
+            if q.question_id.startswith(("action:", "event:")) and judgement.state == "PASS":
                 bounds = raw.get("frame_range")
-                if raw.get("subject_motion") is not True:
+                if q.question_id.startswith("action:") and raw.get("subject_motion") is not True:
                     judgement = Judgement("NOT_VERIFIED", reason="named subject action was not positively verified",
                                           method=judgement.method)
                 elif (not isinstance(bounds, list) or len(bounds) != 2 or any(type(n) is not int for n in bounds)

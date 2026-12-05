@@ -443,6 +443,9 @@ def temporal_checks(path: Path, shot: Shot, plan, *, analyzers, ref_paths: dict,
         qs.append(Question(f"deformation:{sid}", "deformation",
                            "No critical deformation across frames: no melting/morphing product, extra or missing "
                            "limbs/fingers, warping faces, objects merging", sid))
+    from .temporal_events import event_questions, stage_checks
+    staged = event_questions(plan, shot) if not still_ok else []
+    qs += staged                              # same bounded inspect_frames request; no new call or upload
     if qs:
         if frames_s or analyzers.inspect_frames is None:
             got, lim = _ask(analyzers.inspect_frames, frames_s, qs, deadline, suggestion_for=lambda q: regen,
@@ -450,6 +453,10 @@ def temporal_checks(path: Path, shot: Shot, plan, *, analyzers, ref_paths: dict,
         else:
             got, lim = [_from_judgement(q, None, missing_reason="frames could not be sampled") for q in qs], False
         got = [localize_action(c, s, c.time_s) if c.check_id == f"action:{sid}" else c for c in got]
+        if staged:
+            ev_ids = {q.question_id for q in staged}
+            got = [c for c in got if c.check_id not in ev_ids] + stage_checks(
+                plan, shot, [c for c in got if c.check_id in ev_ids])
         checks += got
         limited |= lim
         for c in got:

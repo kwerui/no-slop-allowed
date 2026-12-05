@@ -131,9 +131,21 @@ def instruction(mode: str) -> str:
     return T2V if mode == "t2v" else I2V
 
 
+def temporal_instruction(art_direction: dict | None) -> str:
+    """Adapted TempAct stage rules (temporal_templates.py), appended only when the shot has temporal segments."""
+    from .temporal_templates import STAGE_EXPANSION_RULES, style_clause
+    return "\n".join(("Temporal stages (fixed, in order):", *(r.lstrip("* ") for r in STAGE_EXPANSION_RULES),
+                      style_clause(art_direction)))
+
+
 def expansion_payload(*, shot, fixed: dict[str, str], atoms: list[dict], delegated: bool, mode: str,
-                      max_tokens: int, model: str) -> dict:
+                      max_tokens: int, model: str, segments=(), art_direction: dict | None = None) -> dict:
     data = {"shot_id": shot.shot_id, "duration_s": shot.duration_s, "fixed_components": fixed,
             "requirements": atoms, "creative_delegation": delegated, "description": shot.description}
-    return {"model": model, "system_prompt": instruction(mode), "max_tokens": max_tokens,
+    system = instruction(mode)
+    if segments:                     # unchanged payload (and replay identity) for shots without stages
+        data["temporal_stages"] = [{"stage_id": s.segment_id, "start_s": s.start_s, "end_s": s.end_s,
+                                    "event": s.event, "end_state": s.end_state} for s in segments]
+        system += "\n" + temporal_instruction(art_direction)
+    return {"model": model, "system_prompt": system, "max_tokens": max_tokens,
             "prompt": json.dumps(data, ensure_ascii=False, sort_keys=True)}
