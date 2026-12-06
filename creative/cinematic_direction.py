@@ -1,0 +1,207 @@
+"""Cinematic planning contract for the existing HAPE compiler and Single-Pass Plan."""
+from __future__ import annotations
+
+import asyncio
+from copy import deepcopy
+
+from core.schemas import thaw
+
+FIELDS = (
+    'narrative_purpose', 'subject_description', 'secondary_objects', 'environment', 'composition',
+    'shot_scale', 'camera_angle', 'camera_position', 'camera_movement', 'camera_trajectory', 'camera_speed',
+    'lens', 'focus', 'depth_of_field', 'subject_movement', 'secondary_movement', 'environmental_movement',
+    'object_interaction', 'temporal_choreography', 'opening_state', 'ending_state', 'lighting',
+    'dynamic_lighting', 'materials_and_textures', 'color_palette', 'visual_style', 'atmosphere',
+    'physical_consistency', 'identity_preservation', 'visual_continuity', 'transition_preparation',
+    'sound_design', 'audio_synchronization', 'constraints',
+)
+OPENING_FIELDS = frozenset((
+    'subject_description', 'secondary_objects', 'environment', 'composition', 'shot_scale', 'camera_angle',
+    'camera_position', 'lens', 'focus', 'depth_of_field', 'opening_state', 'lighting', 'materials_and_textures',
+    'color_palette', 'visual_style', 'atmosphere', 'physical_consistency', 'identity_preservation', 'constraints',
+))
+# These fields are resolved from the canonical storyboard so an elaboration cannot replace one of its locked commands.
+LOCKED = {'narrative_purpose':'narrative_purpose', 'composition':'composition', 'shot_scale':'shot_scale',
+          'camera_angle':'camera_angle', 'camera_movement':'camera_movement', 'opening_state':'keyframe',
+          'ending_state':'end_state', 'lighting':'lighting'}
+INAPPLICABLE = frozenset(('secondary_objects','secondary_movement','environmental_movement','object_interaction',
+                          'dynamic_lighting','sound_design','audio_synchronization','transition_preparation'))
+MASTER_FIELDS = ('emotional_progression','visual_rhythm','music_direction','sound_direction','final_reveal')
+TOOLS = {
+    'environmental_typography': 'source-bound surface masks, tracking, and material-aware glyphs',
+    'deterministic_text': 'approved exact copy rendered as an independent layer',
+    'creative_transition': 'incoming catalog transition (dissolve, wipes, dips) within real source handles; otherwise a cut',
+    'motion_graphics': 'bounded rectangle_fade_in primitives',
+    'hyperframes_title': 'beat-timed HyperFrames kinetic_title, lower_third or beat_pulse over this shot (editable)',
+    'color_grade': 'deterministic per-shot grade: look plus contrast, saturation, warmth and exposure overrides',
+    'stabilisation': 'local intelligent stabilisation of the generated source (zoom-crop, sound kept)',
+    'reframe': 'fit cover|contain of the source to the delivery canvas',
+    'spatial_pan': 'stereo placement -1..1 of the shot sound',
+    'sound_accent': 'procedural accent (whoosh, hit, riser) on the incoming cut',
+    'temporal_choreography': 'ordered phases of one action, expressed in the source-clock prompt',
+    'visual_rhythm': 'existing phase and cut-reason metadata for the fixed timeline',
+    'native_audio': 'Veo synchronized sound, no generated soundtrack or narration',
+    'foley': 'existing local procedural cue and room-tone tools',
+    'reference_conditioning': 'approved, hash-locked reference images on the keyframe route',
+}
+EXECUTION = {
+    'environmental_typography': {'surface_text'}, 'deterministic_text': set(),
+    'creative_transition': {'transition_in'}, 'motion_graphics': {'graphics'},
+    'hyperframes_title': {'motion_graphic'}, 'color_grade': {'grade'}, 'stabilisation': {'stabilise'},
+    'reframe': {'fit'}, 'spatial_pan': {'sound_pan'}, 'sound_accent': {'sfx_accent'},
+    'temporal_choreography': {'action_stages'}, 'visual_rhythm': {'visual_intent'},
+    'native_audio': {'sound_cue','sound_offset_s'}, 'foley': {'sound_cue','sound_offset_s'},
+    'reference_conditioning': set(),
+}
+
+
+def master_prompt(base):
+    return (base + '\nAlso return master_direction with exactly these detailed string keys: '
+            + ', '.join(MASTER_FIELDS) + '. The concept, art_direction, and all shot narrative purposes '
+            'in concepts[0] are also part of this master. Fix continuity and exact factual overlays in the master.')
+
+
+def shot_prompt():
+    return (
+        "Direct only the assigned shot and preserve its locked storyboard and references. Return one JSON "
+        "object with exactly shot_id, components, capabilities and execution. Each free component is "
+        "a specific string (up to 480 characters). Use {not_applicable: reason} only for these fields: "
+        + ', '.join(sorted(INAPPLICABLE)) + ". Copy these mapped values exactly from the assigned shot: "
+        + ', '.join(f'{field}={key}' for field,key in LOCKED.items()) + ". "
+        "For subject_movement preserve the assigned action verbatim before any additional description. "
+        "Describe opening framing without any future motion or end pose. "
+        "For the temporal_choreography component, describe the action sequence without numeric timing; "
+        "action_stages carry the authoritative timing. Keep camera position, speed and trajectory consistent "
+        "with the locked Camera DSL. Place intended type and graphics in post-production, outside the media prompts. "
+        "For a static or held camera, justify the locked camera in camera_trajectory and describe active visual "
+        "development through subject motion or the environment. Do not add facts, source claims, text or model "
+        "parameters. Existing exact overlays cannot be changed. "
+        "Return all 34 component keys: " + ', '.join(FIELDS) + ". "
+        "Return capabilities as a unique list selected from the supplied catalog, and execution as a JSON object "
+        "whose fields are permitted for the selected capabilities. Do not select unavailable capabilities. "
+        "For action_stages use shot-relative seconds and 2–3 stages with stage_id, start_s, end_s and event "
+        "(plus optional depends_on, subject_ids, start_state, end_state and hold_reason). "
+        "For surface_text use existing approved factual wording and describe only the physical target, not coordinates. "
+        "For native audio describe synchronized diegetic sound with no music or narration. "
+        "Audio timing and edit time are advisory where the provider has no native control."
+    )
+
+
+def _text(value, limit=480):
+    return isinstance(value, str) and bool(value.strip()) and len(value) <= limit
+
+
+def _apply_shot(shot, proposal):
+    sid = shot['shot_id']
+    if not isinstance(proposal,dict) or set(proposal) != {'shot_id','components','capabilities','execution'} \
+            or proposal['shot_id'] != sid:
+        raise ValueError(f'{sid}: shot direction does not match the assigned shot')
+    values = proposal['components']
+    if not isinstance(values,dict) or set(values) != set(FIELDS):
+        raise ValueError(f'{sid}: shot direction must contain exactly 34 components')
+    for name, value in values.items():
+        justified = (name in INAPPLICABLE and isinstance(value,dict)
+                     and set(value) == {'not_applicable'} and _text(value['not_applicable']))
+        if not _text(value) and not justified:
+            raise ValueError(f'{sid}: invalid or unjustified component {name}')
+    for field,key in LOCKED.items():
+        if values[field] != shot[key]:
+            raise ValueError(f'{sid}: direction changed locked {field}')
+    if not values['subject_movement'].startswith(shot['subject_actions'][0]):
+        raise ValueError(f'{sid}: direction changed the assigned action')
+    if shot['camera_movement'] in {'hold','static'} and len(values['camera_trajectory'].strip().split()) < 5:
+        raise ValueError(f'{sid}: a locked camera needs a specific creative justification')
+    selected = proposal['capabilities']
+    execution = proposal['execution']
+    if (not isinstance(selected,list) or not all(isinstance(k,str) and k in TOOLS for k in selected)
+            or len(set(selected)) != len(selected) or not isinstance(execution,dict)):
+        raise ValueError(f'{sid}: selected an unavailable or malformed capability')
+    if set(execution) - set().union(*(EXECUTION[k] for k in selected)):
+        raise ValueError(f'{sid}: execution includes instructions without a selected capability')
+    for capability,key in (('environmental_typography','surface_text'), ('creative_transition','transition_in'),
+                           ('motion_graphics','graphics'), ('visual_rhythm','visual_intent'),
+                           ('temporal_choreography','action_stages'), ('hyperframes_title','motion_graphic'),
+                           ('color_grade','grade'), ('stabilisation','stabilise'), ('reframe','fit'),
+                           ('spatial_pan','sound_pan'), ('sound_accent','sfx_accent')):
+        if capability in selected and not (execution.get(key) or shot.get(key)
+                                           or shot.get('rendering',{}).get(key)):
+            raise ValueError(f'{sid}: {capability} requires executable instructions')
+    if 'spatial_pan' in selected and not set(selected) & {'native_audio','foley'}:
+        raise ValueError(f'{sid}: spatial_pan places a selected shot sound')
+    if set(selected) & {'native_audio','foley'} and execution.get('sound_cue',shot.get('sound_cue')) in (None,'silence'):
+        raise ValueError(f'{sid}: selected audio requires a non-silent cue')
+    if shot.get('audio_mode') == 'sound' and 'native_audio' not in selected:
+        raise ValueError(f'{sid}: direction dropped the master native audio instruction')
+    if 'native_audio' in selected and 'foley' in selected:
+        raise ValueError(f'{sid}: native audio and procedural Foley cannot claim the same foreground cue')
+    for cap, key in (('deterministic_text','overlays'), ('reference_conditioning','reference_ids')):
+        if cap in selected and not shot.get(key):
+            raise ValueError(f'{sid}: {cap} needs a master-approved input')
+    update = deepcopy(shot)
+    for key,val in execution.items():
+        if key in ('graphics','transition_in'):
+            update.setdefault('rendering',{})[key] = val
+        else:
+            update[key] = val
+    # Mandatory controls chosen in the master may not be silently disconnected by the shot reply.
+    modes = {'sound': 'native_audio', 'music': None, 'silence': None, 'unspecified': None}
+    if ('native_audio' in selected) or ('foley' in selected):
+        update['audio_mode'] = 'sound' if 'native_audio' in selected else 'unspecified'
+        if not isinstance(values['sound_design'],str) or not isinstance(values['audio_synchronization'],str):
+            raise ValueError(f'{sid}: selected audio needs sound design and sync instructions')
+        update['audio_intent'] = values['sound_design']
+    elif modes.get(shot.get('audio_mode')) or shot.get('sound_cue') not in (None,'silence'):
+        raise ValueError(f'{sid}: the assigned sound cue has no selected execution tool')
+    if any(update.get(key) and capability not in selected for capability,key in
+           (('environmental_typography','surface_text'), ('deterministic_text','overlays'),
+            ('reference_conditioning','reference_ids'), ('temporal_choreography','action_stages'),
+            ('hyperframes_title','motion_graphic'), ('color_grade','grade'), ('stabilisation','stabilise'),
+            ('reframe','fit'), ('spatial_pan','sound_pan'), ('sound_accent','sfx_accent'))):
+        raise ValueError(f'{sid}: shot direction dropped a capability required by its storyboard')
+    rendering = update.get('rendering',{})
+    if (rendering.get('transition_in','cut') != 'cut' and 'creative_transition' not in selected
+            or rendering.get('graphics') and 'motion_graphics' not in selected
+            or update.get('visual_intent') and 'visual_rhythm' not in selected):
+        raise ValueError(f'{sid}: storyboard treatment is missing its execution capability')
+    return update
+
+
+async def develop(brief, direction, seed, profile, *, response, request, score=False, planning_dir=None):
+    from .single_pass import storyboard_plan, validate_storyboard
+    from .media import write_json
+
+    master = response.get('master_direction') if isinstance(response, dict) else None
+    if not isinstance(master,dict) or set(master) != set(MASTER_FIELDS) or not all(
+            _text(value, 1600) for value in master.values()):
+        raise ValueError('Master creative direction is incomplete')
+    plan = storyboard_plan(brief, response, direction, seed, profile, score=score)
+    concept = thaw(plan.creative_planning['selected_concept'])
+    master_doc = {'direction':master, 'concept':concept}
+    shots = concept['shots']
+    if planning_dir is not None:
+        planning_dir.mkdir(parents=True,exist_ok=True)
+        write_json(planning_dir/'master-direction.json',master_doc)
+    # Send approved reference evidence, not a local path or file bytes to a text-only planning route.
+    refs = {r['id']:{key:r[key] for key in ('id','sha256','kind','description','role','provenance') if key in r}
+            for r in direction['references'] if r.get('approval') == 'approved' and 'production' in r.get('allowed_uses',[])}
+    async def one(index, shot):
+        payload = {'master':master_doc, 'assigned_shot':shot,
+                   'previous_shot':shots[index-1] if index else None,
+                   'next_shot':shots[index+1] if index+1 < len(shots) else None,
+                   'approved_product_references':[refs[r] for r in shot.get('reference_ids',[]) if r in refs],
+                   'available_capabilities':TOOLS, 'execution_fields':{k:sorted(v) for k,v in EXECUTION.items()}}
+        proposal = await request(shot_prompt(),payload,'plan.shot:'+shot['shot_id'])
+        applied = _apply_shot(shot,proposal)
+        if planning_dir is not None:
+            write_json(planning_dir/(shot['shot_id']+'-direction.json'),proposal)
+        return applied,proposal
+    results = await asyncio.gather(*(one(i,s) for i,s in enumerate(shots)),return_exceptions=True)
+    for item in results:
+        if isinstance(item,BaseException):
+            raise item
+    compiled = {**concept,'shots':[shot for shot,_ in results]}
+    validate_storyboard(compiled['shots'],profile)
+    plan = storyboard_plan(brief,{'concepts':[compiled]},direction,seed,profile,score=score)
+    directions = {proposal['shot_id']:proposal for _,proposal in results}
+    return plan.model_copy(update={'creative_planning':{**plan.creative_planning,
+                           'master_direction':master_doc, 'individual_directions':directions}})

@@ -805,17 +805,17 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
             from creative.media import offload
             cost=await offload(_planning_request_cost,deadline=deadline,operation='creative.planning.admission',
                                endpoint=planning_endpoint,arguments=arguments)
-            if operation=='plan.concepts' and cost is not None and not gateway.replay_only:
+            if operation in {'plan.concepts','plan.master'} and cost is not None and not gateway.replay_only:
                 # The same admitted upper price covers every request this planner can send: the proposal, one
                 # retry of an unusable answer, one scoped repair and the optional critique (BUG-03).
-                requests=1 if profile is not None else len(PLANNING_OPERATIONS)+int(independent_selection)+int(critique)
+                requests=1 + profile.shots if profile is not None else len(PLANNING_OPERATIONS)+int(independent_selection)+int(critique)
                 maximum=cost*requests
                 if tracer_step:
                     tracer_step.set(planning_exposure={'requests_bound':requests,'usd_bound':maximum})
                 spending=gateway.spending
                 if (spending.max_total_usd is not None and gateway.spent_usd()+maximum>spending.max_total_usd+1e-9
                     or spending.max_requests is not None and gateway.admitted_requests+requests>spending.max_requests):
-                    raise ValueError('Planning exposure for proposal, retry, bounded repair, selection and critique exceeds run budget')
+                    raise ValueError('The admitted creative planning exposure exceeds the run budget')
         bound = deadline if limit is None else deadline.child(limit, name=operation)
         started = time.monotonic()
         result = await gateway.call(planning_endpoint, arguments,
@@ -837,13 +837,17 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
         return value
     contract = planning_contract(direction)
     if profile is not None:
-        from creative.single_pass import planner_prompt, storyboard_plan
+        from creative.single_pass import planner_prompt
+        from creative.cinematic_direction import develop, master_prompt
         from creative.media import offload
         canvas = await offload(_render_canvas, deadline=deadline, operation='creative.config',
                                aspect=direction['delivery']['aspect_ratio'])
-        response = await request(planner_prompt(profile), {'direction': direction, 'contract': contract,
-            'render_canvas': canvas, 'variation_seed': seed}, 'plan.concepts')
-        return storyboard_plan(brief, response, direction, seed, profile, score=kw.get('soundtrack', False))
+        supplied = {**direction, 'references': [{k:v for k,v in item.items() if k not in {'path','uri','url'}}
+                                               for item in direction['references']]}
+        response = await request(master_prompt(planner_prompt(profile)), {'direction': supplied, 'contract': contract,
+            'render_canvas': canvas, 'variation_seed': seed}, 'plan.master')
+        return await develop(brief, direction, seed, profile, response=response, request=request,
+                             score=kw.get('soundtrack', False), planning_dir=kw.get('planning_dir'))
 
     def assess(concepts, pair_reviews):
         """Resolve each proposal's deterministic technical fields, then the unchanged validator decides."""

@@ -14,8 +14,8 @@ def _args(tmp_path, config, **kw):
     brief = tmp_path / 'brief.md'
     brief.write_text('Brand: Atelier Field\n', encoding='utf-8')
     head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=launch.ROOT, capture_output=True, text=True).stdout.strip()
-    base = dict(brief=brief, references=None, config=config, planning_model='vendor/planner', max_usd=25.0,
-                max_requests=30, max_call_usd=1.6, surfaces=1, budget_min=90.0, commit=head, out=tmp_path / 'out')
+    base = dict(brief=brief, references=None, config=config, planning_model='vendor/planner', max_usd=35.0,
+                max_requests=40, max_call_usd=1.6, surfaces=1, budget_min=90.0, commit=head, out=tmp_path / 'out')
     return Namespace(**{**base, **kw})
 
 
@@ -31,7 +31,7 @@ def config(tmp_path):
 def test_envelope_prices_planner_keyframes_native_motion_surface_and_upload(config):
     data = json.loads(config.read_bytes())
     items = launch.envelope(data, shots=12, references=False, surfaces=2)
-    assert items[0]['route'] == 'openrouter/router'
+    assert items[0]['route'] == 'openrouter/router' and items[0]['count'] == 13   # master + 12 shot directions
     assert sum(1 for i in items if i['kind'] == 'generation') == 24
     assert {i['route'] for i in items if i['kind'] == 'generation'} == {
         'blackforestlabs/flux-3.1/text-to-image', 'fal-ai/veo3.1/image-to-video'}
@@ -56,4 +56,4 @@ def test_preflight_refuses_caps_below_the_worst_case(tmp_path, config, monkeypat
         launch.preflight(_args(tmp_path, config, max_usd=5.0))
     report = launch.preflight(_args(tmp_path, config))
     assert report['admission']['admitted'] and report['planner'].startswith('autonomous')
-    assert report['exposure']['requests_bound'] == 1 + 24 + 1 + 1
+    assert report['exposure']['requests_bound'] == 13 + 24 + 1 + 1

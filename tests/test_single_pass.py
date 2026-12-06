@@ -13,6 +13,7 @@ from core.config import ExecutionConfig
 from core.entry import execute, prepare
 from core.providers import TransportResult
 from core.schemas import Brief
+from creative.cinematic_direction import FIELDS, LOCKED, MASTER_FIELDS
 from creative.planning import ground_brief
 from creative.single_pass import EditorialProfile, validate_storyboard
 
@@ -99,7 +100,41 @@ def example(brief, profile):
     concept['shots'][2]['fit'] = 'cover'
     concept['shots'][-1]['overlays'] = [{'text': identity, 'role': 'brand'}] + [
         {'text': word, 'role': 'creative_label'} for word in direction['mandatory_copy'] if word != identity]
-    return direction, {'concepts': [concept]}
+    return direction, {'concepts': [concept], 'master_direction': {
+        name: f'Warm tactile anticipation and release for {name}' for name in MASTER_FIELDS}}
+
+
+def shot_response(shot):
+    sid = shot['shot_id']
+    components = {key: f'{sid} {key.replace("_", " ")} in warm window light' for key in FIELDS}
+    components.update({key: shot[field] for key, field in LOCKED.items()})
+    components['secondary_objects'] = {'not_applicable': 'The opening view isolates the shot subject.'}
+    components['subject_movement'] = shot['subject_actions'][0] + ' with continuous natural development'
+    components['camera_trajectory'] = 'Hold attention on the developing action at the focal plane'
+    components['lens'] = f'{sid} spherical lens with gentle edge falloff'
+    selected = ['native_audio' if shot['audio_mode'] == 'sound' else 'foley']
+    for condition, capability in (
+        (shot.get('action_stages'), 'temporal_choreography'),
+        (shot.get('rendering', {}).get('transition_in'), 'creative_transition'),
+        (shot.get('overlays'), 'deterministic_text'),
+        (shot.get('motion_graphic'), 'hyperframes_title'),
+        (shot.get('grade'), 'color_grade'),
+        (shot.get('stabilise'), 'stabilisation'),
+        (shot.get('fit'), 'reframe'),
+        (shot.get('sound_pan'), 'spatial_pan'),
+        (shot.get('sfx_accent'), 'sound_accent'),
+        (shot.get('surface_text'), 'environmental_typography'),
+        (shot.get('visual_intent'), 'visual_rhythm'),
+    ):
+        if condition:
+            selected.append(capability)
+    execution = {}
+    if sid == 's2':
+        selected += [c for c in ('motion_graphics', 'visual_rhythm') if c not in selected]
+        execution['graphics'] = [{'type': 'rectangle_fade_in', 'box_xywh': [20, 140, 280, 6],
+                                  'color': '#204080', 'fade_s': .5}]
+        execution['visual_intent'] = {'phase': 'anticipation', 'cut_reason': 'Bring attention to the maker'}
+    return {'shot_id': sid, 'components': components, 'capabilities': selected, 'execution': execution}
 
 
 class FixtureTransport:
@@ -112,8 +147,14 @@ class FixtureTransport:
         self.requests = []
         self.counters = {}
         self.malformed = malformed
+        self.active = self.peak = 0
 
     async def submit(self, endpoint, arguments):
+        if 'text-to-image' in endpoint or 'image-to-video' in endpoint:
+            work, = (self.sources.parent/'output'/'atelier'/'work').glob('*')
+            prompts = json.loads((work/'compiled-prompts.json').read_bytes())
+            assert len(prompts) == 24 and len(list((work/'direction').glob('*-direction.json'))) == 13
+            assert (endpoint, arguments['prompt']) in {(row['endpoint'], row['prompt']) for row in prompts.values()}
         self.requests.append((endpoint, arguments))
         return str(len(self.requests))
 
@@ -121,7 +162,16 @@ class FixtureTransport:
         i = self.counters.get(endpoint, 0)
         self.counters[endpoint] = i + 1
         if endpoint == 'openrouter/router':
-            return TransportResult({'output': '{' if self.malformed else json.dumps(self.response)})
+            if self.malformed:
+                return TransportResult({'output': '{'})
+            payload = json.loads(self.requests[int(request_id)-1][1]['prompt'])
+            if 'assigned_shot' in payload:
+                self.active += 1
+                self.peak = max(self.peak, self.active)
+                await asyncio.sleep(.03)
+                self.active -= 1
+                return TransportResult({'output': json.dumps(shot_response(payload['assigned_shot']))})
+            return TransportResult({'output': json.dumps(self.response)})
         if 'text-to-image' in endpoint:
             return TransportResult({'images': [{'url': str(self.sources/f'{i}.png')}]})
         if 'image-to-video' in endpoint:
@@ -157,7 +207,7 @@ def fixture(tmp_path, monkeypatch, *, malformed=False):
     _, response = example(brief, profile)
     transport = FixtureTransport(response, sources, malformed=malformed)
     config = ExecutionConfig(budget_s=2400, paid_authorized=True, uploads_authorized=True,
-        max_spend_usd=50, max_call_usd=4, max_requests=25, planning_model='anthropic/claude-sonnet-5.5')
+        max_spend_usd=50, max_call_usd=4, max_requests=37, planning_model='anthropic/claude-sonnet-5.5')
     return brief, profile, sources, transport, prepare(config, transport=transport, journal=tmp_path/'journal.jsonl')
 
 
@@ -206,10 +256,21 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
     assert len(json.loads(checkpoint.read_bytes())['stages']) == 14
     assert result.state == 'DELIVERED_UNASSESSED' and result.final_video.exists()
     calls = [endpoint for endpoint, _ in transport.requests]
-    assert calls.count('openrouter/router') == 1
+    assert calls.count('openrouter/router') == 13
+    assert transport.peak >= 2
+    master = json.loads((work/'direction'/'master-direction.json').read_bytes())
+    assert set(master['direction']) == set(MASTER_FIELDS)
+    for index in range(12):
+        direction = json.loads((work/'direction'/f's{index}-direction.json').read_bytes())
+        assert set(direction['components']) == set(FIELDS)
+    prompts = json.loads((work/'compiled-prompts.json').read_bytes())
+    assert 's0 spherical lens' in prompts['s0:keyframe']['prompt']
+    assert 'with continuous natural development' not in prompts['s0:keyframe']['prompt']
+    assert 'with continuous natural development' in prompts['s0:motion']['prompt']
+    assert 'daylight onto the bench' in master['concept']['shots'][1]['narrative_purpose']
     assert calls.count('blackforestlabs/flux-3.1/text-to-image') == 12
     assert calls.count('fal-ai/veo3.1/image-to-video') == 12
-    assert len(calls) == 25
+    assert len(calls) == 37
     assert len({args['prompt'] for endpoint, args in transport.requests if 'text-to-image' in endpoint}) == 12
     assert any('Intended shot interval 1.25 to 1.85 seconds' in args['prompt']
                for endpoint, args in transport.requests if 'image-to-video' in endpoint)
@@ -220,6 +281,8 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
     assert all(row['duration_ticks']-row.get('transition_handle_ticks', 0)==45 and
                row['source_in_ticks']==38 and row['freeze_tail_ticks']==0 for row in timeline['video_track'])
     assert timeline['video_track'][1]['transition_in']['duration_ticks'] == 6
+    assert timeline['graphics'][0]['shot_id'] == 's2'
+    assert any(row['shot_id'] == 's2' and row['phase'] == 'anticipation' for row in timeline['visual_rhythm']['shots'])
     assert timeline['audio']['ducking']['method'] == 'foreground_intervals'
     native = next(track for track in timeline['audio']['tracks'] if track.get('shot_id') == 's11')
     assert native['asset']['asset_id'] == timeline['video_track'][-1]['asset']['asset_id']
@@ -235,7 +298,7 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
     # The editable project opens in the real editor importer with every sound kept (E1 acceptance).
     work = result.trace_path.parent
     editable = json.loads((work/project['editor_project']).read_bytes())
-    assert [layer['assetId'] for layer in editable['layers']] == [layer['assetId'] for layer in open_in_editor(work)['layers']]
+    assert [layer.get('assetId') for layer in editable['layers']] == [layer.get('assetId') for layer in open_in_editor(work)['layers']]
     assert len(project['editor_layers']) == len(editable['layers'])
     audio_layers = [layer for layer in editable['layers'] if layer['type'] == 'audio']
     assert len(audio_layers) == len(timeline['audio']['tracks'])
@@ -245,6 +308,11 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
     assert any(layer.get('pan') == -.6 for layer in audio_layers if layer['sourceRole'] == 'sfx')
     assert project['creative_assessment'] == 'not_assessed'
     done = project['executed_capabilities']
+    # HAPE shot directions select the merged production tools, and each selected tool executed.
+    chosen = project['selected_capabilities']
+    assert 'stabilisation' in chosen['s11'] and 'reframe' in chosen['s2'] and 'color_grade' in chosen['s3']
+    assert {'hyperframes_title', 'spatial_pan', 'native_audio'} <= set(chosen['s11'])
+    assert 'sound_accent' in chosen['s4'] and 'spatial_pan' in chosen['s6'] and 'creative_transition' in chosen['s4']
     assert done['shots']['s3']['grade'] == 'cool' and done['shots']['s0']['grade'] == 'warm'
     assert done['shots']['s4']['transition_in'] == 'wipe_left' and done['shots']['s2']['action_stages'] == 2
     assert done['room_tone'] and len(done['sfx_accents']) == 2 and done['animatic'], project['omissions']
@@ -301,6 +369,26 @@ def test_invalid_response_does_not_retry(tmp_path, monkeypatch):
     assert [endpoint for endpoint, _ in transport.requests] == ['openrouter/router']
 
 
+def test_invalid_shot_direction_preserves_other_directions_and_blocks_media(tmp_path, monkeypatch):
+    brief, profile, sources, transport, setup = fixture(tmp_path, monkeypatch)
+    original = shot_response
+
+    def incomplete(shot):
+        reply = original(shot)
+        if shot['shot_id'] == 's0':
+            del reply['components']['lens']
+        return reply
+
+    monkeypatch.setitem(globals(), 'shot_response', incomplete)
+    with pytest.raises(ValueError, match='exactly 34 components'):
+        asyncio.run(execute(brief, setup, tmp_path/'output', editorial_profile=profile,
+                            local_result_roots=(sources,)))
+    assert [endpoint for endpoint, _ in transport.requests] == ['openrouter/router'] * 13
+    work, = (tmp_path/'output'/'atelier'/'work').glob('*')
+    assert len(list((work/'direction').glob('s*-direction.json'))) == 11
+    assert not (work/'compiled-prompts.json').exists()
+
+
 def test_repeated_composition_is_not_a_distinct_storyboard():
     brief = Brief(brief_id='atelier', path='atelier.md', title='Atelier Field', text='Brand: Atelier Field\nFacts:\n- Atelier Field makes leather trunks.')
     p = EditorialProfile()
@@ -314,7 +402,7 @@ def test_repeated_composition_is_not_a_distinct_storyboard():
 
 def test_entire_request_floor_is_admitted_before_planning(tmp_path, monkeypatch):
     brief, profile, sources, transport, setup = fixture(tmp_path, monkeypatch)
-    setup.gateway.spending = replace(setup.gateway.spending, max_requests=24)
+    setup.gateway.spending = replace(setup.gateway.spending, max_requests=36)
     with pytest.raises(ValueError, match='request limit'):
         asyncio.run(execute(brief, setup, tmp_path/'output', editorial_profile=profile,
                             local_result_roots=(sources,)))

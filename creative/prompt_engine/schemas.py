@@ -249,6 +249,7 @@ class PromptVersion(PromptRecord):
     intent_sha256: Sha
     global_components: list[PromptComponent] = []
     components: list[PromptComponent] = []
+    cinematic_components: dict[str, Text] = Field(default_factory=dict, exclude_if=lambda value: not value)
     temporal_segments: list[TemporalSegment] = []
     spatial_constraints: list[SpatialConstraint] = []
     constraints: list[Text] = []            # negative / mandatory constraints in prompt wording
@@ -310,6 +311,7 @@ class PromptVersion(PromptRecord):
     def text(self) -> str:
         """All prompt wording a generator could receive (used by verification)."""
         parts = [c.text for c in (*self.global_components, *self.components)]
+        parts.extend(self.cinematic_components.values())
         if self.stage == "motion":
             parts += [s.start_state for s in self.temporal_segments if s.start_state]
             parts += [s.event + (" " + s.end_state if s.end_state else "") for s in self.temporal_segments]

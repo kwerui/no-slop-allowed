@@ -53,7 +53,9 @@ def select_music(plan,sources):
     if not isinstance(sources,(list,tuple)) or len(sources)>32:
         raise ValueError('Audio catalog must contain at most 32 sources')
     words=lambda value:set(re.findall(r'\w+',value.casefold()))
-    intent=words(' '.join([plan.style,plan.concept,*[s.audio for s in plan.shots]]))
+    master=(getattr(plan,'creative_planning',None) or {}).get('master_direction',{}).get('direction',{})
+    music_direction=[master.get(key,'') for key in ('music_direction','sound_direction','visual_rhythm')]
+    intent=words(' '.join([plan.style,plan.concept,*music_direction,*[s.audio for s in plan.shots]]))
     candidates=[];seen=set()
     for source in sources:
         if not isinstance(source,dict) or not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',str(source.get('id',''))):

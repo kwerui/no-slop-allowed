@@ -6,8 +6,8 @@
 
 The planner is the autonomous single-pass Planner (agent.cli `run --single-pass`); no storyboard is supplied.
 Preflight makes no provider call: it checks that the checkout is exactly the reviewed commit with no tracked
-changes, that the creative configuration admits, and that the caps cover the worst-case envelope (one planner
-request, one keyframe and one native-audio motion per shot, the admitted surface localizations, and one upload).
+changes, that the creative configuration admits, and that the caps cover the worst-case envelope (the HAPE
+master direction plus one shot direction per shot, 13 for 12 shots; one keyframe and one native-audio motion per shot, the admitted surface localizations, and one upload).
 Execute recomputes the preflight, refuses unless it equals the saved one, and then runs the CLI.
 """
 from __future__ import annotations
@@ -46,7 +46,9 @@ def envelope(config: dict, *, shots: int, references: bool, surfaces: int) -> li
         if key not in prices or not isinstance(prices[key].get('usd'), (int, float)):
             raise ValueError(f'creative configuration has no verified price for {key}')
         return prices[key]['usd']
-    items = [{'kind': 'other', 'route': prices['planning']['endpoint'], 'usd_each': usd('planning')}]
+    # HAPE creative workflow: one master direction plus one individual direction per shot.
+    items = [{'kind': 'other', 'route': prices['planning']['endpoint'], 'usd_each': usd('planning'),
+              'count': 1 + shots}]
     keyframe = 'kf-flux31-edit' if references else 'kf-flux31-t2i'
     for _ in range(shots):
         items.append({'kind': 'generation', 'route': prices[keyframe]['endpoint'], 'usd_each': usd(keyframe)})
