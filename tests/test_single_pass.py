@@ -95,6 +95,8 @@ def example(brief, profile):
     concept['shots'][-1]['audio_mode'] = 'sound'
     concept['shots'][-1]['sound_pan'] = .4
     concept['shots'][-1]['motion_graphic'] = {'template': 'kinetic_title', 'overlay_index': 0}
+    concept['shots'][-1]['stabilise'] = True       # its native sound must survive the stabilised source
+    concept['shots'][2]['fit'] = 'cover'
     concept['shots'][-1]['overlays'] = [{'text': identity, 'role': 'brand'}] + [
         {'text': word, 'role': 'creative_label'} for word in direction['mandatory_copy'] if word != identity]
     return direction, {'concepts': [concept]}
@@ -231,7 +233,10 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
     assert native['pan'] == .4 and native['edge_fade_s'] == '0.003'
     assert any(t.get('pan') == -.6 for t in project['audio_tracks'] if t['role'] == 'sfx')
     # The editable project opens in the real editor importer with every sound kept (E1 acceptance).
-    editable = open_in_editor(result.trace_path.parent)
+    work = result.trace_path.parent
+    editable = json.loads((work/project['editor_project']).read_bytes())
+    assert [layer['assetId'] for layer in editable['layers']] == [layer['assetId'] for layer in open_in_editor(work)['layers']]
+    assert len(project['editor_layers']) == len(editable['layers'])
     audio_layers = [layer for layer in editable['layers'] if layer['type'] == 'audio']
     assert len(audio_layers) == len(timeline['audio']['tracks'])
     assert sorted(layer['sourceRole'] for layer in audio_layers) == sorted(t['role'] for t in timeline['audio']['tracks'])
@@ -243,6 +248,16 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
     assert done['shots']['s3']['grade'] == 'cool' and done['shots']['s0']['grade'] == 'warm'
     assert done['shots']['s4']['transition_in'] == 'wipe_left' and done['shots']['s2']['action_stages'] == 2
     assert done['room_tone'] and len(done['sfx_accents']) == 2 and done['animatic'], project['omissions']
+    # Planner-selected stabilise and reframe reach the composition.
+    assert done['shots'][f's{len(timeline["video_track"])-1}']['stabilise']['label'].startswith('STABILISE')
+    assert 'stabilised' in timeline['video_track'][-1]['asset']['uri']
+    assert timeline['video_track'][2]['fit'] == 'cover' and done['shots']['s2']['fit'] == 'cover'
+    # Post-export Vision diagnosis (local, report-only) mapped to shots and recovery operations.
+    diagnosis = json.loads((work/project['diagnostics']).read_bytes())
+    shot_ids = {clip['shot_id'] for clip in timeline['video_track']}
+    assert diagnosis['gates'] is False and not any(str(t).startswith('fal-') for t in diagnosis['tool_calls'])
+    assert all(set(f['shots']) <= shot_ids for f in diagnosis['findings'])
+    assert done['vision_diagnostics']['overall'] == diagnosis['scores']['overall']
     assert done['music_alignment']['cuts'] == 11 and done['music_alignment']['cuts_on_beat'] == 11
     assert abs(done['music_alignment']['source_in_s'] - .2) < .04
     music_track = next(t for t in timeline['audio']['tracks'] if t['role'] == 'music')
@@ -267,6 +282,14 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
     assert [v['op'] for v in history['versions']] == ['export', 'grade', 'rollback']
     assert history['head'] == 'v002' and history['versions'][2]['sha256'] == project['sha256']
     assert (result.trace_path.parent/history['versions'][1]['video']).is_file()
+    # Local recovery: Vision's local fixes become one new version, re-diagnosed (before/after measured).
+    assert edit([str(project_path), 'recover']) == 0
+    history = json.loads((work/'history.json').read_bytes())
+    assert done['vision_diagnostics']['local_recoveries'] > 0
+    last = history['versions'][-1]
+    assert last['op'] == 'recover' and history['head'] == last['id']
+    assert last['params']['applied'] and set(last['params']['measured']) >= {'before', 'after'}
+    assert (work/last['video']).is_file()
     subprocess.run(['ffmpeg','-v','error','-xerror','-i',str(result.final_video),'-f','null','-'], check=True, timeout=20)
 
 

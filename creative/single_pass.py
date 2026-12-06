@@ -79,6 +79,10 @@ regenerated or repaired afterwards, so choose deliberately.
   stream is missing or silent); sound_pan -1..1 places the sound left..right; sfx_accent
   ({'|'.join(sorted(SFX_ACCENTS))}) marks the incoming cut. A room-tone bed always runs under the film.
 - surface_text: scene-bound copy tracked on a physical surface (rules above).
+- stabilise (optional, true): local intelligent stabilisation of the shot's generated source (conventional
+  zoom-crop, synchronized sound kept). Not with surface_text, which is bound to the original pixels.
+- fit (optional): cover|contain reframes the source to the delivery canvas (cover crops to fill, contain keeps
+  the whole frame).
 - visual_intent {{phase, cut_reason}} shapes the arc; reference_ids carry approved product/person identity.
 """
 
@@ -189,6 +193,12 @@ def _validate_tools(shot, sid):
             normalise_grade(shot['grade'])
         except ValueError as exc:
             raise ValueError(f'{sid}: {exc}') from None
+    if shot.get('stabilise') not in (None, False, True):
+        raise ValueError(f'{sid}: stabilise must be true or false')
+    if shot.get('stabilise') and shot.get('surface_text'):
+        raise ValueError(f'{sid}: stabilise cannot be combined with surface_text')
+    if shot.get('fit') not in (None, 'cover', 'contain'):
+        raise ValueError(f'{sid}: fit must be cover or contain')
     pan = shot.get('sound_pan', 0)
     if isinstance(pan, bool) or not isinstance(pan, (int, float)) or not -1 <= pan <= 1:
         raise ValueError(f'{sid}: sound_pan must be within -1..1')
@@ -392,6 +402,31 @@ def audible_level(path, start, end):
     if run.returncode or not found:
         return None
     return -200.0 if found.group(1) == '-inf' else float(found.group(1))
+
+
+async def _stabilised(clip, root, deadline, executed):
+    """The planner's stabilise choice, run once on the generated source (local; resumable by receipt)."""
+    from core.schemas import MediaAsset
+    receipt = root / 'stabilised' / f'{clip.shot_id}.json'
+    if receipt.is_file():
+        saved = MediaAsset.model_validate(read_json(receipt))
+        if Path(saved.uri).is_file() and digest(saved.uri) == saved.sha256 and saved.source_hashes == [clip.sha256]:
+            executed['shots'].setdefault(clip.shot_id, {})['stabilise'] = saved.metadata.get('stabilise')
+            return saved
+    from reframe.api import intelligent_stabilise
+    result = await offload(intelligent_stabilise, deadline=deadline, operation='single_pass.stabilise', max_s=900,
+                           source_video=clip.uri, out_dir=root / 'stabilised' / clip.shot_id, fill='crop')
+    report = result['report']
+    summary = {'jitter_reduction': report['jitter_reduction'], 'zoom_applied': report['zoom_applied'],
+               'label': report['label']}
+    out = Path(result['output']).resolve()
+    asset = MediaAsset(shot_id=clip.shot_id, stage='edit', uri=str(out), sha256=digest(out),
+                       intended_media_type='video', actual_media_type='video', source_hashes=[clip.sha256],
+                       actual_model='local:reframe-intelligent-stabilise', validation='PASS',
+                       metadata={**clip.metadata, 'stabilise': summary})
+    write_json(receipt, asset.model_dump(mode='json'))
+    executed['shots'].setdefault(clip.shot_id, {})['stabilise'] = summary
+    return asset
 
 
 async def _motion_title(spec, direction, index, profile, output, beats, font, root, deadline, generated, layers,
@@ -742,9 +777,14 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
     for i, (shot, direction) in enumerate(zip(plan.shots, selected)):
         anchor, clip = anchors[shot.shot_id], motions[shot.shot_id]
         generated.extend((anchor, clip))
+        if direction.get('stabilise'):
+            clip = await _stabilised(clip, root, deadline, executed)
+            generated.append(clip)
         spec = _visual_spec(shot, design)
         spec.update(asset_id=clip.asset_id, source_in_s=str(source_in))
         done = executed['shots'].setdefault(shot.shot_id, {})
+        if direction.get('fit'):
+            spec['fit'] = done['fit'] = direction['fit']
         look = direction.get('grade', concept.get('grade'))
         if look is not None:
             from rendering.color import normalise_grade
@@ -876,11 +916,37 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
     progression = await offload(for_production, deadline=deadline, operation='single_pass.progression',
                                 result=artifact, root=root, original_plan=plan.model_dump(mode='json'), clip_reports=())
     executed['progression_report'] = {k: progression.get(k) for k in ('state', 'reason', 'path') if k in progression}
+    # Post-export intelligence, report-only: local Vision diagnosis mapped to shots and recovery operations
+    # (applied on request by `project_edit recover`), and the editable unflat.editor/1 project from the
+    # frontend's own importer. Neither gates delivery; a failure is recorded as an omission.
+    from .post_export import diagnose_project, editor_layers, editor_project
+    from core.deadline import DeadlineExceeded
+    diagnosis, editable = None, None
+    try:
+        diagnosis = await offload(diagnose_project, deadline=deadline, operation='single_pass.diagnose', root=root,
+                                  render_dir='render', out='diagnostics.json')
+        executed['vision_diagnostics'] = {'path': 'diagnostics.json', 'overall': diagnosis['scores']['overall'],
+                                          'issues': sorted({f['code'] for f in diagnosis['findings']}),
+                                          'local_recoveries': len(diagnosis['recovery']['local']),
+                                          'approval_gated': len(diagnosis['recovery']['approval_gated'])}
+    except DeadlineExceeded:
+        raise
+    except Exception as exc:
+        omissions.append({'feature': 'post-export vision diagnostics', 'reason': f'{type(exc).__name__}: {exc}'[:220]})
+    try:
+        editable = await offload(editor_project, deadline=deadline, operation='single_pass.editor', root=root)
+        executed['editor_project'] = {'path': 'editor-project.json', 'layers': len(editable['layers'])}
+    except DeadlineExceeded:
+        raise
+    except Exception as exc:
+        omissions.append({'feature': 'editor project', 'reason': f'{type(exc).__name__}: {exc}'[:220]})
     write_json(root/'project.json', {'schema': 'unflat.single-pass.project/1', 'profile': asdict(profile),
         'plan': 'plan.json', 'storyboard': 'storyboard.json', 'assets': 'assets.json',
         'timeline': 'render/timeline.json', 'video': 'render/final.mp4', 'sha256': artifact['sha256'],
         'text_layers': (timeline.get('text') or {}).get('items', []), 'audio_tracks': timeline['audio']['tracks'],
-        'editor_layers': timeline.get('editor_layers', []),
+        'editor_project': 'editor-project.json' if editable else None,
+        'editor_layers': editor_layers(editable) if editable else [],
+        'diagnostics': 'diagnostics.json' if diagnosis else None,
         'surface_layers': [{'shot_id': spec['shot_id'], 'text': spec['environmental_text'],
                             'source_mask_receipt': spec.get('surface_mask_receipt')}
                            for spec in specs if 'environmental_text' in spec],

@@ -10,6 +10,7 @@
     python -m creative.project_edit <project.json> reframe --aspect 9:16
     python -m creative.project_edit <project.json> decompose              (editable semantic layers)
     python -m creative.project_edit <project.json> evaluate               (diagnostic report, on request only)
+    python -m creative.project_edit <project.json> recover                (apply Vision's local recoveries)
     python -m creative.project_edit <project.json> rollback --to v000
 
 Every edit reads the head version, writes a new version directory (``versions/vNNN``: storyboard, assets, render)
@@ -295,14 +296,67 @@ def op_decompose(project, a):
             'editor': f'python -m decompose serve --project "{out}"'}
 
 
+def _grade_add(current, delta):
+    """Compose a recovery correction with the shot's existing grade (look kept, corrections added, clamped)."""
+    from rendering.color import GRADE_RANGES, normalise_grade
+    base = normalise_grade(current or 'neutral')
+    out = dict(base)
+    for key in ('exposure', 'warmth'):
+        lo, hi = GRADE_RANGES[key]
+        out[key] = round(max(lo, min(hi, base[key] + delta.get(key, 0.0))), 4)
+    return normalise_grade({k: v for k, v in out.items() if k != 'split' or v})
+
+
+def op_recover(project, a):
+    """Apply the local recoveries of a Vision diagnosis of the head as one new version, then re-diagnose it."""
+    from creative.post_export import diagnose_project
+    from reframe.api import EditStack
+    v = project.version()
+    before = diagnose_project(project.root, v['render_dir'], out=f"diagnostics/{v['id']}.json")
+    board, assets = project.head_state()
+    applied, skipped = [], []
+    for rec in before['recovery']['local']:
+        spec = _shot(board, rec['shot'])
+        if rec['op'] == 'grade':
+            spec['grade'] = _grade_add(spec.get('grade'), rec['grade'])
+            applied.append({'op': 'grade', 'shot': rec['shot'], 'grade': spec['grade'], 'issues': rec['issues']})
+        elif rec['op'] == 'stabilise':
+            if spec.get('environmental_text'):
+                skipped.append({**rec, 'reason': 'tracked surface text is bound to the original pixels'})
+                continue
+            source = _asset(assets, spec['asset_id'])
+            stack = EditStack(project.root / 'reframe' / rec['shot'])
+            if not stack.path.exists():
+                stack.init(source['uri'])
+            step = stack.apply('stabilise', {'strength': 1.0, 'fill': 'crop'})
+            _replace_clip(project, board, assets, rec['shot'], step['output'], 'local:reframe-stabilise', 'recover')
+            applied.append({'op': 'stabilise', 'shot': rec['shot'], 'issues': rec['issues']})
+    if not applied:
+        return {'version': v['id'], 'state': 'NOTHING_TO_RECOVER', 'diagnosis': f"diagnostics/{v['id']}.json",
+                'approval_gated': before['recovery']['approval_gated'], 'skipped': skipped}
+    entry = project.commit('recover', {'from': v['id'], 'applied': applied, 'skipped': skipped}, board, assets)
+    after = diagnose_project(project.root, entry['render_dir'], out=f"diagnostics/{entry['id']}.json")
+    measured = {'before': before['scores'], 'after': after['scores'],
+                'issues_before': sorted({f['code'] for f in before['findings']}),
+                'issues_after': sorted({f['code'] for f in after['findings']})}
+    entry['params']['measured'] = measured
+    project._save_history()
+    return {**entry, 'approval_gated': before['recovery']['approval_gated']}
+
+
 def op_evaluate(project, a):
     """Explicit diagnostic report on the head (no regeneration, no repair)."""
+    from creative.post_export import diagnose_project
     from creative.progression_report import for_production
     v = project.version()
     render_dir = project.root / v['render_dir']
     report = for_production(result={'video_path': str(project.root / v['video'])}, root=render_dir.parent,
                             original_plan=_read(project.root / project.doc['plan']), clip_reports=())
-    return {'version': v['id'], 'progression': report,
+    vision = diagnose_project(project.root, v['render_dir'], out=f"diagnostics/{v['id']}.json")
+    layers = (project.history.get('layers') or {}).get(v['id'])
+    return {'version': v['id'], 'progression': report, 'vision': vision,
+            'semantic': {'layers': layers, 'state': 'decomposed' if layers else 'run `decompose` for semantic layers',
+                         'vlm_measurement': 'not run: semantic.core_adapter.measure needs a paid, authorised gateway'},
             'legacy_evaluation': 'The commercial evaluate/repair production path runs only when explicitly selected '
                                  '(core.entry without an editorial profile); it is never part of single-pass.'}
 
@@ -344,6 +398,7 @@ def main(argv=None):
     r.add_argument('--aspect', required=True)
     sub.add_parser('decompose')
     sub.add_parser('evaluate')
+    sub.add_parser('recover')
     b = sub.add_parser('rollback')
     b.add_argument('--to', required=True)
     a = p.parse_args(argv)
