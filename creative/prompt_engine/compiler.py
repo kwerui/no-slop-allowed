@@ -17,7 +17,7 @@ from creative.provider_schema import validate_arguments
 from .profiles import ModelProfile
 from .schemas import CompiledPrompt, IntentVerification, PromptVersion
 
-COMPILER_VERSION = "hape-compile/3"
+COMPILER_VERSION = "hape-compile/4"
 T2V_ORDER = ("subject", "materials", "environment", "composition", "lighting", "camera", "motion", "style", "palette",
              "continuity")
 I2V_ORDER = ("motion", "camera", "continuity", "subject", "lighting", "environment", "style", "palette", "composition", "materials")
@@ -35,7 +35,12 @@ def _sentences(version: PromptVersion, order: tuple[str, ...]) -> list[str]:
     for name in order:
         c = comps.get(name)
         if c is not None:
-            out.append(c.text.strip().rstrip("."))
+            text = c.text.strip().rstrip(".")
+            if name == "camera" and version.stage == "motion" and text and not text.lower().startswith("camera"):
+                # LV run4: a bare planner fragment ("slow push in") between the action and the scene reads as
+                # description, and Veo held the camera static in all three samples. Same locked words, labelled.
+                text = f"Camera movement: {text}"
+            out.append(text)
         if name == "motion" and version.stage == "motion":
             # Declared segments remain part of the prompt even when a general
             # motion component is absent. Timing is advisory, not a native control.

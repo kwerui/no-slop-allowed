@@ -88,6 +88,8 @@ def propose_patch(parent: PromptVersion, *, plan: Plan, shot: Shot, target: Repa
     for defect in target.defect_ids:
         family = checks[defect].family
         name = component_for_check(checks[defect], target.stage)
+        if family == "camera" and name in parent.locked_components and "motion" in STAGE_PATHS[target.stage]:
+            name = "motion"        # the planned move stays locked; the motion text asks for it to be performed
         if name in parent.locked_components or name not in STAGE_PATHS[target.stage]:
             continue                                   # e.g. a locked camera: never rewritten by a repair
         current = parent.component(name)
@@ -106,6 +108,12 @@ def propose_patch(parent: PromptVersion, *, plan: Plan, shot: Shot, target: Repa
                 continue
             events = " → ".join(st["event"].rstrip(".") for st in wanted)
             addition = "Make the canonical stage progression visibly distinct in its planned order: " + events + "."
+        elif family == "camera" and name == "motion":
+            planned = parent.component("camera")
+            if planned is None or not planned.text.strip():
+                continue
+            # the locked planned move, restated verbatim with the motion it must accompany (no new behaviour)
+            addition = f"Camera for the whole shot, exactly as planned: {planned.text.strip().rstrip('.')}"
         else:
             addition = WORDING[family]
         if addition.lower() in base.lower():
