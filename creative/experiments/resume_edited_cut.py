@@ -108,6 +108,26 @@ def reconcile_cache(path, stages):
     return receipt
 
 
+def apply_overlay_layout(data: dict, layout: dict) -> None:
+    """Give concurrent overlays of one deterministic card distinct vertical slots; nothing else may change."""
+    sid, ys, why = layout["shot_id"], layout["y_fractions"], layout.get("justification", "")
+    shot = next((s for s in data["shots"] if s["shot_id"] == sid), None)
+    ids = [o["overlay_id"] for o in (shot or {}).get("overlays", [])]
+    if (shot is None or shot.get("modality") not in {"title_card", "motion_graphic"} or len(ids) < 2 or set(ys) != set(ids)
+            or not isinstance(why, str) or not why.strip()
+            or any(isinstance(y, bool) or not isinstance(y, (int, float)) or not .1 <= y <= .9 for y in ys.values())
+            or len(set(ys.values())) != len(ids)):
+        raise ValueError(f"{sid}: overlay layout must give every overlay of a deterministic card its own bounded slot")
+    cp = data["creative_planning"]
+    if any(r["shot_id"] == sid and r.get("kind") == "overlay_layout" for r in cp.get("shot_amendments", [])):
+        raise ValueError(f"{sid}: overlay layout already amended")
+    before = {o["overlay_id"]: o.get("y_fraction") for o in shot["overlays"]}
+    for o in shot["overlays"]:
+        o["y_fraction"] = float(ys[o["overlay_id"]])
+    cp.setdefault("shot_amendments", []).append({"shot_id": sid, "kind": "overlay_layout",
+        "justification": why.strip(), "before": before, "after": {k: float(v) for k, v in ys.items()}})
+
+
 class EditedResume:
     def __init__(self, manifest):
         self.root = Path(manifest["run_root"])
@@ -120,6 +140,9 @@ class EditedResume:
         # Explicitly admitted targeted regenerations ({"shot_id", "stage"}): quoted as new generation, their stale
         # cache entries are reconciled out of the inventory (recorded), and their saved answers are not free replays.
         self.regenerate = {(r["shot_id"], r["stage"]) for r in manifest.get("regenerate", [])}
+        # Layout-only placement of concurrent deterministic overlays ({"shot_id", "y_fractions": {overlay_id: y},
+        # "justification"}): the compiled plan put them all in one default slot. Copy, timing and size are unchanged.
+        self.overlay_layout = manifest.get("overlay_layout")
         self.binding = self.audit["new_binding"]
         self.cfg = ExecutionConfig(**{k:v for k,v in self.binding["config"].items() if k!="config_hash"})
         if self.cfg.manifest() != self.binding["config"]:
@@ -180,6 +203,8 @@ class EditedResume:
         for amended in data["creative_planning"]["shot_amendments"]:
             if amended["shot_id"] == self.edited_id and amended.get("kind") == "direct_staging":
                 amended["kind"] = "direct_staging_superseded_by_edited_asset"
+        if self.overlay_layout:
+            apply_overlay_layout(data, self.overlay_layout)
         draft = Plan.model_validate(data)
         shot = next(s for s in draft.shots if s.shot_id==self.edited_id)
         if (shot.reference_ids or shot.identity_ids or self.anchor.asset_id != self.original.keyframe_asset_id
@@ -255,8 +280,12 @@ class EditedResume:
                 "source_provider_attempt":source_evidence,"source_provider_request_id":self.original.provider_request_id}})
         return draft, shot, rebound, motion
 
-    def quote(self, plan, retained, motion, deadline, gateway):
-        if any(a.state in {"unknown","submitted"} for a in gateway.attempts):
+    def quote(self, plan, retained, motion, deadline, gateway, *, settle_at_launch=False):
+        # An undecided request with a provider ID is settled at launch from its saved response or the provider's
+        # status/result (never resubmitted). Only the no-call quote may list it instead of refusing.
+        pending = [a for a in gateway.attempts if a.state=="unknown" and a.provider_request_id]
+        if any(a.state=="submitted" or a.state=="unknown" and not (settle_at_launch and a in pending)
+               for a in gateway.attempts):
             raise ValueError("Resolve unsettled requests before launching the edited cut")
         routes = select(plan,deadline)
         generated = [s for s in plan.shots if s.modality in {"generated_video","generated_still"}]
@@ -293,9 +322,12 @@ class EditedResume:
         decision = admit_live(quote,remaining)
         if not decision["admitted"] or not self.cfg.uploads_authorized:
             raise ValueError(f"Continuation not admitted: {decision['reasons']}")
-        return {"existing_spend":gateway.spent_usd(),"existing_requests":gateway.admitted_requests,
-                "remaining_usd":remaining.max_spend_usd,"review":exposure_bound(review),
-                "continuation":quote}, prices
+        out = {"existing_spend":gateway.spent_usd(),"existing_requests":gateway.admitted_requests,
+               "remaining_usd":remaining.max_spend_usd,"review":exposure_bound(review),"continuation":quote}
+        if pending and settle_at_launch:
+            out["settle_at_launch"] = [{"attempt_id":a.attempt_id,"operation":a.operation,
+                                        "cost_at_risk_usd":a.cost_at_risk_usd} for a in pending]
+        return out, prices
 
     def prior_ending_failure(self, plan, motion):
         path = self.out.with_suffix(".evaluation.json")
@@ -403,6 +435,7 @@ class EditedResume:
             self.admit_regeneration(plan,gateway)
         if self.prior_ending_failure(plan,motion):
             raise ValueError("The exact ending of the approved edit already failed. Review a different edit before spending.")
+        await gateway.reconcile_unresolved(deadline, states=("unknown",))
         quote,prices = self.quote(plan,retained,motion,deadline,gateway)
         print(json.dumps({k:v for k,v in quote.items() if k!="continuation"}),flush=True)
         if self.accepted_edit:
@@ -504,7 +537,7 @@ def main():
         run.reuse_accepted_edit(plan,shot,motion)
     elif run.pose_review:
         run.endpoint_basis(plan,shot,motion)
-    quote,_ = run.quote(plan,retained,motion,run.cfg.deadline(),gateway)
+    quote,_ = run.quote(plan,retained,motion,run.cfg.deadline(),gateway,settle_at_launch=True)
     if run.regenerate:
         # Simulate production's own admission inventory after the paid-path reconciliation (on a copy).
         import shutil, tempfile
