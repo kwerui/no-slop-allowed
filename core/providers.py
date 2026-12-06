@@ -330,6 +330,8 @@ class ProviderGateway:
         self.open_requests: dict[str, ProviderAttempt] = {}      # attempt_id -> in flight / unknown
         self._open_endpoint: dict[str, str] = {}
         self._logical: dict[str, ProviderAttempt] = {}           # logical_id -> latest attempt
+        # Operator-authorised replacement attempts: logical_id -> extra attempts allowed.
+        self.retry_grants: dict[str, int] = {}
         self._results: dict[str, tuple[dict, str | None]] = {}   # logical_id -> (output, actual_model)
         self._reservations: dict[str, float] = {}  # attempt ID -> admitted charge before a visible record
         self.inflight: dict[str, int] = {}
@@ -629,7 +631,7 @@ class ProviderGateway:
         used = sum(a.state not in ("not_started", "skipped_no_time",
                                    "skipped_unauthorized", "skipped_budget")
                    for a in history.values())
-        remaining = max(1, retry.max_attempts) - used
+        remaining = max(1, retry.max_attempts) + self.retry_grants.get(lid, 0) - used
         if remaining <= 0:
             return ProviderResult(status="skipped_budget",
                                   error="logical request attempt allowance exhausted")
@@ -905,6 +907,34 @@ class ProviderGateway:
 
     def attempts_for(self, run_id: str | None) -> list[ProviderAttempt]:
         return [a for a in self.attempts if a.run_id == run_id]
+
+    PRE_SUBMISSION_ERRORS = ("ConnectError:", "ConnectTimeout:")
+
+    def authorize_pre_submission_replacement(self, run_id: str | None, operation: str) -> dict:
+        """Operator-authorised replacement of one request that provably never reached the provider.
+
+        Every journaled attempt of `operation` in `run_id` must have failed while connecting (TLS handshake or
+        TCP connect: no HTTP request was sent), with no provider request ID and no confirmed or at-risk charge.
+        Grants exactly one more attempt of that same logical request; the replacement must carry the same
+        arguments, otherwise its logical ID differs and the grant is unused."""
+        history = [a for a in self.attempts if a.run_id == run_id and a.operation == operation
+                   and a.endpoint_class != "upload"]
+        final = {a.attempt_id: a for a in history}       # the journal keeps each attempt's latest state
+        logical = {a.logical_id for a in final.values()}
+        if not final or len(logical) != 1:
+            raise ValueError(f"{operation}: no single journaled logical request to replace")
+        for a in final.values():
+            if (a.state != "failed" or a.provider_request_id is not None or a.cost_confirmed_usd
+                    or a.cost_at_risk_usd or not str(a.error or "").startswith(self.PRE_SUBMISSION_ERRORS)):
+                raise ValueError(f"{operation}: attempt {a.attempt_id} is not a confirmed pre-submission failure "
+                                 f"(state={a.state}, request_id={a.provider_request_id})")
+        lid = logical.pop()
+        self.retry_grants[lid] = self.retry_grants.get(lid, 0) + 1
+        return {"logical_id": lid, "operation": operation, "failed_attempts": len(final),
+                "endpoint": next(iter(final.values())).endpoint,
+                "evidence": [{"attempt_id": a.attempt_id, "state": a.state, "request_id": a.provider_request_id,
+                              "error": a.error, "cost_confirmed_usd": a.cost_confirmed_usd,
+                              "cost_at_risk_usd": a.cost_at_risk_usd} for a in final.values()]}
 
     # internals ---------------------------------------------------------------------------------
     def _charge(self, estimate: float | None) -> float:
@@ -1352,6 +1382,86 @@ def gateway_fal_client(*, operation: str, endpoint_class: str, timeout_s: float 
 
 
 # ── fal transport (no call is made at import time) ─────────────────────────────────────────────
+def system_tls_context():
+    """Verified TLS against the operating system's trust store.
+
+    Python's default context loads the platform roots (on Windows the system ROOT and CA stores), where
+    httpx would otherwise use only certifi's bundle. Certificate and hostname verification stay mandatory."""
+    import ssl
+    ctx = ssl.create_default_context(ssl.Purpose.SERVER_AUTH)
+    if ctx.verify_mode != ssl.CERT_REQUIRED or not ctx.check_hostname:
+        raise RuntimeError("TLS verification must stay enabled")
+    return ctx
+
+
+def fal_queue_client(tls=None):
+    """fal_client's async queue API with system-store TLS and a single-attempt submission.
+
+    The SDK retries a failed POST up to ten times and replays a failed connection to a backup domain; the
+    gateway owns retries and journals each attempt, so submission is one HTTP request. Status, result and
+    cancel are idempotent reads by request ID and keep the SDK's polling resilience."""
+    import types
+    import httpx
+    from fal_client import client as fc
+    tls = tls or system_tls_context()
+
+    class Backup(fc.AsyncBackupDomainTransport):
+        def __init__(self):
+            self._client = httpx.AsyncClient(verify=tls, follow_redirects=False)
+
+    class Tokens(fc.AsyncCDNTokenManager):
+        async def _refresh_token(self):
+            async with httpx.AsyncClient(verify=tls) as client:
+                response = await client.post(self._url, headers=self._headers, json={})
+                response.raise_for_status()
+                data = response.json()
+            from datetime import datetime
+            return fc.CDNToken(token=data["token"], token_type=data["token_type"],
+                               base_upload_url=data["base_url"], expires_at=datetime.fromisoformat(data["expires_at"]))
+
+    class Client(fc.AsyncClient):
+        @fc.async_cached_property(asyncio.Lock)
+        async def _client(self):
+            auth = await self._auth
+            return httpx.AsyncClient(transport=Backup(), timeout=self.default_timeout,
+                                     headers={"Authorization": auth.header_value, "User-Agent": fc.USER_AGENT})
+
+        @fc.async_cached_property(asyncio.Lock)
+        async def _submit_client(self):
+            auth = await self._auth
+            # No backup-domain replay and no transport retries: exactly one submission attempt.
+            return httpx.AsyncClient(transport=httpx.AsyncHTTPTransport(verify=tls, retries=0),
+                                     timeout=self.default_timeout, follow_redirects=False,
+                                     headers={"Authorization": auth.header_value, "User-Agent": fc.USER_AGENT})
+
+        @fc.async_cached_property(asyncio.Lock)
+        async def _token_manager(self):
+            return Tokens(await self._auth)
+
+        @contextlib.asynccontextmanager
+        async def _cdn_client(self):
+            async with httpx.AsyncClient(verify=tls, headers={"User-Agent": fc.USER_AGENT},
+                                         timeout=self.default_timeout) as client:
+                yield client
+
+        async def submit(self, application, arguments, **unsupported):
+            if unsupported:
+                raise TypeError(f"unsupported submission options: {sorted(unsupported)}")
+            headers: dict[str, str] = {}
+            fc.add_fal_app_context_headers(headers)
+            response = await fc._async_request(await self._submit_client, "POST", fc.QUEUE_URL_FORMAT + application,
+                                               json=arguments, timeout=self.default_timeout, headers=headers)
+            fc.handle_response_headers(response.headers)
+            data = response.json()
+            return fc.AsyncRequestHandle(request_id=data["request_id"], response_url=data["response_url"],
+                                         status_url=data["status_url"], cancel_url=data["cancel_url"],
+                                         client=await self._client)
+
+    c = Client()
+    return types.SimpleNamespace(submit_async=c.submit, result_async=c.result, status_async=c.status,
+                                 cancel_async=c.cancel, upload_file_async=c.upload_file, sdk_client=c)
+
+
 class FalTransport:
     """fal queue API via fal_client>=1.0 (submit_async / result_async / status_async / cancel_async).
 
@@ -1367,8 +1477,7 @@ class FalTransport:
     @property
     def client(self):
         if self._client is None:
-            import fal_client                         # lazy: importing core never needs fal
-            self._client = fal_client
+            self._client = fal_queue_client()         # lazy: importing core never needs fal
         return self._client
 
     @staticmethod

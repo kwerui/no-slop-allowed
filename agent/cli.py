@@ -142,6 +142,9 @@ def main(argv=None) -> int:
                    help="mark the run as diagnostic (not production); required for --allow-unpriced")
     r.add_argument("--planning-model", help="authorized live planning model (else SLON_PLANNING_MODEL)")
     r.add_argument("--single-pass", action="store_true", help="one directed storyboard and one submission per asset stage")
+    r.add_argument("--authorize-replacement", metavar="OPERATION",
+                   help="on a paid single-pass resume, allow one replacement of OPERATION (e.g. plan.master) whose "
+                        "journaled attempts all failed before submission (connection/TLS, no provider request ID)")
     r.add_argument("--stop-before-generation", action="store_true",
                    help="run Single-Pass stages 01–06 and write a local planning-inspection HTML report")
     r.add_argument("--hape", action="store_true", help="use structured HAPE through the existing Creative renderer")
@@ -223,7 +226,8 @@ def main(argv=None) -> int:
         run_env(mods)                                 # provenance probes (git) before the clock starts
         executor=partial(execute,resume=a.resume,resume_binding=binding,require_new_journal=not a.resume,
                          resume_migration=a.resume_migration, editorial_profile=profile,
-                         stop_before_generation=a.stop_before_generation)
+                         stop_before_generation=a.stop_before_generation,
+                         **({'authorize_replacement': a.authorize_replacement} if a.authorize_replacement else {}))
         return await run_briefs(a.briefs, setup, Path(a.out), deadline=cfg.deadline(), executor=executor)
 
     # Not asyncio.run(): it waits for worker threads at shutdown, and a hung provider call in a thread

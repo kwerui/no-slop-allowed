@@ -189,7 +189,7 @@ def _compile(session, plan, shot, stage, route, profile, *, anchor=None):
 
 
 async def run(brief, setup, planner, out_root, deadline, profile, *, local_result_roots=(),
-              resume=False, resume_binding=None, stop_before_generation=False):
+              resume=False, resume_binding=None, stop_before_generation=False, authorize_replacement=None):
     """Plan once, submit each stage once, and publish only a technically valid edit."""
     run_id = new_id('run')
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', brief.brief_id):
@@ -216,6 +216,13 @@ async def run(brief, setup, planner, out_root, deadline, profile, *, local_resul
                 raise ValueError('Single-pass resume requires the original brief, configuration and authorization')
             if 'journal' in state and state['journal'] != journal_identity:
                 raise ValueError('Single-pass resume requires the original provider journal')
+            if authorize_replacement:
+                from core.schemas import now_iso
+                grant = gateway.authorize_pre_submission_replacement(run_id, authorize_replacement)
+                ledger = root / 'retry-authorizations.json'
+                history = read_json(ledger) if ledger.is_file() else []
+                write_json(ledger, history + [{'authorized_at': now_iso(), 'kind': 'pre_submission_replacement',
+                                               'grants': [grant]}])
         else:
             if checkpoint.exists():
                 raise ValueError('Single-pass workspace already has a checkpoint; use --single-pass --resume')
@@ -255,6 +262,9 @@ async def run(brief, setup, planner, out_root, deadline, profile, *, local_resul
                                      duration_s=profile.duration, single_pass_profile=profile,
                                      planning_dir=work/'direction', planning_resume=resume,
                                      capture_debug=stop_before_generation)
+            if authorize_replacement and not any(
+                    a.logical_id == grant['logical_id'] and a.state == 'succeeded' for a in gateway.attempts_for(run_id)):
+                raise ValueError(f'{authorize_replacement}: the authorised replacement of the same request did not succeed')
             if plan.brief_id != brief.brief_id or plan.creative_planning.get('single_pass') != asdict(profile):
                 raise ValueError('The planner did not return a bound single-pass storyboard')
             validate_storyboard(plan.creative_planning['selected_concept']['shots'], profile)

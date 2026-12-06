@@ -95,7 +95,7 @@ async def execute(brief, setup: RunSetup, out_root: str | Path, *, deadline: Dea
                   planner: Callable | None = None, resume: bool = False, resume_binding: dict | None = None,
                   require_new_journal: bool = False, resume_migration: Path | None = None,
                   resume_preparation: Callable | None = None, editorial_profile=None, local_result_roots=(),
-                  stop_before_generation=False):
+                  stop_before_generation=False, authorize_replacement: str | None = None):
     """Run one brief with `setup` (same pipeline, policy, gateway and recorded configuration everywhere)."""
     from .pipeline import run_brief
     cfg = setup.config
@@ -108,6 +108,8 @@ async def execute(brief, setup: RunSetup, out_root: str | Path, *, deadline: Dea
     if editorial_profile is None and (stop_before_generation or single_checkpoint or (paid and cfg.purpose == 'production' and not resume)):
         from creative.single_pass import EditorialProfile
         editorial_profile = EditorialProfile.configured()
+    if authorize_replacement and not (resume and paid and editorial_profile is not None):
+        raise ValueError("--authorize-replacement applies only to a paid single-pass resume")
     if resume_migration is not None and not (resume and paid):
         raise ValueError("Configuration migration requires a locked paid resume")
     if resume_preparation is not None and resume_migration is None:
@@ -126,7 +128,8 @@ async def execute(brief, setup: RunSetup, out_root: str | Path, *, deadline: Dea
             from creative.single_pass import run
             return await run(brief, setup, planner or setup.planner, Path(out_root), deadline, editorial_profile,
                              local_result_roots=local_result_roots, resume=resume, resume_binding=resume_binding,
-                             stop_before_generation=stop_before_generation)
+                             stop_before_generation=stop_before_generation,
+                             authorize_replacement=authorize_replacement)
         recovery = {"resume_preparation":resume_preparation} if resume_preparation is not None else {}
         return await run_brief(brief, planner or setup.planner, setup.modules, Path(out_root), setup.policy,
                                cfg.budget_s, cfg.seed, deadline=deadline,
