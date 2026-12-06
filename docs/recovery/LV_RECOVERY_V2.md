@@ -283,3 +283,17 @@ Two prompt-side defects caused the waste:
 2. The camera component is locked, so `propose_patch` skipped every camera defect without a word. The "prompt patch" generation therefore changed only the action wording. A measured camera defect on a locked camera now patches the motion text by restating the planned camera verbatim ("Camera for the whole shot, exactly as planned: …"). The locked component and its behaviour stay unchanged, and intent verification still applies: the static-camera case passes `apply_patch`.
 
 Neither module is evaluator-fingerprinted. The config (`a41e2c75…`) and run4's resume binding are unchanged. Whether Veo now performs the push-in cannot be verified without a paid generation.
+
+## Local shot amendment after recovery exhaustion (`creative/shot_amendment.py`)
+
+This is a reusable operator step for use before `--resume`, once a generated shot's motion recovery receipt says `exhausted`. It amends only that shot in `plan-checkpoint.json`, and only through existing fields:
+- **Execution alternative:** one `same_intent_staging` entry. `execution_alternative` validates it against the clear delivery window, and production restages after the ladder, as for a planned alternative.
+- **Camera:** may change only to a static camera, and only if every exhausted step failed the camera check.
+
+The amended concept is recompiled with `to_plan`. Every other shot must come out byte-identical, and `ensure_generation_ready` must pass. Narrative purpose, action, end state, duration, opening, references, overlays and modality are protected, and mandatory checks are unchanged. Each shot may be amended once. The original checkpoint is archived as `plan-checkpoint.before-amendment-N.json`, and `creative_planning.shot_amendments` records the before and after values, the justification, the exhausted defects and evidence hashes. The plan ID and resume binding are kept, so unchanged requests replay their saved provider answers. Evidence bound to the plan hash is re-measured on resume. No evaluator-fingerprinted module changed, so the config remains `a41e2c75…`.
+
+Run4 amendments (`lv-recovery-evidence/v7-run4-amendment/amendments.json`):
+- a_s0: camera changed to static, plus the alternative "slow-steady-stitch".
+- a_s1: the alternative "full-upright-swing".
+
+Both are applied to run4's checkpoint, and the original is archived. The no-call quote is admitted.
