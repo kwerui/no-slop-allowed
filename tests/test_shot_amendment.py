@@ -152,3 +152,33 @@ def test_timing_revision_once_only_for_a_clip_that_failed_only_its_usable_interv
     assert rec["evidence"]["rejected_record"] == "rejected-asset_000000000001.json"
     with pytest.raises(AmendmentRefused, match="already amended"):
         amend_checkpoint(b, [fix])
+
+
+def test_editorial_split_keeps_duration_other_shots_and_is_recorded_once(tmp_path):
+    b = workspace(tmp_path)
+    first = {"shot_id": "a_s1", "subject_actions": ["curtains stir as light fills the atelier"],
+             "keyframe": "A closed tan leather trunk sits in a warm atelier.", "composition": "Centred medium shot",
+             "end_state": "The closed trunk rests in warm light.", "duration_s": 2.0}
+    second = {"shot_id": "a_s1b", "subject_actions": ["hands fold tissue paper into the open trunk"],
+              "keyframe": "The same trunk stands fully open.", "composition": "Centred medium shot, open trunk",
+              "end_state": "The lid stands fully open, showing a tissue-lined interior.", "duration_s": 2.0,
+              "continuity_from_previous": {"mode": "intentional_discontinuity", "expectation": "A deliberate cut."}}
+    split = lambda a, c: [{"shot_id": "a_s1", "justification": "continuous action exhausted",
+                           "editorial_split": {"approval": "approved by the user", "shots": [a, c]}}]
+    with pytest.raises(AmendmentRefused, match="sum to the duration"):
+        amend_checkpoint(b, split(first, {**second, "duration_s": 3.0}))
+    with pytest.raises(AmendmentRefused, match="sum to the duration"):
+        amend_checkpoint(b, split(first, {**second, "narrative_purpose": "something else"}))
+    before = json.loads((b / "plan-checkpoint.json").read_text(encoding="utf-8"))["plan"]
+    amend_checkpoint(b, split(first, second))
+    after = json.loads((b / "plan-checkpoint.json").read_text(encoding="utf-8"))["plan"]
+    assert [s["shot_id"] for s in after["shots"]] == ["a_s0", "a_s1", "a_s1b", "a_s2", "a_s3"]
+    assert sum(s["duration_s"] for s in after["shots"]) == before["duration_s"] == after["duration_s"]
+    keep = lambda p: [s for s in p["shots"] if s["shot_id"] not in ("a_s1", "a_s1b")]
+    assert keep(before) == keep(after)
+    specs = {s["shot_id"]: s for s in after["creative_planning"]["selected_concept"]["shots"]}
+    assert specs["a_s1b"]["narrative_purpose"] == specs["a_s1"]["narrative_purpose"]
+    record = after["creative_planning"]["shot_amendments"][-1]
+    assert record["kind"] == "editorial_split" and record["approval"] and record["before"]["spec"]["duration_s"] == 4.0
+    with pytest.raises(AmendmentRefused, match="already amended"):
+        amend_checkpoint(b, split(first, second))

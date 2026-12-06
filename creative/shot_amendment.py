@@ -64,6 +64,8 @@ def amend_plan(plan: dict, amendment: dict, receipt: dict, *, fps: str, evidence
         raise AmendmentRefused(f"{sid}: need the exhausted motion receipt for this shot")
     if not why:
         raise AmendmentRefused(f"{sid}: a justification is required")
+    if "editorial_split" in amendment:
+        return _editorial_split(plan, amendment, receipt, fps=fps, evidence=evidence, why=why)
     revised = amendment.get("narrative_revision")
     direct = amendment.get("direct_staging", False)
     if type(direct) is not bool or direct and (
@@ -163,6 +165,69 @@ def amend_plan(plan: dict, amendment: dict, receipt: dict, *, fps: str, evidence
                              "report_id": rejected["evaluation"].get("report_id")}} if revision is not None else {}),
         "evidence": evidence, "exhausted_defects": sorted({c for st in receipt["steps"]
                                                            for c, s in st.get("blocking") or [] if s == "FAIL"}),
+        "at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+    return plan
+
+
+SPLIT_FIELDS = {"shot_id", "subject_actions", "keyframe", "composition", "end_state", "duration_s",
+                "continuity_from_previous"}
+
+
+def _editorial_split(plan, amendment, receipt, *, fps, evidence, why):
+    """Replace one exhausted shot with two consecutive shots joined by an intentional editorial cut.
+
+    The pair keeps the original's narrative purpose, subject, brand link, facts, lighting, setting, materials,
+    references, modality and audio, and its exact total duration, so every other shot and the film's length are
+    untouched. Each half needs a single qualified action (checked by planning validation); the first half keeps
+    the shot ID and the original incoming continuity. Allowed once per shot with an explicit approval."""
+    from core.schemas import Plan
+    from creative.planning import ensure_generation_ready, to_plan
+    from creative.shot_direction import delivery_windows
+    from rendering.rational import parse_fps
+
+    sid, split = amendment["shot_id"], amendment["editorial_split"]
+    cp = plan["creative_planning"]
+    if set(amendment) - {"shot_id", "justification", "editorial_split"}:
+        raise AmendmentRefused(f"{sid}: an editorial split is a separate amendment")
+    if any(r["shot_id"] == sid and r.get("kind") == "editorial_split" for r in cp.get("shot_amendments", [])):
+        raise AmendmentRefused(f"{sid}: already amended for editorial_split")
+    if (not isinstance(split, dict) or set(split) != {"approval", "shots"} or not isinstance(split["approval"], str)
+            or not split["approval"].strip() or not isinstance(split["shots"], list) or len(split["shots"]) != 2):
+        raise AmendmentRefused(f"{sid}: an editorial split needs an approval and exactly two shots")
+    shots = cp["selected_concept"]["shots"]
+    index = next(i for i, s in enumerate(shots) if s["shot_id"] == sid)
+    original, first, second = shots[index], *split["shots"]
+    taken = {s["shot_id"] for s in shots}
+    if (any(set(h) - SPLIT_FIELDS or not SPLIT_FIELDS - {"continuity_from_previous"} <= set(h) for h in (first, second))
+            or first["shot_id"] != sid or "continuity_from_previous" in first
+            or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", str(second["shot_id"])) or second["shot_id"] in taken
+            or not isinstance(second.get("continuity_from_previous"), dict)
+            or any(not isinstance(h["subject_actions"], list) or len(h["subject_actions"]) != 1 for h in (first, second))
+            or any(type(h["duration_s"]) not in (int, float) or h["duration_s"] <= 0 for h in (first, second))
+            or abs(first["duration_s"] + second["duration_s"] - original["duration_s"]) > 1e-9):
+        raise AmendmentRefused(f"{sid}: split halves must keep the shot ID, add one new ID, and sum to the duration")
+    base = {k: v for k, v in original.items() if k not in ("execution_alternatives", "action_stages")}
+    halves = [{**base, **first}, {**base, **second}]
+    shots[index:index + 1] = halves
+    expected = to_plan(type("BriefID", (), {"brief_id": plan["brief_id"]})(), cp["selected_concept"],
+                       cp["direction"], cp["selection"], plan.get("seed"), capabilities=cp.get("capabilities"),
+                       purpose=cp["purpose"]).model_dump(mode="json")
+    ids = {sid, second["shot_id"]}
+    for old, new in ((plan["shots"], expected["shots"]),
+                     (cp["shots"], expected["creative_planning"]["shots"])):
+        if [x for x in old if x["shot_id"] not in ids] != [x for x in new if x["shot_id"] not in ids]:
+            raise AmendmentRefused(f"{sid}: recompiling the split would change other shots")
+    before = {"shot": next(s for s in plan["shots"] if s["shot_id"] == sid), "spec": original}
+    plan["shots"], cp["shots"] = expected["shots"], expected["creative_planning"]["shots"]
+    if abs(sum(s["duration_s"] for s in plan["shots"]) - plan["duration_s"]) > 1e-9:
+        raise AmendmentRefused(f"{sid}: the split would change the film duration")
+    model = Plan.model_validate(plan)
+    ensure_generation_ready(model, executor="modality-aware-v2")
+    delivery_windows(model, parse_fps(fps))
+    cp.setdefault("shot_amendments", []).append({
+        "shot_id": sid, "kind": "editorial_split", "justification": why, "approval": split["approval"],
+        "before": before, "after": {"shots": halves}, "evidence": evidence,
+        "exhausted_defects": sorted({c for st in receipt["steps"] for c, s in st.get("blocking") or [] if s == "FAIL"}),
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
     return plan
 
