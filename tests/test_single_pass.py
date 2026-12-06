@@ -56,6 +56,10 @@ def example(brief, profile):
             'shot_scale': scales[i%6], 'camera_angle': ('eye level','high angle','over the shoulder')[i%3],
             'camera_dsl': dsl[i%6] + ('', ' /PAN:R', ' /DOLLYIN:SLOW')[i%3], 'overlays': []})
     concept['shots'][1]['rendering'] = {'transition_in': {'type': 'dissolve', 'duration_s': .2}}
+    concept['shots'][0]['action_stages'] = [
+        {'stage_id':'approach','start_s':0,'end_s':.6,'event':'The light approaches the doorway'},
+        {'stage_id':'settle','start_s':.6,'end_s':1.5,'event':'The frame settles into warm light',
+         'depends_on':'approach'}]
     concept['shots'][-1]['audio_mode'] = 'sound'
     concept['shots'][-1]['overlays'] = [{'text': identity, 'role': 'brand'}] + [
         {'text': word, 'role': 'creative_label'} for word in direction['mandatory_copy'] if word != identity]
@@ -126,8 +130,41 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
         subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc2=s=160x90:r=30:d=4',
             '-f','lavfi','-i','sine=frequency=240:duration=4', '-vf',f'hue=h={i*20}',
             '-threads','1','-c:v','libx264','-c:a','aac',str(sources/f'{i}.mp4')], check=True, timeout=15)
+    from creative import single_pass
+    import rendering
+    from core.fileops import sha256_file
+    real_render = rendering.render_storyboard
+    def interrupted_render(**_):
+        raise OSError('fixture FFmpeg failure before render')
+    monkeypatch.setattr(rendering, 'render_storyboard', interrupted_render)
+    with pytest.raises(OSError, match='fixture FFmpeg failure'):
+        asyncio.run(execute(brief, setup, tmp_path/'output', editorial_profile=profile,
+                            planner=partial(setup.planner, soundtrack=True), local_result_roots=(sources,)))
+    checkpoint = tmp_path/'output'/'atelier'/'single-pass-checkpoint.json'
+    first = json.loads(checkpoint.read_bytes())
+    work = checkpoint.parent/'work'/first['run_id']
+    originals = {p.name: sha256_file(p) for p in (work/'sources').glob('*')
+                 if p.suffix.lower() in ('.png', '.mp4')}
+    assert len(originals) == 24 and '08' in first['stages'] and '12' not in first['stages']
+    monkeypatch.setattr(rendering, 'render_storyboard', real_render)
+    real_publish = single_pass._publish_video
+    def interrupted_publish(src, dest):
+        raise OSError('fixture disk interruption after render')
+    monkeypatch.setattr(single_pass, '_publish_video', interrupted_publish)
+    with pytest.raises(OSError, match='fixture disk interruption'):
+        asyncio.run(execute(brief, setup, tmp_path/'output', editorial_profile=profile,
+                            resume=True, local_result_roots=(sources,)))
+    original = json.loads(checkpoint.read_bytes())
+    assert original['run_id'] == first['run_id']
+    master = work/'render'/'final.mp4'
+    assert {name: sha256_file(work/'sources'/name) for name in originals} == originals
+    master_hash = sha256_file(master)
+    assert '12' in original['stages'] and '13' not in original['stages']
+    monkeypatch.setattr(single_pass, '_publish_video', real_publish)
     result = asyncio.run(execute(brief, setup, tmp_path/'output', editorial_profile=profile,
-                                planner=partial(setup.planner, soundtrack=True), local_result_roots=(sources,)))
+                                resume=True, local_result_roots=(sources,)))
+    assert sha256_file(result.final_video) == master_hash
+    assert len(json.loads(checkpoint.read_bytes())['stages']) == 14
     assert result.state == 'DELIVERED_UNASSESSED' and result.final_video.exists()
     calls = [endpoint for endpoint, _ in transport.requests]
     assert calls.count('openrouter/router') == 1
@@ -135,6 +172,8 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
     assert calls.count('fal-ai/veo3.1/image-to-video') == 12
     assert len(calls) == 25
     assert len({args['prompt'] for endpoint, args in transport.requests if 'text-to-image' in endpoint}) == 12
+    assert any('Intended shot interval 1.25 to 1.85 seconds' in args['prompt']
+               for endpoint, args in transport.requests if 'image-to-video' in endpoint)
     assert all(args['duration'] == '4s' for endpoint, args in transport.requests if 'image-to-video' in endpoint)
     timeline = json.loads((result.trace_path.parent/'render/timeline.json').read_bytes())
     assert timeline['duration_ticks'] == 540

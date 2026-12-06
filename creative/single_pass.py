@@ -12,8 +12,8 @@ from core.admission import exposure_bound
 from core.execution import RunContext, bind
 from core.fetch import DEFAULT_ALLOWED_HOSTS
 from core.pipeline import RunResult, _claim_output
-from core.schemas import new_id
-from .media import inspect_media, offload, write_json
+from core.schemas import Plan, new_id
+from .media import digest, inspect_media, offload, read_json, write_json
 
 
 @dataclass(frozen=True)
@@ -69,6 +69,8 @@ For every shot include shot_scale (establishing|wide|medium|close-up|extreme clo
 camera_angle, audio_intent (a concrete synchronized sound cue), and sound_cue
 (leather|cloth|paper|step|metal|wood|air|water|silence). Use audio_mode sound for native, action-synchronized sound with no generated music; use unspecified for local cues.
 Specify the incoming edit as a cut or a short dissolve in rendering.transition_in.
+For a multi-stage execution of one action, optional action_stages entries carry stage_id, editorial
+start_s, end_s and event, with optional start_state, end_state, subject_ids and depends_on.
 Use different angles and camera movements across the film. Give each shot optional sound_offset_s within its edited interval for the key sound.
 Use optional visual_intent {{phase,cut_reason}} to shape the arc (hook, anticipation, build_up, impact, release, rest, cta).
 Make each narrative purpose, composition, focal subject/action pair and opening image distinct.
@@ -148,6 +150,8 @@ def _compile(session, plan, shot, stage, route, profile, *, anchor=None):
     end = profile.source_in + Fraction(str(profile.shot_s))
     components = []
     for component in version.components:
+        if stage == 'keyframe' and component.name == 'camera':
+            continue  # the camera DSL opening framing is carried by composition, not source motion
         if component.name == 'composition':
             component = component.model_copy(update={'text': f"{spec['shot_scale']}, {spec['camera_angle']}. {component.text}"})
         if component.name == 'motion':
@@ -161,7 +165,13 @@ def _compile(session, plan, shot, stage, route, profile, *, anchor=None):
     if not any(c.name == 'composition' for c in components):
         components.append(PromptComponent(name='composition',
             text=f"{spec['shot_scale']}, {spec['camera_angle']}", origin='planner'))
-    version = version.model_copy(update={'components': components, 'temporal_segments': []})
+    # Temporal stages are editorial-relative. Veo receives the equivalent source-clock stages.
+    segments = [seg.model_copy(update={'start_s': float(profile.source_in) + seg.start_s,
+                                       'end_s': float(profile.source_in) + seg.end_s})
+                for seg in version.temporal_segments]
+    version = version.model_copy(update={'components': components, 'temporal_segments': segments,
+        'locked_components': [c.name for c in components if c.name in version.locked_components],
+        'shot_duration_s': profile.source_s if stage == 'motion' else shot.duration_s})
     compiled = compile_prompt(version=version, verification=None, plan=plan, shot=shot, stage=stage,
         profile=session.profile(route.endpoint, stage), anchor_sha256=anchor,
         generation_duration_s=profile.source_s if stage == 'motion' else None)
@@ -169,54 +179,128 @@ def _compile(session, plan, shot, stage, route, profile, *, anchor=None):
     return compiled
 
 
-async def run(brief, setup, planner, out_root, deadline, profile, *, local_result_roots=()):
+async def run(brief, setup, planner, out_root, deadline, profile, *, local_result_roots=(),
+              resume=False, resume_binding=None):
     """Plan once, submit each stage once, and publish only a technically valid edit."""
     run_id = new_id('run')
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', brief.brief_id):
         raise ValueError('Unsafe brief ID')
     root, lock = _claim_output(out_root / brief.brief_id, run_id)
-    work = root / 'work' / run_id
-    work.mkdir(parents=True)
-    trace = work / 'trace.json'
     gateway = setup.gateway
-    status = {'run_id': run_id, 'state': 'RUNNING', 'mode': 'single_pass', 'profile': asdict(profile)}
+    checkpoint = root / 'single-pass-checkpoint.json'
     try:
+        if lock is None:
+            raise ValueError('Another process owns the production workspace')
+        import hashlib
+        import os
+        config_path = os.environ.get('SLON_CREATIVE_CONFIG')
+        binding = {'brief_sha256': hashlib.sha256(brief.text.encode('utf-8')).hexdigest(),
+            'profile': asdict(profile), 'execution': setup.config.manifest(),
+            'creative_config_sha256': digest(config_path) if config_path else None,
+            'inputs': resume_binding}
+        if resume:
+            state = read_json(checkpoint)
+            run_id = state.get('run_id', '')
+            if (state.get('schema') != 'unflat.single-pass-checkpoint/1' or state.get('binding') != binding
+                    or not re.fullmatch(r'run_[a-zA-Z0-9]+', run_id)):
+                raise ValueError('Single-pass resume requires the original brief, configuration and authorization')
+        else:
+            if checkpoint.exists():
+                raise ValueError('Single-pass workspace already has a checkpoint; use --single-pass --resume')
+            state = {'schema':'unflat.single-pass-checkpoint/1', 'run_id':run_id, 'binding':binding, 'stages':{}}
+            write_json(checkpoint, state)
+        work = root / 'work' / run_id
+        work.mkdir(parents=True, exist_ok=True)
+        trace = work / 'trace.json'
+        status = {'run_id': run_id, 'state': 'RUNNING', 'mode': 'single_pass', 'profile': asdict(profile)}
+
+        def stage(number, **receipt):
+            state['stages'][f'{number:02}'] = receipt
+            write_json(checkpoint, state)
+
         with bind(RunContext(run_id, deadline, gateway, loop=asyncio.get_running_loop())):
             policy = gateway.spending
             if not policy.paid_authorized or not policy.uploads_authorized or policy.allow_unpriced:
                 raise ValueError('Single-pass requires explicit generation and transfer authorization with bounded prices')
-            if policy.max_requests is not None and policy.max_requests - gateway.admitted_requests < 1 + 2 * profile.shots:
-                raise ValueError('The admitted request limit cannot cover the storyboard and its single-pass assets')
-            plan = await planner(brief=brief, seed=setup.config.seed, deadline=deadline,
-                                 duration_s=profile.duration, single_pass_profile=profile)
+            stage(1, state='admitted', binding=binding)
+            plan_path = work/'plan.json'
+            if resume:
+                expected = state['stages'].get('05', {}).get('sha256')
+                if not expected or not plan_path.is_file() or digest(plan_path) != expected:
+                    raise ValueError('No intact saved single-pass storyboard; resume refuses to replan')
+                plan = Plan.model_validate(read_json(plan_path))
+            else:
+                if policy.max_requests is not None and policy.max_requests - gateway.admitted_requests < 1 + 2 * profile.shots:
+                    raise ValueError('The admitted request limit cannot cover the storyboard and its single-pass assets')
+                plan = await planner(brief=brief, seed=setup.config.seed, deadline=deadline,
+                                     duration_s=profile.duration, single_pass_profile=profile)
             if plan.brief_id != brief.brief_id or plan.creative_planning.get('single_pass') != asdict(profile):
                 raise ValueError('The planner did not return a bound single-pass storyboard')
             validate_storyboard(plan.creative_planning['selected_concept']['shots'], profile)
-            write_json(work/'plan.json', plan.model_dump(mode='json'))
-            artifact = await render(brief, plan, work, profile, setup, deadline,
-                                    local_result_roots=local_result_roots)
-            video = root / 'final.mp4'
-            # Publish into a fresh run directory if a previous deliverable occupies the brief root.
-            if video.exists():
-                video = work / 'final.mp4'
-            await offload(_publish_video, deadline=deadline, operation='single_pass.publish',
-                          src=Path(artifact['video_path']), dest=video)
+            if not resume:
+                write_json(plan_path, plan.model_dump(mode='json'))
+                stage(2, brief_sha256=binding['brief_sha256'], plan='plan.json')
+                stage(3, concept=plan.concept, plan='plan.json')
+                stage(4, plan='plan.json', art_direction='production_design')
+                stage(5, plan='plan.json', sha256=digest(plan_path), shots=len(plan.shots))
+            artifact = None
+            receipt_path = work/'render-checkpoint.json'
+            render_sha = state['stages'].get('12', {}).get('receipt_sha256')
+            if resume and render_sha and receipt_path.is_file() and digest(receipt_path) == render_sha:
+                artifact = _saved_render(receipt_path, work)
+            if artifact is None:
+                artifact = await render(brief, plan, work, profile, setup, deadline,
+                                        local_result_roots=local_result_roots, record_stage=stage, resume=resume)
+                _save_render(receipt_path, work, artifact)
+                stage(12, receipt='render-checkpoint.json', receipt_sha256=digest(receipt_path),
+                      sha256=artifact['sha256'])
+            video = root/'final.mp4'
+            if video.exists() and digest(video) != artifact['sha256']:
+                video = work/'final.mp4'
+            if not video.exists() or digest(video) != artifact['sha256']:
+                await offload(_publish_video, deadline=deadline, operation='single_pass.publish',
+                              src=Path(artifact['video_path']), dest=video)
+            stage(13, video=str(video), sha256=artifact['sha256'])
+            stage(14, project='project.json', sha256=digest(work/'project.json'))
             status.update(state='DELIVERED_UNASSESSED', output_video=str(video),
                           project_manifest=str(work/'project.json'), render=artifact)
             return RunResult(brief.brief_id, video, trace, 'delivered without artistic evaluation', None, 0,
                              state=status['state'])
     except BaseException as exc:
         from core.providers import redact
-        status.update(state='FAILED', error=redact(str(exc), limit=400))
+        if 'status' in locals():
+            status.update(state='FAILED', error=redact(str(exc), limit=400))
         raise
     finally:
         try:
-            status['spend'] = gateway.spend_breakdown()
-            status['attempts'] = [a.model_dump(mode='json') for a in gateway.attempts_for(run_id)]
-            write_json(trace, status)
+            if 'status' in locals():
+                status['spend'] = gateway.spend_breakdown()
+                status['attempts'] = [a.model_dump(mode='json') for a in gateway.attempts_for(run_id)]
+                write_json(trace, status)
         finally:
             if lock is not None:
                 lock.unlink(missing_ok=True)
+
+
+def _save_render(receipt, work, artifact):
+    required = ('assets.json', 'storyboard.json', 'project.json', 'render/timeline.json', 'render/final.mp4')
+    write_json(receipt, {'artifact': artifact, 'files': {name: digest(work/name) for name in required}})
+
+
+def _saved_render(receipt, work):
+    try:
+        record = read_json(receipt)
+        if any(digest(work/name) != sha for name, sha in record['files'].items()):
+            return None
+        if any(digest(row['uri']) != row['sha256'] for row in read_json(work/'assets.json')['assets']):
+            return None
+        artifact = record['artifact']
+        if (artifact['qc']['technical_pass'] and Path(artifact['video_path']).resolve()
+                == (work/'render/final.mp4').resolve()):
+            return artifact
+    except (ValueError, OSError, KeyError, TypeError):
+        pass
+    return None
 
 
 def _publish_video(src, dest):
@@ -232,7 +316,21 @@ def _publish_video(src, dest):
             tmp.unlink()
 
 
-async def render(brief, plan, root, profile, setup, deadline, *, local_result_roots=()):
+def _music_in(analysis, profile, available):
+    """Place score accents against the fixed picture grid without retiming source audio."""
+    downbeats = analysis.get('downbeats', [])
+    limit = min(4.0, max(0.0, available - profile.duration))
+    choices = [0.0] + [beat for beat in downbeats if 0 < beat <= limit]
+    beats = analysis['beats']
+    # Prefer an opening downbeat and a landing near the final hero shot.
+    boundary = [(i * profile.shot_s, 2 if i in (0, profile.shots - 1) else 1)
+                for i in range(profile.shots)]
+    return min(choices, key=lambda offset: (sum(weight * min(.25, min(abs(position+offset-b) for b in beats))
+                                                for position, weight in boundary), offset))
+
+
+async def render(brief, plan, root, profile, setup, deadline, *, local_result_roots=(),
+                 record_stage, resume=False):
     from core.execution import current
     from core.schemas import MediaAsset
     from rendering import render_storyboard
@@ -262,7 +360,14 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
         raise ValueError('The edit duration must be an exact integer number of output frames')
     routes = await offload(select, deadline=deadline, operation='single_pass.routes',
         plan=plan, pass_deadline=True, source_duration=profile.source_s)
-    items = [{'kind': 'generation', 'route': route.endpoint, 'usd_each': route.cost_estimate_usd} for route in routes.values()]
+    known = set()
+    if resume and gateway.paid:
+        from .evaluation_adapter import settle_unknown
+        await settle_unknown(gateway, deadline)
+        known = {a.operation for a in gateway.attempts_for(current().run_id)
+                 if a.state == 'succeeded'}
+    items = [{'kind': 'generation', 'route': route.endpoint, 'usd_each': route.cost_estimate_usd}
+             for key, route in routes.items() if f'creative.{route.stage}:{key.rsplit(":", 1)[0]}' not in known]
     generation_items = list(items)
     surface = None
     omissions = []
@@ -326,7 +431,7 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
     generated = []
     specs = []
     footage_dir = root / 'sources'
-    footage_dir.mkdir()
+    footage_dir.mkdir(exist_ok=True)
     selected = plan.creative_planning['shots']
     source_in_ticks = seconds_to_ticks(profile.source_in, fps)
     source_in = Fraction(source_in_ticks, 1) / fps
@@ -342,19 +447,48 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
             omissions.append({'feature': 'music rhythm', 'reason': type(exc).__name__})
             rhythm = {k: v for k, v in rhythm.items() if k != 'music_analysis'}
     if rhythm:
-        beats = (rhythm.get('music_analysis') or {}).get('beats', [])
+        analysis = rhythm.get('music_analysis') or {}
+        beats = analysis.get('beats', [])
+        if music and analysis.get('steady_beat') and beats:
+            available = music.metadata['duration_s']
+            offset = _music_in(analysis, profile, available)
+            limit = max(0, int(Fraction(str(available - profile.duration)) * fps))
+            offset = float(Fraction(min(limit, seconds_to_ticks(offset, fps)), 1) / fps)
+            audio['music']['source_in_s'] = offset
+            beats = [beat-offset for beat in beats if beat >= offset]
 
-    async def generate(shot, stage, source=None):
-        route = routes[f'{shot.shot_id}:{stage}']
-        compiled = _compile(session, plan, shot, stage, route, profile, anchor=source.sha256 if source else None)
-        prompt_path = footage_dir / f'{shot.shot_id}-{stage}-prompt.json'
-        write_json(prompt_path, compiled.model_dump(mode='json'))
-        asset = await _generate(shot=shot, stage=stage, prompt=compiled.prompt_text, route=route,
+    async def generate(shot, kind, source=None):
+        route = routes[f'{shot.shot_id}:{kind}']
+        receipt = footage_dir / f'{shot.shot_id}-{kind}.json'
+        compiled = _compile(session, plan, shot, kind, route, profile, anchor=source.sha256 if source else None)
+        prompt_path = footage_dir / f'{shot.shot_id}-{kind}-prompt.json'
+        prompt = compiled.model_dump(mode='json')
+        prior_operation = f'creative.{kind}:{shot.shot_id}'
+        prior = [a for a in gateway.attempts_for(current().run_id) if a.operation == prior_operation
+                 and a.provider_request_id] if resume and gateway.paid else []
+        if prior and not prompt_path.is_file():
+            raise ValueError(f'{shot.shot_id}:{kind}: provider history exists but its saved request is missing')
+        if resume and prompt_path.is_file() and read_json(prompt_path) != prompt:
+            raise ValueError(f'{shot.shot_id}:{kind}: compiled request differs from the saved checkpoint')
+        if resume and receipt.is_file():
+            if not prompt_path.is_file():
+                raise ValueError(f'{shot.shot_id}:{kind}: saved request is missing')
+            saved = MediaAsset.model_validate(read_json(receipt))
+            if (saved.shot_id != shot.shot_id or saved.stage != kind or saved.requested_model != route.endpoint
+                    or saved.source_hashes != ([source.sha256] if source else [])
+                    or not Path(saved.uri).resolve().is_relative_to(footage_dir.resolve())):
+                raise ValueError(f'{shot.shot_id}:{kind}: saved asset provenance mismatch')
+            if Path(saved.uri).is_file() and digest(saved.uri) == saved.sha256:
+                return saved
+            if gateway.paid and not any(a.provider_request_id == saved.provider_request_id for a in prior):
+                raise ValueError(f'{shot.shot_id}:{kind}: source and matching provider history are unavailable')
+        write_json(prompt_path, prompt)
+        asset = await _generate(shot=shot, stage=kind, prompt=compiled.prompt_text, route=route,
             refs=refs[shot.shot_id], source=source, root=footage_dir, gateway=gateway, deadline=deadline,
             provider_authorized=True, allow_reference_upload=True, download_hosts=DEFAULT_ALLOWED_HOSTS,
             evaluate_asset=None, plan=plan, local_result_roots=local_result_roots,
             compiled=compiled, technical_only=True)
-        write_json(footage_dir/f'{shot.shot_id}-{stage}.json', asset.model_dump(mode='json'))
+        write_json(receipt, asset.model_dump(mode='json'))
         return asset
 
     # Two ordered waves. A technically failed source never submits its dependent motion.
@@ -370,8 +504,11 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
                 raise result
         return {asset.shot_id: asset for asset in results}
 
+    record_stage(6, output=output, requests=len(routes), routes={key: r.endpoint for key,r in routes.items()})
     anchors = await wave('keyframe')
+    record_stage(7, assets={sid: asset.sha256 for sid,asset in anchors.items()})
     motions = await wave('motion', anchors)
+    record_stage(8, assets={sid: asset.sha256 for sid,asset in motions.items()})
     for i, (shot, direction) in enumerate(zip(plan.shots, selected)):
         anchor, clip = anchors[shot.shot_id], motions[shot.shot_id]
         generated.extend((anchor, clip))
@@ -458,6 +595,10 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
          'sha256': a.sha256, 'model': a.actual_model} for a in generated]}
     write_json(root/'assets.json', manifest)
     write_json(root/'storyboard.json', board)
+    record_stage(9, storyboard='storyboard.json', source_in_ticks=source_in_ticks, fps=output['fps'])
+    record_stage(10, surface_shots=[spec['shot_id'] for spec in specs if 'environmental_text' in spec],
+          omissions=omissions)
+    record_stage(11, audio=audio, rhythm=bool(rhythm.get('music_analysis')))
     allowance = deadline.admit('single_pass.render', min_s=1)
     artifact = (await offload(render_storyboard, deadline=deadline, operation='single_pass.render',
         storyboard=board, assets=manifest, assets_base_dir=root, out_dir=root/'render', timeout_s=allowance,

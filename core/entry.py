@@ -103,7 +103,8 @@ async def execute(brief, setup: RunSetup, out_root: str | Path, *, deadline: Dea
     paid = gateway.paid and cfg.paid_authorized
     if paid and gateway.journal is None:
         raise ValueError("Paid production requires a durable journal")
-    if paid and cfg.purpose == "production" and not resume and editorial_profile is None:
+    single_checkpoint = (Path(out_root) / brief.brief_id / 'single-pass-checkpoint.json').is_file() if resume else False
+    if editorial_profile is None and (single_checkpoint or (paid and cfg.purpose == 'production' and not resume)):
         from creative.single_pass import EditorialProfile
         editorial_profile = EditorialProfile.configured()
     if resume_migration is not None and not (resume and paid):
@@ -117,11 +118,11 @@ async def execute(brief, setup: RunSetup, out_root: str | Path, *, deadline: Dea
                 raise PaidJournalAlreadyExists("Paid production journal already exists; use the configured resume path")
             gateway.load_journal_if_present()
         if editorial_profile is not None:
-            if resume or resume_preparation is not None:
-                raise ValueError("A single-pass profile cannot resume a legacy repair workspace")
+            if resume_migration is not None or resume_preparation is not None:
+                raise ValueError('Single-pass recovery uses its original approved configuration')
             from creative.single_pass import run
             return await run(brief, setup, planner or setup.planner, Path(out_root), deadline, editorial_profile,
-                             local_result_roots=local_result_roots)
+                             local_result_roots=local_result_roots, resume=resume, resume_binding=resume_binding)
         recovery = {"resume_preparation":resume_preparation} if resume_preparation is not None else {}
         return await run_brief(brief, planner or setup.planner, setup.modules, Path(out_root), setup.policy,
                                cfg.budget_s, cfg.seed, deadline=deadline,

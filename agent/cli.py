@@ -166,8 +166,8 @@ def main(argv=None) -> int:
         if single:
             from creative.single_pass import EditorialProfile
             profile = EditorialProfile.configured()
-            if a.resume or a.offline_planner or a.stub or a.allow_stubs or len(a.briefs) != 1:
-                raise ValueError('Single-pass requires one fresh brief, an authorized planner and real modules')
+            if a.offline_planner or a.stub or a.allow_stubs or len(a.briefs) != 1:
+                raise ValueError('Single-pass requires one brief and real modules')
             if a.duration is not None and a.duration != profile.duration:
                 raise ValueError('--duration must match the configured single-pass profile')
         if a.references and len(a.briefs)!=1:raise ValueError('--references binds to exactly one brief')
@@ -196,7 +196,7 @@ def main(argv=None) -> int:
         binding = {"creative_config": sha256_file(config_path) if config_path else None,
                    "reference_manifest": sha256_file(a.references) if a.references else None,
                    "duration_s": a.duration} if journal is not None else None
-        setup = prepare(cfg, allow_stubs=a.allow_stubs, journal=journal,require_live_planner=cfg.paid_authorized)
+        setup = prepare(cfg, allow_stubs=a.allow_stubs, journal=journal,require_live_planner=cfg.paid_authorized and not a.resume)
         if inputs is not None:
             setup.planner=partial(setup.planner,references=inputs[0],capabilities=inputs[1])
         if a.duration is not None:
