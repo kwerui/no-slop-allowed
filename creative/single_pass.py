@@ -276,7 +276,7 @@ def _compile(session, plan, shot, stage, route, profile, *, anchor=None):
 
 
 async def run(brief, setup, planner, out_root, deadline, profile, *, local_result_roots=(),
-              resume=False, resume_binding=None, retry_failed=False):
+              resume=False, resume_binding=None, retry_failed=False, stop_before_generation=False):
     """Plan once, submit each stage once, and publish only a technically valid edit."""
     run_id = new_id('run')
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', brief.brief_id):
@@ -318,6 +318,10 @@ async def run(brief, setup, planner, out_root, deadline, profile, *, local_resul
             state['stages'][f'{number:02}'] = receipt
             write_json(checkpoint, state)
 
+        if stop_before_generation and (profile.shots != 12 or any(
+                item.provider_request_id and item.operation!='plan.master' and not item.operation.startswith('plan.shot:')
+                for item in gateway.attempts_for(run_id)) or '07' in state['stages']):
+            raise ValueError('Debug stop requires a 12-shot run with no media submissions')
         with bind(RunContext(run_id, deadline, gateway, loop=asyncio.get_running_loop())):
             policy = gateway.spending
             if not policy.paid_authorized or not policy.uploads_authorized or policy.allow_unpriced:
@@ -336,7 +340,8 @@ async def run(brief, setup, planner, out_root, deadline, profile, *, local_resul
                     raise ValueError('The admitted request limit cannot cover the storyboard and its single-pass assets')
                 plan = await planner(brief=brief, seed=setup.config.seed, deadline=deadline,
                                      duration_s=profile.duration, single_pass_profile=profile,
-                                     planning_dir=work/'direction', planning_resume=resume)
+                                     planning_dir=work/'direction', planning_resume=resume,
+                                     capture_debug=stop_before_generation)
             if plan.brief_id != brief.brief_id or plan.creative_planning.get('single_pass') != asdict(profile):
                 raise ValueError('The planner did not return a bound single-pass storyboard')
             validate_storyboard(plan.creative_planning['selected_concept']['shots'], profile)
@@ -362,7 +367,14 @@ async def run(brief, setup, planner, out_root, deadline, profile, *, local_resul
             if artifact is None:
                 artifact = await render(brief, plan, work, profile, setup, deadline,
                                         local_result_roots=local_result_roots, record_stage=stage, resume=resume,
-                                        retry_failed=retry_failed)
+                                        retry_failed=retry_failed,
+                                        stop_before_generation=stop_before_generation,
+                                        preflight_receipt=state['stages'].get('06',{}))
+                if stop_before_generation:
+                    report_path = artifact['debug_report']
+                    status.update(state='PAUSED_BEFORE_GENERATION', report=str(report_path))
+                    return RunResult(brief.brief_id,None,trace,'paused after stage 06',None,0,
+                                     state=status['state'],debug_report=report_path)
                 _save_render(receipt_path, work, artifact)
                 stage(12, receipt='render-checkpoint.json', receipt_sha256=digest(receipt_path),
                       sha256=artifact['sha256'])
@@ -594,7 +606,8 @@ def _music_in(analysis, profile, available):
 
 
 async def render(brief, plan, root, profile, setup, deadline, *, local_result_roots=(),
-                 record_stage, resume=False, retry_failed=False):
+                 record_stage, resume=False, retry_failed=False, stop_before_generation=False,
+                 preflight_receipt=None):
     from core.execution import current
     from core.schemas import MediaAsset
     from rendering import render_storyboard
@@ -655,7 +668,7 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
         except (OSError, ValueError) as exc:
             omissions.append({'feature': 'surface localization admission', 'reason': str(exc)[:220]})
             surface = None
-    if gateway.paid:
+    if gateway.paid and not stop_before_generation:
         try:
             admit_paid_execution(gateway, {'exposure': exposure_bound(items), 'request_items': items},
                                 provider_authorized=True, allow_reference_upload=True)
@@ -672,10 +685,19 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
     typography = typography_options(design, font) if font else None
     if typography is None and any(s.overlays or getattr(s, 'surface_text', None) for s in plan.shots):
         raise ValueError('Planned text requires a configured local font')
-    plan = await _resolve_audio_plan(plan, None, {}, deadline, None)
+    preflight_path = root/'stage-06-request-bundle.json'
+    saved_bundle = None
+    checkpoint_hash = (preflight_receipt or {}).get('request_bundle_sha256')
+    if checkpoint_hash:
+        if not preflight_path.is_file() or digest(preflight_path)!=checkpoint_hash:
+            raise ValueError('Saved stage-06 request bundle changed')
+        saved_bundle = read_json(preflight_path,max_bytes=8_000_000)
+        plan = Plan.model_validate(saved_bundle['plan'])
+    else:
+        plan = await _resolve_audio_plan(plan, None, {}, deadline, None)
     music, audio = await _prepare_audio(plan, {}, root, deadline)
-    session = HapeSession.open(config=replace(setup.config, hape_enabled=True), brief=brief, plan=plan,
-                               run_id=current().run_id)
+    session = None if saved_bundle else HapeSession.open(config=replace(setup.config, hape_enabled=True),
+                                                        brief=brief, plan=plan, run_id=current().run_id)
     refs = {}
     for shot in plan.shots:
         refs[shot.shot_id] = await offload(locked_references, deadline=deadline,
@@ -683,7 +705,9 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
         for ref in refs[shot.shot_id]:
             await inspect_media(ref.uri, 'image', deadline=deadline)
 
-    compiled_prompts = {}
+    from .prompt_engine.schemas import CompiledPrompt
+    from .prompt_engine.compiler import bind_compiled_anchor
+    compiled_prompts, compiled_templates, prepared_arguments = {}, {}, {}
     for shot in plan.shots:
         for stage in ('keyframe', 'motion'):
             route = routes[f'{shot.shot_id}:{stage}']
@@ -692,15 +716,24 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
                 raise ValueError(f'{shot.shot_id}:{stage}: route must submit exactly one asset without automatic rewriting')
             inputs = refs[shot.shot_id] if stage == 'keyframe' else [True]
             route.validate(stage, inputs)
-            compiled = _compile(session, plan, shot, stage, route, profile,
-                                anchor=None if stage == 'keyframe' else '0' * 64)
+            slot = f'{shot.shot_id}:{stage}'
+            compiled = (CompiledPrompt.model_validate(saved_bundle['templates'][slot]) if saved_bundle else
+                        _compile(session, plan, shot, stage, route, profile,
+                                 anchor=None if stage == 'keyframe' else '0'*64))
+            compiled_templates[slot] = compiled
             args = merge_arguments(route.arguments, compiled, route.endpoint)
             if set(args) - {'prompt'} != set(route.arguments):
                 raise ValueError(f'{shot.shot_id}:{stage}: compiler adds unpriced controls')
+            prepared_arguments[slot] = dict(args)
             if inputs:
+                prepared_arguments[slot][route.reference_field] = (
+                    {'bind_asset':'generated keyframe','shot_id':shot.shot_id} if stage=='motion' else
+                    {'bind_approved_references':[ref.reference_id for ref in refs[shot.shot_id]]})
                 placeholder = 'https://anchor.invalid/placeholder.png'
                 args[route.reference_field] = [placeholder] * len(inputs) if route.reference_field.endswith('s') else placeholder
-            validate_arguments(route.endpoint, args, required=True)
+            schema_sha = validate_arguments(route.endpoint,args,required=True)
+            if saved_bundle and schema_sha!=compiled.schema_sha256:
+                raise ValueError(f'{slot}: provider schema changed after stage 06')
             entry = {'endpoint':route.endpoint, 'prompt':compiled.prompt_text,
                      'arguments':route.arguments, 'anchor_binding':'generated keyframe' if stage == 'motion' else
                      [ref.reference_id for ref in refs[shot.shot_id]]}
@@ -715,11 +748,30 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
                 if 'web' in research_operations:
                     entry['reference_provenance'] = prompt_provenance(plan.creative_planning,shot.shot_id,
                         entry['reference_applications'],compiled.prompt_text)
-            compiled_prompts[f'{shot.shot_id}:{stage}'] = entry
+            if saved_bundle and prepared_arguments[slot]!=saved_bundle['prepared_arguments'][slot]:
+                raise ValueError(f'{slot}: route or prepared parameters changed after stage 06')
+            compiled_prompts[slot] = entry
     compiled_path = root/'compiled-prompts.json'
     if resume and compiled_path.is_file() and read_json(compiled_path) != compiled_prompts:
         raise ValueError('Compiled request set differs from the saved checkpoint')
-    write_json(compiled_path, compiled_prompts)
+    if not saved_bundle:
+        write_json(compiled_path,compiled_prompts)
+    elif not compiled_path.is_file() or digest(compiled_path)!=(preflight_receipt or {}).get('prompts_sha256'):
+        raise ValueError('Saved compiled prompts changed after stage 06')
+    if stop_before_generation:
+        transfer_count = len(plan.shots)+len({ref.sha256 for rows in refs.values() for ref in rows})
+        transfers = {'kind':'upload','route':'upload','usd_each':0.,'count':transfer_count}
+        quote = exposure_bound([*items,transfers])
+        if not saved_bundle:
+            write_json(preflight_path,{'plan':plan.model_dump(mode='json'),'prepared_arguments':prepared_arguments,
+                'templates':{slot:compiled.model_dump(mode='json') for slot,compiled in compiled_templates.items()},
+                'remaining_exposure':quote})
+    if not saved_bundle:
+        stage_06 = {'output':output,'requests':len(routes),'routes':{key:r.endpoint for key,r in routes.items()},
+                   'prompts':'compiled-prompts.json','prompts_sha256':digest(compiled_path)}
+        if stop_before_generation:
+            stage_06['request_bundle_sha256'] = digest(preflight_path)
+        record_stage(6,**stage_06)
 
     executed = {'animatic': None, 'shots': {}, 'music_alignment': None, 'sfx_accents': [], 'motion_graphics': [],
                 'room_tone': False, 'progression_report': None}
@@ -769,10 +821,22 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
         beats = [float(b - music_offset) for b in map(Fraction, map(str, source_beats))
                  if 0 <= b - music_offset <= Fraction(str(profile.duration))]
 
+    if stop_before_generation:
+        from .planning_debug import report
+        path = root/'stage-06-debug.html'
+        await offload(report,deadline=deadline,operation='single_pass.debug_report',path=path,plan=plan,profile=profile,
+                      compiled=compiled_prompts,prepared=prepared_arguments,output=output,audio=audio,rhythm=rhythm,
+                      exposure=saved_bundle['remaining_exposure'] if saved_bundle else quote,
+                      attempts=gateway.attempts_for(current().run_id),
+                      paid=gateway.paid)
+        return {'debug_report':path}
+
     async def generate(shot, kind, source=None):
         route = routes[f'{shot.shot_id}:{kind}']
         receipt = footage_dir / f'{shot.shot_id}-{kind}.json'
-        compiled = _compile(session, plan, shot, kind, route, profile, anchor=source.sha256 if source else None)
+        compiled = compiled_templates[f'{shot.shot_id}:{kind}']
+        if source:
+            compiled = bind_compiled_anchor(compiled,source.sha256,profile.source_s)
         prompt_path = footage_dir / f'{shot.shot_id}-{kind}-prompt.json'
         prompt = compiled.model_dump(mode='json')
         if compiled.prompt_text != compiled_prompts[f'{shot.shot_id}:{kind}']['prompt']:
@@ -818,8 +882,6 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
                 raise result
         return {asset.shot_id: asset for asset in results}
 
-    record_stage(6, output=output, requests=len(routes), routes={key: r.endpoint for key,r in routes.items()},
-                 prompts='compiled-prompts.json', prompts_sha256=digest(compiled_path))
     anchors = await wave('keyframe')
     record_stage(7, assets={sid: asset.sha256 for sid,asset in anchors.items()})
     motions = await wave('motion', anchors)
