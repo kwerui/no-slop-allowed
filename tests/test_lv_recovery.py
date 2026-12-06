@@ -45,6 +45,26 @@ def test_w5_initial_acceptance_includes_the_incoming_dissolve_window():
     assert not interval_check(shot,4,report,fps=30,delivery_ticks=90,clear_start_ticks=15).eligible
 
 
+def test_run4_cached_ending_does_not_shadow_the_selected_source_interval():
+    from creative.production import selected_interval_start
+
+    shot, _ = shot_plan()
+    report = EvaluationReport(kind='clip', subject_uri='fixture', checks=[
+        CheckResult(check_id='action:macro', family='action', mandatory=True, state='PASS',
+                    observed={'action_range_s':[.2,2.4]}),
+        CheckResult(check_id='end_state:usable_interval@macro', family='action', mandatory=True, state='PASS',
+                    observed={'source_tick':89,'source_sha256':'a'*64}),
+        CheckResult(check_id='action:usable_interval@macro', family='action', mandatory=True, state='PASS',
+                    observed={'source_in_s':0}),
+    ], usable_intervals=[UsableInterval(start_s=0,end_s=4,action_state='PASS',action_evidence='offline')])
+    refreshed = interval_check(shot,4,report,fps=30,delivery_ticks=90)
+    assert [c.check_id for c in refreshed.checks if ':usable_interval@' in c.check_id] == [
+        'end_state:usable_interval@macro','action:usable_interval@macro']
+    assert selected_interval_start(shot,refreshed) == 0
+    with pytest.raises(ValueError,match='accepted source interval is unverified'):
+        selected_interval_start(shot,refreshed.model_copy(update={'checks':refreshed.checks[:-1]}))
+
+
 def test_w5_skeleton_rejects_an_invalid_first_shot_dissolve(tmp_path):
     from rendering.errors import CompileError
     shot, plan = shot_plan()

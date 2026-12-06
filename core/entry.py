@@ -93,7 +93,7 @@ def prepare(cfg: ExecutionConfig, *, allow_stubs: bool = False, journal: str | P
 
 async def execute(brief, setup: RunSetup, out_root: str | Path, *, deadline: Deadline | None = None,
                   planner: Callable | None = None, resume: bool = False, resume_binding: dict | None = None,
-                  require_new_journal: bool = False):
+                  require_new_journal: bool = False, resume_migration: Path | None = None):
     """Run one brief with `setup` (same pipeline, policy, gateway and recorded configuration everywhere)."""
     from .pipeline import run_brief
     cfg = setup.config
@@ -102,6 +102,8 @@ async def execute(brief, setup: RunSetup, out_root: str | Path, *, deadline: Dea
     paid = gateway.paid and cfg.paid_authorized
     if paid and gateway.journal is None:
         raise ValueError("Paid production requires a durable journal")
+    if resume_migration is not None and not (resume and paid):
+        raise ValueError("Configuration migration requires a locked paid resume")
     with exclusive_pilot(gateway.journal) if paid else nullcontext():
         if paid:
             deadline.admit("provider.journal.recovery", min_s=0)
@@ -111,4 +113,4 @@ async def execute(brief, setup: RunSetup, out_root: str | Path, *, deadline: Dea
         return await run_brief(brief, planner or setup.planner, setup.modules, Path(out_root), setup.policy,
                                cfg.budget_s, cfg.seed, deadline=deadline,
                                fallback_plan_fn=setup.fallback_plan, gateway=gateway, config=cfg.manifest(),
-                               resume=resume, resume_binding=resume_binding)
+                               resume=resume, resume_binding=resume_binding, resume_migration=resume_migration)

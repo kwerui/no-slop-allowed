@@ -16,8 +16,8 @@ pytestmark = pytest.mark.skipif(not (RUN / "plan-checkpoint.json").exists() or n
 def workspace(tmp_path, outcome="exhausted"):
     b = tmp_path / "louis-vuitton"
     (b / "work/run_x/creative-y").mkdir(parents=True)
-    shutil.copy(RUN / "plan-checkpoint.json", b / "plan-checkpoint.json")
-    src = next((RUN / "work").glob("run_*/creative-*"))
+    shutil.copy(RUN / "plan-checkpoint.before-amendment-1.json", b / "plan-checkpoint.json")
+    src = next((EVID / "trial" / "work").glob("run_*/creative-*"))
     for sid in ("a_s0", "a_s1"):
         r = json.loads((src / f"asset-recovery-{sid}-motion.json").read_text(encoding="utf-8"))
         r["outcome"] = outcome
@@ -53,10 +53,33 @@ def test_refuses_before_exhaustion_and_protected_or_invalid_changes(tmp_path):
     bad = amendments()[1]
     with pytest.raises(AmendmentRefused, match="camera may only become static"):
         amend_checkpoint(b, [{**bad, "camera": "static"}])          # a_s1 never failed camera
-    with pytest.raises(AmendmentRefused, match="only camera and execution_alternative"):
+    with pytest.raises(AmendmentRefused, match="unsupported amendment fields"):
         amend_checkpoint(b, [{**bad, "end_state": "The lid is half open."}])
     late = json.loads(json.dumps(bad))
     late["execution_alternative"]["completion_window"]["finish_by_s"] = 4.5
     with pytest.raises(ValueError, match="clear delivery window"):
         amend_checkpoint(b, [late])
     assert not list(b.glob("plan-checkpoint.before-amendment-*"))   # refused amendments write nothing
+
+
+def test_narrative_amendment_requires_explicit_approval_and_keeps_untouched_shots(tmp_path):
+    from creative.shot_amendment import amend_plan
+
+    prior = RUN / "plan-checkpoint.before-amendment-2.json"
+    if not prior.exists():
+        pytest.skip("run4 pre-narrative checkpoint unavailable")
+    old = json.loads(prior.read_text(encoding="utf-8"))["plan"]
+    receipt = json.loads(next(RUN.glob("work/run_*/creative-*/asset-recovery-a_s0-motion.json")).read_text(encoding="utf-8"))
+    change = {"shot_id":"a_s0","justification":"Replace infeasible movement under documented approval.",
+              "narrative_revision":{"subject_actions":["a craftsman's hands smooth the leather trim"],
+                  "end_state":"The seam is smooth.",
+                  "keyframe":"Macro of resting fingertips beside a stitched seam.",
+                  "composition":"Fixed macro includes both fingertips and seam."}}
+    with pytest.raises(AmendmentRefused,match="scope-specific approval"):
+        amend_plan(json.loads(json.dumps(old)),change,receipt,fps="30/1",evidence={})
+    change["narrative_revision"]["approval"] = "Explicit fixture approval for a_s0 only"
+    revised = amend_plan(json.loads(json.dumps(old)),change,receipt,fps="30/1",evidence={})
+    assert revised["shots"][1:] == old["shots"][1:]
+    assert revised["shots"][0]["action"] == change["narrative_revision"]["subject_actions"][0]
+    assert revised["shots"][0]["end_state"] == change["narrative_revision"]["end_state"]
+    assert not revised["creative_planning"]["selected_concept"]["shots"][0].get("execution_alternatives")

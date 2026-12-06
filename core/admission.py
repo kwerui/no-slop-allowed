@@ -91,14 +91,14 @@ def evaluator_fingerprint() -> dict:
     return {"fingerprint": _sha(_canonical(cfg)), "configuration": cfg}
 
 
-def mandatory_inventory(plan, brief=None) -> dict:
+def mandatory_inventory(plan, brief=None, *, evaluator_fp=None) -> dict:
     """The plan's mandatory evidence inventory bound to the evaluator fingerprint (cache key for B's G3 reuse).
     A cached asset evaluation is reusable only when `inventory_fingerprint` is identical."""
     from .evaluation import plan_hash
     from .requirements import expected_inventory, inventory
     items = [r.model_dump(mode="json") if hasattr(r, "model_dump") else r for r in inventory(plan, brief)]
     expected = expected_inventory(plan)
-    fp = evaluator_fingerprint()["fingerprint"]
+    fp = evaluator_fp if evaluator_fp is not None else evaluator_fingerprint()["fingerprint"]
     body = {"evaluator_fingerprint": fp, "plan_sha256": plan_hash(plan), "expected": expected,
             "requirements": items}
     return {**body, "inventory_fingerprint": _sha(_canonical(body))}

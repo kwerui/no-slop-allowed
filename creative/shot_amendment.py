@@ -9,8 +9,9 @@ checkpoint, using existing fields:
   against the shot's clear delivery window); production uses it after the ladder, exactly as if planned.
 - `camera`: only to a static camera, and only when every exhausted step failed `camera:<shot>`.
 
-Narrative purpose, action, end state, duration, opening, references, overlays and modality are never changed;
-mandatory checks are unchanged (a static camera is still measured). One amendment per shot (no loops); the
+An explicit narrative approval can replace the required action and ending alongside the associated opening
+and composition. Narrative purpose, duration, references, overlays and modality stay protected. Allow one
+amendment of each kind per shot (no loops); the
 original checkpoint is archived and every amendment records its originals, justification and evidence hashes.
 The plan ID is kept, so unaffected shots replay their saved provider answers; evidence bound to the plan hash is
 re-measured on resume against the amended plan.
@@ -20,6 +21,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -37,6 +40,8 @@ def _sha(path: Path) -> str:
 
 
 def _receipt(work: Path, sid: str) -> tuple[dict, Path]:
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}",sid):
+        raise AmendmentRefused("Invalid shot identifier")
     hits = sorted(work.glob(f"run_*/creative-*/asset-recovery-{sid}-motion.json"))
     if len(hits) != 1:
         raise AmendmentRefused(f"{sid}: expected one motion recovery receipt, found {len(hits)}")
@@ -53,18 +58,39 @@ def amend_plan(plan: dict, amendment: dict, receipt: dict, *, fps: str, evidence
     from rendering.rational import parse_fps
 
     sid, why = amendment["shot_id"], (amendment.get("justification") or "").strip()
+    if (receipt.get("outcome") != "exhausted" or receipt.get("shot_id") != sid
+            or receipt.get("stage") != "motion"):
+        raise AmendmentRefused(f"{sid}: need the exhausted motion receipt for this shot")
     if not why:
         raise AmendmentRefused(f"{sid}: a justification is required")
-    if set(amendment) - {"shot_id", "justification", "camera", "execution_alternative"}:
-        raise AmendmentRefused(f"{sid}: only camera and execution_alternative may be amended")
+    revised = amendment.get("narrative_revision")
+    kind = "narrative" if revised is not None else "staging"
+    if set(amendment) - {"shot_id", "justification", "camera", "execution_alternative", "narrative_revision"}:
+        raise AmendmentRefused(f"{sid}: unsupported amendment fields")
     cp = plan["creative_planning"]
-    if any(r["shot_id"] == sid for r in cp.get("shot_amendments", [])):
-        raise AmendmentRefused(f"{sid}: already amended once; no further local amendment")
+    if any(r["shot_id"] == sid and r.get("kind","staging") == kind for r in cp.get("shot_amendments", [])):
+        raise AmendmentRefused(f"{sid}: already amended for {kind}")
     spec = next(s for s in cp["selected_concept"]["shots"] if s["shot_id"] == sid)
     shot = next(s for s in plan["shots"] if s["shot_id"] == sid)
     before = {"camera": shot.get("camera"), "camera_movement": spec.get("camera_movement"),
               "execution_alternatives": spec.get("execution_alternatives")}
     kept = {k: json.dumps(spec.get(k), sort_keys=True) for k in KEPT}
+    if revised is not None:
+        fields = {"subject_actions","end_state","keyframe","composition"}
+        if (not isinstance(revised,dict) or set(revised) != fields | {"approval"}
+                or "camera" in amendment or "execution_alternative" in amendment
+                or not isinstance(revised["approval"],str) or not revised["approval"].strip()
+                or not all(isinstance(revised[k],str) and revised[k].strip() for k in fields - {"subject_actions"})
+                or not isinstance(revised["subject_actions"],list) or len(revised["subject_actions"]) != 1
+                or not isinstance(revised["subject_actions"][0],str) or not revised["subject_actions"][0].strip()):
+            raise AmendmentRefused(f"{sid}: need scope-specific approval, qualified action, ending, opening and composition")
+        if spec.get("action_stages"):
+            raise AmendmentRefused(f"{sid}: required temporal stages need an independently approved amendment")
+        before.update({k:spec.get(k) for k in fields})
+        spec.update({k:revised[k] for k in fields})
+        spec.pop("execution_alternatives",None)
+        for k in fields:
+            kept.pop(k,None)
     if "camera" in amendment:
         cam = amendment["camera"]
         failed = [any(c == f"camera:{sid}" and s == "FAIL" for c, s in step.get("blocking") or [])
@@ -94,9 +120,11 @@ def amend_plan(plan: dict, amendment: dict, receipt: dict, *, fps: str, evidence
     rate = parse_fps(fps)
     execution_alternative(spec, start_s=float(clear / rate), finish_by_s=float((ticks - 1) / rate))
     cp.setdefault("shot_amendments", []).append({
-        "shot_id": sid, "justification": why, "before": before,
+        "shot_id": sid, "kind":kind, "justification": why, "before": before,
         "after": {"camera": shot.get("camera"), "camera_movement": spec.get("camera_movement"),
-                  "execution_alternatives": spec.get("execution_alternatives")},
+                  "execution_alternatives": spec.get("execution_alternatives"),
+                  **({k:spec[k] for k in fields} if revised is not None else {})},
+        **({"approval":revised["approval"]} if revised is not None else {}),
         "evidence": evidence, "exhausted_defects": sorted({c for st in receipt["steps"]
                                                            for c, s in st.get("blocking") or [] if s == "FAIL"}),
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
@@ -104,16 +132,27 @@ def amend_plan(plan: dict, amendment: dict, receipt: dict, *, fps: str, evidence
 
 
 def amend_checkpoint(brief_dir: Path, amendments: list[dict], *, fps: str = "30/1") -> Path:
+    from core.entry import exclusive_pilot
+    journal = brief_dir.parent/".provider-journal.jsonl"
+    with exclusive_pilot(journal) if journal.is_file() else nullcontext():
+        return _amend_checkpoint(brief_dir,amendments,fps=fps)
+
+
+def _amend_checkpoint(brief_dir, amendments, *, fps):
     path = brief_dir / "plan-checkpoint.json"
-    doc = json.loads(path.read_text(encoding="utf-8"))
+    original = path.read_bytes()
+    doc = json.loads(original)
     for a in amendments:
         receipt, rpath = _receipt(brief_dir / "work", a["shot_id"])
         amend_plan(doc["plan"], a, receipt, fps=fps,
                    evidence={"recovery_receipt": rpath.name, "recovery_receipt_sha256": _sha(rpath),
-                             "checkpoint_sha256": _sha(path)})
+                             "checkpoint_sha256": hashlib.sha256(original).hexdigest()})
     n = len(list(brief_dir.glob("plan-checkpoint.before-amendment-*.json"))) + 1
+    if path.read_bytes() != original:
+        raise AmendmentRefused("Plan checkpoint changed while verifying the amendment")
     archive = brief_dir / f"plan-checkpoint.before-amendment-{n}.json"
-    archive.write_bytes(path.read_bytes())                 # original history is kept, never overwritten
+    with archive.open("xb") as stream:
+        stream.write(original)                           # original history is kept, never overwritten
     from core.trace import atomic_write_text
     atomic_write_text(path, json.dumps(doc, ensure_ascii=False))
     return archive

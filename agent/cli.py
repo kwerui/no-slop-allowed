@@ -145,6 +145,7 @@ def main(argv=None) -> int:
     r.add_argument("--candidates", type=int, default=None,
                    help="eligible full-cut candidates to generate and compare before choosing (default 1)")
     r.add_argument("--references", type=Path, help="approved local reference JSON list for one brief")
+    r.add_argument("--resume-migration", type=Path, help="audited configuration migration for this existing paid run")
     r.add_argument("--duration", type=float, default=None,
                    help="delivery length in seconds (6..30) when the brief states none; the brief text is unchanged")
     r.add_argument("--max-concurrent-runs", type=int, default=None, help="briefs running at once (default 4)")
@@ -175,6 +176,8 @@ def main(argv=None) -> int:
         journal.with_name(journal.name + ".emergency").is_file())
     if a.resume and (not has_journal or len(a.briefs) != 1):
         ap.error("--resume requires the original single-brief paid workspace and its journal")
+    if a.resume_migration and not a.resume:
+        ap.error("--resume-migration requires --resume")
     if not a.resume and has_journal:
         ap.error("Paid workspace already has a journal; use the verified checkpoint with --resume")
     try:                                              # one Core entry point (AG-002): no silent production stub
@@ -202,7 +205,8 @@ def main(argv=None) -> int:
 
     async def go():
         run_env(mods)                                 # provenance probes (git) before the clock starts
-        executor=partial(execute,resume=a.resume,resume_binding=binding,require_new_journal=not a.resume)
+        executor=partial(execute,resume=a.resume,resume_binding=binding,require_new_journal=not a.resume,
+                         resume_migration=a.resume_migration)
         return await run_briefs(a.briefs, setup, Path(a.out), deadline=cfg.deadline(), executor=executor)
 
     # Not asyncio.run(): it waits for worker threads at shutdown, and a hung provider call in a thread

@@ -303,7 +303,10 @@ async def run_brief(brief: Brief, plan_fn: Callable, modules: Modules, out_root:
                     policy: pol.Policy = pol.Policy(), budget_s: float = 15 * 60, seed: int | None = None, *,
                     deadline: Deadline | None = None, budgets: StageBudgets | None = None,
                     fallback_plan_fn: Callable | None = None, gateway: ProviderGateway | None = None,
-                    config: dict | None = None, resume: bool = False, resume_binding: dict | None = None) -> RunResult:
+                    config: dict | None = None, resume: bool = False, resume_binding: dict | None = None,
+                    resume_migration: Path | None = None) -> RunResult:
+    if resume_migration is not None and not (resume and gateway is not None and gateway.paid and gateway.journal):
+        raise ValueError("Configuration migration requires the original paid journal")
     env = run_env(modules)                                # git/package probes run before the clock starts
     deadline = deadline or Deadline.from_env(budget_s, clock=time.monotonic)
     b = (budgets or StageBudgets(measure_cap=MEASURE_TIMEOUT_S)).scaled(budget_s)
@@ -318,7 +321,11 @@ async def run_brief(brief: Brief, plan_fn: Callable, modules: Modules, out_root:
             from creative.planning import ensure_generation_ready
             trace_path = out_dir / "traces.json"
             previous = json.loads(trace_path.read_text(encoding="utf-8"))
-            if previous.get("resume_binding") != binding:
+            retained, saved = {}, None
+            if resume_migration is not None:
+                from .resume_migration import validate
+                saved, retained = validate(resume_migration,out_dir,binding,previous)
+            elif previous.get("resume_binding") != binding:
                 raise ValueError("Resume requires the original brief and admitted production configuration")
             if previous["state"] == "ACCEPTED":
                 raise ValueError("This workspace already has an accepted cut")
@@ -327,7 +334,8 @@ async def run_brief(brief: Brief, plan_fn: Callable, modules: Modules, out_root:
                 raise ValueError("Invalid saved run ID")
             from .trace import atomic_write_text
             atomic_write_text(out_dir / f"trace-before-{run_id}.json", trace_path.read_text(encoding="utf-8"))
-            saved = _resume_plan(out_dir, binding, scope)
+            if saved is None:
+                saved = _resume_plan(out_dir, binding, scope)
             if saved is None:
                 # BUG-11: the paid planner answer may be persisted although no plan was saved. Re-plan in the
                 # original scope with planning replay-only: persisted answers are reused, nothing is resubmitted.
@@ -341,8 +349,10 @@ async def run_brief(brief: Brief, plan_fn: Callable, modules: Modules, out_root:
             if (getattr(plan, "creative_planning", None) or {}).get("planner_mode") == "grounded_fallback":
                 raise ValueError("No validated creative plan checkpoint to resume")
             ensure_generation_ready(plan, executor="modality-aware-v2")
+            migration = ({"retained_resume_assets":retained,"resume_migration":resume_migration}
+                         if resume_migration is not None else {})
             return await _run_claimed(brief, lambda **_: plan, modules, policy, budget_s, seed, deadline, b,
-                                      None, gateway, config, env, scope, out_dir, binding)
+                                      None, gateway, config, env, scope, out_dir, binding, **migration)
         return await _run_claimed(brief, plan_fn, modules, policy, budget_s, seed, deadline, b, fallback_plan_fn,
                                   gateway, config, env, run_id, out_dir, binding)
     finally:
@@ -418,18 +428,23 @@ def _release_output(lock: Path | None, run_id: str) -> None:
 
 
 async def _run_claimed(brief, plan_fn, modules, policy, budget_s, seed, deadline, b, fallback_plan_fn, gateway,
-                       config, env, run_id, out_dir: Path, resume_binding=None) -> RunResult:
+                       config, env, run_id, out_dir: Path, resume_binding=None, *, retained_resume_assets=None,
+                       resume_migration=None) -> RunResult:
     work = out_dir / "work" / run_id
     work.mkdir(parents=True, exist_ok=True)
     tracer = Tracer(brief.path, run_id=run_id, path=out_dir / "traces.json")
     ctx = execution.RunContext(run_id=tracer.run_id, deadline=deadline, gateway=gateway,
-                               on_attempt=tracer.record_attempt, loop=asyncio.get_running_loop())
+                               on_attempt=tracer.record_attempt, loop=asyncio.get_running_loop(),
+                               retained_resume_assets=retained_resume_assets or {})
     tracer.note(modules=modules.sources, policy=policy.__dict__, budget_s=budget_s, budgets=b.as_dict(),
                 deadline=deadline.snapshot(), run_env=env,
                 spending=gateway.spending.as_dict() if gateway is not None else {"provider_gateway": None},
                 config=config or {"source": "caller defaults"}, out_dir=str(out_dir))
     if resume_binding is not None:
         tracer.note(resume_binding=resume_binding)
+    if resume_migration is not None:
+        from .fileops import sha256_file
+        tracer.note(resume_migration_sha256=sha256_file(resume_migration))
     tracer.checkpoint()                                   # EXE-005: a trace exists before anything can fail
 
     lineage: list[Entry] = []

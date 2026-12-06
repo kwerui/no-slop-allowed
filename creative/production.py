@@ -338,6 +338,19 @@ def select_interval(shot, duration_s, report, *, fps=24, required_start=None, de
     return max(windows)[-1]
 
 
+def _interval_check_id(shot):
+    family = 'camera' if shot.motion_requirement == 'camera' else 'action'
+    return f'{family}:usable_interval@{shot.shot_id}'
+
+
+def selected_interval_start(shot, report):
+    selected = next((check for check in report.checks if check.check_id == _interval_check_id(shot)), None)
+    start = selected.observed.get('source_in_s') if selected is not None and selected.state == 'PASS' else None
+    if type(start) not in (int, float) or not math.isfinite(start) or start < 0:
+        raise ValueError(f'{shot.shot_id}: accepted source interval is unverified')
+    return start
+
+
 def interval_check(shot, duration_s, report, *, fps, delivery_ticks, outgoing_ticks=0, clear_start_ticks=0):
     """BUG-28: usable-interval validation is part of clip acceptance. The report gains one deterministic mandatory
     check (method production:select_interval, derived only from the evaluator's own usable intervals; not a new
@@ -362,7 +375,7 @@ def interval_check(shot, duration_s, report, *, fps, delivery_ticks, outgoing_ti
             state, reason = 'PASS', ''
         except ValueError as exc:
             state, reason = 'FAIL', str(exc)
-    derived = CheckResult(check_id=f'{family}:usable_interval@{shot.shot_id}', family=family, mandatory=True,
+    derived = CheckResult(check_id=_interval_check_id(shot), family=family, mandatory=True,
         state=state, shot_ids=[shot.shot_id], method='production:select_interval',
         expected={'length_s': (delivery_ticks / fps) if delivery_ticks is not None else shot.duration_s},
         observed={'clip_duration_s': duration_s, 'source_in_s': start, 'usable_intervals': [
@@ -371,12 +384,12 @@ def interval_check(shot, duration_s, report, *, fps, delivery_ticks, outgoing_ti
     return report.model_copy(update={'checks': [*[c for c in report.checks if c.check_id != derived.check_id], derived]})
 
 
-def evaluation_intent(shot,plan):
+def evaluation_intent(shot,plan, *, evaluator_fp=None):
     from core.evaluation import plan_hash
     from core.admission import mandatory_inventory
     return fingerprint({'shot_id':shot.shot_id,'plan_hash':plan_hash(plan),
         'evaluation_checkpoint':EVALUATION_CHECKPOINT,
-        'mandatory_inventory_fingerprint':mandatory_inventory(plan)['inventory_fingerprint']})
+        'mandatory_inventory_fingerprint':mandatory_inventory(plan,evaluator_fp=evaluator_fp)['inventory_fingerprint']})
 
 
 class AssetRejected(ValueError):
@@ -605,9 +618,7 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
     if stage == 'motion' and interval is not None:
         report = interval(shot, meta.get('duration_s'), report)
         if report.eligible and measure_ending is not None:
-            measured = next(c for c in report.checks if ':usable_interval@' in c.check_id)
-            # verify_interval_ending is keyword-only (bound with partial at the call site)
-            report = await measure_ending(asset=asset, report=report, start=measured.observed['source_in_s'])
+            report = await measure_ending(asset=asset, report=report, start=selected_interval_start(shot, report))
         if not report.eligible:                      # BUG-28: no usable interval is an acceptance failure
             raise AssetRejected(asset, report)
     return asset.model_copy(update={'validation': 'PASS', 'evaluation': report.model_dump(mode='json'),
@@ -1427,6 +1438,10 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     # BUG-02: every generated shot of an initial production may recover a rejected asset within the quoted bound
     # (HAPE prompt patch when available, otherwise a fresh sample); repairs of a parent are scoped by Core.
     repair_shots, refresh_shots = shot_recovery_scopes(plan, generated, scope=scope if parent is not None else None)
+    from core.execution import current as run_context
+    run = run_context()
+    retained = run.retained_resume_assets if parent is None and replicate_id is None and run else {}
+    refresh_shots -= {sid for sid, stage in retained if stage == 'keyframe'}
     namespace=[plan.plan_id, parent.candidate_id if parent else None,
                feedback.model_dump(mode='json') if feedback else None]
     if replicate_id is not None:namespace.extend(['replicate',replicate_id])
@@ -1455,7 +1470,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         # authorized bounded pair conservatively and let the Gateway replay exact logical IDs.
         cached_stages = [key for key in cached_stages if key[0] not in refresh_shots]
         replayed = [key for key in replayed if key[0] not in refresh_shots]
-        cached_stages = sorted(set(cached_stages) | set(replayed) | preserved)
+        cached_stages = sorted(set(cached_stages) | set(replayed) | preserved | set(retained))
         admission = await offload(validate_paid_routes,deadline=deadline,operation='creative.production_admission',
             plan=plan,routes=routes,generated=generated,repair_shots=repair_shots,refresh_shots=refresh_shots,
             ending_edit_shots={sid for sid,stages in scope.items() if 'edit' in stages},
@@ -1617,6 +1632,14 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                 if route is None:
                     raise ValueError('Missing explicit model route: ' + wanted)
                 source = next((a for a in reversed(own_assets) if a.shot_id == shot.shot_id and a.stage == 'keyframe'), None)
+                approved_reuse = retained.get((shot.shot_id,wanted)) if not audio_retry else None
+                if approved_reuse is not None and (
+                        approved_reuse.requested_model != route.endpoint
+                        or approved_reuse.model_qualification_sha256 != route.qualification_sha256
+                        or list(approved_reuse.reference_hashes) != [ref.sha256 for ref in refs]
+                        or (wanted == 'motion' and (source is None or approved_reuse.keyframe_asset_id != source.asset_id
+                            or list(approved_reuse.source_hashes) != [source.sha256]))):
+                    raise ValueError(f'{shot.shot_id}:{wanted}: retained media route, references or anchor changed')
                 if (wanted == 'motion' and source is not None and not escalated and not audio_retry
                         and shot.shot_id in refresh_shots and transition_path.is_file()):
                     saved = await offload(read_json, deadline=deadline, operation='creative.recovery.restore',
@@ -1635,7 +1658,9 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                                 queue[:] = ['keyframe','motion']
                                 continue
                 prepared = None
-                if hape is None:
+                if approved_reuse is not None:
+                    prompt = None
+                elif hape is None:
                     own_feedback = stage_feedback(feedback,shot.shot_id,wanted)
                     prompt = _shot_prompt(plan, shot, own_feedback) if wanted == 'keyframe' else _motion_prompt(
                         plan, shot, own_feedback, delivery_cue=motion_cues.get(shot.shot_id, ''))
@@ -1664,7 +1689,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                 interval_fn = (lambda sh, dur, rep: interval_check(sh, dur, rep, fps=float(delivery_fps),
                     delivery_ticks=delivery_ticks[sh.shot_id], outgoing_ticks=outgoing.get(sh.shot_id,0), clear_start_ticks=clear_starts.get(sh.shot_id,0)))
                 async def reuse(cache_id, shot=shot, wanted=wanted):
-                    hit = cached.get(cache_id)
+                    hit = approved_reuse if cache_id == key and approved_reuse is not None else cached.get(cache_id)
                     if hit is None:
                         return None
                     hit = await offload(_copy_verified, deadline=deadline, operation='creative.copy',
@@ -1682,8 +1707,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     if wanted == 'motion':                 # B2: real trim/handle check, as for a fresh clip
                         report = interval_fn(shot, meta.get('duration_s'), report)
                         if report.eligible and ending is not None:
-                            interval = next(c for c in report.checks if ':usable_interval@' in c.check_id)
-                            report = await ending(asset=hit, report=report, start=interval.observed['source_in_s'])
+                            report = await ending(asset=hit, report=report, start=selected_interval_start(shot, report))
                         if not report.eligible:
                             raise AssetRejected(hit, report)
                     return hit.model_copy(update={'evaluation': report.model_dump(mode='json'),
@@ -1692,7 +1716,11 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                 try:
                     asset = await reuse(key)
                 except AssetRejected as rejected:       # B1: a rejected cache hit is recovered like a fresh one
+                    if approved_reuse is not None:
+                        raise
                     asset, cached_rejection = None, rejected
+                if approved_reuse is not None and asset is None:
+                    raise ValueError(f'{shot.shot_id}:{wanted}: audited media reuse could not be verified')
                 if asset is None and admission is not None and (shot.shot_id, wanted) in admission.get('cached_stages', ())                         and f'creative.{wanted}:{shot.shot_id}' not in gateway.replay_only:
                     raise ValueError('Resume admission excluded cached '+shot.shot_id+':'+wanted+
                                      (' but the current evaluation rejected it' if cached_rejection is not None
