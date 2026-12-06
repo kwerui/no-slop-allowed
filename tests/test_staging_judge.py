@@ -155,3 +155,13 @@ def test_staging_judge_route_requires_an_admitted_bounded_entry(monkeypatch, ent
         assert route is None
     else:
         assert route.cost_estimate_usd == 0.13 and route.max_input_bytes == 32768 and route.max_output_tokens == 1200
+
+
+def test_judge_request_enables_mandatory_reasoning_within_the_admitted_cap():
+    """LV run4: hape.verify got HTTP 422 'Reasoning is mandatory for this endpoint and cannot be disabled'."""
+    from creative.prompt_engine.verify import JudgeRoute, judge_request
+    from hape_fixtures import manifest, plan, version
+    m, p = manifest(), plan()
+    route = JudgeRoute("openrouter/router", "anthropic/claude-sonnet-5.5", .13, max_output_tokens=1200)
+    args = judge_request(version(m, p), m.atoms[:1], route)
+    assert args["reasoning"] is True and args["max_tokens"] == 1200

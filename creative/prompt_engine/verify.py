@@ -282,8 +282,11 @@ MAX_JUDGE_BYTES = 64 * 1024
 def judge_request(version: PromptVersion, atoms: list[IntentAtom], route: JudgeRoute) -> dict:
     items = [{"atom_id": a.atom_id, "kind": a.kind, "requirement": a.source_text, "polarity": a.polarity}
              for a in atoms]
+    # LV run4: the router refuses reasoning=false for current models (HTTP 422 "Reasoning is mandatory for this
+    # endpoint"), as the planner learned; reasoning shares the admitted max_tokens cap, so the price bound holds.
     return {"model": route.model, "system_prompt": JUDGE_SYSTEM, "max_tokens": route.max_output_tokens,
-            "prompt": json.dumps({"prompt": version.text(), "requirements": items}, ensure_ascii=False)}
+            "prompt": json.dumps({"prompt": version.text(), "requirements": items}, ensure_ascii=False),
+            "reasoning": True}
 
 
 def parse_judgement(raw, atoms: list[IntentAtom], prompt: str) -> dict[str, AtomVerdict]:
