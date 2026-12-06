@@ -56,6 +56,7 @@ def example(brief, profile):
             'shot_scale': scales[i%6], 'camera_angle': ('eye level','high angle','over the shoulder')[i%3],
             'camera_dsl': dsl[i%6] + ('', ' /PAN:R', ' /DOLLYIN:SLOW')[i%3], 'overlays': []})
     concept['shots'][1]['rendering'] = {'transition_in': {'type': 'dissolve', 'duration_s': .2}}
+    concept['shots'][-1]['audio_mode'] = 'sound'
     concept['shots'][-1]['overlays'] = [{'text': identity, 'role': 'brand'}] + [
         {'text': word, 'role': 'creative_label'} for word in direction['mandatory_copy'] if word != identity]
     return direction, {'concepts': [concept]}
@@ -123,7 +124,8 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
         color = (20*i, 20, 130)
         Image.new('RGB',(160,90), color).save(sources/f'{i}.png')
         subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc2=s=160x90:r=30:d=4',
-            '-vf',f'hue=h={i*20}', '-threads','1','-c:v','libx264',str(sources/f'{i}.mp4')], check=True, timeout=15)
+            '-f','lavfi','-i','sine=frequency=240:duration=4', '-vf',f'hue=h={i*20}',
+            '-threads','1','-c:v','libx264','-c:a','aac',str(sources/f'{i}.mp4')], check=True, timeout=15)
     result = asyncio.run(execute(brief, setup, tmp_path/'output', editorial_profile=profile,
                                 planner=partial(setup.planner, soundtrack=True), local_result_roots=(sources,)))
     assert result.state == 'DELIVERED_UNASSESSED' and result.final_video.exists()
@@ -141,6 +143,10 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
                row['source_in_ticks']==38 and row['freeze_tail_ticks']==0 for row in timeline['video_track'])
     assert timeline['video_track'][1]['transition_in']['duration_ticks'] == 6
     assert timeline['audio']['ducking']['method'] == 'foreground_intervals'
+    native = next(track for track in timeline['audio']['tracks'] if track.get('shot_id') == 's11')
+    assert native['asset']['asset_id'] == timeline['video_track'][-1]['asset']['asset_id']
+    assert native['source_in_ticks'] == 38 and native['duration_ticks'] == 45
+    assert sum(args.get('generate_audio') is True for endpoint, args in transport.requests if 'image-to-video' in endpoint) == 1
     project = json.loads((result.trace_path.parent/'project.json').read_bytes())
     assert len(project['audio_tracks']) == 14 and project['text_layers']
     assert project['creative_assessment'] == 'not_assessed'

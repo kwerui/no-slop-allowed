@@ -67,7 +67,7 @@ put the action in subject_actions, and put the ending pose in end_state. Add a c
 For DSL actor labels, add camera_subjects mapping each label to its actual named subject.
 For every shot include shot_scale (establishing|wide|medium|close-up|extreme close-up|macro|pov|hero),
 camera_angle, audio_intent (a concrete synchronized sound cue), and sound_cue
-(leather|cloth|paper|step|metal|wood|air|water|silence). Use audio_mode unspecified for local sound design.
+(leather|cloth|paper|step|metal|wood|air|water|silence). Use audio_mode sound for native, action-synchronized sound with no generated music; use unspecified for local cues.
 Specify the incoming edit as a cut or a short dissolve in rendering.transition_in.
 Use different angles and camera movements across the film. Give each shot optional sound_offset_s within its edited interval for the key sound.
 Use optional visual_intent {{phase,cut_reason}} to shape the arc (hook, anticipation, build_up, impact, release, rest, cta).
@@ -114,7 +114,7 @@ def validate_storyboard(shots, profile):
             raise ValueError(f'{sid}: a timed motion action with no substitution or repair is required')
         if (shot.get('shot_scale') not in SCALES or not text(shot.get('camera_angle'))
                 or not text(shot.get('camera_dsl')) or not text(shot.get('audio_intent'))
-                or shot.get('sound_cue') not in CUES or shot.get('audio_mode', 'unspecified') not in {'unspecified', 'music', 'silence'}):
+                or shot.get('sound_cue') not in CUES or shot.get('audio_mode', 'unspecified') not in {'unspecified', 'music', 'silence', 'sound'}):
             raise ValueError(f'{sid}: shot scale, angle, camera DSL and sound direction are required')
         incoming = shot.get('rendering', {}).get('transition_in', 'cut')
         if incoming != 'cut':
@@ -239,6 +239,7 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
     from rendering.rational import parse_fps, seconds_to_ticks
     from rendering.tools import preflight_renderer
     from . import _font
+    from .audio import foreground_cue
     from .art_direction import resolve_font, typography_options
     from .config import read_configuration
     from .prompt_engine.session import HapeSession, merge_arguments
@@ -293,6 +294,8 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
     typography = typography_options(design, font) if font else None
     if typography is None and any(s.overlays or getattr(s, 'surface_text', None) for s in plan.shots):
         raise ValueError('Planned text requires a configured local font')
+    plan = await _resolve_audio_plan(plan, None, {}, deadline, None)
+    music, audio = await _prepare_audio(plan, {}, root, deadline)
     session = HapeSession.open(config=replace(setup.config, hape_enabled=True), brief=brief, plan=plan,
                                run_id=current().run_id)
     refs = {}
@@ -320,8 +323,6 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
                 args[route.reference_field] = [placeholder] * len(inputs) if route.reference_field.endswith('s') else placeholder
             validate_arguments(route.endpoint, args, required=True)
 
-    plan = await _resolve_audio_plan(plan, None, {}, deadline, None)
-    music, audio = await _prepare_audio(plan, {}, root, deadline)
     generated = []
     specs = []
     footage_dir = root / 'sources'
@@ -397,7 +398,22 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
                 omissions.append({'shot_id': shot.shot_id, 'feature': 'environmental text',
                                   'reason': str(exc)[:220]})
         cue = direction['sound_cue']
-        if cue != 'silence':
+        if foreground_cue(shot):
+            from rendering.probe import probe
+            from .route_selection import outgoing_dissolves
+            outgoing = outgoing_dissolves(plan).get(shot.shot_id, 0)
+            end_ticks = seconds_to_ticks(profile.shot_s, fps) + seconds_to_ticks(outgoing, fps)
+            end = source_in + Fraction(end_ticks, 1) / fps
+            source_audio = await offload(probe, deadline=deadline, operation='single_pass.foreground_probe',
+                                         path=Path(clip.uri))
+            offset = source_audio.audio_video_start_delta
+            if (source_audio.has_audio and source_audio.audio_duration is not None and offset is not None
+                    and offset <= source_in and end <= source_audio.audio_duration + offset):
+                spec['foreground_audio'] = {'source_sha256': clip.sha256, 'gain_db': -3}
+            else:
+                omissions.append({'shot_id': shot.shot_id, 'feature': 'native foreground audio',
+                                  'reason': 'Audio stream cannot cover the edited source interval'})
+        elif cue != 'silence':
             from .single_pass_sound import write_cue
             path = footage_dir / f'{shot.shot_id}-{cue}.wav'
             offset = direction.get('sound_offset_s', profile.shot_s / 3)
@@ -420,7 +436,8 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
                     start = nearest
             audio.setdefault('editor_tracks', []).append({'role': 'foreground',
                 'asset_id': effect.asset_id, 'start_s': start, 'duration_s': length, 'gain_db': -6})
-    if any(row['sound_cue'] != 'silence' for row in selected):
+    if any(row['sound_cue'] != 'silence' and not foreground_cue(shot)
+           for row, shot in zip(selected, plan.shots)):
         from .single_pass_sound import write_cue
         path = footage_dir/'room-tone.wav'
         await offload(write_cue, deadline=deadline, operation='single_pass.ambience',
