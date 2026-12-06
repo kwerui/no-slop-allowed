@@ -78,6 +78,10 @@ def compose(*,context,manifest,workdir,progress,cancelled):
                     or layer.get('loop') or layer.get('freezeTail')):
                 raise CompileError('Foreground audio must retain its linked video source and timing')
             role = 'foreground'
+        elif role == 'original' and layer.get('sourceRole') in ('sfx', 'ambience'):
+            role = layer['sourceRole']   # keep the production role of effects and the ambience bed
+        if layer.get('pan') is not None:
+            track['pan'] = layer['pan']
         board['audio']['editor_tracks'].append({**track,'role':role})
     if project.get('ducking'):
         board['audio']['ducking']={'enabled':True,'duck_db':project['ducking']['duckDb'],

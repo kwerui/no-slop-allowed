@@ -330,6 +330,8 @@ class ProviderGateway:
         self.open_requests: dict[str, ProviderAttempt] = {}      # attempt_id -> in flight / unknown
         self._open_endpoint: dict[str, str] = {}
         self._logical: dict[str, ProviderAttempt] = {}           # logical_id -> latest attempt
+        # Operator-authorised retries (resume --retry-failed): logical_id -> extra attempts allowed.
+        self.retry_grants: dict[str, int] = {}
         self._results: dict[str, tuple[dict, str | None]] = {}   # logical_id -> (output, actual_model)
         self._reservations: dict[str, float] = {}  # attempt ID -> admitted charge before a visible record
         self.inflight: dict[str, int] = {}
@@ -629,7 +631,7 @@ class ProviderGateway:
         used = sum(a.state not in ("not_started", "skipped_no_time",
                                    "skipped_unauthorized", "skipped_budget")
                    for a in history.values())
-        remaining = max(1, retry.max_attempts) - used
+        remaining = max(1, retry.max_attempts) + self.retry_grants.get(lid, 0) - used
         if remaining <= 0:
             return ProviderResult(status="skipped_budget",
                                   error="logical request attempt allowance exhausted")
@@ -905,6 +907,32 @@ class ProviderGateway:
 
     def attempts_for(self, run_id: str | None) -> list[ProviderAttempt]:
         return [a for a in self.attempts if a.run_id == run_id]
+
+    DEFINITE_FAILURES = ("failed", "cancelled", "timeout")
+
+    def authorize_retry(self, run_id: str | None, operations=None) -> list[dict]:
+        """Operator-authorised recovery: allow exactly one more attempt for each logical request of `run_id`
+        whose every attempt ended in a definite failure. Succeeded, unknown or in-flight requests are never
+        resubmitted; requests that never started need no grant. `operations` optionally limits the grant."""
+        grouped: dict[str, dict[str, ProviderAttempt]] = {}
+        for a in self.attempts:
+            if a.run_id == run_id and a.endpoint_class != "upload":
+                grouped.setdefault(a.logical_id, {})[a.attempt_id] = a
+        granted = []
+        for lid, history in grouped.items():
+            states = [a.state for a in history.values()]
+            operation = next(iter(history.values())).operation
+            if operations is not None and operation not in operations:
+                continue
+            if any(s not in self.DEFINITE_FAILURES + ("not_started", "skipped_no_time", "skipped_unauthorized",
+                                                       "skipped_budget") for s in states):
+                continue
+            failed = sum(s in self.DEFINITE_FAILURES for s in states)
+            if failed:
+                self.retry_grants[lid] = failed
+                granted.append({'logical_id': lid, 'operation': operation, 'failed_attempts': failed,
+                                'endpoint': next(iter(history.values())).endpoint})
+        return granted
 
     # internals ---------------------------------------------------------------------------------
     def _charge(self, estimate: float | None) -> float:

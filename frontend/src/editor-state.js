@@ -109,6 +109,7 @@ export function validateProject(project,assets){
     if(layer.type==='text'&&(typeof layer.text!=='string'||layer.text.length>4000||!Number.isFinite(layer.fontSize)||layer.fontSize<8||layer.fontSize>300))throw new Error('Invalid caption');
     if(layer.textBaseHeight!=null&&(!Number.isFinite(layer.textBaseHeight)||layer.textBaseHeight<=0))throw new Error('Invalid caption size');
     if(layer.sourceRole==='foreground'&&(layer.type!=='audio'||layer.role!=='Original audio'||!layer.linkedGroupId||layer.loop||layer.freezeTail))throw new Error('Foreground sound must stay linked to its video.');
+    if(layer.pan!=null&&(layer.type!=='audio'||!Number.isFinite(layer.pan)||layer.pan< -1||layer.pan>1))throw new Error('Invalid audio pan');
     if(layer.type==='audio'&&(!['Original audio','Music','Voiceover'].includes(layer.role)||['fadeIn','fadeOut'].some(key=>layer[key]!=null&&(!Number.isInteger(layer[key])||layer[key]<0))))throw new Error('Invalid audio timing');
   }
   for(const layer of project.layers.filter(item=>item.type==='mask')){

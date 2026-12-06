@@ -146,6 +146,8 @@ def main(argv=None) -> int:
     r.add_argument("--candidates", type=int, default=None,
                    help="eligible full-cut candidates to generate and compare before choosing (default 1)")
     r.add_argument("--references", type=Path, help="approved local reference JSON list for one brief")
+    r.add_argument("--retry-failed", action="store_true",
+                   help="with --resume: authorise exactly one new attempt for each definitely failed provider request")
     r.add_argument("--resume-migration", type=Path, help="audited configuration migration for this existing paid run")
     r.add_argument("--duration", type=float, default=None,
                    help="delivery length in seconds (6..30) when the brief states none; the brief text is unchanged")
@@ -166,8 +168,8 @@ def main(argv=None) -> int:
         if single:
             from creative.single_pass import EditorialProfile
             profile = EditorialProfile.configured()
-            if a.resume or a.offline_planner or a.stub or a.allow_stubs or len(a.briefs) != 1:
-                raise ValueError('Single-pass requires one fresh brief, an authorized planner and real modules')
+            if a.offline_planner or a.stub or a.allow_stubs or len(a.briefs) != 1:
+                raise ValueError('Single-pass requires one brief and real modules')
             if a.duration is not None and a.duration != profile.duration:
                 raise ValueError('--duration must match the configured single-pass profile')
         if a.references and len(a.briefs)!=1:raise ValueError('--references binds to exactly one brief')
@@ -186,6 +188,8 @@ def main(argv=None) -> int:
         journal.with_name(journal.name + ".emergency").is_file())
     if a.resume and (not has_journal or len(a.briefs) != 1):
         ap.error("--resume requires the original single-brief paid workspace and its journal")
+    if a.retry_failed and not a.resume:
+        ap.error("--retry-failed requires --resume")
     if a.resume_migration and not a.resume:
         ap.error("--resume-migration requires --resume")
     if not a.resume and has_journal:
@@ -196,7 +200,7 @@ def main(argv=None) -> int:
         binding = {"creative_config": sha256_file(config_path) if config_path else None,
                    "reference_manifest": sha256_file(a.references) if a.references else None,
                    "duration_s": a.duration} if journal is not None else None
-        setup = prepare(cfg, allow_stubs=a.allow_stubs, journal=journal,require_live_planner=cfg.paid_authorized)
+        setup = prepare(cfg, allow_stubs=a.allow_stubs, journal=journal,require_live_planner=cfg.paid_authorized and not a.resume)
         if inputs is not None:
             setup.planner=partial(setup.planner,references=inputs[0],capabilities=inputs[1])
         if a.duration is not None:
@@ -216,7 +220,8 @@ def main(argv=None) -> int:
     async def go():
         run_env(mods)                                 # provenance probes (git) before the clock starts
         executor=partial(execute,resume=a.resume,resume_binding=binding,require_new_journal=not a.resume,
-                         resume_migration=a.resume_migration, editorial_profile=profile)
+                         resume_migration=a.resume_migration, editorial_profile=profile,
+                         **({'retry_failed': True} if a.retry_failed else {}))
         return await run_briefs(a.briefs, setup, Path(a.out), deadline=cfg.deadline(), executor=executor)
 
     # Not asyncio.run(): it waits for worker threads at shutdown, and a hung provider call in a thread

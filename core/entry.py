@@ -94,7 +94,8 @@ def prepare(cfg: ExecutionConfig, *, allow_stubs: bool = False, journal: str | P
 async def execute(brief, setup: RunSetup, out_root: str | Path, *, deadline: Deadline | None = None,
                   planner: Callable | None = None, resume: bool = False, resume_binding: dict | None = None,
                   require_new_journal: bool = False, resume_migration: Path | None = None,
-                  resume_preparation: Callable | None = None, editorial_profile=None, local_result_roots=()):
+                  resume_preparation: Callable | None = None, editorial_profile=None, local_result_roots=(),
+                  retry_failed: bool = False):
     """Run one brief with `setup` (same pipeline, policy, gateway and recorded configuration everywhere)."""
     from .pipeline import run_brief
     cfg = setup.config
@@ -103,9 +104,12 @@ async def execute(brief, setup: RunSetup, out_root: str | Path, *, deadline: Dea
     paid = gateway.paid and cfg.paid_authorized
     if paid and gateway.journal is None:
         raise ValueError("Paid production requires a durable journal")
-    if paid and cfg.purpose == "production" and not resume and editorial_profile is None:
+    single_checkpoint = (Path(out_root) / brief.brief_id / 'single-pass-checkpoint.json').is_file() if resume else False
+    if editorial_profile is None and (single_checkpoint or (paid and cfg.purpose == 'production' and not resume)):
         from creative.single_pass import EditorialProfile
         editorial_profile = EditorialProfile.configured()
+    if retry_failed and not (resume and paid):
+        raise ValueError("--retry-failed authorises a new attempt only on a paid resume")
     if resume_migration is not None and not (resume and paid):
         raise ValueError("Configuration migration requires a locked paid resume")
     if resume_preparation is not None and resume_migration is None:
@@ -117,11 +121,12 @@ async def execute(brief, setup: RunSetup, out_root: str | Path, *, deadline: Dea
                 raise PaidJournalAlreadyExists("Paid production journal already exists; use the configured resume path")
             gateway.load_journal_if_present()
         if editorial_profile is not None:
-            if resume or resume_preparation is not None:
-                raise ValueError("A single-pass profile cannot resume a legacy repair workspace")
+            if resume_migration is not None or resume_preparation is not None:
+                raise ValueError('Single-pass recovery uses its original approved configuration')
             from creative.single_pass import run
             return await run(brief, setup, planner or setup.planner, Path(out_root), deadline, editorial_profile,
-                             local_result_roots=local_result_roots)
+                             local_result_roots=local_result_roots, resume=resume, resume_binding=resume_binding,
+                             retry_failed=retry_failed)
         recovery = {"resume_preparation":resume_preparation} if resume_preparation is not None else {}
         return await run_brief(brief, planner or setup.planner, setup.modules, Path(out_root), setup.policy,
                                cfg.budget_s, cfg.seed, deadline=deadline,

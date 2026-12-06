@@ -36,7 +36,7 @@ export function projectFromTimeline(timeline,assets,options={}){
     const asset=source(track.asset),gain=Math.pow(10,(track.gain_db||0)/20);
     if(gain>1)throw new Error('This soundtrack needs gain above 100%. Open the finished video until gain support is added.');
     const layer=mediaLayer(asset,project,track.timeline_in,'audio');
-    Object.assign(layer,{name:{music:'Music',voiceover:'Voiceover',foreground:'Foreground sound',sfx:'Sound effect',ambience:'Ambience'}[track.role]||'Original audio',role:track.role==='music'?'Music':track.role==='voiceover'?'Voiceover':'Original audio',sourceRole:track.role,start:track.timeline_in,in:track.source_in_ticks||0,duration:track.duration_ticks,volume:gain,loop:!!track.loop,fadeIn:track.fade_in_ticks||0,fadeOut:track.fade_out_ticks||0});project.layers.unshift(layer);
+    Object.assign(layer,{name:{music:'Music',voiceover:'Voiceover',foreground:'Foreground sound',sfx:'Sound effect',ambience:'Ambience'}[track.role]||'Original audio',role:track.role==='music'?'Music':track.role==='voiceover'?'Voiceover':'Original audio',sourceRole:track.role,start:track.timeline_in,in:track.source_in_ticks||0,duration:track.duration_ticks,volume:gain,loop:!!track.loop,fadeIn:track.fade_in_ticks||0,fadeOut:track.fade_out_ticks||0});if(track.pan!=null)layer.pan=track.pan;project.layers.unshift(layer);
     if(track.role==='foreground'&&track.source_video)layer.sourceVideoAssetId=source(track.source_video).id;
   }
   if(timeline.audio?.ducking)project.ducking={duckDb:timeline.audio.ducking.duck_db,ramp:timeline.audio.ducking.ramp_ticks};

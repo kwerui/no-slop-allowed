@@ -122,7 +122,7 @@ def test_scoped_semantic_repair_replaces_only_the_background(api):
 
 
 def test_semantic_repair_capability_needs_a_decomposition_source(tmp_path):
-    service = Service(tmp_path / 'none', {})
+    service = Service(tmp_path / 'none', {'decomposition_callable': None})
     try:
         assert service.capabilities()['semantic_repair'] == {'state': 'unavailable', 'reason': 'decomposition_unconfigured'}
     finally:

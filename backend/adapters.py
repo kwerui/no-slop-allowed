@@ -129,6 +129,9 @@ def core_generation(*, context):
         setup = prepare(cfg, modules=modules, journal=journal, require_live_planner=True)
     except PlannerUnconfigured as error:
         raise APIError('planner_unconfigured', str(error), 409) from None
+    if cfg.paid_authorized and not cfg.uploads_authorized and not setup.gateway.has_journal():
+        # Paid production is the single-pass line, which uploads each approved keyframe to its motion route.
+        raise APIError('uploads_not_authorized', 'Paid production requires uploads_authorized for keyframe anchors', 409)
 
     def observed(function, stage):
         if function is None:

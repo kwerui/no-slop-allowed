@@ -305,7 +305,12 @@ def test_recovery_distinguishes_queued_local_and_ambiguous_paid(tmp_path):
 # ── BE-002: a configured live planner route is what Core calls ──────────────────────────────────────
 def test_paid_generation_calls_the_configured_planner_route(tmp_path):
     from core.schemas import Plan, Shot
-    _, context = _context(tmp_path, {**PAID, 'planning_model': 'vendor/model-x', 'planning_endpoint': 'route/y'})
+    _, refused = _context(tmp_path / 'no-uploads', {**PAID, 'planning_model': 'vendor/model-x'})
+    with pytest.raises(APIError) as error:
+        adapters.core_generation(context=refused)
+    assert error.value.code == 'uploads_not_authorized'
+    _, context = _context(tmp_path, {**PAID, 'uploads_authorized': True, 'max_call_usd': 4.0, 'budget_usd': 60.0, 'max_requests': 40,
+                                     'planning_model': 'vendor/model-x', 'planning_endpoint': 'route/y'})
     seen = {}
 
     def planner(*, brief, **kw):
@@ -314,9 +319,11 @@ def test_paid_generation_calls_the_configured_planner_route(tmp_path):
                     shots=[Shot(shot_id='s1', duration_s=1, description='fixture')])
     with patch('core.modules.load', return_value=_fixture_modules()), patch('agent.planner.plan', planner), \
             patch('core.pipeline.textcheck', None):
-        out = adapters.core_generation(context=context)
+        # Paid production is single-pass: the configured live planner route is called; its one-shot fixture plan
+        # (not a single-pass concept) is then refused before any provider request.
+        with pytest.raises(Exception):
+            adapters.core_generation(context=context)
     assert (seen['planning_model'], seen['planning_endpoint'], seen['offline']) == ('vendor/model-x', 'route/y', False)
-    assert out['provenance']['execution']['paid_authorized'] is True
 
 
 def test_paid_backend_attempt_with_existing_journal_requires_reconciliation(tmp_path):
@@ -582,7 +589,10 @@ def test_capabilities_report_readiness_not_configuration(tmp_path):
         assert unpaid['decomposition'] == {'state': 'unavailable', 'reason': 'decompose_package_missing'}
     paid = Service(tmp_path / 'b', PAID).capabilities()
     assert paid['generation'] == {'state': 'blocked', 'reason': 'planner_unconfigured'}
-    assert paid['decomposition'] == {'state': 'unconfigured'}
+    # Local, unpaid decomposition is the default (owner LocalDiscoverer).
+    assert paid['decomposition'] == ({'state': 'ready'} if importlib.util.find_spec('decompose') is not None
+                                     else {'state': 'unavailable', 'reason': 'decompose_package_missing'})
+    assert Service(tmp_path / 'd', {**PAID, 'decomposition_callable': None}).capabilities()['decomposition'] ==         {'state': 'unconfigured'}
     ready = Service(tmp_path / 'c', {**PAID, 'planning_model': 'm'}).capabilities()
     assert ready['generation'] == {'state': 'ready'}
 

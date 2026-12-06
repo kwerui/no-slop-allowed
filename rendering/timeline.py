@@ -633,7 +633,7 @@ def _compile_audio(spec, assets: AssetReport, fps: Fraction, total: int, problem
     if not isinstance(editor_tracks,list) or len(editor_tracks)>32:
         problems.append('audio.editor_tracks must contain at most 32 tracks');editor_tracks=[]
     for entry in editor_tracks:
-        if not isinstance(entry,dict) or entry.get('role') not in {'music','voiceover','original','foreground'}:
+        if not isinstance(entry,dict) or entry.get('role') not in {'music','voiceover','original','foreground','sfx','ambience'}:
             problems.append('Invalid editor track role');continue
         compiled=_timed_audio({'sfx':[{k:v for k,v in entry.items() if k!='role'}]},'sfx',assets,fps,total,problems)
         for track in compiled:

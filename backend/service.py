@@ -17,7 +17,7 @@ from .store import APIError, Store, encode, uid
 DEFAULTS = {'generation_callable': 'backend.adapters:core_generation', 'generation_requires_paid': True,
             # Editable semantic layers are local and unpaid by default (owner LocalDiscoverer; no FAL path).
             'decomposition_callable': 'backend.owner_adapters:decompose_local', 'decomposition_requires_paid': False,
-            'compositor_callable': 'backend.owner_adapters:decompose_export', 'allow_paid': False, 'budget_usd': None,
+            'compositor_callable': 'rendering.editor_adapter:compose', 'allow_paid': False, 'budget_usd': None,
             'approval_id': None, 'generation_resume_safe': False, 'decomposition_resume_safe': True,
             'max_workers': 1, 'max_timeout_s': 900, 'font_file': None,
             'allowed_origins': ['http://127.0.0.1:4173', 'http://localhost:4173', 'http://127.0.0.1:5173'],
@@ -81,6 +81,11 @@ class Service:
             value = self.settings[name]
             if value is not None and (not isinstance(value, str) or ':' not in value):
                 raise APIError('invalid_settings', 'Callables are server-configured module:function references')
+        if self.settings['font_file'] is None and self.settings['compositor_callable'] in VERIFIED_NATIVE_COMPOSITORS:
+            # The verified compositor needs a real server font; use the one Creative renders with when present.
+            from creative import _font
+            explicit = 'font_file' in supplied or 'compositor_callable' in supplied
+            self.settings['font_file'] = None if explicit else _font()
         font = self.settings['font_file']
         if font is not None and (not isinstance(font, str) or Path(font).suffix.lower() not in SERVER_FONT_SUFFIXES
                                  or not Path(font).is_file()):

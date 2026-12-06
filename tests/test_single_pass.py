@@ -17,6 +17,26 @@ from creative.planning import ground_brief
 from creative.single_pass import EditorialProfile, validate_storyboard
 
 
+def open_in_editor(work):
+    """Open a delivered single-pass project with the frontend's own importer (node, no browser)."""
+    import subprocess
+    from creative.experiments.editable_project import _probe
+    board = json.loads((work/'storyboard.json').read_bytes())
+    assets = {}
+    for row in json.loads((work/'assets.json').read_bytes())['assets']:
+        kind = row['kind'] if row['kind'] in ('image', 'video', 'audio') else 'video'
+        assets[row['asset_id']] = {'id': row['asset_id'], 'name': Path(row['uri']).name, 'kind': kind,
+                                   'sha256': row['sha256'], **_probe(Path(row['uri']))}
+    spec = work/'editor-import-input.json'
+    spec.write_text(json.dumps({'timeline': board['production_timeline'], 'assets': assets,
+                                'textLayout': board.get('text_layout')}), encoding='utf-8')
+    root = Path(__file__).resolve().parents[1]
+    done = subprocess.run(['node', str(root/'frontend/tools/timeline-to-project.mjs'), str(spec)],
+                          capture_output=True, text=True, cwd=root)
+    assert done.returncode == 0, done.stderr[-2000:]
+    return json.loads(done.stdout)
+
+
 def example(brief, profile):
     direction = ground_brief(brief, duration_s=profile.duration)
     identity = direction['advertised_identity']
@@ -68,6 +88,10 @@ def example(brief, profile):
         {'stage_id': 'lean', 'start_s': 0, 'end_s': .8, 'event': 'the artisan leans toward the worn table'},
         {'stage_id': 'settle', 'start_s': .8, 'end_s': 1.5, 'event': 'the artisan settles both hands on the table',
          'depends_on': 'lean'}]
+    concept['shots'][0]['action_stages'] = [
+        {'stage_id':'approach','start_s':0,'end_s':.6,'event':'The light approaches the doorway'},
+        {'stage_id':'settle','start_s':.6,'end_s':1.5,'event':'The frame settles into warm light',
+         'depends_on':'approach'}]
     concept['shots'][-1]['audio_mode'] = 'sound'
     concept['shots'][-1]['sound_pan'] = .4
     concept['shots'][-1]['motion_graphic'] = {'template': 'kinetic_title', 'overlay_index': 0}
@@ -143,8 +167,41 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
         subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc2=s=160x90:r=30:d=4',
             '-f','lavfi','-i','sine=frequency=240:duration=4', '-vf',f'hue=h={i*20}',
             '-threads','1','-c:v','libx264','-c:a','aac',str(sources/f'{i}.mp4')], check=True, timeout=15)
+    from creative import single_pass
+    import rendering
+    from core.fileops import sha256_file
+    real_render = rendering.render_storyboard
+    def interrupted_render(**_):
+        raise OSError('fixture FFmpeg failure before render')
+    monkeypatch.setattr(rendering, 'render_storyboard', interrupted_render)
+    with pytest.raises(OSError, match='fixture FFmpeg failure'):
+        asyncio.run(execute(brief, setup, tmp_path/'output', editorial_profile=profile,
+                            planner=partial(setup.planner, soundtrack=True), local_result_roots=(sources,)))
+    checkpoint = tmp_path/'output'/'atelier'/'single-pass-checkpoint.json'
+    first = json.loads(checkpoint.read_bytes())
+    work = checkpoint.parent/'work'/first['run_id']
+    originals = {p.name: sha256_file(p) for p in (work/'sources').glob('*')
+                 if p.suffix.lower() in ('.png', '.mp4')}
+    assert len(originals) == 24 and '08' in first['stages'] and '12' not in first['stages']
+    monkeypatch.setattr(rendering, 'render_storyboard', real_render)
+    real_publish = single_pass._publish_video
+    def interrupted_publish(src, dest):
+        raise OSError('fixture disk interruption after render')
+    monkeypatch.setattr(single_pass, '_publish_video', interrupted_publish)
+    with pytest.raises(OSError, match='fixture disk interruption'):
+        asyncio.run(execute(brief, setup, tmp_path/'output', editorial_profile=profile,
+                            resume=True, local_result_roots=(sources,)))
+    original = json.loads(checkpoint.read_bytes())
+    assert original['run_id'] == first['run_id']
+    master = work/'render'/'final.mp4'
+    assert {name: sha256_file(work/'sources'/name) for name in originals} == originals
+    master_hash = sha256_file(master)
+    assert '12' in original['stages'] and '13' not in original['stages']
+    monkeypatch.setattr(single_pass, '_publish_video', real_publish)
     result = asyncio.run(execute(brief, setup, tmp_path/'output', editorial_profile=profile,
-                                planner=partial(setup.planner, soundtrack=True), local_result_roots=(sources,)))
+                                resume=True, local_result_roots=(sources,)))
+    assert sha256_file(result.final_video) == master_hash
+    assert len(json.loads(checkpoint.read_bytes())['stages']) == 14
     assert result.state == 'DELIVERED_UNASSESSED' and result.final_video.exists()
     calls = [endpoint for endpoint, _ in transport.requests]
     assert calls.count('openrouter/router') == 1
@@ -152,6 +209,8 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
     assert calls.count('fal-ai/veo3.1/image-to-video') == 12
     assert len(calls) == 25
     assert len({args['prompt'] for endpoint, args in transport.requests if 'text-to-image' in endpoint}) == 12
+    assert any('Intended shot interval 1.25 to 1.85 seconds' in args['prompt']
+               for endpoint, args in transport.requests if 'image-to-video' in endpoint)
     assert all(args['duration'] == '4s' for endpoint, args in transport.requests if 'image-to-video' in endpoint)
     timeline = json.loads((result.trace_path.parent/'render/timeline.json').read_bytes())
     assert timeline['duration_ticks'] == 540
@@ -166,15 +225,24 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
     assert sum(args.get('generate_audio') is True for endpoint, args in transport.requests if 'image-to-video' in endpoint) == 1
     project = json.loads((result.trace_path.parent/'project.json').read_bytes())
     roles = [track['role'] for track in project['audio_tracks']]
-    # 11 Foley cues + 1 native + 2 cut accents + room tone + score
-    assert len(roles) == 16 and roles.count('sfx') == 2 and roles.count('ambience') == 1
+    # 11 Foley cues (sfx) + 1 native (foreground) + 2 cut accents (sfx) + room tone + score
+    assert len(roles) == 16 and roles.count('sfx') == 13 and roles.count('ambience') == 1
+    assert roles.count('foreground') == 1
     assert native['pan'] == .4 and native['edge_fade_s'] == '0.003'
-    assert any(t.get('pan') == -.6 for t in project['audio_tracks'] if t['role'] == 'foreground')
+    assert any(t.get('pan') == -.6 for t in project['audio_tracks'] if t['role'] == 'sfx')
+    # The editable project opens in the real editor importer with every sound kept (E1 acceptance).
+    editable = open_in_editor(result.trace_path.parent)
+    audio_layers = [layer for layer in editable['layers'] if layer['type'] == 'audio']
+    assert len(audio_layers) == len(timeline['audio']['tracks'])
+    assert sorted(layer['sourceRole'] for layer in audio_layers) == sorted(t['role'] for t in timeline['audio']['tracks'])
+    linked = [layer for layer in audio_layers if layer['sourceRole'] == 'foreground']
+    assert len(linked) == 1 and linked[0]['linkedGroupId'] and linked[0]['pan'] == .4
+    assert any(layer.get('pan') == -.6 for layer in audio_layers if layer['sourceRole'] == 'sfx')
     assert project['creative_assessment'] == 'not_assessed'
     done = project['executed_capabilities']
     assert done['shots']['s3']['grade'] == 'cool' and done['shots']['s0']['grade'] == 'warm'
     assert done['shots']['s4']['transition_in'] == 'wipe_left' and done['shots']['s2']['action_stages'] == 2
-    assert done['room_tone'] and len(done['sfx_accents']) == 2 and done['animatic']
+    assert done['room_tone'] and len(done['sfx_accents']) == 2 and done['animatic'], project['omissions']
     assert done['music_alignment']['cuts'] == 11 and done['music_alignment']['cuts_on_beat'] == 11
     assert abs(done['music_alignment']['source_in_s'] - .2) < .04
     music_track = next(t for t in timeline['audio']['tracks'] if t['role'] == 'music')

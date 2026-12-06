@@ -129,6 +129,7 @@ def test_media_token_expires_and_ttl_is_bounded(api, monkeypatch):
 # ── BE-030 ──────────────────────────────────────────────────────────────────────────────────────
 
 def test_native_editor_export_is_explicitly_unavailable_until_verified(api):
+    api.service.settings['compositor_callable'] = None   # explicit opt-out of the verified default
     caps = api.service.capabilities()['native_export']
     assert caps == {'state': 'unavailable', 'reason': 'compositor_unconfigured'}
     _, project = api('POST', '/api/projects', {'brief': BRIEF})
@@ -140,6 +141,14 @@ def test_native_editor_export_is_explicitly_unavailable_until_verified(api):
     status, body = api('POST', path + '/jobs', {'kind': 'export'})
     assert status == 409 and body['error']['code'] == 'native_export_unavailable'
     assert 'compositor_unconfigured' in body['error']['message']
+
+
+def test_default_native_export_uses_the_verified_compositor_and_server_font(tmp_path):
+    from creative import _font
+    service = Service(tmp_path / 'root')
+    expected = {'state': 'ready'} if _font() else {'state': 'unavailable', 'reason': 'server_font_unconfigured'}
+    assert service.settings['compositor_callable'] == 'rendering.editor_adapter:compose'
+    assert service.capabilities()['native_export'] == expected
 
 
 def test_configured_but_unverified_compositor_stays_unavailable(tmp_path):

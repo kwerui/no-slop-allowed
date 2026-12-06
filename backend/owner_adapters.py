@@ -90,4 +90,11 @@ def decompose_export(*, context, manifest, workdir, progress, **kw):
         timeout_s=max(1, context.job['timeout_s'] - 2))
     if sha256_file(source) != source_hash:
         raise APIError('source_modified', 'Owner export modified immutable source')
-    return {'artifact': summary['artifact']}
+    artifact = dict(summary['artifact'])
+    # Backend certifies the full renderer QC of the delivered file, not RenderArtifact's convenience summary.
+    report = Path(artifact['reports']['qc'])
+    if report.stat().st_size > 4 * 1024 * 1024:
+        raise APIError('compositor_contract', 'QC report exceeds bounded size', 409)
+    import json
+    artifact['qc'] = json.loads(report.read_text(encoding='utf-8'))
+    return {'artifact': artifact}

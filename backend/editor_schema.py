@@ -139,6 +139,8 @@ def validate_editor_project(project, assets):
         if layer.get('sourceRole') == 'foreground' and (t != 'audio' or layer.get('role') != 'Original audio'
                 or not layer.get('linkedGroupId') or layer.get('loop') or layer.get('freezeTail')):
             _fail('Foreground sound must stay linked to its video.')
+        if layer.get('pan') is not None and (t != 'audio' or not _num(layer['pan']) or not -1 <= layer['pan'] <= 1):
+            _fail('Invalid audio pan')
         if t == 'audio' and (layer.get('role') not in AUDIO_ROLES or any(
                 layer.get(k) is not None and (not _int(layer[k]) or layer[k] < 0) for k in ('fadeIn', 'fadeOut'))):
             _fail('Invalid audio timing')

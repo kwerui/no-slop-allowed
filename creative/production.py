@@ -603,7 +603,8 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
         logical_id='creative:'+fingerprint([root.name,shot.shot_id,stage,route.endpoint,args,
                                             *([resample_of] if resample_of is not None else [])]))
     if not result.ok:
-        raise ValueError(f'{shot.shot_id}:{stage}:{result.status}; no automatic retry or still substitution')
+        raise ValueError(f'{shot.shot_id}:{stage}:{result.status}; no automatic retry or still substitution'
+                         ' (resume with --retry-failed to authorise one new attempt of this request only)')
     output = result.output or {}
     media = (output.get('video') or {}) if stage == 'motion' else (output.get('images') or [{}])[0]
     uri = media.get('url')

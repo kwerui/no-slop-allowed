@@ -233,6 +233,7 @@ class APITests(unittest.TestCase):
         self.assertEqual(self.request('POST', self.path + '/assets', b'oversized')[0], 413)
 
     def test_layer_edits_are_not_silently_ignored(self):
+        self.service.settings['compositor_callable'] = None   # owner layer edits with no layer compositor
         self.generate()
         _, version = self.request('GET', self.path + '/manifest')
         version['manifest']['editor'] = {'layer_edits': [{'layer_id': 'fixture-product', 'op': 'replace_background'}]}
