@@ -109,6 +109,7 @@ class FixtureTransport:
         if 'text-to-image' in endpoint or 'image-to-video' in endpoint:
             work, = (self.sources.parent/'output'/'atelier'/'work').glob('*')
             prompts = json.loads((work/'compiled-prompts.json').read_bytes())
+            assert (work/'direction'/'cinematic-references.json').is_file()
             assert len(prompts) == 24 and len(list((work/'direction').glob('*-direction.json'))) == 13
             assert (endpoint, arguments['prompt']) in {(row['endpoint'], row['prompt']) for row in prompts.values()}
         self.requests.append((endpoint, arguments))
@@ -126,8 +127,28 @@ class FixtureTransport:
                 self.peak = max(self.peak, self.active)
                 await asyncio.sleep(.03)
                 self.active -= 1
-                return TransportResult({'output': json.dumps(shot_response(payload['assigned_shot']))})
-            return TransportResult({'output': json.dumps(self.response)})
+                proposal = shot_response(payload['assigned_shot'])
+                ids = [tid for ref in payload['cinematic_references'] for tid in ref['techniques']]
+                assert 'met-excusado:low-angle' in ids
+                proposal['reference_applications'] = {'camera_position':['met-excusado:low-angle']}
+                proposal['components']['camera_position'] = 'Set camera below the object midpoint and favor its edge highlight'
+                if payload['assigned_shot']['shot_id'] == 's2':
+                    assert payload['required_techniques'] == ['honda-cog:causal-reveal']
+                    proposal['reference_applications']['sound_design'] = ['honda-cog:causal-reveal']
+                    proposal['components']['sound_design'] = 'Place a close leather contact at the moment the hand reaches the bench'
+                    proposal['execution']['sound_offset_s'] = .45
+                return TransportResult({'output': json.dumps(proposal)})
+            assert 15 <= len(payload['cinematic_research']['references']) <= 20
+            assert {row['kind'] for row in payload['cinematic_research']['references']} >= {
+                'film','campaign','fashion_film','music_video','photography'}
+            techniques = {tid for row in payload['cinematic_research']['references'] for tid in row['techniques']}
+            assert 'met-excusado:low-angle' in techniques
+            return TransportResult({'output': json.dumps({**self.response, 'reference_influences':[
+                {'technique_id':'met-excusado:low-angle','target':'art_direction',
+                 'application':'Give familiar leatherwork a sculptural silhouette with a low foreground perspective.'},
+                {'technique_id':'honda-cog:causal-reveal','target':'shot:s2',
+                 'application':'Time the tactile sound to the maker making first contact with the material.'}
+            ]})})
         if 'text-to-image' in endpoint:
             return TransportResult({'images': [{'url': str(self.sources/f'{i}.png')}]})
         if 'image-to-video' in endpoint:
@@ -175,19 +196,61 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
     from creative import single_pass
     import rendering
     from core.fileops import sha256_file
+    from creative import media
+    real_write = media.write_json
+    original_compile = single_pass._compile
+    def write_without_master(path, value):
+        if path.name == 'master-response.json' and path.parent.name == 'direction':
+            raise OSError('interrupted saving master response')
+        return real_write(path,value)
+
+    def interrupt_shot(path, value):
+        if path.name == 's2-direction.json' and path.parent.name == 'direction':
+            raise OSError('interrupted saving shot direction')
+        return real_write(path,value)
+
+    def interrupt_compilation(*_, **__):
+        raise OSError('interrupted HAPE compilation')
+
+    def execute_at_checkpoint(resume):
+        fresh_setup = prepare(setup.config, transport=transport, journal=tmp_path/'journal.jsonl')
+        return asyncio.run(execute(brief, fresh_setup, tmp_path/'output', editorial_profile=profile,
+                            planner=partial(fresh_setup.planner, soundtrack=True),
+                            resume=resume, local_result_roots=(sources,)))
+
+    monkeypatch.setattr(media, 'write_json', write_without_master)
+    with pytest.raises(OSError, match='interrupted saving master'):
+        execute_at_checkpoint(False)
+    assert len(transport.requests) == 1
+    wrong_journal = prepare(setup.config, transport=transport, journal=tmp_path/'other.jsonl')
+    with pytest.raises(ValueError, match='original provider journal'):
+        asyncio.run(execute(brief, wrong_journal, tmp_path/'output', editorial_profile=profile,
+                            resume=True, local_result_roots=(sources,)))
+    assert len(transport.requests) == 1
+    monkeypatch.setattr(media, 'write_json', interrupt_shot)
+    with pytest.raises(OSError, match='interrupted saving shot'):
+        execute_at_checkpoint(True)
+    assert len(transport.requests) == 13
+    monkeypatch.setattr(media, 'write_json', real_write)
+    monkeypatch.setattr(single_pass, '_compile', interrupt_compilation)
+    with pytest.raises(OSError, match='interrupted HAPE'):
+        execute_at_checkpoint(True)
+    assert len(transport.requests) == 13
+    monkeypatch.setattr(single_pass, '_compile', original_compile)
     real_render = rendering.render_storyboard
     def interrupted_render(**_):
         raise OSError('fixture FFmpeg failure before render')
     monkeypatch.setattr(rendering, 'render_storyboard', interrupted_render)
     with pytest.raises(OSError, match='fixture FFmpeg failure'):
-        asyncio.run(execute(brief, setup, tmp_path/'output', editorial_profile=profile,
-                            planner=partial(setup.planner, soundtrack=True), local_result_roots=(sources,)))
+        execute_at_checkpoint(True)
     checkpoint = tmp_path/'output'/'atelier'/'single-pass-checkpoint.json'
     first = json.loads(checkpoint.read_bytes())
     work = checkpoint.parent/'work'/first['run_id']
     originals = {p.name: sha256_file(p) for p in (work/'sources').glob('*')
                  if p.suffix.lower() in ('.png', '.mp4')}
     assert len(originals) == 24 and '08' in first['stages'] and '12' not in first['stages']
+    # Reopen the journal rather than relying on the recovered Gateway's memory.
+    setup = prepare(setup.config, transport=transport, journal=tmp_path/'journal.jsonl')
     monkeypatch.setattr(rendering, 'render_storyboard', real_render)
     real_publish = single_pass._publish_video
     def interrupted_publish(src, dest):
@@ -218,6 +281,11 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
         assert set(direction['components']) == set(FIELDS)
     prompts = json.loads((work/'compiled-prompts.json').read_bytes())
     assert 's0 spherical lens' in prompts['s0:keyframe']['prompt']
+    assert all('camera below the object midpoint' in record['prompt'] for record in prompts.values())
+    assert all('Excusado' not in record['prompt'] and 'met-excusado' not in record['prompt'] for record in prompts.values())
+    assert prompts['s2:keyframe']['reference_applications'] == {'camera_position':['met-excusado:low-angle']}
+    assert 'sound_design' not in prompts['s2:motion']['reference_applications']
+    assert len(master['reference_influences']) == 2
     assert 'with continuous natural development' not in prompts['s0:keyframe']['prompt']
     assert 'with continuous natural development' in prompts['s0:motion']['prompt']
     assert 'daylight onto the bench' in master['concept']['shots'][1]['narrative_purpose']
@@ -244,6 +312,9 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
     project = json.loads((result.trace_path.parent/'project.json').read_bytes())
     assert len(project['audio_tracks']) == 14 and project['text_layers']
     assert project['creative_assessment'] == 'not_assessed'
+    assert project['reference_applications']['s2']['sound_design'] == ['honda-cog:causal-reveal']
+    trace = json.loads(result.trace_path.read_bytes())
+    assert len({item['request_id'] for item in trace['provider_requests']}) == 37
     subprocess.run(['ffmpeg','-v','error','-xerror','-i',str(result.final_video),'-f','null','-'], check=True, timeout=20)
 
 
@@ -293,3 +364,30 @@ def test_entire_request_floor_is_admitted_before_planning(tmp_path, monkeypatch)
         asyncio.run(execute(brief, setup, tmp_path/'output', editorial_profile=profile,
                             local_result_roots=(sources,)))
     assert transport.requests == []
+
+
+def test_cinematic_research_preserves_usable_sources_when_provider_fails(tmp_path, monkeypatch):
+    from creative import research
+    from core.deadline import Deadline
+
+    catalog = json.loads(Path(research.__file__).with_name('cinematic_sources.json').read_bytes())
+    catalog = [
+        {**catalog[1], 'id':'unavailable', 'snapshot':{'approval':'approved',
+            'sha256':'0'*64, 'allowed_hosts':['www.metmuseum.org']}},
+        {**catalog[1], 'id':'invalid', 'url':'file:///local.evidence'},
+    ]
+    config = tmp_path/'research.json'
+    config.write_text(json.dumps({'cinematic_reference_catalog':catalog}),encoding='utf-8')
+    monkeypatch.setenv('SLON_CREATIVE_CONFIG',str(config))
+
+    async def unavailable(*_, **__):
+        raise OSError('fixture research transport unavailable')
+
+    monkeypatch.setattr(research,'fetch_bytes',unavailable)
+    brief = Brief(brief_id='atelier',path='atelier.md',title='Luxury atelier',
+                  text='Leather trunks for an audience interested in craft.')
+    research_plan = asyncio.run(research.cinematic_references(brief,deadline=Deadline.after(20)))
+    assert {row['id'] for row in research_plan['references']} >= {'met-excusado','criterion-mood'}
+    assert {row['source_id'] for row in research_plan['limitations']} == {'unavailable','invalid'}
+    assert research_plan['research_operations']['remote_snapshot_reads_bound'] == 1
+    assert research_plan['research_operations']['creative_llm_requests'] == 0

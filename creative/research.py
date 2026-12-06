@@ -4,7 +4,9 @@ No open-ended search or inferred brand approval. Unavailable pages remain unavai
 References are supplied separately with their own rights/identity provenance.
 """
 import re
-from .media import fetch_bytes,offload
+import asyncio
+from pathlib import Path
+from .media import fetch_bytes,offload,read_json
 from core.deadline import DeadlineExceeded
 import hashlib
 import unicodedata
@@ -128,3 +130,97 @@ async def collect_sources(sources, *, deadline):
             limitations.append({'source_id': source['id'], 'state': 'NOT_VERIFIED',
                                 'reason': 'Approved snapshot unavailable or hash/size check failed'})
     return collected, limitations
+
+async def cinematic_references(brief, *, deadline):
+    """Select technique references from public source notes or a configured bounded evidence catalog."""
+    from .config import read_configuration
+
+    def select():
+        config, _ = read_configuration()
+        built_in = read_json(Path(__file__).with_name('cinematic_sources.json'))
+        configured = config.get('cinematic_reference_catalog', [])
+        if not isinstance(configured,list) or len(configured) > 24:
+            raise ValueError('Cinematic reference catalog exceeds its bound')
+        catalog = [*built_in,*configured]
+        if not isinstance(catalog, list) or len(catalog) > 48:
+            raise ValueError('Cinematic reference catalog exceeds its bound')
+        terms = set(re.findall(r'\w+', (brief.title + ' ' + brief.text).casefold()))
+        result, rejected, seen = [], [], set()
+        for index, row in enumerate(catalog):
+            try:
+                sid = row['id']
+                url = urlsplit(row['url'])
+                techniques = row['techniques']
+                tags = row['tags']
+                if (not re.fullmatch(r'[a-z0-9-]{1,60}', sid) or sid in seen
+                        or url.scheme != 'https' or not url.hostname or url.username or url.query or url.fragment
+                        or row['kind'] not in {'film','photography','fashion_film','campaign','visual_art','music_video'}
+                        or not isinstance(row['title'],str) or not 1 <= len(row['title']) <= 160
+                        or not isinstance(row['evidence'],str) or not 1 <= len(row['evidence']) <= 1200
+                        or not isinstance(tags,list) or not 1 <= len(tags) <= 24
+                        or not all(isinstance(tag,str) and 0 < len(tag) <= 80 for tag in tags)
+                        or not isinstance(techniques,list) or not 1 <= len(techniques) <= 6
+                        or index >= len(built_in) and not row.get('snapshot')):
+                    raise ValueError('Invalid source record')
+                seen.add(sid)
+                tools = {}
+                for slug, instruction in techniques:
+                    tid = f'{sid}:{slug}'
+                    if (not re.fullmatch(r'[a-z0-9-]{1,60}',slug) or tid in tools
+                            or not isinstance(instruction,str) or not 1 <= len(instruction) <= 480):
+                        raise ValueError('Invalid technique record')
+                    tools[tid] = instruction
+                matches = [tag for tag in tags if set(re.findall(r'\w+', tag.casefold())) <= terms]
+                if matches or index < len(built_in):
+                    result.append((sid, matches, row, tools))
+            except (KeyError, TypeError, ValueError, AttributeError):
+                rejected.append({'source_id':row.get('id') if isinstance(row,dict) else None,
+                                 'reason':'Invalid cinematic reference catalog record'})
+        return result[:24], rejected
+
+    async def inspect(row, looks, tools, stage):
+        snapshot = row.get('snapshot')
+        if snapshot is not None:
+            if not isinstance(snapshot,dict):
+                raise ValueError('Invalid snapshot')
+            articles, _ = await collect_sources([{**snapshot,'id':row['id'],'url':row['url']}],deadline=stage)
+            if not articles or ' '.join(row['evidence'].split()) not in ' '.join(articles[0]['text'].split()):
+                raise ValueError('Cinematic evidence unavailable or absent from the approved snapshot')
+            source_hash = articles[0]['approved_snapshot_sha256']
+            scope = 'approved_source_text_excerpt'
+        else:
+            source_hash = source_text_hash(row['evidence'])
+            scope = 'published_documentation_summary'
+        links = row.get('evidence_urls', [])
+        if (not isinstance(links,list) or len(links) > 4 or not all(
+                isinstance(url,str) and urlsplit(url).scheme == 'https' and urlsplit(url).hostname
+                and not any((urlsplit(url).query,urlsplit(url).fragment,urlsplit(url).username)) for url in links)):
+            raise ValueError('Invalid additional evidence citation')
+        return {**{key:row[key] for key in ('id','title','url','kind','evidence')}, 'evidence_urls':links,
+                'techniques':tools, 'evidence_scope':scope, 'evidence_sha256':source_hash,
+                'selection_reason':('Matched brief terms: ' + ', '.join(looks) if looks else
+                    'Transferable production hook for this brief; consider fit before using')}
+
+    stage = deadline.child(12,name='creative.research.cinematic')
+    try:
+        candidates, rejected = await offload(select,deadline=stage,operation='creative.research.cinematic')
+    except (DeadlineExceeded, TimeoutError, OSError, ValueError) as exc:
+        return {'references':[], 'limitations':[{'reason':f'Reference catalog unavailable ({type(exc).__name__})'}]}
+    results = await asyncio.gather(*(inspect(row,matches,tools,stage) for _,matches,row,tools in candidates),
+                                   return_exceptions=True)
+    available = []
+    for (sid, *_), result in zip(candidates, results):
+        if isinstance(result,BaseException):
+            if not isinstance(result,(DeadlineExceeded,TimeoutError,OSError,ValueError,KeyError)):
+                raise result
+            rejected.append({'source_id':sid,'reason':'Source unavailable or invalid; no analysis recorded'})
+        else:
+            available.append(result)
+    selected = available[:20]
+    if len(selected) < 15:
+        rejected.append({'reason':f'Only {len(selected)} verified reference candidates available; no invented sources added'})
+    return {'references':selected, 'limitations':rejected, 'research_operations':{
+        'catalog_selections':1, 'sources_inspected':len(candidates),
+        'remote_snapshot_reads_bound':sum(isinstance(row.get('snapshot'),dict) and row['snapshot'].get('text') is None
+                                    for _,_,row,_ in candidates),
+        'creative_llm_requests':0}}

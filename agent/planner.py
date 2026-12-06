@@ -773,8 +773,19 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
         if tracer_step:
             tracer_step.set(planner='grounded_fallback', reason='offline_or_no_authorized_route', plan=result)
         return result
-    sources,limitations,discovery=await research_for(brief,sources=[*research_sources,*kw.get('approved_sources',())],
-        catalog=research_catalog,deadline=deadline)
+    profile = kw.get('single_pass_profile')
+    planning_dir = kw.get('planning_dir')
+    supplied_sources = [*research_sources,*kw.get('approved_sources',())]
+
+    async def grounded_sources():
+        return list(await research_for(brief,sources=supplied_sources,catalog=research_catalog,deadline=deadline))
+
+    if profile is None:
+        sources,limitations,discovery = await grounded_sources()
+    else:
+        from creative.cinematic_direction import saved_step
+        sources,limitations,discovery = await saved_step(planning_dir,'brand-research',
+            [brief.text,supplied_sources,research_catalog],grounded_sources)
     kw['approved_sources'] = sources
     research_state='approved_catalog_discovery' if discovery['verified_ids'] else 'supplied_sources_only' if sources else 'NOT_VERIFIED'
     if kw.get('single_pass_profile') is not None and 'references' not in kw:
@@ -784,7 +795,6 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
             for r in getattr(brief, 'reference_assets', []) if str(r.get('mime', '')).startswith('image/')]
     direction = _direction(brief, kw)
     capabilities = kw.get('capabilities'); purpose = kw.get('purpose', 'production')
-    profile = kw.get('single_pass_profile')
     independent_selection = profile is None and gateway.paid and purpose == 'production'
     log = {'requests': [], 'salvaged': False, 'transformations': [], 'repair': None, 'compile_failures': []}
     def window(reserve_estimate):
@@ -805,7 +815,7 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
             from creative.media import offload
             cost=await offload(_planning_request_cost,deadline=deadline,operation='creative.planning.admission',
                                endpoint=planning_endpoint,arguments=arguments)
-            if operation in {'plan.concepts','plan.master'} and cost is not None and not gateway.replay_only:
+            if operation in {'plan.concepts','plan.master'} and cost is not None and not gateway.replay_only and not kw.get('planning_resume'):
                 # The same admitted upper price covers every request this planner can send: the proposal, one
                 # retry of an unusable answer, one scoped repair and the optional critique (BUG-03).
                 requests=1 + profile.shots if profile is not None else len(PLANNING_OPERATIONS)+int(independent_selection)+int(critique)
@@ -844,10 +854,18 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
                                aspect=direction['delivery']['aspect_ratio'])
         supplied = {**direction, 'references': [{k:v for k,v in item.items() if k not in {'path','uri','url'}}
                                                for item in direction['references']]}
-        response = await request(master_prompt(planner_prompt(profile)), {'direction': supplied, 'contract': contract,
-            'render_canvas': canvas, 'variation_seed': seed}, 'plan.master')
+        from creative.research import cinematic_references
+        async def discover():
+            return await cinematic_references(brief,deadline=deadline)
+        research = await saved_step(planning_dir,'cinematic-references',[brief.title,brief.text],discover)
+        prompt = master_prompt(planner_prompt(profile))
+        payload = {'direction': supplied, 'contract': contract, 'render_canvas': canvas, 'variation_seed': seed,
+                   'cinematic_research': research}
+        async def native_master():
+            return await request(prompt,payload,'plan.master')
+        response = await saved_step(planning_dir,'master-response',[prompt,payload],native_master)
         return await develop(brief, direction, seed, profile, response=response, request=request,
-                             score=kw.get('soundtrack', False), planning_dir=kw.get('planning_dir'))
+                             score=kw.get('soundtrack', False), planning_dir=planning_dir,research=research)
 
     def assess(concepts, pair_reviews):
         """Resolve each proposal's deterministic technical fields, then the unchanged validator decides."""
