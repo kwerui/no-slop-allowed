@@ -29,8 +29,9 @@ def test_config_rebind_preserves_terms_and_rejects_unapproved_bytes(tmp_path):
 def test_actual_run4_migration_is_bound_and_refuses_budget_change(tmp_path):
     run = Path("K:/unflat-production/louis-vuitton-v3/run4/louis-vuitton")
     directory = Path(__file__).resolve().parents[2]/"lv-recovery-evidence/run4-recovery"
-    latest = directory/"resume-config-migration-restage.json"
-    evidence = latest if latest.is_file() else directory/"resume-config-migration-verified.json"
+    available = ("resume-config-migration-edited.json","resume-config-migration-restage.json",
+                 "resume-config-migration-verified.json")
+    evidence = next((directory/name for name in available if (directory/name).is_file()),directory/"unavailable")
     if not evidence.is_file() or not (run/"traces.json").is_file():
         pytest.skip("actual run4 artifacts unavailable")
     read = lambda path: json.loads(path.read_text(encoding="utf-8"))

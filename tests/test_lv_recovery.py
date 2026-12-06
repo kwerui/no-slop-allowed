@@ -65,6 +65,86 @@ def test_run4_cached_ending_does_not_shadow_the_selected_source_interval():
         selected_interval_start(shot,refreshed.model_copy(update={'checks':refreshed.checks[:-1]}))
 
 
+def test_run4_locked_camera_needs_a_pass_without_a_movement_interval():
+    from creative.production import select_interval
+
+    shot, _ = shot_plan()
+    shot = shot.model_copy(update={"motion_requirement":"subject_and_camera","camera":"static"})
+    checks = [
+        CheckResult(check_id="action:macro",family="action",mandatory=True,state="PASS",
+                    observed={"action_range_s":[.3,2.5]}),
+        CheckResult(check_id="camera:macro",family="camera",mandatory=True,state="PASS"),
+    ]
+    report = EvaluationReport(kind="clip",subject_uri="fixture",checks=checks,
+        usable_intervals=[UsableInterval(start_s=0,end_s=4,action_state="PASS",action_evidence="fixture")])
+    assert select_interval(shot,4,report,delivery_ticks=90,fps=30)==0
+    report = report.model_copy(update={"checks":[checks[0],checks[1].model_copy(update={"state":"NOT_VERIFIED"})]})
+    with pytest.raises(ValueError,match="Locked camera must pass"):
+        select_interval(shot,4,report,delivery_ticks=90,fps=30)
+
+
+def test_edited_clip_uses_exact_ending_and_still_requires_structured_action(monkeypatch):
+    from pathlib import Path
+    from core.analyzers import GatewayVLM
+    from core.evaluation import Question
+    from creative.experiments.resume_edited_cut import EditedClipVLM
+
+    exact = Path("exact-frame-119.png")
+    answers = {"0":{"holds":True,"confidence":.8,"evidence":"The hand follows the seam."}}
+    seen = {}
+
+    def ask(self,paths,statements,context,deadline=None):
+        seen.update(paths=paths,context=context)
+        return answers
+
+    monkeypatch.setattr(GatewayVLM,"_ask",ask)
+    judge = EditedClipVLM(None,ending_frame=(119/30,exact),cost_estimate_usd=.017)
+    frames = [(0,Path("first.png")),(3.67,Path("earlier.png"))]
+    questions = [Question("action:macro","action","The hand smooths the seam.","macro")]
+    result = judge.inspect_frames(frames,questions)["action:macro"]
+    assert seen["paths"][-1] == exact
+    assert "subject_motion" in seen["context"] and "frame_range" in seen["context"]
+    assert result.state == "NOT_VERIFIED"
+    answers["0"].update(subject_motion=True,frame_range=[0,1])
+    result = judge.inspect_frames(frames,questions)["action:macro"]
+    assert result.state == "PASS" and result.time_s == (0,119/30)
+
+
+@pytest.mark.parametrize("defect,expected", [(False,"PASS"),(True,"FAIL"),(None,"NOT_VERIFIED")])
+def test_edited_clip_deformation_question_uses_positive_polarity(monkeypatch,defect,expected):
+    from pathlib import Path
+    from core.analyzers import GatewayVLM
+    from core.evaluation import Question
+    from creative.experiments.resume_edited_cut import EditedClipVLM
+
+    def ask(self,paths,statements,context,deadline=None):
+        assert statements[0][1].startswith("Is a critical deformation visibly present")
+        return {"0":{"holds":defect,"evidence":"Visible evidence."}}
+
+    monkeypatch.setattr(GatewayVLM,"_ask",ask)
+    judge = EditedClipVLM(None,ending_frame=(1.,Path("end.png")),cost_estimate_usd=.017)
+    q = Question("deformation:macro","deformation","No critical deformation")
+    assert judge.inspect_frames([(0.,Path("first.png")),(.5,Path("mid.png"))],[q])[q.question_id].state==expected
+
+
+def test_edited_clip_same_exact_ending_failure_blocks_repeat(tmp_path):
+    from types import SimpleNamespace
+    import json
+    from core.evaluation import EVALUATOR_VERSION
+    from creative.experiments.resume_edited_cut import EditedResume
+
+    _, plan = shot_plan()
+    run = EditedResume.__new__(EditedResume)
+    run.out = tmp_path/"registration.json"
+    motion = SimpleNamespace(sha256="a"*64,shot_id="macro")
+    report = {"subject_sha256":motion.sha256,"plan_hash":plan_hash(plan),"evaluator_version":EVALUATOR_VERSION,
+        "checks":[{"check_id":"end_state:macro","mandatory":True,"state":"FAIL",
+                   "observed":{"last_frame_sha256":"b"*64}}]}
+    run.out.with_suffix(".evaluation.json").write_text(json.dumps(report),encoding="utf-8")
+    assert run.prior_ending_failure(plan,motion) is not None
+    assert run.prior_ending_failure(plan,SimpleNamespace(sha256="c"*64,shot_id="macro")) is None
+
+
 def test_w5_skeleton_rejects_an_invalid_first_shot_dissolve(tmp_path):
     from rendering.errors import CompileError
     shot, plan = shot_plan()

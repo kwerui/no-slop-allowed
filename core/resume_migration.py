@@ -10,7 +10,7 @@ from .admission import _canonical, evaluator_fingerprint, admit_creative_config
 from .fileops import sha256_file
 from .schemas import MediaAsset, Plan
 
-REVIEWED_CHECKERS = {'core/pipeline.py', 'creative/production.py'}
+REVIEWED_CHECKERS = {'core/pipeline.py', 'core/clip_checks.py', 'creative/production.py'}
 
 
 def _load(path):
@@ -147,7 +147,7 @@ def _prepare(brief_dir, old_path, new_path, receipt_path, previous_commit, retai
                 or previous['plan_id'] != doc['plan']['plan_id'] or previous['old_binding'] != binding
                 or previous['new_binding'] != prior['resume_binding']
                 or not any(sha256_file(path) == previous['checkpoint_sha256']
-                           for path in brief_dir.glob('plan-checkpoint.before-amendment-*.json'))):
+                           for path in (checkpoint,*brief_dir.glob('plan-checkpoint.before-amendment-*.json')))):
             raise ValueError('Prior migrated trace does not match its receipt and archived checkpoint')
         _verify_journal_prefix(journal,previous)
         predecessor = {'path':str(previous_migration.resolve()),'sha256':previous_sha}

@@ -93,7 +93,8 @@ def prepare(cfg: ExecutionConfig, *, allow_stubs: bool = False, journal: str | P
 
 async def execute(brief, setup: RunSetup, out_root: str | Path, *, deadline: Deadline | None = None,
                   planner: Callable | None = None, resume: bool = False, resume_binding: dict | None = None,
-                  require_new_journal: bool = False, resume_migration: Path | None = None):
+                  require_new_journal: bool = False, resume_migration: Path | None = None,
+                  resume_preparation: Callable | None = None):
     """Run one brief with `setup` (same pipeline, policy, gateway and recorded configuration everywhere)."""
     from .pipeline import run_brief
     cfg = setup.config
@@ -104,13 +105,16 @@ async def execute(brief, setup: RunSetup, out_root: str | Path, *, deadline: Dea
         raise ValueError("Paid production requires a durable journal")
     if resume_migration is not None and not (resume and paid):
         raise ValueError("Configuration migration requires a locked paid resume")
+    if resume_preparation is not None and resume_migration is None:
+        raise ValueError("Resume preparation requires an audited migration")
     with exclusive_pilot(gateway.journal) if paid else nullcontext():
         if paid:
             deadline.admit("provider.journal.recovery", min_s=0)
             if require_new_journal and gateway.has_journal():
                 raise PaidJournalAlreadyExists("Paid production journal already exists; use the configured resume path")
             gateway.load_journal_if_present()
+        recovery = {"resume_preparation":resume_preparation} if resume_preparation is not None else {}
         return await run_brief(brief, planner or setup.planner, setup.modules, Path(out_root), setup.policy,
                                cfg.budget_s, cfg.seed, deadline=deadline,
                                fallback_plan_fn=setup.fallback_plan, gateway=gateway, config=cfg.manifest(),
-                               resume=resume, resume_binding=resume_binding, resume_migration=resume_migration)
+                               resume=resume, resume_binding=resume_binding, resume_migration=resume_migration, **recovery)

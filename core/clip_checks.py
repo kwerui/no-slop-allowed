@@ -573,7 +573,10 @@ def temporal_checks(path: Path, shot: Shot, plan, *, analyzers, ref_paths: dict,
             motion_state = "FAIL" if "FAIL" in states else "NOT_VERIFIED"
         else:
             motion_state = "FAIL" if "FAIL" in states else "PASS"
-        rngs = [c.observed.get("action_range_s") for c in req]
+        # A locked camera is still a mandatory observation, but it has no
+        # movement interval to localize alongside the subject action.
+        rngs = [c.observed.get("action_range_s") for c in req
+                if not (c.check_id == f"camera:{sid}" and want == "static" and need_subject)]
         motion_range = ((min(r[0] for r in rngs), max(r[1] for r in rngs))
                         if motion_state == "PASS" and all(rngs) else None)
     # Residual optical flow is global. It can reject a motionless clip but cannot

@@ -272,6 +272,12 @@ def select_interval(shot, duration_s, report, *, fps=24, required_start=None, de
     if length<=0:raise ValueError('Shot is shorter than one delivery frame')
     required = ({'action','camera'} if shot.motion_requirement=='subject_and_camera' else
                 {'camera'} if shot.motion_requirement=='camera' else {'action'})
+    from core.clip_checks import intended_camera
+    if shot.motion_requirement == 'subject_and_camera' and intended_camera(shot) == 'static':
+        camera = next((c for c in report.checks if c.check_id == f'camera:{shot.shot_id}'), None)
+        if camera is None or camera.state != 'PASS':
+            raise ValueError('Locked camera must pass before choosing a subject-action interval')
+        required = {'action'}
     ranges, seen = [], set()
     for check in report.checks:
         if check.family in required and check.state == 'PASS':

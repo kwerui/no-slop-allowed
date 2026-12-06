@@ -304,9 +304,11 @@ async def run_brief(brief: Brief, plan_fn: Callable, modules: Modules, out_root:
                     deadline: Deadline | None = None, budgets: StageBudgets | None = None,
                     fallback_plan_fn: Callable | None = None, gateway: ProviderGateway | None = None,
                     config: dict | None = None, resume: bool = False, resume_binding: dict | None = None,
-                    resume_migration: Path | None = None) -> RunResult:
+                    resume_migration: Path | None = None, resume_preparation=None) -> RunResult:
     if resume_migration is not None and not (resume and gateway is not None and gateway.paid and gateway.journal):
         raise ValueError("Configuration migration requires the original paid journal")
+    if resume_preparation is not None and resume_migration is None:
+        raise ValueError("Resume preparation requires an audited migration")
     env = run_env(modules)                                # git/package probes run before the clock starts
     deadline = deadline or Deadline.from_env(budget_s, clock=time.monotonic)
     b = (budgets or StageBudgets(measure_cap=MEASURE_TIMEOUT_S)).scaled(budget_s)
@@ -349,6 +351,10 @@ async def run_brief(brief: Brief, plan_fn: Callable, modules: Modules, out_root:
             if (getattr(plan, "creative_planning", None) or {}).get("planner_mode") == "grounded_fallback":
                 raise ValueError("No validated creative plan checkpoint to resume")
             ensure_generation_ready(plan, executor="modality-aware-v2")
+            if resume_preparation is not None:
+                plan, retained = await resume_preparation(plan=plan,retained=retained,run_id=scope,
+                                                          deadline=deadline,gateway=gateway)
+                ensure_generation_ready(plan, executor="modality-aware-v2")
             migration = ({"retained_resume_assets":retained,"resume_migration":resume_migration}
                          if resume_migration is not None else {})
             return await _run_claimed(brief, lambda **_: plan, modules, policy, budget_s, seed, deadline, b,
