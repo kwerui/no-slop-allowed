@@ -815,7 +815,9 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
                 spending=gateway.spending
                 if (spending.max_total_usd is not None and gateway.spent_usd()+maximum>spending.max_total_usd+1e-9
                     or spending.max_requests is not None and gateway.admitted_requests+requests>spending.max_requests):
-                    raise ValueError('The admitted creative planning exposure exceeds the run budget')
+                    raise ValueError('HAPE master and shot-direction planning exposure exceeds run budget'
+                                     if profile is not None else 'Planning exposure for proposal, retry, bounded '
+                                     'repair, selection and critique exceeds run budget')
         bound = deadline if limit is None else deadline.child(limit, name=operation)
         started = time.monotonic()
         result = await gateway.call(planning_endpoint, arguments,

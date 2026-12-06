@@ -55,7 +55,7 @@ def test_three_sequential_stages_pass_dependency_and_order():
     assert out["temporal:dependency@s1"].state == "PASS" and out["temporal:order@s1"].state == "PASS"
     assert out["event:s1:open"].observed["observed_interval_s"] == [1.6, 2.9]
     assert out["event:s1:open"].expected["planned_interval_s"] == [1.5, 3.0]
-    assert not any(c.mandatory for c in out.values())                 # diagnostic: required inventory unchanged
+    assert all(c.mandatory for c in out.values())                     # every declared stage is required (50ac608)
 
 
 # ── Case 4: correct actions in the wrong order ──────────────────────────────────────────────────────────
@@ -86,7 +86,7 @@ def test_ambiguous_or_unlocated_evidence_is_not_verified():
     plan, shot = make_plan()
     out = by_id(stage_checks(plan, shot, [ev("approach", "PASS", (0.4, 1.3)), ev("open", "PASS", None),
                                           ev("reveal", "NOT_VERIFIED")]))
-    assert out["event:s1:open"].state == "NOT_VERIFIED" and "not located" in out["event:s1:open"].reason
+    assert out["event:s1:open"].state == "NOT_VERIFIED" and "lacks valid localized source evidence" in out["event:s1:open"].reason
     assert out["temporal:dependency@s1"].state == "NOT_VERIFIED"
     assert out["temporal:order@s1"].state == "NOT_VERIFIED"
 

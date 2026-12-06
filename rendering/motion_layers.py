@@ -102,6 +102,8 @@ def append_motion_graph(timeline, args, graph, current, idx):
 def occluders(timeline) -> list[dict]:
     """Conservative boxes for protected-region checks. product_reveal is excluded by design: it frames the product
     box it is given (corner marks on the border and a translucent gleam) rather than covering other content."""
+    if not timeline.get('motion_graphics'):
+        return []
     w, h = timeline['canvas']['width'], timeline['canvas']['height']
     boxes = []
     for item in timeline.get('motion_graphics', []):

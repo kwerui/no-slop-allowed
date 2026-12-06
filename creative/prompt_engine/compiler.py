@@ -51,7 +51,7 @@ def _sentences(version: PromptVersion, order: tuple[str, ...]) -> list[str]:
                            + seg.event.strip().rstrip(".")
                            + (f", ending with {seg.end_state.strip()}" if seg.end_state else ""))
     out.extend(f"{key.replace('_', ' ').capitalize()}: {value.strip().rstrip('.')}"
-               for key,value in version.cinematic_components.items())
+               for key,value in (getattr(version, 'cinematic_components', None) or {}).items())
     out += [s.relation.strip().rstrip(".") for s in version.spatial_constraints]
     out += [c.strip().rstrip(".") for c in version.constraints]
     seen, uniq = set(), []

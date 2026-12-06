@@ -178,7 +178,8 @@ def test_w6_ending_uses_pure_frame_before_dissolve_without_skipping_other_shots(
     results = delivered_end_states(candidate=candidate,plan=plan,path=tmp_path/'fixture.mp4',
         digest=signature,analyzers=Analyzers(inspect_frames=inspect),workdir=tmp_path,deadline=None)
     assert [check.observed['delivered_frame'] for check in results] == [89,179]
-    assert len(end_times)==2
+    # three closing samples per shot (END_STATE_STRIDE apart), the last one exactly on the cut frame
+    assert end_times == [2.766, 2.866, 2.966, 5.766, 5.866, 5.966]
 
 
 def test_v2_matching_partial_cache_gets_one_fresh_measurement(tmp_path):

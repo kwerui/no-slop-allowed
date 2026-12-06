@@ -23,7 +23,7 @@ SHARED_CHECKPOINT = '39bfb7517daa902a77f9364ab2ac1aaeaa08dc0b'
 MODALITIES = {'generative_motion', 'still_photography', 'deterministic_graphics', 'source_footage'}
 RATINGS = ('brand_specificity', 'originality', 'message_clarity', 'emotional_potential',
            'visual_storytelling', 'technical_feasibility')
-MONEY = re.compile(r'[$ВЈв‚¬]\s*\d[\d,]*(?:\.\d+)?')
+MONEY = re.compile(r'[$£€]\s*\d[\d,]*(?:\.\d+)?')   # $, pound and euro amounts
 RISK = re.compile(r'\b(?:award[- ]winning|endorsed by|waterproof|clinically proven|guaranteed|world.s best|number one|\d+\s*(?:%|GB|MP|mAh|watts|hours|years))\b', re.I)
 
 
