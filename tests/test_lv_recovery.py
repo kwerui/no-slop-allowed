@@ -238,6 +238,20 @@ def test_v2_staging_keeps_canonical_action_and_respects_fractional_delivery_cloc
         execution_alternative(spec,start_s=.7,finish_by_s=2.9)
 
 
+def test_explicit_cut_transition_is_a_cut_on_the_delivery_clock():
+    """LV live run3 (run_c580bd36f8cb): the planner wrote the documented default rendering.transition_in "cut" on a
+    title card; delivery_windows treated every transition_in as a dict and production stopped before any media."""
+    from creative.shot_direction import delivery_windows
+    from rendering.rational import parse_fps
+
+    shot, plan = shot_plan()
+    card = shot.model_copy(update={'shot_id':'card', 'rendering':{'transition_in':'cut'}})
+    bare = shot.model_copy(update={'shot_id':'bare', 'rendering':None})
+    plan = plan.model_copy(update={'shots':[shot,card,bare], 'duration_s':9})
+    windows = delivery_windows(plan, parse_fps('30/1'))
+    assert windows['card'] == windows['bare'] == (90, 0, 0)
+
+
 def test_v2_selected_ending_uses_the_actual_frame_and_refuses_late_completion(tmp_path):
     import asyncio
     import subprocess

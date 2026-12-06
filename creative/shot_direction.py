@@ -91,8 +91,10 @@ def delivery_windows(plan, fps):
     windows, cursor = {}, Fraction(0)
     for shot in plan.shots:
         end = cursor + to_fraction(shot.duration_s)
-        transition = (getattr(shot, 'rendering', None) or {}).get('transition_in') or {}
-        clear = seconds_to_ticks(transition['duration_s'], rate) if transition.get('type') == 'dissolve' else 0
+        # transition_in is 'cut' (the planner's documented default) or {type: dissolve, duration_s}
+        transition = (getattr(shot, 'rendering', None) or {}).get('transition_in')
+        dissolve = isinstance(transition, dict) and transition.get('type') == 'dissolve'
+        clear = seconds_to_ticks(transition['duration_s'], rate) if dissolve else 0
         handle = seconds_to_ticks(outgoing.get(shot.shot_id, 0), rate)
         windows[shot.shot_id] = (frame_span(cursor, end, rate), clear, handle)
         cursor = end

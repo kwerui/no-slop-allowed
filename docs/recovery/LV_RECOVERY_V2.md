@@ -262,3 +262,7 @@ The second launch planned, generated 3 keyframes and stopped during their evalua
 - **Resume of run2 is blocked by design.** Its resume binding pins the creative config bytes (`f1020eed…`,
   fingerprint `142c0aa5`). The fixed evaluator has fingerprint `d1f4211c`, so the old config fails closed and any
   new config fails the binding. Resuming run2 needs an explicitly approved binding migration; it was not implemented.
+
+## Run3: string `transition_in` (fix)
+
+Live run3 (`run_c580bd36f8cb`) planned cleanly (concepts, one MANDATORY_COPY repair, critique), then `creative.render` failed in 0.6 s with `AttributeError: 'str' object has no attribute 'get'` before any media request. The planner wrote `rendering.transition_in: "cut"` on title card s3. That is the default documented in the planner's SYSTEM prompt, and the renderer, continuity check and `outgoing_dissolves` all accept it. `shot_direction.delivery_windows` was the only reader that assumed a dict. It now treats any non-dissolve value as a cut, which is the same rule the other readers use. Offline replay of run3's saved planner answers (`lv-recovery-evidence/v6-run3-replay`) reproduced the error before the fix; after it, the replay's render preflight PASSes. `shot_direction.py` is fingerprinted, so the config was rebuilt (evaluator fingerprint `9666c7d7…`). Run3 cannot be resumed; it spent only the three planner requests.
