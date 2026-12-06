@@ -94,6 +94,9 @@ class EditedResume:
         self.brief = read_brief(checked_path(manifest["brief"]))
         self.migration = checked_path(manifest["migration"])
         self.audit = load(self.migration)
+        # Approved keyframes of shots amended to held stills: reused as audited media (no new generation) and
+        # re-evaluated against the still's current intent (their earlier verdicts are not carried over).
+        self.still_keyframes = list(manifest.get("still_keyframes", []))
         self.binding = self.audit["new_binding"]
         self.cfg = ExecutionConfig(**{k:v for k,v in self.binding["config"].items() if k!="config_hash"})
         if self.cfg.manifest() != self.binding["config"]:
@@ -185,6 +188,31 @@ class EditedResume:
                 "evaluation_intent_hash":evaluation_intent(owner,draft),
                 "resume_evidence_origin":{**(getattr(asset,"resume_evidence_origin",None) or {}),
                     "original_plan_sha256":asset.evaluation["plan_hash"],"report_id":asset.evaluation["report_id"]}})
+        if self.still_keyframes:
+            from creative.media import fingerprint
+            cache = load(self.root/self.brief.brief_id/"work"/self.run_id/(
+                "creative-"+fingerprint([draft.plan_id,None,None])[:20])/"production.json")
+            amended = {r["shot_id"] for r in draft.creative_planning.get("shot_amendments",[])
+                       if r.get("kind") == "still_photography"}
+            for pin in self.still_keyframes:
+                sid = pin["shot_id"]
+                owner = next((s for s in draft.shots if s.shot_id==sid), None)
+                rows = [MediaAsset.model_validate(a) for a in cache["assets"]
+                        if a.get("asset_id")==pin["asset_id"] and a.get("sha256")==pin["sha256"]]
+                if (owner is None or owner.modality != "generated_still" or sid not in amended or not rows
+                        or (sid,"keyframe") in rebound or sid in {self.edited_id}):
+                    raise ValueError(f"{sid}: still keyframe pin needs a recorded still conversion and its cached asset")
+                asset = rows[0]
+                if (asset.shot_id != sid or asset.stage != "keyframe" or asset.validation != "PASS"
+                        or sha256_file(asset.uri) != asset.sha256 or list(asset.reference_hashes)
+                        or owner.reference_ids or owner.identity_ids):
+                    raise ValueError(f"{sid}: pinned still keyframe bytes, stage or reference scope changed")
+                evidence = _provider_evidence(self.journal,asset,self.run_id)
+                rebound[(sid,"keyframe")] = asset.model_copy(update={
+                    "evaluation":None,"evaluation_intent_hash":None,
+                    "resume_evidence_origin":{"operation":"still_photography_reuse","asset_id":asset.asset_id,
+                        "sha256":asset.sha256,"provider_attempt":evidence,
+                        "prior_report_id":(asset.evaluation or {}).get("report_id")}})
         motion = self.original.model_copy(update={
             "uri":str(self.editor_video),"sha256":self.edit_hash,"asset_id":"edited_"+self.edit_hash[:20],
             "parent_asset_id":self.original.asset_id,"provider_request_id":None,"actual_model":None,
@@ -398,7 +426,8 @@ class EditedResume:
         configure_structured_hape(setup)
         render = setup.modules.render
         protected = {self.edited_id} | {s["asset"]["shot_id"] for s in self.audit["retained"]
-                                        if s["asset"]["shot_id"]!=self.wider_id}
+                                        if s["asset"]["shot_id"]!=self.wider_id} | {
+                        p["shot_id"] for p in self.still_keyframes}
         async def scoped_render(**kw):
             if kw.get("parent") is not None:
                 scope = revision_scope(kw["plan"],kw["feedback"],kw["parent"])

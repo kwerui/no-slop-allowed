@@ -95,8 +95,12 @@ def structure_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage: s
     camera, boundary = ("", "")
     if canon:
         camera, boundary = camera_prompt(plan.creative_planning["selected_concept"], shot.shot_id, stage, endpoint)
-    comps = [PromptComponent(name="subject", text=shot.description, origin="planner",
-                             atom_ids=_ids(intent, shot, ("quantity", "attribute", "relation", "entity", "identity")))]
+    subject, subject_kinds = shot.description, ("quantity", "attribute", "relation", "entity", "identity")
+    if stage == "keyframe" and shot.modality == "generated_still" and shot.end_state.strip():
+        # A held photograph is its own ending: its planned end state is a static requirement of this one image.
+        subject = f"{shot.description.strip()} Held final state: {shot.end_state.strip()}"
+        subject_kinds += ("event_order",)
+    comps = [PromptComponent(name="subject", text=subject, origin="planner", atom_ids=_ids(intent, shot, subject_kinds))]
     if shot.camera.strip():
         camera_text = " ".join((shot.camera.rstrip(".") + ".", camera)) if camera and stage == "motion" else shot.camera
         comps.append(PromptComponent(name="camera", text=camera_text, origin="planner",
