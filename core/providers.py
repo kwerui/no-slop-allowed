@@ -338,6 +338,9 @@ class ProviderGateway:
         self._uploaded: dict[str, str] = {}   # sha256 of uploaded bytes -> provider URL, this approval scope (CORE-002)
         self._flight_locks: dict[str, asyncio.Lock] = {}   # one in-flight check+submit per logical key (BUG-09)
         self.replay_only: tuple[str, ...] = ()   # operations ('x.' = prefix) served only from persisted answers
+        # Operations explicitly admitted for new generation on resume (a targeted regeneration): their saved answers
+        # are not offered as free replays of the stage, so admission quotes them; exact logical IDs still replay.
+        self.regeneration_admitted: frozenset[str] = frozenset()
         self.journal = Path(journal) if journal else None         # restart-safe submission record (CORE-025)
         if not defer_journal:
             self.load_journal_if_present()
@@ -853,7 +856,7 @@ class ProviderGateway:
         """Operations whose latest logical attempt succeeded with a locally saved response (replayable at $0)."""
         found = set()
         for att in self._logical.values():
-            if att.state != "succeeded" or att.endpoint_class == "upload":
+            if att.state != "succeeded" or att.endpoint_class == "upload" or att.operation in self.regeneration_admitted:
                 continue
             try:
                 record = self._read_response(att)

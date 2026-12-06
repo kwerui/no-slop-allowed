@@ -88,6 +88,26 @@ class EditedClipVLM(GatewayVLM):
         return super().inspect_frames(frames,questions,deadline=deadline)
 
 
+def reconcile_cache(path, stages):
+    """Move cache entries of explicitly admitted regeneration stages out of the reusable inventory. The removed
+    rows and the prior cache hash are written to a receipt beside the cache; nothing else changes."""
+    from datetime import datetime, timezone
+    if not stages or not path.is_file():
+        return None
+    doc = load(path)
+    keep = [a for a in doc.get("assets",[]) if (a.get("shot_id"),a.get("stage")) not in stages]
+    superseded = [a for a in doc.get("assets",[]) if (a.get("shot_id"),a.get("stage")) in stages]
+    if not superseded:
+        return None
+    before = sha256_file(path)
+    receipt = path.parent/f"cache-reconciliation-{before[:16]}.json"
+    atomic_write_text(receipt,json.dumps({"operation":"admitted_regeneration","stages":sorted(map(list,stages)),
+        "cache_sha256_before":before,"superseded_assets":superseded,
+        "at":datetime.now(timezone.utc).isoformat(timespec="seconds")},indent=1))
+    atomic_write_text(path,json.dumps({**doc,"assets":keep},ensure_ascii=False))
+    return receipt
+
+
 class EditedResume:
     def __init__(self, manifest):
         self.root = Path(manifest["run_root"])
@@ -97,6 +117,9 @@ class EditedResume:
         # Approved keyframes of shots amended to held stills: reused as audited media (no new generation) and
         # re-evaluated against the still's current intent (their earlier verdicts are not carried over).
         self.still_keyframes = list(manifest.get("still_keyframes", []))
+        # Explicitly admitted targeted regenerations ({"shot_id", "stage"}): quoted as new generation, their stale
+        # cache entries are reconciled out of the inventory (recorded), and their saved answers are not free replays.
+        self.regenerate = {(r["shot_id"], r["stage"]) for r in manifest.get("regenerate", [])}
         self.binding = self.audit["new_binding"]
         self.cfg = ExecutionConfig(**{k:v for k,v in self.binding["config"].items() if k!="config_hash"})
         if self.cfg.manifest() != self.binding["config"]:
@@ -188,10 +211,16 @@ class EditedResume:
                 "evaluation_intent_hash":evaluation_intent(owner,draft),
                 "resume_evidence_origin":{**(getattr(asset,"resume_evidence_origin",None) or {}),
                     "original_plan_sha256":asset.evaluation["plan_hash"],"report_id":asset.evaluation["report_id"]}})
+        protected = {self.edited_id} | {s["asset"]["shot_id"] for s in self.audit["retained"]} | {
+            p["shot_id"] for p in self.still_keyframes}
+        for sid, stage in self.regenerate:
+            owner = next((s for s in draft.shots if s.shot_id==sid), None)
+            stages = {"generated_video":("keyframe","motion"),"generated_still":("keyframe",)}.get(
+                getattr(owner,"modality",None),())
+            if stage not in stages or sid in protected or (sid,stage) in retained:
+                raise ValueError(f"{sid}:{stage}: only an unprotected generated stage can be admitted for regeneration")
         if self.still_keyframes:
-            from creative.media import fingerprint
-            cache = load(self.root/self.brief.brief_id/"work"/self.run_id/(
-                "creative-"+fingerprint([draft.plan_id,None,None])[:20])/"production.json")
+            cache = load(self.cache_path(draft))
             amended = {r["shot_id"] for r in draft.creative_planning.get("shot_amendments",[])
                        if r.get("kind") == "still_photography"}
             for pin in self.still_keyframes:
@@ -352,10 +381,22 @@ class EditedResume:
             raise ValueError("Endpoint evidence applies only to this full-length edit")
         return report
 
+    def cache_path(self, plan):
+        from creative.media import fingerprint
+        return (self.root/self.brief.brief_id/"work"/self.run_id/
+                ("creative-"+fingerprint([plan.plan_id,None,None])[:20])/"production.json")
+
+    def admit_regeneration(self, plan, gateway):
+        """Make production's own resume admission agree with the quote: an admitted stage is not cached or free."""
+        gateway.regeneration_admitted = frozenset(f"creative.{stage}:{sid}" for sid,stage in self.regenerate)
+        return reconcile_cache(self.cache_path(plan), self.regenerate)
+
     async def prepare_resume(self, *, plan, retained, run_id, deadline, gateway):
         if run_id != self.run_id:
             raise ValueError("Existing run ID changed")
         plan,shot,retained,motion = self.inputs(plan,retained)
+        if self.regenerate:
+            self.admit_regeneration(plan,gateway)
         if self.prior_ending_failure(plan,motion):
             raise ValueError("The exact ending of the approved edit already failed. Review a different edit before spending.")
         quote,prices = self.quote(plan,retained,motion,deadline,gateway)
@@ -460,6 +501,23 @@ def main():
     elif run.pose_review:
         run.endpoint_basis(plan,shot,motion)
     quote,_ = run.quote(plan,retained,motion,run.cfg.deadline(),gateway)
+    if run.regenerate:
+        # Simulate production's own admission inventory after the paid-path reconciliation (on a copy).
+        import shutil, tempfile
+        from creative.production import _cached_stages
+        gateway.regeneration_admitted = frozenset(f"creative.{st}:{sid}" for sid,st in run.regenerate)
+        free = {(op.split(":",1)[1],op.split(":",1)[0].split(".",1)[1]) for op in gateway.persisted_operations()
+                if op.startswith(("creative.keyframe:","creative.motion:"))}
+        with tempfile.TemporaryDirectory() as scratch:
+            copy = Path(scratch)/"production.json"
+            shutil.copy(run.cache_path(plan),copy)
+            reconcile_cache(copy,run.regenerate)
+            generated = [s for s in plan.shots if s.modality in {"generated_video","generated_still"}]
+            cached = set(_cached_stages(cache_path=copy,generated=generated,
+                                        refs_by_shot={s.shot_id:[] for s in generated}))
+        if run.regenerate & (cached | free):
+            raise ValueError(f"Admitted regeneration still counted as cached/free: {sorted(run.regenerate & (cached|free))}")
+        quote["admitted_regeneration"] = sorted(map(list,run.regenerate))
     if failure := run.prior_ending_failure(plan,motion):
         print(json.dumps({"admitted":False,"blocked_on":failure["check_id"],
                           "reason":"Exact ending already failed for these bytes; a different approved edit is required."},
