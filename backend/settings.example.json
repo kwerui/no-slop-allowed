@@ -1,9 +1,9 @@
 {
   "generation_callable": "backend.adapters:core_generation",
   "generation_requires_paid": true,
-  "decomposition_callable": null,
-  "decomposition_requires_paid": true,
-  "compositor_callable": null,
+  "decomposition_callable": "backend.owner_adapters:decompose_local",
+  "decomposition_requires_paid": false,
+  "compositor_callable": "backend.owner_adapters:decompose_export",
   "allow_paid": false,
   "budget_usd": null,
   "approval_id": null,

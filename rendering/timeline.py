@@ -334,6 +334,12 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
             "fit": fit,
             "transition_in": "cut",
         })
+        if shot.get("grade") is not None:
+            from .color import normalise_grade
+            try:
+                clips[-1]["grade"] = normalise_grade(shot["grade"])
+            except ValueError as exc:
+                problems.append(f"shot {sid!r}: {exc}")
         cursor += dur
 
     from .production_intent import transitions,graphics,regions
@@ -407,7 +413,17 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
 
 
 AUDIO_KEYS = {"music", "voiceover", "ducking", "on_missing", "sfx", "ambience",'editor_tracks'}
-TIMED_AUDIO_KEYS={'asset_id','start_s','duration_s','source_in_s','gain_db','fade_in_s','fade_out_s','loop'}
+TIMED_AUDIO_KEYS={'asset_id','start_s','duration_s','source_in_s','gain_db','fade_in_s','fade_out_s','loop','pan'}
+EDGE_FADE_S = '0.003'   # declick at hard cuts on synchronized foreground sound (sub-frame, not a creative fade)
+
+
+def _pan(value, where, problems):
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not -1 <= value <= 1:
+        problems.append(where + '.pan must be a number in -1..1 (left..right)')
+        return None
+    return round(float(value), 3) or None
 MUSIC_KEYS = {"asset_id", "source_in_s", "gain_db", "fade_in_s", "fade_out_s", "loop"}
 VO_KEYS = {"asset_id", "start_s", "gain_db"}
 DUCK_KEYS = {"enabled", "duck_db", "ramp_s"}
@@ -457,6 +473,9 @@ def _timed_audio(spec,role,assets,fps,total,problems):
             'source_in_ticks':source_tick,'loop':loop,
             'gain_db':_db(entry.get('gain_db'),where+'.gain_db',problems,0 if role=='sfx' else -18),
             'fade_in_ticks':fade_in,'fade_out_ticks':fade_out})
+        pan=_pan(entry.get('pan'),where,problems)
+        if pan is not None:
+            tracks[-1]['pan']=pan
     return tracks
 
 
@@ -498,6 +517,11 @@ def _foreground_tracks(shots, clips, assets, fps, problems):
             fade_in_ticks=transition['duration_ticks'] if isinstance(transition, dict) else 0,
             fade_out_ticks=clip.get('transition_handle_ticks', 0), shot_id=clip['shot_id'],
             av_start_delta_s=str(asset.audio_video_start_delta if asset.kind == 'video' else 0)))
+        if not tracks[-1]['fade_in_ticks'] or not tracks[-1]['fade_out_ticks']:
+            tracks[-1]['edge_fade_s'] = EDGE_FADE_S
+        pan = _pan(direction.get('pan'), 'foreground_audio', problems)
+        if pan is not None:
+            tracks[-1]['pan'] = pan
         if linked_video is not None:
             tracks[-1]['source_video'] = linked_video
     return tracks
@@ -620,6 +644,8 @@ def _compile_audio(spec, assets: AssetReport, fps: Fraction, total: int, problem
                         asset, track['source_in_ticks'], track['duration_ticks'], fps):
                     problems.append('Editor foreground audio is unavailable for the linked source interval')
                 track['av_start_delta_s'] = str(asset.audio_video_start_delta if asset.kind == 'video' else 0)
+                if not track['fade_in_ticks'] or not track['fade_out_ticks']:
+                    track['edge_fade_s'] = EDGE_FADE_S
         tracks.extend(compiled)
     if len(tracks)>32:problems.append('Audio mix exceeds 32 total tracks')
     out["tracks"] = tracks

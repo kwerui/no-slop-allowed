@@ -83,8 +83,10 @@ def _record(spec, stage, *, actions=None, cameras=None):
     if stage == "motion":
         r.update(actions=actions or ACTIONS, camera_moves=cameras or CAMERA_MOVES, max_duration_s=spec["max_duration_s"])
         if spec["arguments"].get("generate_audio") is True:
-            # Run-time gate: every generated stream is decoded and listened to (creative.foreground_audio) and the
-            # delivered mix is measured (Core foreground_audio:<shot>); a failing stream is never delivered.
+            # Commercial (evaluated) production listens to every generated stream (creative.foreground_audio) and
+            # measures the delivered mix (Core foreground_audio:<shot>). Single-pass runs no listening model: it
+            # only checks locally that the stream covers the edited interval and is not silent, and otherwise lays
+            # the planned procedural Foley cue (creative.single_pass). Neither path certifies what the sound is.
             r["diegetic_audio_qualified"] = True
     return r
 

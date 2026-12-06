@@ -48,6 +48,39 @@ class EditorialProfile:
 
 SCALES = {'establishing', 'wide', 'medium', 'close-up', 'extreme close-up', 'macro', 'pov', 'hero'}
 CUES = {'leather', 'cloth', 'paper', 'step', 'metal', 'wood', 'air', 'water', 'silence'}
+SUBJECT_KINDS = {'person', 'object', 'place'}
+MOTION_TITLES = {'kinetic_title', 'lower_third', 'beat_pulse'}
+SFX_ACCENTS = {'hit', 'impact', 'whoosh', 'riser', 'click', 'pop', 'ding', 'shutter'}
+# A subject is the visible focal person, object or place, never the shot's editorial purpose.
+_PURPOSE_SUBJECT = re.compile(r'^(?:to |establish|introduce|reveal|show|bring|underline|end on|open on|build|'
+                              r'convey|express|emphasi[sz]e|demonstrate|highlight|transition|set up|move the story)\b')
+
+
+def tool_catalog(profile):
+    """The executable creative tools the single-pass planner may select. Production runs each choice once."""
+    from rendering.color import LOOKS
+    from rendering.production_intent import TRANSITIONS
+    handle = min(1, float(profile.source_in))
+    return f"""CREATIVE TOOL CATALOG. Every choice below is executed exactly once by production; nothing is evaluated,
+regenerated or repaired afterwards, so choose deliberately.
+- subject + subject_kind (person|object|place): subject names the visible focal person, object or place (never the
+  shot's purpose). Camera DSL framing is worded for that kind.
+- camera_dsl: one size (/EWS /WS /FS /MS /MCU /CU /ECU) plus at most one movement (/STATIC /PAN:L /PAN:R /TILT:UP
+  /TILT:DOWN /DOLLYIN[:SLOW] /DOLLYOUT /TRACK). The keyframe receives only the opening framing; the motion receives the move.
+- action_stages (optional, temporal choreography): 2..3 ordered stages of the ONE subject action, each
+  {{stage_id, start_s, end_s, event (4+ words), optional start_state/end_state/depends_on}}, shot-relative inside
+  0..{profile.shot_s:g} s. Production maps them onto the central interval of the {profile.source_s:g}-second source.
+- rendering.transition_in: "cut" or {{type: {'|'.join(TRANSITIONS)}, duration_s <= {handle:g}}}. The first shot cuts.
+- grade (concept level, optional per-shot override): {'|'.join(LOOKS)}, optionally
+  {{look, contrast 0.8..1.3, saturation 0..1.5, warmth -0.2..0.2, exposure -0.2..0.2}}. Applied deterministically.
+- motion_graphic (optional): {{template: kinetic_title|lower_third|beat_pulse, overlay_index (text templates: which
+  of this shot's overlays animates), accent #RRGGBB}}. Titles are beat-timed to the score and stay editable.
+- sound: sound_cue (local Foley) and audio_mode sound for native synchronized sound (Foley is used if the native
+  stream is missing or silent); sound_pan -1..1 places the sound left..right; sfx_accent
+  ({'|'.join(sorted(SFX_ACCENTS))}) marks the incoming cut. A room-tone bed always runs under the film.
+- surface_text: scene-bound copy tracked on a physical surface (rules above).
+- visual_intent {{phase, cut_reason}} shapes the arc; reference_ids carry approved product/person identity.
+"""
 
 
 def planner_prompt(profile):
@@ -68,7 +101,7 @@ For DSL actor labels, add camera_subjects mapping each label to its actual named
 For every shot include shot_scale (establishing|wide|medium|close-up|extreme close-up|macro|pov|hero),
 camera_angle, audio_intent (a concrete synchronized sound cue), and sound_cue
 (leather|cloth|paper|step|metal|wood|air|water|silence). Use audio_mode sound for native, action-synchronized sound with no generated music; use unspecified for local cues.
-Specify the incoming edit as a cut or a short dissolve in rendering.transition_in.
+Specify the incoming edit in rendering.transition_in using the catalog transitions.
 Use different angles and camera movements across the film. Give each shot optional sound_offset_s within its edited interval for the key sound.
 Use optional visual_intent {{phase,cut_reason}} to shape the arc (hook, anticipation, build_up, impact, release, rest, cta).
 Make each narrative purpose, composition, focal subject/action pair and opening image distinct.
@@ -78,7 +111,7 @@ Place exact copy in independent overlays. For genuinely scene-bound text, option
 surface_id, text, target_object, target_surface, font ("configured"), material (printed|painted|distressed),
 align (left|center|right), color (#RRGGBB), start_s, end_s and fact_ids. Leave the surface blank in its
 opening image and do not add coordinates or a duplicate overlay. The first shot starts on a cut.
-"""
+{tool_catalog(profile)}"""
 
 
 def storyboard_plan(brief, response, direction, seed, profile, *, score=False):
@@ -88,6 +121,9 @@ def storyboard_plan(brief, response, direction, seed, profile, *, score=False):
         raise ValueError('Single-pass planner must return one complete concept')
     concept = drafts[0]
     validate_storyboard(concept.get('shots'), profile)
+    if concept.get('grade') is not None:
+        from rendering.color import normalise_grade
+        normalise_grade(concept['grade'])
     selection = {'selected_index': 0, 'selection_reason': 'One directed storyboard requested', 'concepts': []}
     plan = to_plan(brief, concept, direction, selection, seed, purpose='single_pass')
     data = {**plan.creative_planning, 'single_pass': asdict(profile)}
@@ -116,12 +152,19 @@ def validate_storyboard(shots, profile):
                 or not text(shot.get('camera_dsl')) or not text(shot.get('audio_intent'))
                 or shot.get('sound_cue') not in CUES or shot.get('audio_mode', 'unspecified') not in {'unspecified', 'music', 'silence', 'sound'}):
             raise ValueError(f'{sid}: shot scale, angle, camera DSL and sound direction are required')
+        subject = text(shot.get('subject'))
+        if (shot.get('subject_kind') not in SUBJECT_KINDS or subject == text(shot.get('narrative_purpose'))
+                or _PURPOSE_SUBJECT.match(subject)):
+            raise ValueError(f'{sid}: subject must name the visible person, object or place, with subject_kind')
         incoming = shot.get('rendering', {}).get('transition_in', 'cut')
         if incoming != 'cut':
-            if (index == 0 or not isinstance(incoming, dict) or incoming.get('type') != 'dissolve'
+            from rendering.production_intent import TRANSITIONS
+            if (index == 0 or not isinstance(incoming, dict) or incoming.get('type') not in TRANSITIONS
+                    or set(incoming) - {'type', 'duration_s'}
                     or type(incoming.get('duration_s')) not in (int, float)
                     or not 0 < incoming['duration_s'] <= min(1, float(profile.source_in))):
                 raise ValueError(f'{sid}: transition must fit the available outgoing source handle')
+        _validate_tools(shot, sid)
         cue_time = shot.get('sound_offset_s', profile.shot_s / 3)
         if type(cue_time) not in (int, float) or not 0 <= cue_time < profile.shot_s:
             raise ValueError(f'{sid}: sound cue must occur within its edited interval')
@@ -135,6 +178,33 @@ def validate_storyboard(shots, profile):
             seen.add(value)
     if len(scales) < min(profile.shots, 4) or len(angles) < min(profile.shots, 3) or len(moves) < min(profile.shots, 3):
         raise ValueError('The storyboard must vary cinematic scale, angle and camera movement')
+
+
+def _validate_tools(shot, sid):
+    if shot.get('grade') is not None:
+        from rendering.color import normalise_grade
+        try:
+            normalise_grade(shot['grade'])
+        except ValueError as exc:
+            raise ValueError(f'{sid}: {exc}') from None
+    pan = shot.get('sound_pan', 0)
+    if isinstance(pan, bool) or not isinstance(pan, (int, float)) or not -1 <= pan <= 1:
+        raise ValueError(f'{sid}: sound_pan must be within -1..1')
+    if shot.get('sfx_accent') is not None and shot['sfx_accent'] not in SFX_ACCENTS:
+        raise ValueError(f'{sid}: sfx_accent must be one of {sorted(SFX_ACCENTS)}')
+    title = shot.get('motion_graphic')
+    if title is not None:
+        overlays = shot.get('overlays') or []
+        if (not isinstance(title, dict) or set(title) - {'template', 'overlay_index', 'accent'}
+                or title.get('template') not in MOTION_TITLES):
+            raise ValueError(f'{sid}: motion_graphic needs a catalog template')
+        if title['template'] != 'beat_pulse':
+            index = title.get('overlay_index', 0)
+            if type(index) is not int or not 0 <= index < len(overlays):
+                raise ValueError(f'{sid}: a text motion graphic animates one of the shot overlays')
+        accent = title.get('accent')
+        if accent is not None and not (isinstance(accent, str) and re.fullmatch(r'#[0-9a-fA-F]{6}', accent)):
+            raise ValueError(f'{sid}: motion_graphic accent must be #RRGGBB')
 
 
 def _compile(session, plan, shot, stage, route, profile, *, anchor=None):
@@ -156,12 +226,23 @@ def _compile(session, plan, shot, stage, route, profile, *, anchor=None):
                 f"Show the action clearly between {float(profile.source_in):g} and {float(end):g} seconds. "
                 f"Ending state reached by {float(end):g} seconds: {shot.end_state.rstrip('.')}. "
                 "Maintain the final state through the remaining source handle in one continuous take"})
+        if stage == 'keyframe' and component.name == 'camera':
+            continue   # the keyframe is the opening image; movement belongs only to the motion request
         components.append(component)
+    if stage == 'motion':
+        # One statement per fact: drop components the motion direction already states verbatim.
+        motion = ' '.join(c.text.casefold() for c in components if c.name == 'motion')
+        components = [c for c in components if c.name in ('motion', 'camera')
+                      or c.text.strip().rstrip('.').casefold() not in motion]
     # Keep DSL framing in the keyframe even when the original plan supplies no composition component.
     if not any(c.name == 'composition' for c in components):
         components.append(PromptComponent(name='composition',
             text=f"{spec['shot_scale']}, {spec['camera_angle']}", origin='planner'))
-    version = version.model_copy(update={'components': components, 'temporal_segments': []})
+    # Temporal choreography: planned stages are shot-relative; place them inside the central source interval.
+    shift = float(profile.source_in)
+    segments = [seg.model_copy(update={'start_s': round(seg.start_s + shift, 4), 'end_s': round(seg.end_s + shift, 4)})
+                for seg in version.temporal_segments] if stage == 'motion' else []
+    version = version.model_copy(update={'components': components, 'temporal_segments': segments})
     compiled = compile_prompt(version=version, verification=None, plan=plan, shot=shot, stage=stage,
         profile=session.profile(route.endpoint, stage), anchor_sha256=anchor,
         generation_duration_s=profile.source_s if stage == 'motion' else None)
@@ -217,6 +298,128 @@ async def run(brief, setup, planner, out_root, deadline, profile, *, local_resul
         finally:
             if lock is not None:
                 lock.unlink(missing_ok=True)
+
+
+BEAT_TOLERANCE_S = .05
+SILENT_DB = -55.0
+
+
+def beat_offset(beats, profile, fps, available):
+    """Score start (frame-exact) that puts the most beats on the fixed cuts; earliest wins ties. Bounded search."""
+    import bisect
+    beats = sorted(float(b) for b in beats)
+    cuts = [k * profile.shot_s for k in range(1, profile.shots)]
+    limit = max(0, min(int(Fraction(8) * fps), int(available * fps) - 1)) if available > 0 else 0
+    best = (-1, 0)
+    for k in range(limit + 1):
+        o = k / float(fps)
+        hits = 0
+        for c in cuts:
+            j = bisect.bisect_left(beats, c + o - BEAT_TOLERANCE_S)
+            hits += j < len(beats) and beats[j] <= c + o + BEAT_TOLERANCE_S
+        if hits > best[0]:
+            best = (hits, k)
+    return Fraction(best[1], 1) / fps, max(0, best[0])
+
+
+def audible_level(path, start, end):
+    """Peak level (dBFS) of the audio stream over [start, end) source seconds; None when unmeasurable."""
+    import subprocess
+    run = subprocess.run(['ffmpeg', '-v', 'info', '-nostats', '-ss', f'{max(0.0, start):.6f}', '-t',
+                          f'{max(0.001, end - start):.6f}', '-i', str(path), '-vn', '-af', 'volumedetect', '-f', 'null',
+                          '-'], capture_output=True, text=True, timeout=60)
+    found = re.search(r'max_volume:\s*(-?[\d.]+|-inf) dB', run.stderr)
+    if run.returncode or not found:
+        return None
+    return -200.0 if found.group(1) == '-inf' else float(found.group(1))
+
+
+async def _motion_title(spec, direction, index, profile, output, beats, font, root, deadline, generated, layers,
+                        executed, omissions):
+    """Render the planner's catalog title once (HyperFrames, local) and place it over the shot."""
+    from core.schemas import MediaAsset
+    from rendering import motion_graphics as mg
+    title = direction['motion_graphic']
+    template = title['template']
+    start, length = index * profile.shot_s, profile.shot_s
+    local_beats = [round(b - start, 4) for b in beats if start <= b < start + length]
+    params = {'style': 'luxury', **({'accent': title['accent']} if title.get('accent') else {})}
+    layer_text = None
+    if template != 'beat_pulse':
+        layers_ = spec.get('text_layers') or []
+        position = title.get('overlay_index', 0)
+        if position >= len(layers_):
+            omissions.append({'shot_id': spec['shot_id'], 'feature': 'motion graphic', 'reason': 'overlay missing'})
+            return
+        layer_text = layers_[position]
+        params.update(text=layer_text['text'], y_fraction=layer_text.get('y_fraction', .5))
+    if template in ('kinetic_title', 'beat_pulse'):
+        params['beats'] = local_beats
+    try:
+        meta = await offload(mg.render, deadline=deadline, operation='single_pass.motion_graphic', max_s=600,
+                             template=template, params=params, width=output['width'], height=output['height'],
+                             fps=str(output['fps']), duration_s=float(length), cache_dir=root / 'motion-cache',
+                             font_file=font)
+    except Exception as exc:   # noqa: BLE001 - keep the deterministic overlay; report the missing layer
+        omissions.append({'shot_id': spec['shot_id'], 'feature': 'motion graphic',
+                          'reason': f'{type(exc).__name__}: {exc}'[:220], 'fallback': 'static overlay kept'})
+        return
+    asset = MediaAsset(shot_id=spec['shot_id'], stage='overlay', uri=meta['uri'], sha256=meta['sha256'],
+                       intended_media_type='video', actual_media_type='video', intended_modality='motion_graphic',
+                       actual_model=f'deterministic:hyperframes@{mg.HYPERFRAMES_COMMIT[:7]}', validation='PASS',
+                       metadata={'width': meta['width'], 'height': meta['height'], 'duration_s': meta['duration_s'],
+                                 'motion_graphic': {k: meta[k] for k in ('schema', 'template', 'template_version',
+                                                                         'params', 'params_sha256', 'font_sha256',
+                                                                         'renderer')}})
+    generated.append(asset)
+    if layer_text is not None:
+        # The exact copy moves into the title parameters; it is not drawn twice.
+        spec['text_layers'] = [t for t in spec['text_layers'] if t is not layer_text]
+        remaining = [t['text'] for t in spec['text_layers']]
+        if remaining:
+            spec['on_screen_text'] = '\n'.join(remaining)
+        else:
+            spec.pop('text_layers')
+            spec.pop('on_screen_text', None)
+        spec['motion_text'] = layer_text['text']
+    layers.append({'id': f"title-{spec['shot_id']}", 'template': template, 'params': meta['params'],
+                   'start_s': float(start), 'duration_s': float(length), 'asset_id': asset.asset_id})
+    executed['motion_graphics'].append({'shot_id': spec['shot_id'], 'template': template,
+                                        'beats': len(local_beats)})
+
+
+async def _sfx_accents(selected, profile, fps, beats, root, deadline, generated, audio, executed):
+    from core.schemas import MediaAsset
+    from rendering.rational import seconds_to_ticks
+    from rendering.rhythm.vendor.openkatana import sfx as library
+    total = seconds_to_ticks(profile.duration, fps)
+    for i, direction in enumerate(selected):
+        name = direction.get('sfx_accent')
+        if not name or i == 0:
+            continue
+        path = await offload(library.ensure, deadline=deadline, operation='single_pass.sfx',
+                             root=root / 'sfx', name=name, variant=1 + i % library.VARIANTS)
+        meta = await inspect_media(path, 'audio', deadline=deadline)
+        cut = i * profile.shot_s
+        lead = min(.3, float(meta['duration_s']) * .6) if library.LIBRARY[name][0] == 'transition' else 0
+        at = cut - lead
+        if beats and not lead:
+            nearest = min(beats, key=lambda beat: abs(beat - cut))
+            if abs(nearest - cut) <= .1:
+                at = nearest
+        start = seconds_to_ticks(max(0, at), fps)
+        length = min(int(float(meta['duration_s']) * float(fps)), total - start)
+        if length < 1:
+            continue
+        asset = MediaAsset(stage='audio', shot_id=direction['shot_id'], uri=str(path), sha256=meta['sha256'],
+                           intended_media_type='audio', actual_media_type='audio',
+                           actual_model='deterministic:openkatana-sfx', validation='PASS', metadata=meta)
+        generated.append(asset)
+        audio.setdefault('sfx', []).append({'asset_id': asset.asset_id, 'start_s': float(Fraction(start, 1) / fps),
+                                            'duration_s': float(Fraction(length, 1) / fps),
+                                            'gain_db': library.LIBRARY[name][2] - 4})
+        executed['sfx_accents'].append({'shot_id': direction['shot_id'], 'sfx': name,
+                                        'start_s': float(Fraction(start, 1) / fps)})
 
 
 def _publish_video(src, dest):
@@ -323,6 +526,17 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
                 args[route.reference_field] = [placeholder] * len(inputs) if route.reference_field.endswith('s') else placeholder
             validate_arguments(route.endpoint, args, required=True)
 
+    executed = {'animatic': None, 'shots': {}, 'music_alignment': None, 'sfx_accents': [], 'motion_graphics': [],
+                'room_tone': False, 'progression_report': None}
+    if font:
+        from .animatic_plan import render_plan_animatic
+        try:
+            animatic = await offload(render_plan_animatic, deadline=deadline, operation='single_pass.animatic',
+                                     max_s=180, plan=plan, workdir=root / 'animatic-work', out_dir=root / 'animatic',
+                                     font_file=font)
+            executed['animatic'] = str(Path(animatic['artifact']['video_path']).relative_to(root))
+        except Exception as exc:   # noqa: BLE001 - the preview never blocks generation
+            omissions.append({'feature': 'animatic preview', 'reason': f'{type(exc).__name__}: {exc}'[:220]})
     generated = []
     specs = []
     footage_dir = root / 'sources'
@@ -341,8 +555,18 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
         except (RuntimeError, ValueError, OSError) as exc:
             omissions.append({'feature': 'music rhythm', 'reason': type(exc).__name__})
             rhythm = {k: v for k, v in rhythm.items() if k != 'music_analysis'}
+    music_offset = Fraction(0)
     if rhythm:
-        beats = (rhythm.get('music_analysis') or {}).get('beats', [])
+        source_beats = (rhythm.get('music_analysis') or {}).get('beats', [])
+        if source_beats and music and audio.get('music'):
+            # Music-driven editing on the fixed grid: start the score where its beats fall on the 1.5-second cuts.
+            available = Fraction(str((music.metadata or {}).get('duration_s') or 0)) - Fraction(str(profile.duration))
+            music_offset, hits = beat_offset(source_beats, profile, fps, available)
+            audio['music']['source_in_s'] = float(music_offset)
+            executed['music_alignment'] = {'source_in_s': float(music_offset), 'cuts_on_beat': hits,
+                                           'cuts': profile.shots - 1, 'tolerance_s': BEAT_TOLERANCE_S}
+        beats = [float(b - music_offset) for b in map(Fraction, map(str, source_beats))
+                 if 0 <= b - music_offset <= Fraction(str(profile.duration))]
 
     async def generate(shot, stage, source=None):
         route = routes[f'{shot.shot_id}:{stage}']
@@ -372,11 +596,26 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
 
     anchors = await wave('keyframe')
     motions = await wave('motion', anchors)
+    concept = plan.creative_planning['selected_concept']
+    motion_layers = []
     for i, (shot, direction) in enumerate(zip(plan.shots, selected)):
         anchor, clip = anchors[shot.shot_id], motions[shot.shot_id]
         generated.extend((anchor, clip))
         spec = _visual_spec(shot, design)
         spec.update(asset_id=clip.asset_id, source_in_s=str(source_in))
+        done = executed['shots'].setdefault(shot.shot_id, {})
+        look = direction.get('grade', concept.get('grade'))
+        if look is not None:
+            from rendering.color import normalise_grade
+            spec['grade'] = normalise_grade(look)
+            done['grade'] = spec['grade']['look']
+        if isinstance(spec.get('transition_in'), dict):
+            done['transition_in'] = spec['transition_in']['type']
+        if direction.get('action_stages'):
+            done['action_stages'] = len(direction['action_stages'])
+        if direction.get('motion_graphic'):
+            await _motion_title(spec, direction, i, profile, output, beats, font, root, deadline, generated,
+                                motion_layers, executed, omissions)
         if getattr(shot, 'visual_intent', None):
             from core.schemas import thaw
             spec['visual_intent'] = thaw(shot.visual_intent)
@@ -398,6 +637,8 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
                 omissions.append({'shot_id': shot.shot_id, 'feature': 'environmental text',
                                   'reason': str(exc)[:220]})
         cue = direction['sound_cue']
+        pan = round(float(direction.get('sound_pan', 0)), 3) or None
+        native = False
         if foreground_cue(shot):
             from rendering.probe import probe
             from .route_selection import outgoing_dissolves
@@ -407,13 +648,21 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
             source_audio = await offload(probe, deadline=deadline, operation='single_pass.foreground_probe',
                                          path=Path(clip.uri))
             offset = source_audio.audio_video_start_delta
-            if (source_audio.has_audio and source_audio.audio_duration is not None and offset is not None
-                    and offset <= source_in and end <= source_audio.audio_duration + offset):
-                spec['foreground_audio'] = {'source_sha256': clip.sha256, 'gain_db': -3}
+            covers = (source_audio.has_audio and source_audio.audio_duration is not None and offset is not None
+                      and offset <= source_in and end <= source_audio.audio_duration + offset)
+            level = await offload(audible_level, deadline=deadline, operation='single_pass.native_level',
+                                  path=Path(clip.uri), start=float(source_in - offset), end=float(end - offset)) if covers else None
+            if covers and level is not None and level > SILENT_DB:
+                spec['foreground_audio'] = {'source_sha256': clip.sha256, 'gain_db': -3, **({'pan': pan} if pan else {})}
+                native = True
+                done['sound'] = {'native': True, 'peak_db': level}
             else:
+                # Technical fallback, not a creative judgement: lay the planned local cue instead of silence.
                 omissions.append({'shot_id': shot.shot_id, 'feature': 'native foreground audio',
-                                  'reason': 'Audio stream cannot cover the edited source interval'})
-        elif cue != 'silence':
+                                  'reason': 'Audio stream cannot cover the edited source interval' if not covers else
+                                  f'Native audio is silent over the edited interval (peak {level} dB)',
+                                  'fallback': 'procedural foley' if cue != 'silence' else 'room tone only'})
+        if not native and cue != 'silence':
             from .single_pass_sound import write_cue
             path = footage_dir / f'{shot.shot_id}-{cue}.wav'
             offset = direction.get('sound_offset_s', profile.shot_s / 3)
@@ -435,10 +684,16 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
                 if abs(nearest - start) <= .10 and i*profile.shot_s <= nearest <= (i+1)*profile.shot_s-length:
                     start = nearest
             audio.setdefault('editor_tracks', []).append({'role': 'foreground',
-                'asset_id': effect.asset_id, 'start_s': start, 'duration_s': length, 'gain_db': -6})
-    if any(row['sound_cue'] != 'silence' and not foreground_cue(shot)
-           for row, shot in zip(selected, plan.shots)):
+                'asset_id': effect.asset_id, 'start_s': start, 'duration_s': length, 'gain_db': -6,
+                **({'pan': pan} if pan else {})})
+            done['sound'] = {'native': False, 'foley': cue, 'start_s': start}
+        if pan and done.get('sound'):
+            done['sound']['pan'] = pan
+    # Cut accents from the deterministic SFX library, placed on (or leading into) the incoming cut.
+    await _sfx_accents(selected, profile, fps, beats, root, deadline, generated, audio, executed)
+    if True:   # room-tone bed under the whole film keeps every cut and silent shot acoustically continuous
         from .single_pass_sound import write_cue
+        executed['room_tone'] = True
         path = footage_dir/'room-tone.wav'
         await offload(write_cue, deadline=deadline, operation='single_pass.ambience',
                       path=path, cue='room', duration=profile.duration + float(1 / fps), seed=0)
@@ -453,9 +708,14 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
     board = {'brief_id': brief.brief_id, 'storyboard_id': plan.plan_id, 'output': output, 'shots': specs, 'audio': audio}
     if rhythm:
         board['visual_rhythm'] = rhythm
+    if motion_layers:
+        board['motion_graphics'] = motion_layers
     manifest = {'schema': '0.1', 'assets': [
         {'asset_id': a.asset_id, 'shot_id': a.shot_id, 'kind': a.actual_media_type, 'uri': a.uri,
-         'sha256': a.sha256, 'model': a.actual_model} for a in generated]}
+         'sha256': a.sha256, 'model': a.actual_model,
+         **({'motion_graphic': a.metadata['motion_graphic'], 'width': a.metadata['width'],
+             'height': a.metadata['height'], 'duration_s': a.metadata['duration_s']}
+            if (a.metadata or {}).get('motion_graphic') else {})} for a in generated]}
     write_json(root/'assets.json', manifest)
     write_json(root/'storyboard.json', board)
     allowance = deadline.admit('single_pass.render', min_s=1)
@@ -466,6 +726,11 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
         raise ValueError('Export failed technical integrity checks; sources and reports preserved')
     await _publish_editor_board(board, artifact, root, deadline)
     timeline = json.loads(Path(artifact['reports']['timeline']).read_text(encoding='utf-8'))
+    # Diagnostic only: planned vs delivered progression. Never gates, rejects or regenerates.
+    from .progression_report import for_production
+    progression = await offload(for_production, deadline=deadline, operation='single_pass.progression',
+                                result=artifact, root=root, original_plan=plan.model_dump(mode='json'), clip_reports=())
+    executed['progression_report'] = {k: progression.get(k) for k in ('state', 'reason', 'path') if k in progression}
     write_json(root/'project.json', {'schema': 'unflat.single-pass.project/1', 'profile': asdict(profile),
         'plan': 'plan.json', 'storyboard': 'storyboard.json', 'assets': 'assets.json',
         'timeline': 'render/timeline.json', 'video': 'render/final.mp4', 'sha256': artifact['sha256'],
@@ -474,6 +739,13 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
         'surface_layers': [{'shot_id': spec['shot_id'], 'text': spec['environmental_text'],
                             'source_mask_receipt': spec.get('surface_mask_receipt')}
                            for spec in specs if 'environmental_text' in spec],
+        'motion_graphics': timeline.get('motion_graphics', []),
+        'grades': {clip['shot_id']: clip['grade'] for clip in timeline['video_track'] if clip.get('grade')},
+        'executed_capabilities': executed,
         'omissions': omissions,
+        'edit_tools': 'python -m creative.project_edit <project.json> --help',
         'creative_assessment': 'not_assessed'})
+    from .project_edit import record_initial_version
+    await offload(record_initial_version, deadline=deadline, operation='single_pass.version', project=root/'project.json',
+                  typography=typography)
     return artifact

@@ -104,9 +104,10 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
             if clip['freeze_tail_ticks']:
                 chain.append(f"tpad=stop_mode=clone:stop={clip['freeze_tail_ticks']}")
             chain += [f"trim=end_frame={n}", "setpts=PTS-STARTPTS"]
-        from .color import conversion_filters
+        from .color import conversion_filters, grade_filters
         color=(clip.get('asset') or {}).get('color_policy')
         chain += conversion_filters(color)
+        chain += grade_filters(clip.get('grade'))
         if (clip.get('asset') or {}).get('noncanonical_display_geometry'):
             # BUG-32: fit the display geometry, not the stored pixels (non-square SAR would be stretched)
             chain += ["scale='trunc(iw*sar/2)*2':ih", "setsar=1"]
@@ -173,6 +174,18 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
             if tr["fade_out_ticks"]:
                 st = tr["duration_ticks"] - tr["fade_out_ticks"]
                 chain.append(f"afade=t=out:st={_sec(st, fps)}:d={_sec(tr['fade_out_ticks'], fps)}")
+            edge = tr.get("edge_fade_s")
+            if edge:
+                # Hard-cut declick: a few milliseconds at each edge without a tick-level fade.
+                length = Fraction(tr["duration_ticks"], 1) / fps
+                if not tr["fade_in_ticks"]:
+                    chain.append(f"afade=t=in:st=0:d={edge}")
+                if not tr["fade_out_ticks"]:
+                    chain.append(f"afade=t=out:st={fmt_decimal(length - Fraction(edge), 6)}:d={edge}")
+            if tr.get("pan"):
+                # Linear balance: the far channel attenuates, the near channel is unchanged.
+                p = float(tr["pan"])
+                chain.append(f"pan=stereo|c0={min(1.0, 1.0 - p):.4f}*c0|c1={min(1.0, 1.0 + p):.4f}*c1")
             if tr["timeline_in"]:
                 delay = ticks_to_samples(tr["timeline_in"], fps, sr)
                 chain.append(f"adelay=delays={delay}S:all=1")

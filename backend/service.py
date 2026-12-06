@@ -15,9 +15,10 @@ from .store import APIError, Store, encode, uid
 
 
 DEFAULTS = {'generation_callable': 'backend.adapters:core_generation', 'generation_requires_paid': True,
-            'decomposition_callable': None, 'decomposition_requires_paid': True,
-            'compositor_callable': None, 'allow_paid': False, 'budget_usd': None, 'approval_id': None,
-            'generation_resume_safe': False, 'decomposition_resume_safe': False,
+            # Editable semantic layers are local and unpaid by default (owner LocalDiscoverer; no FAL path).
+            'decomposition_callable': 'backend.owner_adapters:decompose_local', 'decomposition_requires_paid': False,
+            'compositor_callable': 'backend.owner_adapters:decompose_export', 'allow_paid': False, 'budget_usd': None,
+            'approval_id': None, 'generation_resume_safe': False, 'decomposition_resume_safe': True,
             'max_workers': 1, 'max_timeout_s': 900, 'font_file': None,
             'allowed_origins': ['http://127.0.0.1:4173', 'http://localhost:4173', 'http://127.0.0.1:5173'],
             'max_upload_bytes': 50 * 1024 * 1024, 'project_quota_bytes': 512 * 1024 * 1024,

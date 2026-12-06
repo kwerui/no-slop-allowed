@@ -54,9 +54,23 @@ def example(brief, profile):
             'subject_actions': [action], 'permitted_fallback': 'fail', 'audio_intent': 'A tactile contact',
             'audio_mode': 'unspecified', 'sound_cue': ('wood','cloth','leather','metal','paper','step')[i%6],
             'shot_scale': scales[i%6], 'camera_angle': ('eye level','high angle','over the shoulder')[i%3],
+            'subject_kind': 'person' if 'artisan' in subject or 'traveller' in subject else 'object',
             'camera_dsl': dsl[i%6] + ('', ' /PAN:R', ' /DOLLYIN:SLOW')[i%3], 'overlays': []})
     concept['shots'][1]['rendering'] = {'transition_in': {'type': 'dissolve', 'duration_s': .2}}
+    # Catalog tools the planner selected (each must be executed exactly once by production).
+    concept['grade'] = 'warm'
+    concept['shots'][3]['grade'] = {'look': 'cool', 'contrast': 1.1}
+    concept['shots'][4]['rendering'] = {'transition_in': {'type': 'wipe_left', 'duration_s': .3}}
+    concept['shots'][4]['sfx_accent'] = 'whoosh'
+    concept['shots'][6]['sound_pan'] = -.6
+    concept['shots'][6]['sfx_accent'] = 'hit'
+    concept['shots'][2]['action_stages'] = [
+        {'stage_id': 'lean', 'start_s': 0, 'end_s': .8, 'event': 'the artisan leans toward the worn table'},
+        {'stage_id': 'settle', 'start_s': .8, 'end_s': 1.5, 'event': 'the artisan settles both hands on the table',
+         'depends_on': 'lean'}]
     concept['shots'][-1]['audio_mode'] = 'sound'
+    concept['shots'][-1]['sound_pan'] = .4
+    concept['shots'][-1]['motion_graphic'] = {'template': 'kinetic_title', 'overlay_index': 0}
     concept['shots'][-1]['overlays'] = [{'text': identity, 'role': 'brand'}] + [
         {'text': word, 'role': 'creative_label'} for word in direction['mandatory_copy'] if word != identity]
     return direction, {'concepts': [concept]}
@@ -100,7 +114,10 @@ def fixture(tmp_path, monkeypatch, *, malformed=False):
     from core.fileops import sha256_file
     (sources/'references.json').write_text('[]')
     music = sources/'score.wav'
-    write_cue(music, 'room', 18.1, 4)
+    # 120 bpm click score whose first beat sits 0.2 s in: music-driven editing must start the score there.
+    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
+                    "aevalsrc='if(lt(mod(t-0.2,0.5),0.03)*gte(t,0.2),0.8*sin(2*PI*880*t),0)':s=48000:d=24",
+                    '-ac', '2', str(music)], check=True, timeout=20)
     (sources/'audio-sources.json').write_text(json.dumps([{'id': 'offline-score', 'kind': 'music',
         'path': music.name, 'sha256': sha256_file(music), 'approval': 'approved',
         'license': 'local test fixture', 'provenance': 'procedural test cue', 'allowed_uses': ['production']}]))
@@ -148,8 +165,40 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
     assert native['source_in_ticks'] == 38 and native['duration_ticks'] == 45
     assert sum(args.get('generate_audio') is True for endpoint, args in transport.requests if 'image-to-video' in endpoint) == 1
     project = json.loads((result.trace_path.parent/'project.json').read_bytes())
-    assert len(project['audio_tracks']) == 14 and project['text_layers']
+    roles = [track['role'] for track in project['audio_tracks']]
+    # 11 Foley cues + 1 native + 2 cut accents + room tone + score
+    assert len(roles) == 16 and roles.count('sfx') == 2 and roles.count('ambience') == 1
+    assert native['pan'] == .4 and native['edge_fade_s'] == '0.003'
+    assert any(t.get('pan') == -.6 for t in project['audio_tracks'] if t['role'] == 'foreground')
     assert project['creative_assessment'] == 'not_assessed'
+    done = project['executed_capabilities']
+    assert done['shots']['s3']['grade'] == 'cool' and done['shots']['s0']['grade'] == 'warm'
+    assert done['shots']['s4']['transition_in'] == 'wipe_left' and done['shots']['s2']['action_stages'] == 2
+    assert done['room_tone'] and len(done['sfx_accents']) == 2 and done['animatic']
+    assert done['music_alignment']['cuts'] == 11 and done['music_alignment']['cuts_on_beat'] == 11
+    assert abs(done['music_alignment']['source_in_s'] - .2) < .04
+    music_track = next(t for t in timeline['audio']['tracks'] if t['role'] == 'music')
+    assert music_track['source_in_ticks'] == round(done['music_alignment']['source_in_s'] * 30)
+    assert timeline['video_track'][4]['transition_in']['type'] == 'wipe_left'
+    assert timeline['video_track'][3]['grade']['look'] == 'cool' and timeline['video_track'][3]['grade']['contrast'] == 1.1
+    # Motion title replaces the drawn copy on its shot (exact text, no duplicate layer).
+    assert [m['template'] for m in project['motion_graphics']] == ['kinetic_title']
+    assert project['motion_graphics'][0]['params']['text'] == 'Atelier Field'
+    assert 'Atelier Field' not in [t['text'] for t in project['text_layers']]
+    assert len(project['motion_graphics'][0]['params']['beats']) == 3   # 120 bpm inside the final 1.5 s
+    motion = [args['prompt'] for endpoint, args in transport.requests if 'image-to-video' in endpoint]
+    assert 'Intended shot interval 1.25 to 2.05 seconds' in motion[2]
+    history = json.loads((result.trace_path.parent/'history.json').read_bytes())
+    assert history['head'] == 'v000' and history['versions'][0]['sha256'] == project['sha256']
+    # Post-export editing: a local grade creates a new version; rollback moves the head without deleting anything.
+    from creative.project_edit import main as edit
+    project_path = result.trace_path.parent/'project.json'
+    assert edit([str(project_path), 'grade', '--shot', 's0', '--look', 'noir']) == 0
+    assert edit([str(project_path), 'rollback', '--to', 'v000']) == 0
+    history = json.loads((result.trace_path.parent/'history.json').read_bytes())
+    assert [v['op'] for v in history['versions']] == ['export', 'grade', 'rollback']
+    assert history['head'] == 'v002' and history['versions'][2]['sha256'] == project['sha256']
+    assert (result.trace_path.parent/history['versions'][1]['video']).is_file()
     subprocess.run(['ffmpeg','-v','error','-xerror','-i',str(result.final_video),'-f','null','-'], check=True, timeout=20)
 
 

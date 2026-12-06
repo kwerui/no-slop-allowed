@@ -475,13 +475,18 @@ def text_checks(plan: Plan, brief, text_reads, text_error: str | None) -> list[C
         rid = [f"overlay:{shot.shot_id}:{o.overlay_id}", *o.fact_ids]
         # 1. spec: the planned text asserts the supplied facts exactly
         spec_defects = []
+        cited = []
         for fid in o.fact_ids:
             f = facts.get(fid)
             if f is None:
                 spec_defects.append(f"overlay references unknown fact {fid}")
                 continue
-            ok, d = textmatch.match(f.value, o.text)
-            spec_defects += d
+            cited.append(f.value)
+        if cited and not any(textmatch.match(value, o.text)[0] for value in cited):
+            # An overlay may quote an excerpt: every critical element it asserts (words, numbers, money, URLs)
+            # must come from the cited facts. A partial quote is not a defect; an invented element is.
+            ok, d = textmatch.match(o.text, " ".join(cited))
+            spec_defects += [f"overlay asserts what the cited facts do not: {x}" for x in d]
         allowed_money = fact_money | brief_money
         for m in textmatch.money(o.text):
             if allowed_money and m not in allowed_money:

@@ -197,6 +197,9 @@ def decompose_render(render_dir, out_dir, *, discoverer=None, max_side: int = 96
     clean["text"] = None
     clean["dropped_text"] = []
     clean["audio"] = {**clean["audio"], "mode": "none", "tracks": [], "ducking": None}
+    # A deliberately derived timeline gets its own content id; every referenced asset hash is still verified.
+    from rendering.timeline import timeline_id
+    clean["timeline_id"] = timeline_id(clean)
     t0 = time.perf_counter()
     doc = render_timeline_file(timeline=clean, out_dir=out_dir / "media" / "clean_render", timeout_s=600)
     clean_video = out_dir / "media" / "clean_render" / doc["uri"]

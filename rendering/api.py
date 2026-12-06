@@ -208,7 +208,9 @@ def render_storyboard(*, storyboard, assets, out_dir, assets_base_dir=None, time
                             "environmental_tracking_sha256": sha256_file(surface_report)} if (
                                 surface_ready and surface_report.is_file()) else {}
         progression_reports = {}
-        if timeline.get("visual_rhythm") and not single_pass:
+        if timeline.get("visual_rhythm"):
+            # Single-pass: the same measurement is a diagnostic report only. Nothing reads it as a gate, and the
+            # export is published whatever it says (no rejection, regeneration or repair).
             progression_reports = _progression_reports(video_path, timeline, out_dir, tr,
                                                        clip_reports=progression_evidence)
         # Version metadata is diagnostic. A late subprocess timeout here

@@ -617,6 +617,9 @@ def validate_advertisement_report(rep: EvaluationReport, candidate, plan: Plan, 
 
 
 # ── complete advertisement ─────────────────────────────────────────────────────────────────────
+END_STATE_STRIDE = 3          # delivered frames between the closing samples of a shot
+
+
 def delivered_end_states(*, candidate, plan, path, digest, analyzers, workdir, deadline):
     """Inspect the last frame of each required shot in the actual, hash-bound delivered cut."""
     from .clip_checks import sample_frames
@@ -633,16 +636,22 @@ def delivered_end_states(*, candidate, plan, path, digest, analyzers, workdir, d
         if not subject_ending(shot):
             continue
         q = Question(f"delivered_end_state:{shot.shot_id}", "action",
-                     f"In this last delivered frame, the required end state is visible: {shot.end_state}", shot.shot_id)
+                     f"In these final delivered frames of the shot (the last one is the cut), the required end state "
+                     f"is visible: {shot.end_state}", shot.shot_id)
         span = next((row for row in spans if row["shot_id"] == shot.shot_id), None)
         left = _time_left(deadline)
         frames = []
         if span and ends[shot.shot_id] > starts[shot.shot_id] and analyzers.inspect_frames and (left is None or left >= MIN_ANALYZER_S):
             index = ends[shot.shot_id] - 1
             time_s = math.floor(index / span["fps"] * 1000) / 1000
+            # Several closing frames, not one: a single frame can catch a blink, blur or transition sample.
+            first = max(starts[shot.shot_id], index - 2 * END_STATE_STRIDE)
+            times = [math.floor(i / span["fps"] * 1000) / 1000 for i in range(first, index + 1, END_STATE_STRIDE)]
+            if times[-1] != time_s:
+                times.append(time_s)
             try:
                 frames = sample_frames(path, span["end_s"], Path(workdir or path.parent) / "delivered-endings", 0,
-                                       timeout_s=min(20.0, left) if left is not None else 20.0, times=[time_s])
+                                       timeout_s=min(20.0, left) if left is not None else 20.0, times=times)
             except (ValueError, OSError, RuntimeError, subprocess.SubprocessError):
                 frames = []
         if not frames:
@@ -652,7 +661,7 @@ def delivered_end_states(*, candidate, plan, path, digest, analyzers, workdir, d
                                       target=RepairTarget(shot_ids=[shot.shot_id], stage="motion"))
         got, _ = _ask(analyzers.inspect_frames, frames, [q], deadline, suggestion_for=lambda _: repair,
                       label="delivered end state")
-        checks.append(got[0].model_copy(update={"time_s": (time_s, time_s), "observed": {
+        checks.append(got[0].model_copy(update={"time_s": (times[0], time_s), "observed": {
             **got[0].observed, "delivered_sha256": digest, "delivered_frame": index,
             "delivered_span_frames": [span["start_frame"], span["end_frame"]],
         }}))

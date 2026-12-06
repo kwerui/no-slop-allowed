@@ -1,5 +1,7 @@
 """Connect selected-concept annotations to the vendored Camera DSL and HAPE."""
 
+import re
+
 from creative.prompt_engine.vendor.camera_dsl.scripts import adapters, camera_dsl
 
 
@@ -62,6 +64,31 @@ def continuity_cues(shots, parsed, index, stage):
     return " ".join(cues)
 
 
+# The vendored DSL phrase tables frame a person (face, waist, head to toe). For an object or place subject the
+# same shot sizes are restated without anatomy; the vendored files stay unchanged.
+_OBJECT_PHRASES = (
+    (re.compile(r"\{SUBJECT\}'s face, head and shoulders"), "{SUBJECT}, filling most of the frame"),
+    (re.compile(r"is seen full-body with plenty of surroundings"), "is seen whole with plenty of surroundings"),
+    (re.compile(r"full-body with plenty of surroundings"), "whole, with plenty of surroundings"),
+    (re.compile(r"from head to toe"), "in its entirety"),
+    (re.compile(r"from the knees up|from mid-thigh up"), "with a little surrounding space"),
+    (re.compile(r"from the waist up|from the chest up"), "closely, with some context"),
+    (re.compile(r"head and shoulders"), "filling most of the frame"),
+    (re.compile(r"(?:whole body, feet included,|whole upper body|body from the knees up|body from mid-thigh up|"
+                r"head and chest|whole body)"), "whole form"),
+    (re.compile(r"\{SUBJECT\}'s reacting face"), "{SUBJECT}"),
+    (re.compile(r"room above \{SUBJECT\}'s head"), "room above {SUBJECT}"),
+    (re.compile(r"in front of \{SUBJECT\}'s face"), "ahead of {SUBJECT}"),
+    (re.compile(r"\{SUBJECT\} faces the camera square-on"), "{SUBJECT} is seen square-on"),
+)
+
+
+def objectify(text):
+    for pattern, replacement in _OBJECT_PHRASES:
+        text = pattern.sub(replacement, text)
+    return re.sub(r"[Kk]eep (?:the|its) face in (?:the )?frame", "Keep it in frame", text)
+
+
 def camera_prompt(concept, shot_id, stage, endpoint, *, editorial_warnings_are_errors=True):
     """Return camera text and boundary cues. Motion adapters never control the provider request."""
     shots = concept["shots"]
@@ -92,6 +119,8 @@ def camera_prompt(concept, shot_id, stage, endpoint, *, editorial_warnings_are_e
     if translated["warnings"]:
         raise ValueError("camera_dsl translation unavailable: " + "; ".join(translated["warnings"]))
     text = translated["text"]
+    if spec.get("subject_kind", "person") != "person":
+        text = objectify(text)
     text = text.replace("{SUBJECT}", spec["subject"])
     names = spec.get("camera_subjects", {})
     if not isinstance(names, dict) or any(not isinstance(key, str) or not isinstance(name, str)
