@@ -1004,7 +1004,22 @@ class ProviderGateway:
                 if prev.state == "succeeded":
                     st = "completed"                      # restored from the journal: fetch, never resubmit
                 if st in ("completed", None) and wait(30.0) > 0:
-                    raw = await asyncio.wait_for(self.transport.result(prev.endpoint, rid), wait(30.0))
+                    try:
+                        raw = await asyncio.wait_for(self.transport.result(prev.endpoint, rid), wait(30.0))
+                    except ProviderJobFailed as e:
+                        # The provider definitively refused the finished job's result (e.g. fal HTTP 499 after a
+                        # timed-out call's cancel took effect): settled as failed exactly as the live result path
+                        # records it. The cost stays at risk; nothing is resubmitted.
+                        if not self._save_error_response(prev, e):
+                            raise
+                        att = self._emit(prev.model_copy(update={
+                            "state": "failed", "ended_at": now_iso(),
+                            "cost_at_risk_usd": prev.cost_at_risk_usd or self._charge(prev.cost_estimate_usd),
+                            "error": redact((prev.error or "") + f"; reconciled: provider refused result ({e})")}),
+                            replace=True)
+                        self.open_requests.pop(att.attempt_id, None)
+                        self._logical[lid] = att
+                        return ProviderResult(status="failed", request_id=rid, error=att.error, attempts=[att])
                     res = raw if isinstance(raw, TransportResult) else TransportResult(output=raw)
                     self._save_response(prev, res)
                     att = self._emit(prev.model_copy(update={

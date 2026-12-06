@@ -159,3 +159,49 @@ def test_a_slow_provider_cannot_hold_settling_past_the_deadline(tmp_path):
     asyncio.run(settle_unknown(gw, Deadline.after(1.0)))
     assert time.monotonic() - start < 3.0
     assert gw._logical["OCR"].state == "unknown" and ("submit", analyzers.OCR_ENDPOINT) not in t.ops
+
+
+def vlm_journal(tmp_path):
+    """LV live run4 (run_5386dcc290e7): eval.vlm timed out at 60 s, its cancel was not confirmed."""
+    row = ProviderAttempt(logical_id="VLM", operation="eval.vlm", endpoint="openrouter/router/vision",
+                          endpoint_class="vlm", state="unknown", provider_request_id="rid-vlm", cost_estimate_usd=.017,
+                          cost_at_risk_usd=.017, cancel_requested=True, cancel_confirmed=False,
+                          error="timed out; remote cancel requested, NOT confirmed: request may still run")
+    path = tmp_path / "j.jsonl"
+    path.write_text(row.model_dump_json() + "\n", encoding="utf-8")
+    return path
+
+
+class RefusedResult(Recorder):
+    """fal reports the job COMPLETED but its result endpoint answers HTTP 499 (the cancel took effect)."""
+    def __init__(self, error):
+        super().__init__()
+        self.error = error
+
+    async def result(self, endpoint, rid):
+        self.ops.append(("result", endpoint))
+        raise self.error
+
+
+def test_provider_refused_result_settles_as_failed_without_resubmitting_or_cancelling(tmp_path):
+    from core.providers import ProviderJobFailed
+    t = RefusedResult(ProviderJobFailed("HTTP 499: request cancelled"))
+    gw = ProviderGateway(t, spending=SpendingPolicy(**AUTH, uploads_authorized=True), journal=vlm_journal(tmp_path))
+    asyncio.run(settle_unknown(gw, Deadline.after(30)))
+    att = gw._logical["VLM"]
+    assert t.ops == [("status", "openrouter/router/vision"), ("result", "openrouter/router/vision")]
+    assert att.state == "failed" and att.cost_at_risk_usd == .017 and "HTTP 499" in att.error
+    require_known_outcomes(gw)                              # the run may continue; the spend stays counted
+    reopened = ProviderGateway(Recorder(), spending=SpendingPolicy(**AUTH, uploads_authorized=True),
+                               journal=tmp_path / "j.jsonl")
+    assert reopened._logical["VLM"].state == "failed"       # the settlement is durable in the journal
+
+
+def test_ambiguous_result_failure_still_keeps_the_outcome_unknown(tmp_path):
+    from core.providers import ProviderOutcomeUnknown
+    t = RefusedResult(ProviderOutcomeUnknown("HTTP 503: upstream"))
+    gw = ProviderGateway(t, spending=SpendingPolicy(**AUTH, uploads_authorized=True), journal=vlm_journal(tmp_path))
+    asyncio.run(settle_unknown(gw, Deadline.after(30)))
+    assert gw._logical["VLM"].state == "unknown" and ("submit", "openrouter/router/vision") not in t.ops
+    with pytest.raises(ValueError, match="Reconcile unresolved"):
+        require_known_outcomes(gw)
