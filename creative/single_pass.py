@@ -141,6 +141,7 @@ def validate_storyboard(shots, profile):
 
 def _compile(session, plan, shot, stage, route, profile, *, anchor=None):
     from .prompt_engine.compiler import compile_prompt
+    from .cinematic_direction import FIELDS, OPENING_FIELDS
     from .prompt_engine.expand import structure_prompt
     from .prompt_engine.schemas import PromptComponent
     from .prompt_engine.session import merge_arguments
@@ -148,6 +149,13 @@ def _compile(session, plan, shot, stage, route, profile, *, anchor=None):
                                config=session.config, run_id=session.run_id, endpoint=route.endpoint)
     spec = next(s for s in plan.creative_planning['shots'] if s['shot_id'] == shot.shot_id)
     end = profile.source_in + Fraction(str(profile.shot_s))
+    direction = plan.creative_planning.get('individual_directions', {}).get(shot.shot_id, {})
+    cinema = {key: direction['components'][key] for key in FIELDS if direction
+              and (stage == 'motion' or key in OPENING_FIELDS)
+              and (key not in {'sound_design','audio_synchronization'} or 'native_audio' in direction['capabilities'])
+              and isinstance(direction['components'][key], str)}
+    closing = ("Continue subtle continuous motion through the closing handle without undoing the ending state"
+               if direction else "Maintain the final state through the remaining source handle in one continuous take")
     components = []
     for component in version.components:
         if stage == 'keyframe' and component.name == 'camera':
@@ -159,7 +167,7 @@ def _compile(session, plan, shot, stage, route, profile, *, anchor=None):
                 f"Opening state: {shot.description.rstrip('.')}. Subject action: {shot.action.rstrip('.')}. "
                 f"Show the action clearly between {float(profile.source_in):g} and {float(end):g} seconds. "
                 f"Ending state reached by {float(end):g} seconds: {shot.end_state.rstrip('.')}. "
-                "Maintain the final state through the remaining source handle in one continuous take"})
+                + closing})
         components.append(component)
     # Keep DSL framing in the keyframe even when the original plan supplies no composition component.
     if not any(c.name == 'composition' for c in components):
@@ -169,7 +177,8 @@ def _compile(session, plan, shot, stage, route, profile, *, anchor=None):
     segments = [seg.model_copy(update={'start_s': float(profile.source_in) + seg.start_s,
                                        'end_s': float(profile.source_in) + seg.end_s})
                 for seg in version.temporal_segments]
-    version = version.model_copy(update={'components': components, 'temporal_segments': segments,
+    version = version.model_copy(update={'components': components, 'cinematic_components': cinema,
+        'temporal_segments': segments,
         'locked_components': [c.name for c in components if c.name in version.locked_components],
         'shot_duration_s': profile.source_s if stage == 'motion' else shot.duration_s})
     compiled = compile_prompt(version=version, verification=None, plan=plan, shot=shot, stage=stage,
@@ -230,19 +239,24 @@ async def run(brief, setup, planner, out_root, deadline, profile, *, local_resul
                     raise ValueError('No intact saved single-pass storyboard; resume refuses to replan')
                 plan = Plan.model_validate(read_json(plan_path))
             else:
-                if policy.max_requests is not None and policy.max_requests - gateway.admitted_requests < 1 + 2 * profile.shots:
+                if policy.max_requests is not None and policy.max_requests - gateway.admitted_requests < 1 + 3 * profile.shots:
                     raise ValueError('The admitted request limit cannot cover the storyboard and its single-pass assets')
                 plan = await planner(brief=brief, seed=setup.config.seed, deadline=deadline,
-                                     duration_s=profile.duration, single_pass_profile=profile)
+                                     duration_s=profile.duration, single_pass_profile=profile, planning_dir=work/'direction')
             if plan.brief_id != brief.brief_id or plan.creative_planning.get('single_pass') != asdict(profile):
                 raise ValueError('The planner did not return a bound single-pass storyboard')
             validate_storyboard(plan.creative_planning['selected_concept']['shots'], profile)
             if not resume:
                 write_json(plan_path, plan.model_dump(mode='json'))
                 stage(2, brief_sha256=binding['brief_sha256'], plan='plan.json')
-                stage(3, concept=plan.concept, plan='plan.json')
+                master = work/'direction'/'master-direction.json'
+                stage(3, concept=plan.concept, plan='plan.json', **(
+                    {'master_direction': 'direction/master-direction.json', 'sha256': digest(master)}
+                    if master.is_file() else {}))
                 stage(4, plan='plan.json', art_direction='production_design')
-                stage(5, plan='plan.json', sha256=digest(plan_path), shots=len(plan.shots))
+                stage(5, plan='plan.json', sha256=digest(plan_path), shots=len(plan.shots), directions={
+                    shot.shot_id: digest(work/'direction'/f'{shot.shot_id}-direction.json')
+                    for shot in plan.shots if (work/'direction'/f'{shot.shot_id}-direction.json').is_file()})
             artifact = None
             receipt_path = work/'render-checkpoint.json'
             render_sha = state['stages'].get('12', {}).get('receipt_sha256')
@@ -410,6 +424,7 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
         for ref in refs[shot.shot_id]:
             await inspect_media(ref.uri, 'image', deadline=deadline)
 
+    compiled_prompts = {}
     for shot in plan.shots:
         for stage in ('keyframe', 'motion'):
             route = routes[f'{shot.shot_id}:{stage}']
@@ -427,6 +442,13 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
                 placeholder = 'https://anchor.invalid/placeholder.png'
                 args[route.reference_field] = [placeholder] * len(inputs) if route.reference_field.endswith('s') else placeholder
             validate_arguments(route.endpoint, args, required=True)
+            compiled_prompts[f'{shot.shot_id}:{stage}'] = {'endpoint':route.endpoint, 'prompt':compiled.prompt_text,
+                'arguments': route.arguments, 'anchor_binding': 'generated keyframe' if stage == 'motion' else
+                [ref.reference_id for ref in refs[shot.shot_id]]}
+    compiled_path = root/'compiled-prompts.json'
+    if resume and compiled_path.is_file() and read_json(compiled_path) != compiled_prompts:
+        raise ValueError('Compiled request set differs from the saved checkpoint')
+    write_json(compiled_path, compiled_prompts)
 
     generated = []
     specs = []
@@ -463,6 +485,8 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
         compiled = _compile(session, plan, shot, kind, route, profile, anchor=source.sha256 if source else None)
         prompt_path = footage_dir / f'{shot.shot_id}-{kind}-prompt.json'
         prompt = compiled.model_dump(mode='json')
+        if compiled.prompt_text != compiled_prompts[f'{shot.shot_id}:{kind}']['prompt']:
+            raise ValueError(f'{shot.shot_id}:{kind}: runtime prompt differs from admitted preflight')
         prior_operation = f'creative.{kind}:{shot.shot_id}'
         prior = [a for a in gateway.attempts_for(current().run_id) if a.operation == prior_operation
                  and a.provider_request_id] if resume and gateway.paid else []
@@ -504,7 +528,8 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
                 raise result
         return {asset.shot_id: asset for asset in results}
 
-    record_stage(6, output=output, requests=len(routes), routes={key: r.endpoint for key,r in routes.items()})
+    record_stage(6, output=output, requests=len(routes), routes={key: r.endpoint for key,r in routes.items()},
+                 prompts='compiled-prompts.json', prompts_sha256=digest(compiled_path))
     anchors = await wave('keyframe')
     record_stage(7, assets={sid: asset.sha256 for sid,asset in anchors.items()})
     motions = await wave('motion', anchors)
@@ -615,6 +640,10 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
         'surface_layers': [{'shot_id': spec['shot_id'], 'text': spec['environmental_text'],
                             'source_mask_receipt': spec.get('surface_mask_receipt')}
                            for spec in specs if 'environmental_text' in spec],
+        'compiled_prompts': 'compiled-prompts.json',
+        'direction': 'direction' if plan.creative_planning.get('master_direction') else None,
+        'selected_capabilities': {sid: item['capabilities'] for sid,item in
+                                  plan.creative_planning.get('individual_directions', {}).items()},
         'omissions': omissions,
         'creative_assessment': 'not_assessed'})
     return artifact
