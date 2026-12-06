@@ -64,8 +64,12 @@ def amend_plan(plan: dict, amendment: dict, receipt: dict, *, fps: str, evidence
     if not why:
         raise AmendmentRefused(f"{sid}: a justification is required")
     revised = amendment.get("narrative_revision")
-    kind = "narrative" if revised is not None else "staging"
-    if set(amendment) - {"shot_id", "justification", "camera", "execution_alternative", "narrative_revision"}:
+    direct = amendment.get("direct_staging", False)
+    if type(direct) is not bool or direct and (
+            revised is not None or "camera" in amendment or "execution_alternative" not in amendment):
+        raise AmendmentRefused(f"{sid}: direct staging needs only a same-intent execution alternative")
+    kind = "direct_staging" if direct else "narrative" if revised is not None else "staging"
+    if set(amendment) - {"shot_id", "justification", "camera", "execution_alternative", "narrative_revision", "direct_staging"}:
         raise AmendmentRefused(f"{sid}: unsupported amendment fields")
     cp = plan["creative_planning"]
     if any(r["shot_id"] == sid and r.get("kind","staging") == kind for r in cp.get("shot_amendments", [])):
@@ -118,13 +122,22 @@ def amend_plan(plan: dict, amendment: dict, receipt: dict, *, fps: str, evidence
     ensure_generation_ready(model, executor="modality-aware-v2")
     ticks, clear, _ = delivery_windows(model, parse_fps(fps))[sid]
     rate = parse_fps(fps)
-    execution_alternative(spec, start_s=float(clear / rate), finish_by_s=float((ticks - 1) / rate))
+    alternative = execution_alternative(spec, start_s=float(clear / rate), finish_by_s=float((ticks - 1) / rate))
+    if direct:
+        failures = {cid.partition(":")[0] for step in receipt["steps"]
+                    for cid,state in step.get("blocking",()) if state == "FAIL"}
+        rejected_sha = receipt["steps"][-1].get("sha256") if receipt["steps"] else None
+        if (alternative is None or not alternative.refresh_anchor
+                or not failures.intersection(alternative.applicable_defects)
+                or not re.fullmatch("[0-9a-f]{64}",rejected_sha or "")):
+            raise AmendmentRefused(f"{sid}: direct staging requires a refreshed anchor and measured matching failure")
     cp.setdefault("shot_amendments", []).append({
         "shot_id": sid, "kind":kind, "justification": why, "before": before,
         "after": {"camera": shot.get("camera"), "camera_movement": spec.get("camera_movement"),
                   "execution_alternatives": spec.get("execution_alternatives"),
                   **({k:spec[k] for k in fields} if revised is not None else {})},
         **({"approval":revised["approval"]} if revised is not None else {}),
+        **({"rejected_sha256":rejected_sha} if direct else {}),
         "evidence": evidence, "exhausted_defects": sorted({c for st in receipt["steps"]
                                                            for c, s in st.get("blocking") or [] if s == "FAIL"}),
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds")})

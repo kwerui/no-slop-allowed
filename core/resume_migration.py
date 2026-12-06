@@ -118,24 +118,40 @@ def _provider_evidence(journal, asset, run_id):
     return {'attempt_id':row['attempt_id'],'sha256':sha256_file(path)}
 
 
-def prepare(brief_dir, old_path, new_path, receipt_path, previous_commit, retained_ids):
+def prepare(brief_dir, old_path, new_path, receipt_path, previous_commit, retained_ids, *, previous_migration=None):
     from .entry import exclusive_pilot
 
     journal = brief_dir.parent/'.provider-journal.jsonl'
     if not journal.is_file():
         raise ValueError('Original durable journal required')
     with exclusive_pilot(journal):
-        return _prepare(brief_dir,old_path,new_path,receipt_path,previous_commit,retained_ids,journal)
+        return _prepare(brief_dir,old_path,new_path,receipt_path,previous_commit,retained_ids,journal,previous_migration)
 
 
-def _prepare(brief_dir, old_path, new_path, receipt_path, previous_commit, retained_ids, journal):
+def _prepare(brief_dir, old_path, new_path, receipt_path, previous_commit, retained_ids, journal, previous_migration):
     checkpoint = brief_dir/'plan-checkpoint.json'
     doc = _load(checkpoint)
     prior = _load(brief_dir/'traces.json')
     binding = doc['resume_binding']
-    if (prior['run_id'] != doc['run_id'] or prior['resume_binding'] != binding or
+    if (prior['run_id'] != doc['run_id'] or
             prior['state'] == 'ACCEPTED' or binding['production_inputs']['creative_config'] != sha256_file(old_path)):
         raise ValueError('Migration requires the original unfinished run and pinned configuration')
+    predecessor = None
+    prior_retained = {}
+    if prior['resume_binding'] != binding:
+        if previous_migration is None:
+            raise ValueError('Prior migrated trace requires its original migration receipt')
+        previous = _load(previous_migration)
+        previous_sha = sha256_file(previous_migration)
+        if (previous_sha != prior.get('resume_migration_sha256') or previous['run_id'] != doc['run_id']
+                or previous['plan_id'] != doc['plan']['plan_id'] or previous['old_binding'] != binding
+                or previous['new_binding'] != prior['resume_binding']
+                or not any(sha256_file(path) == previous['checkpoint_sha256']
+                           for path in brief_dir.glob('plan-checkpoint.before-amendment-*.json'))):
+            raise ValueError('Prior migrated trace does not match its receipt and archived checkpoint')
+        _verify_journal_prefix(journal,previous)
+        predecessor = {'path':str(previous_migration.resolve()),'sha256':previous_sha}
+        prior_retained = {row['asset']['asset_id']:row['asset'] for row in previous['retained']}
     before, changed = _prior_fingerprint(previous_commit)
     after = evaluator_fingerprint()['fingerprint']
     new = _rebind(_load(old_path),old_path,new_path,before,after)
@@ -149,7 +165,12 @@ def _prepare(brief_dir, old_path, new_path, receipt_path, previous_commit, retai
                 for path in brief_dir.glob('plan-checkpoint.before-amendment-*.json')]
     retained = []
     for ident in retained_ids:
-        asset, = [a for a in assets if a.asset_id == ident]
+        if ident in prior_retained:
+            # Production may have refreshed the cached report against the prior migrated
+            # plan. Rebind from the original snapshot, never from that mutable cache row.
+            asset = MediaAsset.model_validate(prior_retained[ident])
+        else:
+            asset, = [a for a in assets if a.asset_id == ident]
         from .evaluation import plan_hash
         history, = [a for a in archives if a['document']['run_id'] == doc['run_id']
                     and plan_hash(Plan.model_validate(a['document']['plan'])) == asset.evaluation['plan_hash']]
@@ -163,29 +184,11 @@ def _prepare(brief_dir, old_path, new_path, receipt_path, previous_commit, retai
         'journal_prefix_sha256':sha256_file(journal),'old_binding':binding,'new_binding':new_binding,
         'old_config':str(old_path.resolve()),'new_config':str(new_path.resolve()),
         'previous_code_commit':previous_commit,'previous_evaluator':before,'current_evaluator':after,
-        'reviewed_checker_changes':changed,'retained':retained})
+        'reviewed_checker_changes':changed,'retained':retained,
+        **({'previous_migration':predecessor} if predecessor else {})})
 
 
-def validate(receipt_path, brief_dir, binding, trace):
-    """Called under the paid journal/workspace locks before any production work."""
-    receipt = _load(receipt_path)
-    checkpoint = brief_dir/'plan-checkpoint.json'
-    doc = _load(checkpoint)
-    old_path, new_path = (Path(receipt[key]) for key in ('old_config','new_config'))
-    old, new = receipt['old_binding'], receipt['new_binding']
-    before, after = receipt['previous_evaluator'], receipt['current_evaluator']
-    if (receipt['version'] != 1 or receipt['run_id'] != doc['run_id'] or trace['run_id'] != doc['run_id']
-            or doc['resume_binding'] != old or binding != new or trace['resume_binding'] not in (old,new)
-            or sha256_file(checkpoint) != receipt['checkpoint_sha256']
-            or sha256_file(old_path) != old['production_inputs']['creative_config']
-            or sha256_file(new_path) != new['production_inputs']['creative_config']
-            or {**old,'production_inputs':{**old['production_inputs'],'creative_config':sha256_file(new_path)}} != new
-            or evaluator_fingerprint()['fingerprint'] != after
-            or _prior_fingerprint(receipt['previous_code_commit']) != (before,receipt['reviewed_checker_changes'])
-            or _load(new_path) != _rebind(_load(old_path),old_path,new_path,before,after)):
-        raise ValueError('Resume migration does not match the original run, reviewed code and exact configuration')
-    admit_creative_config(new_path)
-    journal = brief_dir.parent/'.provider-journal.jsonl'
+def _verify_journal_prefix(journal, receipt):
     remaining = receipt['journal_prefix_bytes']
     if type(remaining) is not int or remaining < 1:
         raise ValueError('Original journal prefix is required')
@@ -199,6 +202,37 @@ def validate(receipt_path, brief_dir, binding, trace):
             remaining -= len(block)
     if sha.hexdigest() != receipt['journal_prefix_sha256']:
         raise ValueError('Original journal history changed')
+
+
+def validate(receipt_path, brief_dir, binding, trace):
+    """Called under the paid journal/workspace locks before any production work."""
+    receipt = _load(receipt_path)
+    checkpoint = brief_dir/'plan-checkpoint.json'
+    doc = _load(checkpoint)
+    old_path, new_path = (Path(receipt[key]) for key in ('old_config','new_config'))
+    old, new = receipt['old_binding'], receipt['new_binding']
+    before, after = receipt['previous_evaluator'], receipt['current_evaluator']
+    allowed_trace = trace['resume_binding'] in (old,new)
+    predecessor = receipt.get('previous_migration')
+    if not allowed_trace and predecessor:
+        previous_path = Path(predecessor['path'])
+        if sha256_file(previous_path) == predecessor['sha256'] == trace.get('resume_migration_sha256'):
+            previous = _load(previous_path)
+            allowed_trace = (previous['old_binding'] == old and previous['new_binding'] == trace['resume_binding']
+                             and previous['run_id'] == doc['run_id'] and previous['plan_id'] == receipt['plan_id'])
+    if (receipt['version'] != 1 or receipt['run_id'] != doc['run_id'] or trace['run_id'] != doc['run_id']
+            or doc['resume_binding'] != old or binding != new or not allowed_trace
+            or sha256_file(checkpoint) != receipt['checkpoint_sha256']
+            or sha256_file(old_path) != old['production_inputs']['creative_config']
+            or sha256_file(new_path) != new['production_inputs']['creative_config']
+            or {**old,'production_inputs':{**old['production_inputs'],'creative_config':sha256_file(new_path)}} != new
+            or evaluator_fingerprint()['fingerprint'] != after
+            or _prior_fingerprint(receipt['previous_code_commit']) != (before,receipt['reviewed_checker_changes'])
+            or _load(new_path) != _rebind(_load(old_path),old_path,new_path,before,after)):
+        raise ValueError('Resume migration does not match the original run, reviewed code and exact configuration')
+    admit_creative_config(new_path)
+    journal = brief_dir.parent/'.provider-journal.jsonl'
+    _verify_journal_prefix(journal,receipt)
     current = Plan.model_validate(doc['plan'])
     if current.plan_id != receipt['plan_id']:
         raise ValueError('Original plan ID changed')
@@ -244,9 +278,11 @@ def main():
     for name in ('brief-dir','old-config','new-config','receipt'):
         parser.add_argument('--'+name,type=Path,required=True)
     parser.add_argument('--previous-commit',required=True)
+    parser.add_argument('--previous-migration',type=Path)
     parser.add_argument('--retain',action='append',default=[])
     args = parser.parse_args()
-    prepare(args.brief_dir,args.old_config,args.new_config,args.receipt,args.previous_commit,args.retain)
+    prepare(args.brief_dir,args.old_config,args.new_config,args.receipt,args.previous_commit,args.retain,
+            previous_migration=args.previous_migration)
 
 
 if __name__ == '__main__':

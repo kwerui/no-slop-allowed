@@ -83,3 +83,29 @@ def test_narrative_amendment_requires_explicit_approval_and_keeps_untouched_shot
     assert revised["shots"][0]["action"] == change["narrative_revision"]["subject_actions"][0]
     assert revised["shots"][0]["end_state"] == change["narrative_revision"]["end_state"]
     assert not revised["creative_planning"]["selected_concept"]["shots"][0].get("execution_alternatives")
+
+
+def test_direct_staging_spends_only_the_validated_variant_and_keeps_the_action():
+    from core.schemas import Plan
+    from creative.production import staging_judge_stages
+    from creative.shot_amendment import amend_plan
+
+    path = RUN / "plan-checkpoint.before-amendment-3.json"
+    if not path.exists():
+        pytest.skip("run4 pre-restaging checkpoint unavailable")
+    original = json.loads(path.read_text(encoding="utf-8"))["plan"]
+    spec = original["creative_planning"]["selected_concept"]["shots"][0]
+    fix = {"shot_id":"a_s0","direct_staging":True,"justification":"Keep the ending visible.",
+           "execution_alternative":{"id":"visible-stop","authorization":"same_intent_staging",
+               "opening":spec["keyframe"],"action_execution":"Complete the pass and hold the hand beside the seam.",
+               "completion_window":{"start_s":.2,"finish_by_s":2.5},"applicable_defects":["end_state"],
+               "refresh_anchor":True}}
+    receipt = {"shot_id":"a_s0","stage":"motion","outcome":"exhausted",
+               "steps":[{"sha256":"1"*64,"blocking":[["end_state:a_s0","FAIL"]]}]}
+    result = amend_plan(json.loads(json.dumps(original)),fix,receipt,fps="30/1",evidence={})
+    assert result["shots"] == original["shots"]
+    assert result["creative_planning"]["shot_amendments"][-1]["rejected_sha256"] == "1"*64
+    assert staging_judge_stages(Plan.model_validate(result),{"a_s0"}) == [("a_s0","keyframe"),("a_s0","motion")]
+    fix["execution_alternative"]["applicable_defects"] = ["action"]
+    with pytest.raises(AmendmentRefused,match="measured matching failure"):
+        amend_plan(json.loads(json.dumps(original)),fix,receipt,fps="30/1",evidence={})

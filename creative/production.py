@@ -1527,8 +1527,11 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     outgoing = {sid:handle for sid,(_,_,handle) in windows.items()}
     motion_cues = {}
     alternatives = {}
-    canon = (getattr(plan, 'creative_planning', None) or {}).get('selected_concept') or {}
+    planning = getattr(plan, 'creative_planning', None) or {}
+    canon = planning.get('selected_concept') or {}
     specs = {s['shot_id']:s for s in canon.get('shots', ())}
+    direct = {a['shot_id']:a for a in planning.get('shot_amendments',())
+              if a.get('kind') == 'direct_staging'} if parent is None else {}
     for shot in generated:
         if shot.modality == 'generated_video':
             ticks, clear, handle = windows[shot.shot_id]
@@ -1536,6 +1539,14 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
             if shot.shot_id in specs:
                 alternatives[shot.shot_id] = execution_alternative(specs[shot.shot_id],
                     start_s=float(clear/delivery_fps), finish_by_s=float((ticks-1)/delivery_fps))
+            if shot.shot_id in direct:
+                variant = alternatives.get(shot.shot_id)
+                record = direct[shot.shot_id]
+                if (shot.shot_id not in refresh_shots or hape is None or hape.staging_judge is None
+                        or variant is None or not variant.refresh_anchor
+                        or [variant.model_dump(mode='json')] != thaw(record.get('after',{}).get('execution_alternatives'))
+                        or not re.fullmatch('[0-9a-f]{64}', record.get('rejected_sha256',''))):
+                    raise ValueError(f'{shot.shot_id}: direct staging requires the recorded variant and admitted HAPE judge')
             from .routes import route_duration_s
             route = routes.get(shot.shot_id + ':motion', routes.get('motion'))
             if route_duration_s(route.arguments) + 1e-8 < float((ticks+handle)/delivery_fps):
@@ -1599,6 +1610,9 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                   if shot.modality == 'generated_video' and subject_ending(shot) and inspect_ending is not None else None)
         final = None
         recovery = ShotRecoveryState()
+        if shot.shot_id in direct:
+            recovery.alternative = alternatives[shot.shot_id]
+            recovery.transition_sha = direct[shot.shot_id]['rejected_sha256']
         transition_path = root / f'shot-recovery-{shot.shot_id}.json'
         queue = ['keyframe', 'motion'] if shot.modality == 'generated_video' else [stage]
         # Stage-aware reuse: motion repair preserves anchor; overlay/edit repair preserves every media byte.
