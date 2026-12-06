@@ -1,0 +1,344 @@
+[
+  {
+    "id": "criterion-mood",
+    "title": "In the Mood for Love",
+    "kind": "film",
+    "url": "https://www.criterion.com/current/posts/197-in-the-mood-for-love",
+    "tags": [
+      "luxury",
+      "atelier",
+      "intimate",
+      "romance",
+      "fashion",
+      "restrained",
+      "cinematic"
+    ],
+    "evidence": "Criterion's essay describes sensuous image texture, static compositions and successive concealed spaces. It also identifies step-printed slow motion as part of Wong's earlier film grammar. The collection entry singles out the recurring musical atmosphere as central to the film's effect.",
+    "techniques": [
+      [
+        "thresholds",
+        "Use layered foreground openings to reveal one new depth plane at a time. A motivated static view can let the subject cross those planes."
+      ],
+      [
+        "texture",
+        "Carry material detail through adjacent compositions and let the setting unfold gradually instead of showing it in one wide reveal."
+      ],
+      [
+        "sound-motif",
+        "Repeat one restrained musical phrase at separate story beats. Leave a short pocket of room tone before the last recurrence."
+      ]
+    ],
+    "evidence_urls": [
+      "https://www.criterion.com/films/198-in-the-mood-for-love",
+      "https://www.criterion.com/current/posts/2413-sight-sound-poll-2012-in-the-mood-for-love"
+    ]
+  },
+  {
+    "id": "met-excusado",
+    "title": "Excusado",
+    "kind": "photography",
+    "url": "https://www.metmuseum.org/art/collection/search/283282",
+    "tags": [
+      "object",
+      "product",
+      "luxury",
+      "sculptural",
+      "craft",
+      "trunk",
+      "trunks",
+      "minimalist"
+    ],
+    "evidence": "The Met's object record describes a floor-level camera angled upward so a familiar object reads as a monumental sculptural form.",
+    "techniques": [
+      [
+        "low-angle",
+        "Place the camera below the object's midpoint and let the existing silhouette fill the foreground. Leave a visible edge highlight to separate it from the background."
+      ]
+    ]
+  },
+  {
+    "id": "prada-motion",
+    "title": "Prada Motion Pictures",
+    "kind": "fashion_film",
+    "url": "https://www.prada.com/ae/en/pradasphere/campaigns/2025/fw-woman-man.html",
+    "tags": [
+      "fashion",
+      "fashion film",
+      "energetic",
+      "clothing",
+      "movement",
+      "group",
+      "walking",
+      "young"
+    ],
+    "evidence": "Prada describes freely moving groups in intersecting paths, with slow-motion 360-degree capture in the accompanying shorts.",
+    "techniques": [
+      [
+        "intersecting-paths",
+        "Set distinct foreground and background paths so crossing movement briefly masks the product before reopening the focal line."
+      ],
+      [
+        "gesture",
+        "Anchor each change in angle or pace to a visible gesture by the subject, with room for the material to settle afterward."
+      ]
+    ]
+  },
+  {
+    "id": "apple-one-night",
+    "title": "One Night on iPhone 7",
+    "kind": "campaign",
+    "url": "https://www.apple.com/newsroom/2017/01/behind-apples-new-campaign-one-night-on-iphone-7/",
+    "tags": [
+      "night",
+      "city",
+      "technology",
+      "phone",
+      "travel",
+      "journey",
+      "camera",
+      "documentary"
+    ],
+    "evidence": "Apple documents a campaign built from photography captured by different photographers over one night, with low light as the product demonstration.",
+    "techniques": [
+      [
+        "shared-clock",
+        "Link different locations through a shared time-of-day progression and demonstrate the product in action within each setting."
+      ]
+    ]
+  },
+  {
+    "id": "aic-nighthawks",
+    "title": "Nighthawks",
+    "kind": "visual_art",
+    "url": "https://archive.artic.edu/hopper/artwork/111628",
+    "tags": [
+      "night",
+      "city",
+      "glass",
+      "interior",
+      "solitude",
+      "quiet",
+      "lighting",
+      "architecture"
+    ],
+    "evidence": "The Art Institute describes a lit corner diner against a dark street, with glass separating the viewer from the interior and simplified shapes carrying the light.",
+    "techniques": [
+      [
+        "edge-light",
+        "Isolate a bright, clean geometric interior inside a dark exterior. Let the glass edge separate foreground and background without obscuring the focal subject."
+      ]
+    ]
+  },
+  {
+    "id": "okgo-writing",
+    "title": "The Writing's on the Wall",
+    "kind": "music_video",
+    "url": "https://www.cbsnews.com/news/writings-on-the-wall-how-ok-go-made-their-viral-optical-illusion-music-video/",
+    "tags": [
+      "perspective",
+      "camera",
+      "movement",
+      "graphic"
+    ],
+    "evidence": "CBS describes a moving single take in which scattered pieces resolve into a readable shape only from specific camera positions.",
+    "techniques": [
+      [
+        "align-to-reveal",
+        "Open on disconnected forms. Move to the position where their edges line up, then reveal the actual object in the next frame."
+      ]
+    ]
+  },
+  {
+    "id": "okgo-here",
+    "title": "Here It Goes Again",
+    "kind": "music_video",
+    "url": "https://www.grammy.com/news/video-ok-go-on-creating-off-the-wall-viral-videos/",
+    "tags": [
+      "movement",
+      "rhythm",
+      "performance",
+      "group"
+    ],
+    "evidence": "The Recording Academy documents choreography across moving treadmills in the music video.",
+    "techniques": [
+      [
+        "repeat-with-variation",
+        "Use a repeating lateral movement as a recognizable motif. In the next shot change the object or scale while preserving the crossing direction."
+      ]
+    ]
+  },
+  {
+    "id": "gabriel-sledgehammer",
+    "title": "Sledgehammer",
+    "kind": "music_video",
+    "url": "https://petergabriel.com/video/peter-gabriel-sledgehammer-hd-1080p/",
+    "tags": [
+      "animation",
+      "transformation",
+      "playful",
+      "music"
+    ],
+    "evidence": "The official video credits Aardman and stop-motion artists. A related official production account identifies the clip as stop motion.",
+    "techniques": [
+      [
+        "beat-substitution",
+        "For a visual metaphor, cut on a strong beat between two already formed props in the same screen position. Avoid asking the motion model to morph the product itself."
+      ]
+    ],
+    "evidence_urls": [
+      "https://petergabriel.com/video/the-court-oranguerillatan-official-video/"
+    ]
+  },
+  {
+    "id": "honda-cog",
+    "title": "Cog",
+    "kind": "campaign",
+    "url": "https://www.theguardian.com/media-network/2016/jun/02/how-we-made-hondas-cog-ad-wieden-kennedy",
+    "tags": [
+      "precision",
+      "component",
+      "craft",
+      "reveal"
+    ],
+    "evidence": "The makers describe designing a chain reaction from real components and working out which part physically moves the next.",
+    "techniques": [
+      [
+        "causal-reveal",
+        "Start with a single legible contact. Carry its direction and a clean Foley accent across a cut into the resulting movement, then reveal the intact product."
+      ]
+    ]
+  },
+  {
+    "id": "bfi-2001",
+    "title": "2001: A Space Odyssey",
+    "kind": "film",
+    "url": "https://www.bfi.org.uk/film/cefccdb2-b558-5623-9c17-72b4be7bd4c1/2001-a-space-odyssey",
+    "tags": [
+      "match",
+      "time",
+      "reveal",
+      "music"
+    ],
+    "evidence": "BFI documents a match cut between similarly shaped objects across a huge time jump, and spacecraft movement accompanied by a waltz.",
+    "techniques": [
+      [
+        "shape-match",
+        "Set adjoining subjects at the same screen position and silhouette angle. Use a hard cut to connect separate settings without altering either subject."
+      ]
+    ]
+  },
+  {
+    "id": "criterion-playtime",
+    "title": "PlayTime",
+    "kind": "film",
+    "url": "https://www.criterion.com/current/posts/3336-scatterbrained-angel-the-films-of-jacques-tati",
+    "tags": [
+      "glass",
+      "sound",
+      "city",
+      "architecture"
+    ],
+    "evidence": "Criterion identifies an initially unseen sound that pulls attention toward a character and describes set-built glass facades that play with perceived space.",
+    "techniques": [
+      [
+        "sound-before-reveal",
+        "Let a brief offscreen cue start just before the picture cut. Reveal its motivated source on the next shot and keep the rest of the mix low."
+      ]
+    ]
+  },
+  {
+    "id": "moma-muybridge",
+    "title": "Animal Locomotion",
+    "kind": "photography",
+    "url": "https://www.moma.org/artists/4192-eadweard-j-muybridge",
+    "tags": [
+      "motion",
+      "craft",
+      "gesture",
+      "action"
+    ],
+    "evidence": "MoMA describes discrete movement studies that break diverse physical activities into legible positions.",
+    "techniques": [
+      [
+        "readable-poses",
+        "Choose one readable starting pose, one physical contact and one stable end pose. Use differently scaled neighboring shots to reveal the cause and consequence."
+      ]
+    ]
+  },
+  {
+    "id": "prada-galleria",
+    "title": "Prada Galleria 2024",
+    "kind": "fashion_film",
+    "url": "https://www.prada.com/gb/en/pradasphere/campaigns/2024/prada-galleria.html",
+    "tags": [
+      "fashion",
+      "atelier",
+      "bag",
+      "performance"
+    ],
+    "evidence": "Prada describes repeated phrases given different meanings and a shift from an intimate performance setting to a wider everyday world.",
+    "techniques": [
+      [
+        "intimate-to-wide",
+        "Start close enough to isolate a rehearsed gesture, then reveal the public context in a wide view with the same object anchoring both shots."
+      ]
+    ]
+  },
+  {
+    "id": "prada-ritual",
+    "title": "Ritual Identities",
+    "kind": "fashion_film",
+    "url": "https://www.prada.com/mc/fr/pradasphere/campaigns/2025/prada-galleria-ritual-identities.html",
+    "tags": [
+      "ritual",
+      "metaphor",
+      "fashion",
+      "bag"
+    ],
+    "evidence": "The official campaign describes a feature-like short based on rituals, with the handbag functioning as its recurring story object.",
+    "techniques": [
+      [
+        "object-callback",
+        "Use one recognizable product detail as a visual callback across two different actions. Give the final recurrence a new narrative meaning in a hero view."
+      ]
+    ]
+  },
+  {
+    "id": "prada-holiday",
+    "title": "Prada Holiday 2021",
+    "kind": "fashion_film",
+    "url": "https://www.prada.com/nl/en/pradasphere/campaigns/2021/holiday.html",
+    "tags": [
+      "fashion",
+      "holiday",
+      "travel",
+      "dream"
+    ],
+    "evidence": "The official campaign credits an original short-film story and a dedicated screenwriter, using a narrative premise to present the collection.",
+    "techniques": [
+      [
+        "micro-story",
+        "Give the opening one unresolved question and use the hero image to answer it. Establish connective action before revealing the full product."
+      ]
+    ]
+  },
+  {
+    "id": "apple-someday",
+    "title": "Someday",
+    "kind": "campaign",
+    "url": "https://www.adsoftheworld.com/campaigns/someday-by-spike-jonze",
+    "tags": [
+      "sound",
+      "audio",
+      "technology",
+      "dance"
+    ],
+    "evidence": "The Clio campaign archive identifies sound cancellation as the product feature at the center of an emotional film led by movement.",
+    "techniques": [
+      [
+        "acoustic-shift",
+        "Use a clean change from busy ambience to close foreground audio at the exact moment of a demonstrated product interaction."
+      ]
+    ]
+  }
+]

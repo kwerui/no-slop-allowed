@@ -3,6 +3,7 @@ import asyncio
 from functools import partial
 from dataclasses import replace
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -148,11 +149,13 @@ class FixtureTransport:
         self.counters = {}
         self.malformed = malformed
         self.active = self.peak = 0
+        self.web_research = False
 
     async def submit(self, endpoint, arguments):
         if 'text-to-image' in endpoint or 'image-to-video' in endpoint:
             work, = (self.sources.parent/'output'/'atelier'/'work').glob('*')
             prompts = json.loads((work/'compiled-prompts.json').read_bytes())
+            assert (work/'direction'/'cinematic-references.json').is_file()
             assert len(prompts) == 24 and len(list((work/'direction').glob('*-direction.json'))) == 13
             assert (endpoint, arguments['prompt']) in {(row['endpoint'], row['prompt']) for row in prompts.values()}
         self.requests.append((endpoint, arguments))
@@ -170,8 +173,48 @@ class FixtureTransport:
                 self.peak = max(self.peak, self.active)
                 await asyncio.sleep(.03)
                 self.active -= 1
-                return TransportResult({'output': json.dumps(shot_response(payload['assigned_shot']))})
-            return TransportResult({'output': json.dumps(self.response)})
+                proposal = shot_response(payload['assigned_shot'])
+                ids = [tid for ref in payload['cinematic_references'] for tid in ref['techniques']]
+                assert 'met-excusado:low-angle' in ids
+                proposal['reference_applications'] = {'camera_position':['met-excusado:low-angle']}
+                proposal['components']['camera_position'] = 'Set camera below the object midpoint and favor its edge highlight'
+                if self.web_research and payload['assigned_shot']['shot_id'] == 's0':
+                    ref = next(ref for ref in payload['cinematic_references'] if ref['id']=='commons-101')
+                    technique = ref['technique_evidence']['commons-101:edge-layout']
+                    x = technique['metrics']['edge_center_x']
+                    proposal['reference_applications']['focus'] = ['commons-101:edge-layout']
+                    proposal['components']['focus'] = f'Keep the door hardware crisp near {x:.0%} across the opening frame'
+                if self.web_research and payload['assigned_shot']['shot_id'] == 's11':
+                    proposal['reference_applications']['sound_design'] = ['commons-101:audio-accent']
+                    proposal['components']['sound_design'] = 'Keep ambience low, then sound one close contact as the handle settles'
+                if payload['assigned_shot']['shot_id'] == 's2':
+                    assert payload['required_techniques'] == ['honda-cog:causal-reveal']
+                    proposal['reference_applications']['sound_design'] = ['honda-cog:causal-reveal']
+                    proposal['components']['sound_design'] = 'Place a close leather contact at the moment the hand reaches the bench'
+                    proposal['execution']['sound_offset_s'] = .45
+                return TransportResult({'output': json.dumps(proposal)})
+            assert 15 <= len(payload['cinematic_research']['references']) <= 20
+            assert {row['kind'] for row in payload['cinematic_research']['references']} >= {
+                'film','campaign','fashion_film','music_video','photography'}
+            techniques = {tid for row in payload['cinematic_research']['references'] for tid in row['techniques']}
+            assert 'met-excusado:low-angle' in techniques
+            extra = []
+            if self.web_research:
+                clip = next(row for row in payload['cinematic_research']['references'] if row['id']=='commons-101')
+                assert clip['analysis']['streams'] == {'visual':'sampled','audio':'sampled'}
+                assert clip['technique_evidence']['commons-101:audio-accent']['basis'] == 'observed'
+                assert clip['technique_evidence']['commons-101:edge-layout']['timecode_s'] is not None
+                extra = [
+                    {'technique_id':'commons-101:edge-layout','target':'shot:s0',
+                     'application':'Lead attention to the hardware with local detail in the opening.'},
+                    {'technique_id':'commons-101:audio-accent','target':'shot:s11',
+                     'application':'Use one close sound accent to complete the reveal.'}]
+            return TransportResult({'output': json.dumps({**self.response, 'reference_influences':[
+                {'technique_id':'met-excusado:low-angle','target':'art_direction',
+                 'application':'Give familiar leatherwork a sculptural silhouette with a low foreground perspective.'},
+                {'technique_id':'honda-cog:causal-reveal','target':'shot:s2',
+                 'application':'Time the tactile sound to the maker making first contact with the material.'}
+            ]+extra})})
         if 'text-to-image' in endpoint:
             return TransportResult({'images': [{'url': str(self.sources/f'{i}.png')}]})
         if 'image-to-video' in endpoint:
@@ -199,6 +242,7 @@ def fixture(tmp_path, monkeypatch, *, malformed=False):
         'license': 'local test fixture', 'provenance': 'procedural test cue', 'allowed_uses': ['production']}]))
     cfg_path = Path(build(sources, tmp_path/'config')['config'])
     data = json.loads(cfg_path.read_bytes())
+    data['cinematic_web_research'] = False
     data['production_output'] = {'width': 320, 'height': 180, 'fps': '30/1'}
     cfg_path.write_text(json.dumps(data), encoding='utf-8')
     monkeypatch.setenv('SLON_CREATIVE_CONFIG', str(cfg_path))
@@ -219,22 +263,112 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
         subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc2=s=160x90:r=30:d=4',
             '-f','lavfi','-i','sine=frequency=240:duration=4', '-vf',f'hue=h={i*20}',
             '-threads','1','-c:v','libx264','-c:a','aac',str(sources/f'{i}.mp4')], check=True, timeout=15)
-    from creative import single_pass
+    from creative import single_pass, research
+    from urllib.parse import parse_qs, urlsplit
+    reference_video = sources/'reference.mp4'
+    subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc2=s=160x90:r=30:d=4',
+        '-f','lavfi','-i','sine=frequency=240:duration=4',
+        '-af',"volume='if(between(t,1.3,1.5),1,0.05)':eval=frame",'-threads','1','-c:v','libx264',
+        '-pix_fmt','yuv420p','-c:a','aac',str(reference_video)],check=True,timeout=15)
+    website_calls = []
+    def page(sid, name, path, mime, license_name='CC BY-SA 4.0'):
+        return {'pageid':sid,'title':'File:'+name,'imageinfo':[{'mime':mime,'width':160,'height':90,
+            'descriptionurl':'https://commons.wikimedia.org/wiki/File:'+name,
+            'url':'https://upload.wikimedia.org/wikipedia/commons/local/'+name+'?utm_source=commons.wikimedia.org',
+            'size':path.stat().st_size,
+            'extmetadata':{'LicenseShortName':{'value':license_name},
+                'ImageDescription':{'value':'Leather short film commercial' if mime=='video/mp4' else 'Leather photograph'},
+                'LicenseUrl':{'value':'https://creativecommons.org/licenses/by-sa/4.0/'},
+                'Artist':{'value':'Offline fixture author'}}}]}
+    async def public_get(url, **kw):
+        website_calls.append(url)
+        route = urlsplit(url)
+        if route.hostname == 'commons.wikimedia.org':
+            query = parse_qs(route.query)['gsrsearch'][0].split(' filetype:',1)[0]
+            assert 'Atelier Field' not in query and 'makes' not in query
+            if query.endswith('short film'):
+                unrelated = page(104,'unrelated.mp4',reference_video,'video/mp4')
+                unrelated['imageinfo'][0]['extmetadata']['ImageDescription']['value'] = 'Unrelated camera test'
+                rows = [unrelated,page(101,'reference.mp4',reference_video,'video/mp4')]
+            elif query.endswith('photograph'):
+                image = page(102,'0.png',sources/'0.png','image/png')
+                image['imageinfo'][0].update(width=4000,height=2000,size=9_000_000,thumbwidth=160,
+                    thumbheight=90,thumbmime='image/png',thumburl='https://thumb.wikimedia.org/wikipedia/commons/thumb/0.png?utm_source=commons.wikimedia.org')
+                rows = [image]
+            elif query.endswith('music video'):
+                raise OSError('fixture unavailable public search')
+            else:
+                rows = [page(103,'denied.mp4',reference_video,'video/mp4','CC BY-NC 4.0')]
+            return json.dumps({'query':{'pages':rows}}).encode()
+        assert not route.query
+        if route.path.endswith('/reference.mp4'):
+            return reference_video.read_bytes()
+        if route.path.endswith('/0.png'):
+            return (sources/'0.png').read_bytes()
+        raise AssertionError(f'Unlicensed or unexpected source download: {url}')
+    monkeypatch.setattr(research,'fetch_bytes',public_get)
+    config_path = Path(os.environ['SLON_CREATIVE_CONFIG'])
+    configuration = json.loads(config_path.read_bytes())
+    configuration['cinematic_web_research'] = True
+    config_path.write_text(json.dumps(configuration),encoding='utf-8')
+    transport.web_research = True
     import rendering
     from core.fileops import sha256_file
+    from creative import media
+    real_write = media.write_json
+    original_compile = single_pass._compile
+    def write_without_master(path, value):
+        if path.name == 'master-response.json' and path.parent.name == 'direction':
+            raise OSError('interrupted saving master response')
+        return real_write(path,value)
+
+    def interrupt_shot(path, value):
+        if path.name == 's2-direction.json' and path.parent.name == 'direction':
+            raise OSError('interrupted saving shot direction')
+        return real_write(path,value)
+
+    def interrupt_compilation(*_, **__):
+        raise OSError('interrupted HAPE compilation')
+
+    def execute_at_checkpoint(resume):
+        fresh_setup = prepare(setup.config, transport=transport, journal=tmp_path/'journal.jsonl')
+        return asyncio.run(execute(brief, fresh_setup, tmp_path/'output', editorial_profile=profile,
+                            planner=partial(fresh_setup.planner, soundtrack=True),
+                            resume=resume, local_result_roots=(sources,)))
+
+    monkeypatch.setattr(media, 'write_json', write_without_master)
+    with pytest.raises(OSError, match='interrupted saving master'):
+        execute_at_checkpoint(False)
+    assert len(transport.requests) == 1
+    wrong_journal = prepare(setup.config, transport=transport, journal=tmp_path/'other.jsonl')
+    with pytest.raises(ValueError, match='original provider journal'):
+        asyncio.run(execute(brief, wrong_journal, tmp_path/'output', editorial_profile=profile,
+                            resume=True, local_result_roots=(sources,)))
+    assert len(transport.requests) == 1
+    monkeypatch.setattr(media, 'write_json', interrupt_shot)
+    with pytest.raises(OSError, match='interrupted saving shot'):
+        execute_at_checkpoint(True)
+    assert len(transport.requests) == 13
+    monkeypatch.setattr(media, 'write_json', real_write)
+    monkeypatch.setattr(single_pass, '_compile', interrupt_compilation)
+    with pytest.raises(OSError, match='interrupted HAPE'):
+        execute_at_checkpoint(True)
+    assert len(transport.requests) == 13
+    monkeypatch.setattr(single_pass, '_compile', original_compile)
     real_render = rendering.render_storyboard
     def interrupted_render(**_):
         raise OSError('fixture FFmpeg failure before render')
     monkeypatch.setattr(rendering, 'render_storyboard', interrupted_render)
     with pytest.raises(OSError, match='fixture FFmpeg failure'):
-        asyncio.run(execute(brief, setup, tmp_path/'output', editorial_profile=profile,
-                            planner=partial(setup.planner, soundtrack=True), local_result_roots=(sources,)))
+        execute_at_checkpoint(True)
     checkpoint = tmp_path/'output'/'atelier'/'single-pass-checkpoint.json'
     first = json.loads(checkpoint.read_bytes())
     work = checkpoint.parent/'work'/first['run_id']
     originals = {p.name: sha256_file(p) for p in (work/'sources').glob('*')
                  if p.suffix.lower() in ('.png', '.mp4')}
     assert len(originals) == 24 and '08' in first['stages'] and '12' not in first['stages']
+    # Reopen the journal rather than relying on the recovered Gateway's memory.
+    setup = prepare(setup.config, transport=transport, journal=tmp_path/'journal.jsonl')
     monkeypatch.setattr(rendering, 'render_storyboard', real_render)
     real_publish = single_pass._publish_video
     def interrupted_publish(src, dest):
@@ -265,6 +399,50 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
         assert set(direction['components']) == set(FIELDS)
     prompts = json.loads((work/'compiled-prompts.json').read_bytes())
     assert 's0 spherical lens' in prompts['s0:keyframe']['prompt']
+    assert all('camera below the object midpoint' in record['prompt'] for record in prompts.values())
+    assert all('Excusado' not in record['prompt'] and 'met-excusado' not in record['prompt'] for record in prompts.values())
+    assert prompts['s2:keyframe']['reference_applications'] == {'camera_position':['met-excusado:low-angle']}
+    assert 'sound_design' not in prompts['s2:motion']['reference_applications']
+    assert len(master['reference_influences']) == 4
+    assert len(website_calls) == len(set(website_calls)) == 7
+    new_evidence = [item for item in prompts['s0:keyframe']['reference_provenance'] if item['technique_id'].startswith('commons-')]
+    source, = new_evidence
+    assert source['basis'] == 'observed' and source['timecode_s'] == [0.,0.]
+    keyframe_payload = next(arguments for endpoint,arguments in transport.requests
+                            if 'text-to-image' in endpoint and source['prompt_instruction'] in arguments['prompt'])
+    assert source['prompt_instruction'] in keyframe_payload['prompt']
+    motion_source = next(item for item in prompts['s11:motion']['reference_provenance']
+                         if item['technique_id']=='commons-101:audio-accent')
+    assert any(motion_source['prompt_instruction'] in arguments['prompt'] and arguments['generate_audio']
+               for endpoint,arguments in transport.requests if 'image-to-video' in endpoint)
+    from core.schemas import Plan
+    from creative.prompt_engine.session import HapeSession
+    from creative.route_selection import select
+
+    plan = Plan.model_validate(json.loads((work/'plan.json').read_bytes()))
+    routes = select(plan=plan,deadline=setup.config.deadline(),source_duration=profile.source_s)
+    baseline_shots = {shot['shot_id']:shot for shot in master['concept']['shots']}
+    planning = plan.model_dump(mode='json')['creative_planning']
+    comparison = {}
+    for slot, field in (('s0:keyframe','focus'),('s11:motion','sound_design')):
+        sid, stage = slot.split(':')
+        before = shot_response(baseline_shots[sid])['components'][field]
+        planning['individual_directions'][sid]['components'][field] = before
+        control = plan.model_copy(update={'creative_planning':planning})
+        session = HapeSession.open(config=replace(setup.config,hape_enabled=True),brief=brief,plan=control,
+                                   run_id=first['run_id'])
+        shot = next(shot for shot in control.shots if shot.shot_id==sid)
+        compiled = single_pass._compile(session,control,shot,stage,routes[slot],profile,
+                                        anchor='0'*64 if stage=='motion' else None)
+        record = prompts[slot]
+        arguments = next(args for endpoint,args in transport.requests
+                         if endpoint==record['endpoint'] and args['prompt']==record['prompt'])
+        assert compiled.prompt_text != arguments['prompt']
+        comparison[slot] = {'before':compiled.prompt_text,'provider_payload':arguments,
+                            'provenance':record['reference_provenance']}
+    from creative.media import write_json
+    write_json(work/'reference-prompt-comparison.json',comparison)
+
     assert 'with continuous natural development' not in prompts['s0:keyframe']['prompt']
     assert 'with continuous natural development' in prompts['s0:motion']['prompt']
     assert 'daylight onto the bench' in master['concept']['shots'][1]['narrative_purpose']
@@ -358,6 +536,10 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
     assert last['op'] == 'recover' and history['head'] == last['id']
     assert last['params']['applied'] and set(last['params']['measured']) >= {'before', 'after'}
     assert (work/last['video']).is_file()
+    assert project['reference_applications']['s2']['sound_design'] == ['honda-cog:causal-reveal']
+    assert project['prompt_reference_provenance']['s0:keyframe']==prompts['s0:keyframe']['reference_provenance']
+    trace = json.loads(result.trace_path.read_bytes())
+    assert len({item['request_id'] for item in trace['provider_requests']}) == 37
     subprocess.run(['ffmpeg','-v','error','-xerror','-i',str(result.final_video),'-f','null','-'], check=True, timeout=20)
 
 
@@ -407,3 +589,30 @@ def test_entire_request_floor_is_admitted_before_planning(tmp_path, monkeypatch)
         asyncio.run(execute(brief, setup, tmp_path/'output', editorial_profile=profile,
                             local_result_roots=(sources,)))
     assert transport.requests == []
+
+
+def test_cinematic_research_preserves_usable_sources_when_provider_fails(tmp_path, monkeypatch):
+    from creative import research
+    from core.deadline import Deadline
+
+    catalog = json.loads(Path(research.__file__).with_name('cinematic_sources.json').read_bytes())
+    catalog = [
+        {**catalog[1], 'id':'unavailable', 'snapshot':{'approval':'approved',
+            'sha256':'0'*64, 'allowed_hosts':['www.metmuseum.org']}},
+        {**catalog[1], 'id':'invalid', 'url':'file:///local.evidence'},
+    ]
+    config = tmp_path/'research.json'
+    config.write_text(json.dumps({'cinematic_reference_catalog':catalog,'cinematic_web_research':False}),encoding='utf-8')
+    monkeypatch.setenv('SLON_CREATIVE_CONFIG',str(config))
+
+    async def unavailable(*_, **__):
+        raise OSError('fixture research transport unavailable')
+
+    monkeypatch.setattr(research,'fetch_bytes',unavailable)
+    brief = Brief(brief_id='atelier',path='atelier.md',title='Luxury atelier',
+                  text='Leather trunks for an audience interested in craft.')
+    research_plan = asyncio.run(research.cinematic_references(brief,deadline=Deadline.after(20)))
+    assert {row['id'] for row in research_plan['references']} >= {'met-excusado','criterion-mood'}
+    assert {row['source_id'] for row in research_plan['limitations']} == {'unavailable','invalid'}
+    assert research_plan['research_operations']['remote_snapshot_reads_bound'] == 1
+    assert research_plan['research_operations']['creative_llm_requests'] == 0

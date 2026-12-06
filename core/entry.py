@@ -114,11 +114,13 @@ async def execute(brief, setup: RunSetup, out_root: str | Path, *, deadline: Dea
         raise ValueError("Configuration migration requires a locked paid resume")
     if resume_preparation is not None and resume_migration is None:
         raise ValueError("Resume preparation requires an audited migration")
-    with exclusive_pilot(gateway.journal) if paid else nullcontext():
+    recover_journal = paid or (single_checkpoint and gateway.journal is not None)
+    with exclusive_pilot(gateway.journal) if recover_journal else nullcontext():
         if paid:
             deadline.admit("provider.journal.recovery", min_s=0)
             if require_new_journal and gateway.has_journal():
                 raise PaidJournalAlreadyExists("Paid production journal already exists; use the configured resume path")
+        if recover_journal:
             gateway.load_journal_if_present()
         if editorial_profile is not None:
             if resume_migration is not None or resume_preparation is not None:

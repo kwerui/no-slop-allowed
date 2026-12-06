@@ -294,16 +294,20 @@ async def run(brief, setup, planner, out_root, deadline, profile, *, local_resul
             'profile': asdict(profile), 'execution': setup.config.manifest(),
             'creative_config_sha256': digest(config_path) if config_path else None,
             'inputs': resume_binding}
+        journal_identity = str(gateway.journal.resolve()) if gateway.journal is not None else None
         if resume:
             state = read_json(checkpoint)
             run_id = state.get('run_id', '')
             if (state.get('schema') != 'unflat.single-pass-checkpoint/1' or state.get('binding') != binding
                     or not re.fullmatch(r'run_[a-zA-Z0-9]+', run_id)):
                 raise ValueError('Single-pass resume requires the original brief, configuration and authorization')
+            if 'journal' in state and state['journal'] != journal_identity:
+                raise ValueError('Single-pass resume requires the original provider journal')
         else:
             if checkpoint.exists():
                 raise ValueError('Single-pass workspace already has a checkpoint; use --single-pass --resume')
-            state = {'schema':'unflat.single-pass-checkpoint/1', 'run_id':run_id, 'binding':binding, 'stages':{}}
+            state = {'schema':'unflat.single-pass-checkpoint/1', 'run_id':run_id, 'binding':binding, 'stages':{}, 'planning_receipts':1,
+                     'journal':journal_identity}
             write_json(checkpoint, state)
         work = root / 'work' / run_id
         work.mkdir(parents=True, exist_ok=True)
@@ -320,22 +324,28 @@ async def run(brief, setup, planner, out_root, deadline, profile, *, local_resul
                 raise ValueError('Single-pass requires explicit generation and transfer authorization with bounded prices')
             stage(1, state='admitted', binding=binding)
             plan_path = work/'plan.json'
-            if resume:
-                expected = state['stages'].get('05', {}).get('sha256')
-                if not expected or not plan_path.is_file() or digest(plan_path) != expected:
+            expected = state['stages'].get('05', {}).get('sha256')
+            if expected:
+                if not plan_path.is_file() or digest(plan_path) != expected:
                     raise ValueError('No intact saved single-pass storyboard; resume refuses to replan')
                 plan = Plan.model_validate(read_json(plan_path))
             else:
-                if policy.max_requests is not None and policy.max_requests - gateway.admitted_requests < 1 + 3 * profile.shots:
+                if resume and state.get('planning_receipts') != 1:
+                    raise ValueError('Incomplete legacy planning checkpoint has no request bindings; refusing new planning calls')
+                if not resume and policy.max_requests is not None and policy.max_requests - gateway.admitted_requests < 1 + 3 * profile.shots:
                     raise ValueError('The admitted request limit cannot cover the storyboard and its single-pass assets')
                 plan = await planner(brief=brief, seed=setup.config.seed, deadline=deadline,
-                                     duration_s=profile.duration, single_pass_profile=profile, planning_dir=work/'direction')
+                                     duration_s=profile.duration, single_pass_profile=profile,
+                                     planning_dir=work/'direction', planning_resume=resume)
             if plan.brief_id != brief.brief_id or plan.creative_planning.get('single_pass') != asdict(profile):
                 raise ValueError('The planner did not return a bound single-pass storyboard')
             validate_storyboard(plan.creative_planning['selected_concept']['shots'], profile)
-            if not resume:
+            if not expected:
                 write_json(plan_path, plan.model_dump(mode='json'))
-                stage(2, brief_sha256=binding['brief_sha256'], plan='plan.json')
+                references = work/'direction'/'cinematic-references.json'
+                stage(2, brief_sha256=binding['brief_sha256'], plan='plan.json', **(
+                    {'research': 'direction/cinematic-references.json','research_sha256':digest(references)}
+                    if references.is_file() else {}))
                 master = work/'direction'/'master-direction.json'
                 stage(3, concept=plan.concept, plan='plan.json', **(
                     {'master_direction': 'direction/master-direction.json', 'sha256': digest(master)}
@@ -378,6 +388,11 @@ async def run(brief, setup, planner, out_root, deadline, profile, *, local_resul
             if 'status' in locals():
                 status['spend'] = gateway.spend_breakdown()
                 status['attempts'] = [a.model_dump(mode='json') for a in gateway.attempts_for(run_id)]
+                attempts = gateway.attempts_for(run_id)
+                status.update(stages=state['stages'],provider_requests=[
+                    {'operation': item.operation, 'endpoint':item.endpoint, 'status':item.state,
+                     'request_id':item.provider_request_id, 'estimated_usd':item.cost_estimate_usd}
+                    for item in attempts if item.provider_request_id])
                 write_json(trace, status)
         finally:
             if lock is not None:
@@ -686,9 +701,21 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
                 placeholder = 'https://anchor.invalid/placeholder.png'
                 args[route.reference_field] = [placeholder] * len(inputs) if route.reference_field.endswith('s') else placeholder
             validate_arguments(route.endpoint, args, required=True)
-            compiled_prompts[f'{shot.shot_id}:{stage}'] = {'endpoint':route.endpoint, 'prompt':compiled.prompt_text,
-                'arguments': route.arguments, 'anchor_binding': 'generated keyframe' if stage == 'motion' else
-                [ref.reference_id for ref in refs[shot.shot_id]]}
+            entry = {'endpoint':route.endpoint, 'prompt':compiled.prompt_text,
+                     'arguments':route.arguments, 'anchor_binding':'generated keyframe' if stage == 'motion' else
+                     [ref.reference_id for ref in refs[shot.shot_id]]}
+            directions = plan.creative_planning.get('individual_directions',{})
+            applications = directions.get(shot.shot_id,{}).get('reference_applications',{})
+            if applications:
+                from .cinematic_direction import OPENING_FIELDS, prompt_provenance
+                entry['reference_applications'] = {field:ids for field,ids in applications.items()
+                    if (stage == 'motion' or field in OPENING_FIELDS) and
+                    (field not in {'sound_design','audio_synchronization'} or foreground_cue(shot))}
+                research_operations = plan.creative_planning.get('cinematic_research',{}).get('research_operations',{})
+                if 'web' in research_operations:
+                    entry['reference_provenance'] = prompt_provenance(plan.creative_planning,shot.shot_id,
+                        entry['reference_applications'],compiled.prompt_text)
+            compiled_prompts[f'{shot.shot_id}:{stage}'] = entry
     compiled_path = root/'compiled-prompts.json'
     if resume and compiled_path.is_file() and read_json(compiled_path) != compiled_prompts:
         raise ValueError('Compiled request set differs from the saved checkpoint')
@@ -979,6 +1006,11 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
         'grades': {clip['shot_id']: clip['grade'] for clip in timeline['video_track'] if clip.get('grade')},
         'executed_capabilities': executed,
         'compiled_prompts': 'compiled-prompts.json',
+        'prompt_reference_provenance': {key:value['reference_provenance'] for key,value in compiled_prompts.items()
+                                       if value.get('reference_provenance')},
+        'reference_research': 'direction/cinematic-references.json' if plan.creative_planning.get('cinematic_research') else None,
+        'reference_applications': {sid: item.get('reference_applications',{}) for sid,item in
+                                   plan.creative_planning.get('individual_directions', {}).items()},
         'direction': 'direction' if plan.creative_planning.get('master_direction') else None,
         'selected_capabilities': {sid: item['capabilities'] for sid,item in
                                   plan.creative_planning.get('individual_directions', {}).items()},
