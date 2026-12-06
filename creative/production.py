@@ -158,10 +158,20 @@ def revision_scope(plan, feedback, parent):
     return scope
 
 
+def _with_parent_edit(plan, parent):
+    """The plan with the parent's rendered rhythm-edit timing (unchanged when the parent was not edited)."""
+    if parent is None:
+        return plan
+    from core.pipeline import adopt_edited_timing
+    return adopt_edited_timing(plan, parent)
+
+
 def verify_preservation(plan, parent, scope,*,allow_full_cut=False):
     if parent is None:
         return
-    previous = parent.params.get('plan_snapshot')
+    # A rhythm-edited parent keeps its admitted pre-edit plan: production re-derives the same edit from it, so
+    # preservation is judged on the plan production receives, never on the retimed snapshot.
+    previous = parent.params.get('planned_plan_snapshot') or parent.params.get('plan_snapshot')
     if not previous:
         raise ValueError('Parent lacks an immutable production plan snapshot')
     origin = parent.params.get('origin_plan_snapshot') or previous
@@ -260,7 +270,7 @@ def stage_feedback(feedback, sid, stage):
     return feedback.model_copy(update={'instructions':own})
 
 
-def select_interval(shot, duration_s, report, *, fps=24, required_start=None, delivery_ticks=None, rhythm_phase=None, clear_start_ticks=0, avoid_start=None, outgoing_ticks=0):
+def select_interval(shot, duration_s, report, *, fps=24, required_start=None, delivery_ticks=None, rhythm_phase=None, clear_start_ticks=0, avoid_start=None, outgoing_ticks=0, span=False):
     """Use A2 intervals; cropping additionally needs localized complete-action evidence.
 
     A global action PASS alone does not prove that an arbitrary crop retains it.
@@ -336,12 +346,14 @@ def select_interval(shot, duration_s, report, *, fps=24, required_start=None, de
                     continue
                 tick=min(bound,key=lambda t:abs(t-anchor))
             aligned=tick/fps
-            windows.append((-len(interval.defects),interval.confidence or 0,-abs(tick-anchor),-aligned,aligned))
+            windows.append((-len(interval.defects),interval.confidence or 0,-abs(tick-anchor),-aligned,aligned,first/fps,last/fps,end))
     if not windows:
         if required_start is not None:
             raise ValueError('Accepted source trim is no longer verified; explicit edit scope required')
         raise ValueError('No continuous usable interval preserves required action; targeted regeneration or localized evaluation needed')
-    return max(windows)[-1]
+    # span=True: every verified in-point of the chosen interval and that interval's end (for editors choosing a cut
+    # point or measuring the outgoing handle). The default single in-point is unchanged.
+    return max(windows)[5:] if span else max(windows)[4]
 
 
 def _interval_check_id(shot):
@@ -788,7 +800,7 @@ async def _audio_only(plan,brief,parent,scope,root,deadline,render_fn=None):
         rhythm.pop('music_analysis')
     manifest={'schema':'0.1','assets':[dict(asset_id=a.asset_id,shot_id=a.shot_id,kind=a.actual_media_type,
         uri=a.uri,sha256=a.sha256,model=a.actual_model,
-        **{key:value for key,value in (getattr(a,'metadata',None) or {}).items() if key in {'width','height','duration_s','fps','has_audio'}}) for a in assets]}
+        **{key:value for key,value in (getattr(a,'metadata',None) or {}).items() if key in {'width','height','duration_s','fps','has_audio','motion_graphic'}}) for a in assets]}
     for name,value in [('storyboard',board),('assets',manifest)]:
         await offload(write_json,deadline=deadline,operation='creative.audio.manifest',destination=root/(name+'.json'),value=value)
     typography=({**timeline['text']['style'],'font_file':timeline['text']['font']['path']} if timeline.get('text')
@@ -813,8 +825,10 @@ async def _audio_only(plan,brief,parent,scope,root,deadline,render_fn=None):
         parent=parent,asset_uri=result['video_path'],producer='creative:modality-aware-v2',scope={k:sorted(v) for k,v in scope.items()},
         replaced_assets=replacement,removed_asset_ids=[prior.asset_id] if prior and audio is None else [],
         duration_s=result['duration_s'],geometric=False,params={'creative_dir':str(root),'render':result,
-            'plan_snapshot':plan.model_dump(mode='json'),'storyboard_snapshot':board,'repair_scope':{k:sorted(v) for k,v in scope.items()},
-            'origin_plan_snapshot':thaw(parent.params.get('origin_plan_snapshot') or parent.params['plan_snapshot']),
+            'plan_snapshot':_with_parent_edit(plan,parent).model_dump(mode='json'),'storyboard_snapshot':board,
+            'repair_scope':{k:sorted(v) for k,v in scope.items()},'editing':thaw(parent.params.get('editing')),
+            'planned_plan_snapshot':thaw(parent.params.get('planned_plan_snapshot')),
+            'origin_plan_snapshot':thaw(parent.params.get('origin_plan_snapshot') or parent.params.get('planned_plan_snapshot') or parent.params['plan_snapshot']),
             'clip_reports':thaw(parent.params.get('clip_reports',[])),
             'continuity_checks':thaw(parent.params.get('continuity_checks',[])),
             'progression_required':bool(rhythm),'audio_only':True,
@@ -1362,7 +1376,8 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
             raise HapeBlocked('HAPE repairs need exact Core RepairTargets; legacy text targets are not prompt evidence')
         if evidence is not None:
             from core.evaluation import plan_hash
-            if parent is None or evidence.subject_sha256 != parent.sha256 or evidence.plan_hash != plan_hash(plan):
+            if parent is None or evidence.subject_sha256 != parent.sha256 or evidence.plan_hash not in {
+                    plan_hash(plan), plan_hash(_with_parent_edit(plan, parent))}:   # measured on the rendered edit
                 raise HapeBlocked('stale or substituted evidence: the report is not bound to the parent candidate '
                                   'bytes and the current plan; remeasure before repairing')
     visual_rhythm=thaw(getattr(plan,'production_visual_rhythm',None))
@@ -1563,6 +1578,7 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     await offload(_preflight_storyboard, deadline=deadline, operation='creative.render.preflight',
                   plan=plan, output=output, design=design, font=selected_font, root=root)
     cache_lock=asyncio.Lock()
+    edit_evidence={}   # per-shot source evidence the rhythm editor may retime against (never re-evaluated here)
     async def produce_shot(shot, audio_retry=None):
         # audio_retry: SHA-256 of a motion clip whose generated foreground audio FAILED listening. The accepted
         # keyframe is reused from the cache and only the motion clip is sampled again (one bounded retry).
@@ -1838,6 +1854,10 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
                     if v.action_state=='PASS' and v.action_evidence]}
             if spec['source_in_s'] + float(delivery_ticks[shot.shot_id]/delivery_fps) > meta['duration_s'] + 1e-6:
                 raise ValueError('Source clip too short; freezing is prohibited')
+            edit_evidence[shot.shot_id]={'report':report,'source_duration_s':meta['duration_s'],'uri':final.uri,
+                'required_start':required_start,'kind':'video'}
+        elif kind=='image':
+            edit_evidence[shot.shot_id]={'kind':'image'}
         if foreground_cue(shot):
             try:
                 evidence_audio, replacement = await verify_foreground(shot, final, root=root, gateway=gateway,
@@ -1966,6 +1986,16 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         raise SurfaceLocalizationBlocked(
             f"surface_localization blocked for {', '.join(b['shot_id'] for b in blockers)}; "
             f"verified media preserved; see {receipt.name}: {blockers[0]['reason']}")
+    # Rhythm-aware editing (opt-in `editing` configuration): retimes cuts to the approved music only within the
+    # source intervals select_interval verifies, then continuity is assessed on the edited boundaries below.
+    editing_record=None;planned_snapshot=None
+    if configuration.get('editing'):
+        planned_snapshot=plan.model_dump(mode='json')
+        from .rhythm_production import apply_editing
+        plan,board_shots,editing_assets,editing_record=await apply_editing(plan=plan,parent=parent,
+            editing=configuration['editing'],board_shots=board_shots,evidence=edit_evidence,fps=delivery_fps,
+            output=output,root=root,deadline=deadline,design=design,font=selected_font)
+        assets.extend(editing_assets)
     from .continuity import assess as assess_continuity
     continuity_checks=await assess_continuity(plan=evaluation_plan,assets=assets,shots=board_shots,root=root,
         deadline=deadline,analyzers=analyzers,gateway=gateway,paid_admission=admission,delivery_fps=output['fps'])
@@ -1988,9 +2018,12 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
         for spec in board_shots:
             if spec['shot_id'] in surfaces:
                 spec['environmental_text'] = surfaces[spec['shot_id']]
+    if editing_record:
+        if editing_record.get('sfx_tracks'):audio_config['sfx']=editing_record['sfx_tracks']
+        if editing_record.get('motion_graphics'):board['motion_graphics']=editing_record['motion_graphics']
     manifest = {'schema': '0.1', 'assets': [dict(asset_id=a.asset_id, shot_id=a.shot_id,
         kind=a.actual_media_type, uri=a.uri, sha256=a.sha256, model=a.actual_model,
-        **{key:value for key,value in (getattr(a,'metadata',None) or {}).items() if key in {'width','height','duration_s','fps','has_audio'}}) for a in assets]}
+        **{key:value for key,value in (getattr(a,'metadata',None) or {}).items() if key in {'width','height','duration_s','fps','has_audio','motion_graphic'}}) for a in assets]}
     await offload(write_json, deadline=deadline, operation='creative.storyboard.publish',
         destination=root/'storyboard.json', value=board)
     await offload(write_json, deadline=deadline, operation='creative.manifest.publish',
@@ -2010,18 +2043,22 @@ async def render(*, plan, brief, workdir, feedback=None, parent=None, deadline=N
     hape_params = _hape_summary(hape, assets, workdir) if hape is not None else None
     params={'creative_dir':str(root),'repair_scope':{k:sorted(v) for k,v in scope.items()},
         'plan_snapshot':plan.model_dump(mode='json'),'storyboard_snapshot':board,
-        'origin_plan_snapshot':thaw(parent.params.get('origin_plan_snapshot') or parent.params['plan_snapshot'])
+        'origin_plan_snapshot':thaw(parent.params.get('origin_plan_snapshot') or parent.params.get('planned_plan_snapshot') or parent.params['plan_snapshot'])
             if parent is not None else evaluation_plan.model_dump(mode='json'),
         'audio_selection':getattr(plan,'production_audio_selection',None),'configured_parallel_shots':max_parallel_shots,
         'clip_reports':list({r['report_id']:r for r in shot_reports}.values()),
         'continuity_checks':continuity_checks,'progression_required':visual_rhythm is not None,'art_direction_realized':{'design':design,
             'font_policy':'Existing configured local font; no brand typeface approval inferred',
             'generation_style':'Prompt intent, not empirical confirmation of generated appearance'},
-        'render':result,'evaluation_contract':'2.1+W6','evaluation_checkpoint':EVALUATION_CHECKPOINT,
+        'render':result,'editing':editing_record,'planned_plan_snapshot':planned_snapshot,'evaluation_contract':'2.1+W6','evaluation_checkpoint':EVALUATION_CHECKPOINT,
         'spend':gateway.spend_breakdown() if gateway else None,
         'cost_basis':'gateway conservative exposure; confirmed and estimated amounts separated in spend'}
     if hape_params is not None:
         params['hape'] = hape_params
+    # Temporal choreography: progression measured on the final render; original plan vs actual output timing.
+    from .progression_report import for_production as _progression
+    params['progression']=await offload(_progression,deadline=deadline,operation='creative.progression',
+        result=result,root=root,original_plan=planned_snapshot or params['plan_snapshot'],clip_reports=params['clip_reports'])
     if admission is not None:params['production_admission']=admission
     if replicate_id is not None:params['replicate_id']=replicate_id
     attempts=[a for a in (gateway.attempts if gateway else []) if a.attempt_id not in old_attempts]

@@ -1,3 +1,4 @@
+rendering/rhythm/vendor/** -text
 creative/prompt_engine/vendor/LICENSE-TempAct.txt -text
 creative/prompt_engine/vendor/tempact_prompts.py -text
 core/vendor/** -text

@@ -115,8 +115,10 @@ export class Scene {
       const transform=layer.transform;context.save();
       try {
       context.globalAlpha=layer.opacityFadeIn?Math.min(1,Math.max(0,(frame-layer.start)/(layer.opacityFadeIn-1))):1;
+      context.globalAlpha*=transitionIn(context,project,layer,frame);
       context.translate(transform.x,transform.y);context.rotate(transform.rotation*Math.PI/180);
-      if(layer.type==='shape'){context.fillStyle=layer.color;context.fillRect(-transform.width/2,-transform.height/2,transform.width,transform.height);}
+      if(layer.type==='motion')drawMotion(context,project,layer,frame);
+      else if(layer.type==='shape'){context.fillStyle=layer.color;context.fillRect(-transform.width/2,-transform.height/2,transform.width,transform.height);}
       else if(layer.type==='text'){
         const size=(layer.fontSize||48)*transform.height/(layer.textBaseHeight||80);
         context.fillStyle=layer.color||'#ffffff';context.font=`600 ${size}px Arial`;context.textAlign='center';context.textBaseline='middle';const lines=String(layer.text||'').split('\n');lines.forEach((line,index)=>context.fillText(line,0,(index-(lines.length-1)/2)*size*1.2,transform.width));
@@ -155,5 +157,46 @@ export class Scene {
       return layer;
     }
     return null;
+  }
+}
+
+// Incoming transition preview, in canvas space, matching native export timing (rendering/editor_layers.py).
+export function transitionIn(context,project,layer,frame){
+  const t=layer.transitionIn,k=frame-layer.start;
+  if(!t||k>=t.duration)return 1;
+  if(t.type==='dip_black'||t.type==='dip_white'){
+    const rise=Math.max(1,Math.round(t.duration/5)),lead=Math.max(1,Math.round(t.duration/4));
+    context.save();context.globalAlpha=Math.min(1,k/rise);context.fillStyle=t.type==='dip_black'?'#000000':'#ffffff';
+    context.fillRect(0,0,project.width,project.height);context.restore();
+    return Math.max(0,Math.min(1,(k-lead)/(t.duration-lead)));
+  }
+  const edge=t.type==='wipe_left'?project.width*(1-k/t.duration):project.width*k/t.duration;
+  context.beginPath();
+  if(t.type==='wipe_left')context.rect(edge,0,project.width-edge,project.height);else context.rect(0,0,edge,project.height);
+  context.clip();return 1;
+}
+// Live parameter preview of a motion graphic. Native export composites the exact HyperFrames render instead.
+export function drawMotion(context,project,layer,frame){
+  const p=layer.params||{},t=(frame-layer.start)/project.fps,d=layer.duration/project.fps,tr=layer.transform;
+  const sx=tr.width/project.width,sy=tr.height/project.height,W=project.width,H=project.height;
+  context.scale(sx,sy);context.translate(-W/2,-H/2);
+  const out=p.style==='energetic'?.25:.6,fade=Math.max(0,Math.min(1,t/.6,(d-t)/out));
+  const accent=p.accent||'#d8b46a';
+  if(layer.template==='kinetic_title'||layer.template==='lower_third'){
+    const size=(p.size||.075)*H,y=(p.y_fraction??(layer.template==='lower_third'?.82:.5))*H,left=layer.template==='lower_third';
+    context.globalAlpha*=fade;context.fillStyle=p.color||'#ffffff';context.textBaseline='middle';context.textAlign=left?'left':'center';
+    context.font=`${p.style==='energetic'?800:500} ${size}px ${p.style==='energetic'?'Arial':'Georgia'}`;
+    const lines=String(p.text||'').split(String.fromCharCode(10)),x=left?W*.07:W/2,text=p.style==='luxury'||p.style==='energetic'?lines:lines.map(line=>line.toUpperCase());
+    text.forEach((line,i)=>context.fillText(line,x,y+(i-(lines.length-1)/2)*size*1.15,W*(left?.7:.86)));
+    const width=Math.min(W*(left?.7:.43),Math.max(...text.map(line=>context.measureText(line).width)))*Math.min(1,t/1.1);
+    context.fillStyle=accent;context.fillRect(left?x:W/2-width/2,y+lines.length*size*.6+H*.035,width,Math.max(2,H*.004));
+  }else if(layer.template==='product_reveal'&&Array.isArray(p.box_xywh)){
+    const [x,y,w,h]=p.box_xywh,L=Math.min(w,h)*.18*Math.min(1,Math.max(0,(t-(p.beats?.[0]??.15))/.4)),th=Math.max(2,H*.004);
+    context.globalAlpha*=fade;context.fillStyle=accent;
+    for(const [cx,cy,dx,dy] of [[x,y,1,1],[x+w,y,-1,1],[x,y+h,1,-1],[x+w,y+h,-1,-1]]){context.fillRect(Math.min(cx,cx+dx*L),dy>0?cy:cy-th,L,th);context.fillRect(dx>0?cx:cx-th,Math.min(cy,cy+dy*L),th,L);}
+  }else if(layer.template==='beat_pulse'){
+    const n=24,gap=W*.006,bw=(W*.42-gap*(n-1))/n,base=(p.y_fraction??.9)*H,last=(p.beats||[]).filter(b=>b<=t).pop();
+    const level=last==null?.08:Math.max(.08,1-(t-last)/.38);context.fillStyle=accent;context.globalAlpha*=.85;
+    for(let i=0;i<n;i++){const h=H*.06*Math.max(.08,level*(.35+.65*Math.abs(Math.sin((i+1)*1.7+(last||0)*3.1))));context.fillRect(W*.29+i*(bw+gap),base-h,bw,h);}
   }
 }

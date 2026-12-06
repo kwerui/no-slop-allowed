@@ -1,0 +1,50 @@
+{
+  "schema": "unflat.reframe.controls/0.1",
+  "note": "Two independent editor panels. Each maps 1:1 to a callable API and to EditStack.apply(kind, params). Both are non-destructive: every apply creates a new op with its own output; undo/redo move the cursor.",
+  "panels": [
+    {
+      "id": "ai_expand",
+      "title": "AI Expand",
+      "api": "reframe.ai_expand(source, out_dir, **params)",
+      "edit_kind": "expand",
+      "requires_generative_provider": true,
+      "controls": [
+        {"key": "aspect", "type": "select", "options": ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16", "9:21"], "default": "16:9"},
+        {"key": "expand", "type": "slider", "min": 0.0, "max": 1.0, "step": 0.05, "default": 0.2, "label": "Extra canvas"},
+        {"key": "anchor", "type": "xy-pad", "min": [0, 0], "max": [1, 1], "default": [0.5, 0.5], "label": "Source position"},
+        {"key": "margins", "type": "margins", "optional": true, "label": "Exact margins (px, overrides aspect)"},
+        {"key": "prompt", "type": "text", "default": "", "label": "Describe the extended scene"},
+        {"key": "provider", "type": "select", "options": ["ltx", "luma", "flux"], "default": "ltx",
+         "labels": {"ltx": "LTX 2.3 outpaint (video)", "luma": "Luma Ray 3.2 reframe (video, <=10 s)", "flux": "FLUX.2 static background"}}
+      ],
+      "paid": {"confirm_before_run": true, "endpoints": ["fal-ai/ltx-2.3-quality/outpaint", "luma/agent/ray/v3.2/reframe", "fal-ai/flux-2-pro/outpaint"]},
+      "outputs": ["expand.mp4", "expand_report.json", "expand_layers.npz"],
+      "display": {"badge_from": "report.label", "show_generated_overlay_from": "expand_layers.npz:generated"}
+    },
+    {
+      "id": "intelligent_stabilise",
+      "title": "Intelligent Stabilise",
+      "api": "reframe.intelligent_stabilise(source, out_dir, **params)",
+      "edit_kind": "stabilise",
+      "requires_generative_provider": false,
+      "controls": [
+        {"key": "strength", "type": "slider", "min": 0.0, "max": 1.0, "step": 0.05, "default": 1.0},
+        {"key": "smoothness", "type": "slider", "min": 0.25, "max": 4.0, "step": 0.25, "default": 1.0, "label": "Keep camera move <-> lock off"},
+        {"key": "max_correction", "type": "slider", "min": 0.02, "max": 0.3, "step": 0.01, "default": 0.15},
+        {"key": "fill", "type": "select", "options": ["none", "crop"], "default": "none",
+         "labels": {"none": "No zoom (show uncovered area)", "crop": "Conventional zoom-crop"}},
+        {"key": "generate_background", "type": "toggle", "default": false,
+         "label": "Generate missing background (Expand + Stabilise)", "switches_edit_kind_to": "expand_stabilise"}
+      ],
+      "outputs": ["stabilise_<fill>.mp4", "stabilise_<fill>_report.json", "stabilise_plan.json"],
+      "display": {"metrics": ["jitter_before.shake_rms_px", "jitter_after.shake_rms_px", "stabilise.required_margins", "stabilise.conventional_crop_zoom"]}
+    }
+  ],
+  "combined": {
+    "edit_kind": "expand_stabilise",
+    "api": "reframe.expand_stabilise(source, out_dir, provider, prompt, strength, smoothness, max_correction)",
+    "outputs": ["expand_stabilise.mp4", "expand_stabilise_report.json", "expand_stabilise_layers.npz", "stabilise_plan.json"],
+    "display": {"metrics": ["jitter_reduction", "holes_px_total", "retained_source_area_fraction_mean", "conventional_crop.retained_source_area_fraction"]}
+  },
+  "semantic_layers": "Pass layers={tracking_id: (T,H,W) bool}. Outputs carry the same layers in output coordinates (*_layers.npz, bit-packed; reframe.io.load_masks). Locked/protected layers are excluded from camera estimation and reported if they touch the frame edge."
+}

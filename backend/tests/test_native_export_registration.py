@@ -102,3 +102,60 @@ def test_public_native_export_of_a_saved_editor_graph(api, tmp_path):
     assert api('GET', path + '/manifest?version=' + saved['id'])[1] == before        # base graph immutable
     output = api.service.store.asset_path(project['id'], done['result']['asset_id'])
     assert Path(output).is_file() and Path(output).stat().st_size > 0
+
+
+def test_public_native_export_renders_motion_graphics_from_saved_parameters(api, tmp_path):
+    """A motion layer is saved as template + parameters; export renders it with HyperFrames from those parameters
+    (the uploaded preview file is not trusted as pixels), then composites the transparent layer natively."""
+    import subprocess
+    import numpy as np
+    from rendering import motion_graphics as mg
+    ok, why = mg.available()
+    if not ok:
+        pytest.skip(why)
+    status, project = api('POST', '/api/projects', {'brief': {'text': 'Motion export fixture', 'aspect': '16:9'}})
+    path = '/api/projects/' + project['id']
+    png = tmp_path / 'green.png'
+    Image.new('RGB', (160, 90), '#205030').save(png)
+    _, still = api('POST', path + '/assets?filename=green.png', png.read_bytes(), {'Content-Type': 'image/png'})
+    # Stale preview pixels: rendered from different text. Export must not use them.
+    stale = mg.render('kinetic_title', {'text': 'Old copy'}, width=160, height=90, fps='12', duration_s=2,
+                      cache_dir=tmp_path / 'preview')
+    _, preview = api('POST', path + '/assets?filename=title.mov', Path(stale['uri']).read_bytes(),
+                     {'Content-Type': 'video/quicktime'})
+    # Edited copy AND style (luxury preview -> cinematic). The energetic style is not used at this 160x90 canvas:
+    # HyperFrames b0e785d stalls capturing it below ~640 px wide (ledger P3-04, upstream capture defect).
+    params = {'text': 'New copy', 'style': 'cinematic', 'size': 0.2}
+    graph = {'schema': 'unflat.editor/1', 'id': 'motion', 'width': 160, 'height': 90, 'fps': 12,
+             'background': '#000000', 'layers': [
+                 {'id': 'still', 'type': 'image', 'assetId': still['id'], 'start': 0, 'in': 0, 'duration': 24,
+                  'visible': True, 'locked': False, 'volume': 1,
+                  'transform': {'x': 80, 'y': 45, 'width': 160, 'height': 90, 'rotation': 0}},
+                 {'id': 'title', 'type': 'motion', 'assetId': preview['id'], 'template': 'kinetic_title',
+                  'params': params, 'start': 0, 'in': 0, 'duration': 24, 'visible': True, 'locked': False,
+                  'volume': 0, 'transform': {'x': 80, 'y': 45, 'width': 160, 'height': 90, 'rotation': 0}}]}
+    base = api('GET', path + '/editor')[1]['version_id']
+    status, saved = api('PUT', path + '/editor', {'base_version': base, 'project': graph})
+    assert status == 201, saved
+    reopened = api('GET', path + '/editor')[1]
+    assert reopened['project']['layers'][1]['params'] == params           # saved and reopened as parameters
+    status, job = api('POST', path + '/jobs', {'kind': 'export', 'timeout_s': 400})
+    done = wait(api, job['id'], timeout=420)
+    assert done['state'] == 'completed', json.dumps({k: done.get(k) for k in ('error', 'progress', 'events')})[:3000]
+    assert done['result']['technical_qc']['technical_pass'] is True
+    output = api.service.store.asset_path(project['id'], done['result']['asset_id'])
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(output), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+                         capture_output=True).stdout
+    frames = np.frombuffer(raw, np.uint8).reshape(-1, 90, 160, 3).astype(float)
+    font = api.service.settings['font_file']             # the export sets the copy in the server's brand font
+    expected = mg.render('kinetic_title', params, width=160, height=90, fps='12', duration_s=2,
+                         cache_dir=tmp_path / 'expected', font_file=font)
+    assert expected['font_sha256'] and expected['params_sha256'] != mg.params_sha256(
+        'kinetic_title', expected['params'], width=160, height=90, fps='12', duration_s=2)   # the face is identity
+    mov = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=0x205030:s=160x90:r=12:d=2',
+                          '-i', expected['uri'], '-filter_complex', '[0][1]overlay=shortest=1,format=rgb24',
+                          '-f', 'rawvideo', '-'], capture_output=True).stdout
+    reference = np.frombuffer(mov, np.uint8).reshape(-1, 90, 160, 3).astype(float)
+    assert len(frames) == 24
+    assert float(np.abs(frames[18] - reference[18]).mean()) < 6             # matches the new-parameter render
+    assert (np.abs(frames[18] - np.array([0x20, 0x50, 0x30])).max(axis=2) > 80).mean() > 0.01

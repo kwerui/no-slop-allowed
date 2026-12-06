@@ -78,7 +78,9 @@ async def assess(*,plan,assets,shots,root,deadline,analyzers=None,gateway=None,p
         try:
             frames=[]
             transition=right.get('transition_in','cut')
-            overlap=seconds_to_ticks(transition['duration_s'],fps) if isinstance(transition,dict) and transition.get('type')=='dissolve' else 0
+            # Every supported incoming transition overlaps the outgoing source handle, not only dissolves.
+            overlap=seconds_to_ticks(transition['duration_s'],fps) if isinstance(transition,dict) and transition.get('type') not in (None,'cut') else 0
+            observed['transition_type']=transition.get('type') if isinstance(transition,dict) else 'cut'
             observed['transition_overlap_ticks']=overlap
             for spec,side in ((left,'left'),(right,'right')):
                 asset=indexed.get(spec.get('asset_id'))

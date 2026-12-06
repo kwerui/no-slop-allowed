@@ -342,15 +342,18 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
     transitions(shot_map,clips,assets,fps,technical_only=technical_handles)
     protected=[r for c in clips for r in regions(shot_map[c['shot_id']],c,width,height,fps)]
     total = cursor
+    from .motion_layers import compile_motion_graphics
+    motion_items=compile_motion_graphics(storyboard.get('motion_graphics'),assets,width,height,fps,total,problems)
     foreground = _foreground_tracks(shot_map, clips, assets, fps, problems)
     audio = _compile_audio(storyboard.get("audio", {} if foreground else None), assets, fps, total,
                            problems, warnings, foreground)
 
     referenced = ({c["asset"]["asset_id"] for c in clips if c["asset"]}
-                  | {t["asset"]["asset_id"] for t in audio["tracks"]})
+                  | {t["asset"]["asset_id"] for t in audio["tracks"]}
+                  | {m["asset"]["asset_id"] for m in motion_items})
     if storyboard.get('editor_project'):
         referenced.update(v.get('assetId') for v in storyboard['editor_project'].get('layers',[])
-            if v.get('visible') and v.get('type') in {'image','video','semantic'})
+            if v.get('visible') and v.get('type') in {'image','video','semantic','motion'})
     unused = [a for a in assets.order if a not in referenced and assets.assets[a].kind != "audio"]
     if unused:
         warnings.append(f"visual assets not used by the timeline: {', '.join(unused)}")
@@ -377,6 +380,7 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
         "warnings": warnings,
     }
     if graphic_items:timeline['graphics']=graphic_items
+    if motion_items:timeline['motion_graphics']=motion_items
     if protected:timeline['protected_regions']=protected
     if storyboard.get('editor_project') is not None:
         from .editor_layers import compile_layers
@@ -681,7 +685,7 @@ def timeline_id(timeline: dict) -> str:
 def visual_timeline_id(timeline: dict) -> str:
     """Canonical visual intent for audio-only stream copying; source paths are excluded as in timeline_id."""
     keys=('time_base','fps','canvas','duration_ticks','duration_s','video_track','text','dropped_text',
-        'graphics','protected_regions','editor_layers','_editor_font','_environment_font')
+        'graphics','motion_graphics','protected_regions','editor_layers','_editor_font','_environment_font')
     return timeline_id({key:timeline[key] for key in keys if key in timeline})
 
 

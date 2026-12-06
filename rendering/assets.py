@@ -188,7 +188,7 @@ def validate_assets(
 
         asset = ResolvedAsset(asset_id=aid, kind=kind, uri=uri, path=path,
                               shot_id=raw.get("shot_id"),
-                              extra={k: raw.get(k) for k in ("model", "seed", "fal_request_id") if k in raw})
+                              extra={k: raw.get(k) for k in ("model", "seed", "fal_request_id", "motion_graphic") if k in raw})
         try:
             asset.width = _declared_number(raw.get("width"), int)
             asset.height = _declared_number(raw.get("height"), int)
@@ -232,6 +232,7 @@ def validate_assets(
             continue
         asset.probed = True
         asset.extra['probe_reused'] = reused
+        asset.extra['pix_fmt'] = info.pix_fmt
         if info.noncanonical_display_geometry:
             asset.extra['noncanonical_display_geometry']=True
         if info.has_video:

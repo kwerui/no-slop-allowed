@@ -124,7 +124,8 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
         for index,clip in enumerate(timeline['video_track'][1:],1):
             label=f'join{index}';transition=clip['transition_in']
             if isinstance(transition,dict):
-                graph.append(current+vlabels[index]+f"xfade=transition=fade:duration={_sec(transition['duration_ticks'],fps)}:offset={_sec(clip['timeline_in'],fps)}[{label}]")
+                from .production_intent import TRANSITIONS
+                graph.append(current+vlabels[index]+f"xfade=transition={TRANSITIONS[transition['type']]['xfade']}:duration={_sec(transition['duration_ticks'],fps)}:offset={_sec(clip['timeline_in'],fps)}[{label}]")
             else:graph.append(current+vlabels[index]+f'concat=n=2:v=1:a=0[{label}]')
             current=f'[{label}]'
         if timeline.get('editor_layers'):
@@ -136,6 +137,9 @@ def build_command(timeline: dict, out_path: Path, *, text_filters: list[str] | N
                 f"fade=t=in:st={_sec(item['start_tick'],fps)}:d={_sec(item['fade_ticks']-1,fps)}:alpha=1[{label}]")
             graph.append(current+f'[{label}]overlay=x={x}:y={y}:shortest=1:enable=between(n\\,{item["start_tick"]}\\,{item["end_tick"]-1})[{joined}]')
             current=f'[{joined}]'
+        if timeline.get('motion_graphics'):
+            from .motion_layers import append_motion_graph
+            current,idx=append_motion_graph(timeline,args,graph,current,idx)
         # Every input is already sampled at delivery fps. Re-running fps after
         # framesync can discard the last frame whose packet duration is unknown.
         # Preserve the actual frame sequence and assign one exact tick per frame.
@@ -248,8 +252,9 @@ def _render_video(timeline, out_path, timeout, copy_video_from, cwd):
         layouts = T.layout_items(text["items"], style, canvas, cwd, font)
         text_filters = T.drawtext_filters(text["items"], layouts, style, font)
     from .production_intent import obstructions
+    from .motion_layers import occluders
     blocked=obstructions((text or {}).get('items',[]),[lay.to_json() for lay in layouts],
-        timeline.get('protected_regions',[]),timeline.get('graphics',[]))
+        timeline.get('protected_regions',[]),timeline.get('graphics',[])+occluders(timeline))
     if blocked:
         raise CompileError('Text/graphics would obstruct source-bound required subject/logo regions',details=blocked)
     editor_text_files={}

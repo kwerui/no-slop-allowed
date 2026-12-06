@@ -7,6 +7,13 @@ from .errors import CompileError
 from .rational import floor_ticks
 
 
+# Incoming transitions the native layer compositor reproduces with FFmpeg xfade timing (measured against the canonical
+# renderer: wipes reveal the incoming layer linearly by frame index; dips reach the colour within ~20% of the window and
+# bring the incoming layer up over the remainder). Slides, smooth and zoom move the outgoing picture too and stay
+# canonical-timeline-only; the importer refuses them instead of substituting a cut.
+EDITOR_TRANSITIONS=('dip_black','dip_white','wipe_left','wipe_right')
+
+
 def compile_layers(project,assets,timeline):
     def fail(message):raise CompileError('Editor graph: '+message)
     if project.get('schema')!='unflat.editor/1' or not isinstance(project.get('layers'),list) or len(project['layers'])>100:fail('invalid schema/layers')
@@ -22,7 +29,7 @@ def compile_layers(project,assets,timeline):
         if not layer['visible']:continue
         kind=layer.get('type')
         if kind=='audio':continue  # existing audio compiler owns source/range validation
-        if kind not in {'image','video','shape','text'}:fail('unsupported '+str(kind)+'; source-bound semantic compositor required')
+        if kind not in {'image','video','shape','text','motion'}:fail('unsupported '+str(kind)+'; source-bound semantic compositor required')
         if layer.get('freezeTail'):fail('frozen padding is not authorized by native export')
         tr=layer.get('transform',{});fields={'x','y','width','height','rotation'};limit=max(project['width'],project['height'])*16
         if set(tr)!=fields or any(type(tr[k]) not in (int,float) or not math.isfinite(tr[k]) for k in fields):fail('invalid transform')
@@ -32,7 +39,30 @@ def compile_layers(project,assets,timeline):
         spec={**layer,'transform':dict(tr)}
         fade=layer.get('opacityFadeIn',0)
         if type(fade) is not int or not 0<=fade<=layer['duration'] or fade==1:fail('invalid frame-based opacity fade')
-        if kind in {'video','image'}:
+        transition=layer.get('transitionIn')
+        if transition is not None:
+            if not isinstance(transition,dict) or set(transition)!={'type','duration'} or transition['type'] not in EDITOR_TRANSITIONS \
+                or type(transition['duration']) is not int or not 2<=transition['duration']<=layer['duration'] or fade:
+                fail('invalid incoming transition')
+            if transition['type'].startswith('wipe') and tr['rotation']!=0:fail('wipes need an unrotated layer')
+            if kind=='text':fail('text layers animate with opacityFadeIn, not picture transitions')
+        if kind=='motion':
+            from . import motion_graphics as mg
+            asset=assets.assets.get(layer.get('assetId'))
+            if asset is None or asset.kind!='video':fail('motion graphic render is not a registered video')
+            if layer['in']!=0 or layer.get('loop'):fail('motion graphics play from their first frame')
+            try:
+                params=mg.normalise(layer.get('template'),layer.get('params'),width=project['width'],height=project['height'],
+                    duration_s=float(Fraction(layer['duration'])/fps))
+            except mg.MotionGraphicError as exc:fail(f'motion graphic: {exc}')
+            record=asset.extra.get('motion_graphic') or {}
+            digest=mg.params_sha256(layer['template'],params,width=project['width'],height=project['height'],
+                fps=str(fps),duration_s=float(Fraction(layer['duration'])/fps),font_sha256=record.get('font_sha256'))
+            if record.get('params_sha256')!=digest:
+                fail('motion graphic render is stale for its parameters or duration; re-render required')
+            if asset.duration is None or floor_ticks(asset.duration,fps)<layer['duration']:fail('motion graphic render is shorter than its layer')
+            spec.update(params=params,paramsSha256=digest,source=asset.to_json())
+        elif kind in {'video','image'}:
             asset=assets.assets.get(layer.get('assetId'))
             if asset is None or asset.kind!=kind:fail('source kind/identity mismatch')
             if type(layer.get('loop',False)) is not bool:fail('invalid loop flag')
@@ -76,6 +106,7 @@ def append_graph(timeline,args,graph,current,index,*,text_files=None):
                 source=f'[{label}src]';chain=[f'trim=end_frame={duration}']
             else:
                 if layer.get('loop') and kind=='video':args+=['-stream_loop','-1']
+                if kind=='motion':kind='video'
                 if kind=='image':args+=['-loop','1','-framerate',timeline['fps'],'-t',_sec(duration+1,fps)]
                 args+=['-i',media_arg(layer['source']['path'])];source=f'[{index}:v:0]';index+=1
                 color=layer['source'].get('color_policy')
@@ -95,6 +126,34 @@ def append_graph(timeline,args,graph,current,index,*,text_files=None):
                     chain+=[f'scale={tw}:{th}:{opts}','format=rgba']
             radians=tr['rotation']*math.pi/180
             if layer.get('opacityFadeIn'):chain.append(f"fade=t=in:d={_sec(layer['opacityFadeIn']-1,fps)}:alpha=1")
+            transition=layer.get('transitionIn')
+            if transition:
+                count=transition['duration']
+                if transition['type'].startswith('dip'):
+                    # Colour under the incoming layer: reaches full strength in the first fifth of the window.
+                    rise=max(1,round(count/5));colour='black' if transition['type']=='dip_black' else 'white'
+                    graph.append(f"color=c={colour}:s={w}x{h}:r={timeline['fps']}:d={_sec(count+1,fps)},format=rgba,"
+                        f"trim=end_frame={count},fade=t=in:d={_sec(rise,fps)}:alpha=1,settb=expr=1/({timeline['fps']}),setpts=N+{start}[{label}dip]")
+                    graph.append(current+f'[{label}dip]overlay=x=0:y=0:eof_action=pass:repeatlast=0:'
+                        f'enable=between(n\\,{start}\\,{start+count-1})[{label}dipped]')
+                    current=f'[{label}dipped]'
+                    lead=max(1,round(count/4))
+                    chain.append(f"fade=t=in:st={_sec(lead,fps)}:d={_sec(count-lead,fps)}:alpha=1")
+                    graph.append(source+(','.join(chain) or 'null')+f'[{label}pre]')
+                else:
+                    # Wipe: the incoming layer is revealed across the canvas, one column band per frame index.
+                    ox=f"{tr['x']-tw/2:.6f}"
+                    edge=f"W*(1-N/{count})" if transition['type']=='wipe_left' else f"W*N/{count}"
+                    test=f"gte(X+{ox},{edge.replace('W',str(w))})" if transition['type']=='wipe_left' else f"lt(X+{ox},{edge.replace('W',str(w))})"
+                    graph.append(source+','.join(chain+['format=rgba'])+f'[{label}raw]')
+                    if duration>count:
+                        graph.append(f'[{label}raw]split[{label}h][{label}t]')
+                        graph.append(f"[{label}h]trim=end_frame={count},geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if({test},alpha(X,Y),0)'[{label}hw]")
+                        graph.append(f'[{label}t]trim=start_frame={count},setpts=PTS-STARTPTS[{label}tt]')
+                        graph.append(f'[{label}hw][{label}tt]concat=n=2:v=1:a=0[{label}pre]')
+                    else:
+                        graph.append(f"[{label}raw]geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if({test},alpha(X,Y),0)'[{label}pre]")
+                source,chain=f'[{label}pre]',[]
             chain += [f"rotate={radians:.12f}:ow=rotw({radians:.12f}):oh=roth({radians:.12f}):c=none",
                 f'settb=expr=1/({timeline["fps"]})',f'setpts=N+{start}']
             graph.append(source+','.join(chain)+f'[{label}]')

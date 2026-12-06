@@ -29,6 +29,7 @@ import re
 from core.temporal_dependency import DependencyError, extract_dependency_ids, valid_id, validate_graph
 
 MAX_STAGES = 3
+MAX_STATIC_S = 1.5                 # default longest interval without meaningful progression (progression rule)
 STAGE_KEYS = {"stage_id", "start_s", "end_s", "event", "start_state", "end_state", "subject_ids", "depends_on",
               "hold_reason"}
 MULTI_EVENT = re.compile(r"\b(?:while|simultaneously|then|transforms? into)\b", re.I)
@@ -46,7 +47,7 @@ def _words(text: str) -> set[str]:
     return {w for w in _WORD.findall(text.lower()) if w not in _STOP}
 
 
-def validate_stages(shot: dict) -> list[tuple[str, str, str]]:
+def validate_stages(shot: dict, *, max_static_s: float = MAX_STATIC_S) -> list[tuple[str, str, str]]:
     """Issues as (code, message, state). [] when the shot has no stages or they are valid."""
     stages = shot.get("action_stages")
     if stages is None:
@@ -111,6 +112,13 @@ def validate_stages(shot: dict) -> list[tuple[str, str, str]]:
     if any(row["state"] != PASS for row in evaluate_predictions(
             stages, {sid: PASS for sid in start}, id_key="stage_id", dep_key="depends_on")):
         add("STAGE_DEPENDENCY", "Dependencies must be satisfiable with every declared stage present")
+    if _num(dur):
+        # Every interval not covered by a stage is static by plan; a hold must be an explicit stage.
+        edges = [0.0] + [x for s in ordered for x in (s["start_s"], s["end_s"])] + [float(dur)]
+        for i in range(0, len(edges), 2):
+            if edges[i + 1] - edges[i] > max_static_s + 1e-9:
+                add("STAGE_PROGRESSION", f"{edges[i]:g}-{edges[i + 1]:g}s has no planned progression; add a stage "
+                                         f"or an explicit hold stage with hold_reason (limit {max_static_s:g}s)")
     return out
 
 

@@ -36,35 +36,52 @@ def graphics(shot,clip,w,h,fps):
     return result
 
 
+# Incoming transitions. Every type overlaps the real outgoing source handle exactly like a dissolve, so the same
+# source-bound usable-interval evidence applies; only the blend differs (FFmpeg xfade names).
+TRANSITIONS={
+    'dissolve':{'xfade':'fade','min_ticks':1},
+    'dip_black':{'xfade':'fadeblack','min_ticks':2},
+    'dip_white':{'xfade':'fadewhite','min_ticks':2},
+    'wipe_left':{'xfade':'wipeleft','min_ticks':2},
+    'wipe_right':{'xfade':'wiperight','min_ticks':2},
+    'slide_left':{'xfade':'slideleft','min_ticks':2},
+    'slide_right':{'xfade':'slideright','min_ticks':2},
+    'smooth_left':{'xfade':'smoothleft','min_ticks':2},
+    'zoom_in':{'xfade':'zoomin','min_ticks':2},
+}
+
+
 def transitions(shots,clips,assets,fps,*,technical_only=False):
     for index,clip in enumerate(clips):
         value=shots[clip['shot_id']].get('transition_in','cut')
         if value=='cut':continue
-        if not isinstance(value,dict) or set(value)-{'type','duration_s'} or value.get('type')!='dissolve' or index==0:
-            raise CompileError('Only explicit incoming dissolve after the first shot is supported')
+        if not isinstance(value,dict) or set(value)-{'type','duration_s'} or value.get('type') not in TRANSITIONS or index==0:
+            raise CompileError('Supported incoming transitions after the first shot: '+', '.join(TRANSITIONS))
+        kind=value['type']
         count=seconds_to_ticks(value.get('duration_s'),fps);previous=clips[index-1]
-        if not 1<=count<=min(previous['duration_ticks'],clip['duration_ticks']) or count>seconds_to_ticks(1,fps):
-            raise CompileError('Dissolve must fit adjoining shots and be at most one second')
-        if previous['freeze_tail_ticks']:raise CompileError('Dissolve cannot use frozen video handles')
+        if not TRANSITIONS[kind]['min_ticks']<=count<=min(previous['duration_ticks'],clip['duration_ticks']) or count>seconds_to_ticks(1,fps):
+            raise CompileError('Transition must fit adjoining shots, last at most one second and at least '
+                               f"{TRANSITIONS[kind]['min_ticks']} frame(s)")
+        if previous['freeze_tail_ticks']:raise CompileError('Transitions cannot use frozen video handles')
         if previous['kind']=='video':
             source=assets.assets[previous['asset']['asset_id']]
             needed=previous['source_in_ticks']+previous['duration_ticks']+count
             if source.duration is None or needed>floor_ticks(source.duration,fps):
-                raise CompileError('Dissolve needs real outgoing source handles; freezing prohibited')
+                raise CompileError('Transition needs real outgoing source handles; freezing prohibited')
             if not technical_only:
                 proof=shots[previous['shot_id']].get('transition_handle_evidence',{})
                 if not isinstance(proof,dict) or proof.get('source_sha256')!=source.sha256 or not proof.get('evidence_ref'):
-                    raise CompileError('Dissolve video handles require source-bound usable-interval evidence')
+                    raise CompileError('Transition video handles require source-bound usable-interval evidence')
                 ranges=proof.get('usable_ranges_s',[])
                 if not isinstance(ranges,list) or len(ranges)>32 or not any(isinstance(span,list) and len(span)==2 and
                     0<=to_fraction(span[0])<=Fraction(previous['source_in_ticks'],1)/fps and to_fraction(span[1])>=Fraction(needed,1)/fps for span in ranges):
-                    raise CompileError('Dissolve extends beyond verified usable source interval')
+                    raise CompileError('Transition extends beyond verified usable source interval')
                 previous['transition_handle_evidence']=proof
         # Extend only the real outgoing source handle, overlapping the incoming
         # interval. Nominal shot starts, total frames, text and audio stay fixed.
         previous['duration_ticks']+=count;previous['source_used_ticks']+=count
         previous['transition_handle_ticks']=count
-        clip['transition_in']={'type':'dissolve','duration_ticks':count}
+        clip['transition_in']={'type':kind,'duration_ticks':count}
 
 
 def regions(shot,clip,w,h,fps):
