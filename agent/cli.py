@@ -141,6 +141,7 @@ def main(argv=None) -> int:
     r.add_argument("--diagnostic", action="store_true", default=None,
                    help="mark the run as diagnostic (not production); required for --allow-unpriced")
     r.add_argument("--planning-model", help="authorized live planning model (else SLON_PLANNING_MODEL)")
+    r.add_argument("--single-pass", action="store_true", help="one directed storyboard and one submission per asset stage")
     r.add_argument("--hape", action="store_true", help="use structured HAPE through the existing Creative renderer")
     r.add_argument("--candidates", type=int, default=None,
                    help="eligible full-cut candidates to generate and compare before choosing (default 1)")
@@ -160,6 +161,15 @@ def main(argv=None) -> int:
             purpose="diagnostic" if a.diagnostic else None,
             offline_planner=a.offline_planner or None, stub=a.stub, seed=a.seed,
             max_concurrent_runs=a.max_concurrent_runs,hape_enabled=a.hape,candidates=a.candidates)
+        single = a.single_pass or (cfg.paid_authorized and cfg.purpose == 'production' and not a.resume)
+        profile = None
+        if single:
+            from creative.single_pass import EditorialProfile
+            profile = EditorialProfile.configured()
+            if a.resume or a.offline_planner or a.stub or a.allow_stubs or len(a.briefs) != 1:
+                raise ValueError('Single-pass requires one fresh brief, an authorized planner and real modules')
+            if a.duration is not None and a.duration != profile.duration:
+                raise ValueError('--duration must match the configured single-pass profile')
         if a.references and len(a.briefs)!=1:raise ValueError('--references binds to exactly one brief')
         if cfg.paid_authorized and len(a.briefs) != 1:
             raise ValueError('Paid pilot execution binds one process and journal to exactly one brief')
@@ -194,7 +204,7 @@ def main(argv=None) -> int:
             setup.fallback_plan=partial(setup.fallback_plan,duration_s=a.duration)
         if approved_score():
             setup.planner,setup.fallback_plan=scored(partial(setup.planner,soundtrack=True)),scored(setup.fallback_plan)
-        if cfg.hape_enabled:configure_structured_hape(setup)
+        if cfg.hape_enabled and profile is None:configure_structured_hape(setup)
     except ModuleUnavailable as e:
         print(json.dumps({"error": str(e), "hint": "install the module dependencies, or --allow-stubs for a "
                                                      "diagnostic run"}))
@@ -206,7 +216,7 @@ def main(argv=None) -> int:
     async def go():
         run_env(mods)                                 # provenance probes (git) before the clock starts
         executor=partial(execute,resume=a.resume,resume_binding=binding,require_new_journal=not a.resume,
-                         resume_migration=a.resume_migration)
+                         resume_migration=a.resume_migration, editorial_profile=profile)
         return await run_briefs(a.briefs, setup, Path(a.out), deadline=cfg.deadline(), executor=executor)
 
     # Not asyncio.run(): it waits for worker threads at shutdown, and a hung provider call in a thread

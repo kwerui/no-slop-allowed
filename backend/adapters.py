@@ -168,6 +168,10 @@ def core_generation(*, context):
                                              'purpose': cfg.purpose},
                                'reference_conditioning': 'Forwarded in Brief.reference_assets; support depends on planner/creative'}}
     directory = params.get('creative_dir')
+    if result.state == 'DELIVERED_UNASSESSED':
+        directory = result.trace_path.parent
+        response['provenance']['generator'] = 'creative.single_pass'
+        outcome['estimated_cost_usd'] = trace.get('spend', {}).get('estimated_usd')
     for name in ('storyboard', 'assets'):
         path = params.get(name + '_uri') or (str(Path(directory) / (name + '.json')) if directory else None)
         if path and Path(path).is_file():

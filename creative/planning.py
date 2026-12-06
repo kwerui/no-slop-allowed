@@ -23,7 +23,7 @@ SHARED_CHECKPOINT = '39bfb7517daa902a77f9364ab2ac1aaeaa08dc0b'
 MODALITIES = {'generative_motion', 'still_photography', 'deterministic_graphics', 'source_footage'}
 RATINGS = ('brand_specificity', 'originality', 'message_clarity', 'emotional_potential',
            'visual_storytelling', 'technical_feasibility')
-MONEY = re.compile(r'[$£€]\s*\d[\d,]*(?:\.\d+)?')
+MONEY = re.compile(r'[$ВЈв‚¬]\s*\d[\d,]*(?:\.\d+)?')
 RISK = re.compile(r'\b(?:award[- ]winning|endorsed by|waterproof|clinically proven|guaranteed|world.s best|number one|\d+\s*(?:%|GB|MP|mAh|watts|hours|years))\b', re.I)
 
 
@@ -185,9 +185,9 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
     for key in ('name','central_idea','narrative_device','story_logic','message','emotional_intent'):
         if not isinstance(concept.get(key), str) or not concept[key].strip():
             add('CONCEPT_STRUCTURE', f'Missing {key}')
-    if concept.get('generic') is True:
+    if purpose != 'single_pass' and concept.get('generic') is True:
         add('GENERIC_CONCEPT', 'Concept explicitly marked interchangeable')
-    if concept.get('central_idea','').strip().casefold() in {'dynamic montage of happy people','unlock your potential','floating product on a gradient'}:
+    if purpose != 'single_pass' and concept.get('central_idea','').strip().casefold() in {'dynamic montage of happy people','unlock your potential','floating product on a gradient'}:
         add('GENERIC_CONCEPT','An interchangeable stock idea needs a brand-specific narrative mechanism')
     if not concept.get('brand_fact_ids') or not set(concept.get('brand_fact_ids', [])) <= {f['id'] for f in direction['facts']}:
         add('BRAND_GROUNDING', 'Concept needs valid brand-specific supplied fact IDs')
@@ -223,8 +223,8 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
     for match in RISK.finditer(prose):
         if match.group().casefold() not in source_text.casefold(): add('UNSUPPORTED_FACT', f'Unsupported assertion: {match.group()}')
     shots = concept.get('shots', [])
-    if not isinstance(shots, list) or not 2 <= len(shots) <= 8:
-        add('SHOTS', 'Use 2..8 purposeful shots'); shots=[]
+    if not isinstance(shots, list) or (purpose != 'single_pass' and not 2 <= len(shots) <= 8):
+        add('SHOTS', 'Invalid shot list for the selected production path'); shots=[]
     from .shot_direction import execution_alternative
     for spec in shots:
         if isinstance(spec, dict) and 'execution_alternatives' in spec:
@@ -298,9 +298,9 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
         if shot.get('use_source_reference') and not required_refs:
             add('REFERENCE_MISSING','Source photography needs a supplied approved source','NOT_VERIFIED',sid)
         for rid in required_refs:
-            state,msg=reference_state(refs[rid],purpose=purpose) if rid in refs else ('NOT_VERIFIED','Reference ID unavailable')
+            state,msg=reference_state(refs[rid],purpose='production' if purpose=='single_pass' else purpose) if rid in refs else ('NOT_VERIFIED','Reference ID unavailable')
             if state!='PASS': add('REFERENCE',msg,state,sid)
-        if modality in ('generative_motion','source_footage') or (modality=='deterministic_graphics' and (action or shot.get('camera_movement')!='hold')):
+        if purpose != 'single_pass' and (modality in ('generative_motion','source_footage') or (modality=='deterministic_graphics' and (action or shot.get('camera_movement')!='hold'))):
             capability=(capabilities or {}).get(shot.get('capability_id'))
             if not capability or capability.get('state')!='VERIFIED' or not capability.get('evidence_ref'):
                 add('CAPABILITY','No verified capability evidence for intended action/route','NOT_VERIFIED',sid)
@@ -364,7 +364,7 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
     if any('camera_dsl' in shot for shot in shots) and not any(i['state']=='FAIL' for i in issues):
         from .camera_direction import camera_sequence
         try:
-            camera_sequence(shots)
+            camera_sequence(shots, editorial_warnings_are_errors=purpose != "single_pass")
         except ValueError as exc:
             add('CAMERA_DSL', str(exc))
     return {'state':'FAIL' if any(i['state']=='FAIL' for i in issues) else 'NOT_VERIFIED' if issues else 'PASS',

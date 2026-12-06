@@ -104,7 +104,8 @@ def _progression_reports(video, timeline, out_dir, tr, *, clip_reports=()):
 
 def render_storyboard(*, storyboard, assets, out_dir, assets_base_dir=None, timeout_s: float | None = None,
                       output: dict | None = None, loudness: dict | None = None, typography: dict | None = None,
-                      video_name: str = "final.mp4",preserve_video_from: dict | None = None, progression_evidence=()) -> RenderArtifact:
+                      video_name: str = "final.mp4",preserve_video_from: dict | None = None, progression_evidence=(),
+                      single_pass: bool = False) -> RenderArtifact:
     """storyboard.json + assets.json -> final MP4 + reports.
 
     storyboard / assets: path to the JSON file or an already-loaded dict. Relative asset URIs resolve
@@ -148,7 +149,7 @@ def render_storyboard(*, storyboard, assets, out_dir, assets_base_dir=None, time
 
         with tr.step("compile_timeline") as st:
             sb, _ = _load_json_arg(storyboard, "storyboard")
-            timeline = compile_timeline(sb, report, overrides=output, typography=typography)
+            timeline = compile_timeline(sb, report, overrides=output, typography=typography, technical_handles=single_pass)
             timeline_path = out_dir / "timeline.json"
             timeline_path.write_text(dump_timeline(timeline), encoding="utf-8")
             st["outputs"] = {"timeline_id": timeline["timeline_id"], "duration_ticks": timeline["duration_ticks"],
@@ -207,7 +208,7 @@ def render_storyboard(*, storyboard, assets, out_dir, assets_base_dir=None, time
                             "environmental_tracking_sha256": sha256_file(surface_report)} if (
                                 surface_ready and surface_report.is_file()) else {}
         progression_reports = {}
-        if timeline.get("visual_rhythm"):
+        if timeline.get("visual_rhythm") and not single_pass:
             progression_reports = _progression_reports(video_path, timeline, out_dir, tr,
                                                        clip_reports=progression_evidence)
         # Version metadata is diagnostic. A late subprocess timeout here

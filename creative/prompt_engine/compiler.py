@@ -131,12 +131,12 @@ def preflight_request(*, version: PromptVersion, shot: Shot, stage: str, profile
     return params
 
 
-def compile_prompt(*, version: PromptVersion, verification: IntentVerification, plan: Plan, shot: Shot, stage: str,
+def compile_prompt(*, version: PromptVersion, verification: IntentVerification | None, plan: Plan, shot: Shot, stage: str,
                    profile: ModelProfile, anchor_sha256: str | None = None,
                    generation_duration_s: float | None = None) -> CompiledPrompt:
-    if verification.prompt_hash != version.content_hash() or verification.intent_sha256 != version.intent_sha256:
+    if verification is not None and (verification.prompt_hash != version.content_hash() or verification.intent_sha256 != version.intent_sha256):
         raise CompileBlocked("verification is not bound to this prompt version")
-    if verification.state != "PASS":
+    if verification is not None and verification.state != "PASS":
         raise CompileBlocked(f"intent verification is {verification.state}; mandatory requirements not established")
     if not (version.stage == stage == profile.stage) or version.shot_id != shot.shot_id or \
             version.plan_sha256 != canonical_hash(plan):
@@ -152,7 +152,7 @@ def compile_prompt(*, version: PromptVersion, verification: IntentVerification, 
         raise CompileBlocked(f"compiled prompt {len(text)} chars exceeds documented limit {profile.max_prompt_chars};"
                              " no silent truncation")
     # no preserved requirement may be lost by assembly (e.g. subject dropped for I2V)
-    lost = [v.atom_id for v in verification.verdicts if v.verdict == "PRESERVED" and v.mechanism == "prompt"
+    lost = [v.atom_id for v in (verification.verdicts if verification is not None else ()) if v.verdict == "PRESERVED" and v.mechanism == "prompt"
             and v.evidence and v.evidence.strip().rstrip(".") not in text]
     if lost:
         raise CompileBlocked(f"compilation would drop preserved requirements: {lost}")
@@ -170,6 +170,6 @@ def compile_prompt(*, version: PromptVersion, verification: IntentVerification, 
             "anchor": anchor_sha256, "generation_duration_s": generation_duration_s}
     return CompiledPrompt(prompt_text=text, parameters=params, endpoint=profile.endpoint, profile_id=profile.profile_id,
                           profile_sha256=profile.sha256(), schema_sha256=schema_sha,
-                          source_prompt_hash=version.content_hash(), verification_hash=verification.content_hash(),
+                          source_prompt_hash=version.content_hash(), verification_hash=verification.content_hash() if verification is not None else None,
                           stage=stage, temporal_mode=temporal, spatial_mode=spatial, limitations=limitations,
                           fingerprint=canonical_hash(body), anchor_sha256=anchor_sha256)

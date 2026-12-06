@@ -134,7 +134,7 @@ class ToolCall(Frozen):
     attempt_id: str | None = None       # ProviderAttempt.attempt_id this call came from
 
 
-# ── execution (core/) ─────────────────────────────────────────────────────────────────────────
+# в”Ђв”Ђ execution (core/) в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
 AttemptState = Literal["not_started", "submitted", "succeeded", "failed", "timeout", "cancelled", "unknown",
                        "skipped_no_time", "skipped_unauthorized", "skipped_budget"]
 
@@ -184,12 +184,12 @@ class ProviderAttempt(Frozen):
                         status=status, request_id=self.provider_request_id, attempt_id=self.attempt_id)
 
 
-RunState = Literal["RUNNING", "ACCEPTED", "REJECTED_BEST_AVAILABLE", "ROLLBACK_BEST_MEASURED", "FAILED_PLAN",
+RunState = Literal["RUNNING", "ACCEPTED", "DELIVERED_UNASSESSED", "REJECTED_BEST_AVAILABLE", "ROLLBACK_BEST_MEASURED", "FAILED_PLAN",
                    "FAILED_NO_CANDIDATE", "DEADLINE_EXCEEDED", "INTERRUPTED"]
 SUCCESS_STATES = frozenset({"ACCEPTED"})
 
 
-# ── requirements, evidence, repair targets ─────────────────────────────────────────────────────
+# в”Ђв”Ђ requirements, evidence, repair targets в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
 CheckState = Literal["PASS", "FAIL", "NOT_VERIFIED", "NOT_APPLICABLE"]
 Stage = Literal["plan", "keyframe", "motion", "overlay", "audio", "grade", "edit", "full_cut"]
 
@@ -233,7 +233,7 @@ class RepairTarget(Frozen):
         return self
 
 
-# ── evaluation (contract 2.1, core/evaluation.py) ─────────────────────────────────────────────
+# в”Ђв”Ђ evaluation (contract 2.1, core/evaluation.py) в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
 EvaluationKind = Literal["keyframe", "clip", "advertisement"]
 CheckFamily = Literal["technical", "delivery", "fact", "text", "identity", "composition", "artifact", "action",
                       "camera", "temporal", "deformation", "audio", "provenance", "preservation", "intent"]
@@ -380,7 +380,7 @@ class ComparisonResult(Frozen):
     artistic_basis: dict[str, Any] = {}     # advisory rubric used for ordering: source, dimensions, scores
 
 
-# ── agent/ ────────────────────────────────────────────────────────────────────────────────────
+# в”Ђв”Ђ agent/ в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
 class Brief(Frozen):
     brief_id: str                      # file stem, e.g. "02-nike"
     path: str
@@ -433,7 +433,7 @@ class Shot(Frozen):
     # explicit audio intent (CORE-012): "silence" is a deliberate choice, never a missing-audio defect;
     # "unspecified" falls back to reading `audio` (empty or a silence cue = no audio required)
     audio_intent: Literal["unspecified", "music", "voice", "sound", "silence"] = "unspecified"
-    # 2.0 intent (optional). Defaults mean "not declared" — never "verified".
+    # 2.0 intent (optional). Defaults mean "not declared" вЂ” never "verified".
     purpose: str = ""                  # hook | evidence | transformation | payoff | end_card | ...
     modality: Modality = "unspecified"
     motion_requirement: MotionRequirement = "unspecified"
@@ -479,7 +479,7 @@ class Plan(Frozen):
         return not self.facts and not any(s.intent_declared for s in self.shots)
 
 
-# ── creative/ ─────────────────────────────────────────────────────────────────────────────────
+# в”Ђв”Ђ creative/ в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
 class MediaAsset(Frozen):
     """One produced or reused asset. Actual values come from the produced media, not configuration."""
     asset_id: str = Field(default_factory=lambda: new_id("asset"))
@@ -540,7 +540,7 @@ class Candidate(Frozen):
         return out
 
 
-# ── vision/ ───────────────────────────────────────────────────────────────────────────────────
+# в”Ђв”Ђ vision/ в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
 VisualCheckName = Literal["composition", "exposure", "framing", "stability", "geometry", "physics", "motion"]
 
 
@@ -569,7 +569,7 @@ class VisualReport(Frozen):
     created_at: str = Field(default_factory=now_iso)
 
 
-# ── semantic/ ─────────────────────────────────────────────────────────────────────────────────
+# в”Ђв”Ђ semantic/ в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
 class Preservation(Frozen):
     element: str                       # one of plan.must_keep, or anything else checked
     score: float = Field(ge=0, le=1)
@@ -596,7 +596,7 @@ class SemanticReport(Frozen):
     created_at: str = Field(default_factory=now_iso)
 
 
-# ── core/ ─────────────────────────────────────────────────────────────────────────────────────
+# в”Ђв”Ђ core/ в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
 class NextAction(Frozen):
     route_to: Literal["creative", "vision", "semantic", "remeasure"]   # 2.1 remeasure: same candidate
     instructions: str

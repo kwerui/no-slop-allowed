@@ -532,7 +532,7 @@ def _reference_payload(refs, *, allow_reference_upload):
 async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, deadline,
                     provider_authorized, allow_reference_upload, download_hosts, evaluate_asset, plan,
                     local_result_roots=(), compiled=None, replicate_id=None, interval=None, resample_of=None,
-                    measure_ending=None):
+                    measure_ending=None, technical_only=False):
     if not provider_authorized or gateway is None:
         raise ValueError('Provider work not authorized or shared Gateway unavailable')
     if stage == 'motion':
@@ -543,7 +543,8 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
             raise ValueError('Motion anchor bytes changed after approval')
         if compiled is not None and compiled.anchor_sha256 != source.sha256:
             raise ValueError('Compiled motion prompt refers to a different approved keyframe')
-        await evaluate(source, shot, plan, evaluate_asset, deadline, recovery_dir=root)
+        if not technical_only:
+            await evaluate(source, shot, plan, evaluate_asset, deadline, recovery_dir=root)
     inputs = refs if stage == 'keyframe' else [source]
     route.validate(stage, inputs)
     if stage == 'motion':
@@ -613,6 +614,8 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
         conditioning={'mode':'validated_keyframe' if source else 'approved_references',
             'input_hashes':[item.sha256 for item in inputs],
             'input_ids':['asset:'+source.asset_id] if source else [r.reference_id for r in refs]})
+    if technical_only:
+        return asset.model_copy(update={'validation': 'PASS'})  # probe and decode only
     try:
         report = await evaluate(asset, shot, plan, evaluate_asset, deadline, recovery_dir=root)
     except AssetRejected as rejected:

@@ -167,7 +167,7 @@ def _valid_bg(value) -> bool:
 
 
 def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict | None = None,
-                     typography: dict | None = None) -> dict:
+                     typography: dict | None = None, technical_handles: bool = False) -> dict:
     problems: list[str] = []
     warnings: list[str] = []
     if not isinstance(storyboard, dict):
@@ -339,7 +339,7 @@ def compile_timeline(storyboard: dict, assets: AssetReport, *, overrides: dict |
     from .production_intent import transitions,graphics,regions
     shot_map={s['shot_id']:s for s in shots}
     graphic_items=[g for c in clips for g in graphics(shot_map[c['shot_id']],c,width,height,fps)]
-    transitions(shot_map,clips,assets,fps)
+    transitions(shot_map,clips,assets,fps,technical_only=technical_handles)
     protected=[r for c in clips for r in regions(shot_map[c['shot_id']],c,width,height,fps)]
     total = cursor
     foreground = _foreground_tracks(shot_map, clips, assets, fps, problems)

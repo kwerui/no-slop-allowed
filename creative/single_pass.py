@@ -1,0 +1,462 @@
+"""Single-pass editorial profile and production path through the canonical renderer."""
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+from dataclasses import asdict, dataclass, replace
+from fractions import Fraction
+from pathlib import Path
+
+from core.admission import exposure_bound
+from core.execution import RunContext, bind
+from core.fetch import DEFAULT_ALLOWED_HOSTS
+from core.pipeline import RunResult, _claim_output
+from core.schemas import new_id
+from .media import inspect_media, offload, write_json
+
+
+@dataclass(frozen=True)
+class EditorialProfile:
+    shots: int = 12
+    source_s: float = 4.0
+    shot_s: float = 1.5
+
+    def __post_init__(self):
+        if (type(self.shots) is not int or not 2 <= self.shots <= 24
+                or type(self.shot_s) not in (int, float) or type(self.source_s) not in (int, float)
+                or not .5 <= self.shot_s <= self.source_s <= 12 or not 6 <= self.duration <= 60):
+            raise ValueError('Invalid single-pass editorial profile')
+
+    @property
+    def duration(self):
+        return float(Fraction(str(self.shot_s)) * self.shots)
+
+    @property
+    def source_in(self):
+        return (Fraction(str(self.source_s)) - Fraction(str(self.shot_s))) / 2
+
+    @classmethod
+    def configured(cls):
+        from .config import read_configuration
+        data, _ = read_configuration()
+        value = data.get('single_pass', {})
+        if not isinstance(value, dict) or set(value) - {'shots', 'source_s', 'shot_s'}:
+            raise ValueError('single_pass accepts shots, source_s and shot_s')
+        return cls(**value)
+
+
+SCALES = {'establishing', 'wide', 'medium', 'close-up', 'extreme close-up', 'macro', 'pov', 'hero'}
+CUES = {'leather', 'cloth', 'paper', 'step', 'metal', 'wood', 'air', 'water', 'silence'}
+
+
+def planner_prompt(profile):
+    from agent.planner import SYSTEM
+    shared = SYSTEM[SYSTEM.index('Use the supplied fact ledger;'):SYSTEM.index('MACHINE CONTRACT.')]
+    shared = shared[:shared.index('For a difficult generated subject action')] + shared[shared.index('audio_intent (description)'):]
+    shared = shared.replace('shots (2..8)', f'shots (exactly {profile.shots})')
+    start = shared.index('Every generative_motion shot needs capability_id')
+    stop = shared.index('For adjoining shots', start)
+    shared = shared[:start] + 'Use only approved reference IDs. Camera motion is a directed instruction.\n' + shared[stop:]
+    return f"""Return a JSON object with exactly one concept in concepts. Plan the entire film in this one response.
+{shared}
+Use only generative_motion, permitted_fallback fail, with no execution alternatives.
+Each shot is exactly {profile.shot_s:g} editorial seconds from the middle of its own {profile.source_s:g}-second source.
+Write one simple action that completes inside the central interval. Keep the keyframe an opening image,
+put the action in subject_actions, and put the ending pose in end_state. Add a camera_dsl command per shot.
+For DSL actor labels, add camera_subjects mapping each label to its actual named subject.
+For every shot include shot_scale (establishing|wide|medium|close-up|extreme close-up|macro|pov|hero),
+camera_angle, audio_intent (a concrete synchronized sound cue), and sound_cue
+(leather|cloth|paper|step|metal|wood|air|water|silence). Use audio_mode unspecified for local sound design.
+Specify the incoming edit as a cut or a short dissolve in rendering.transition_in.
+Use different angles and camera movements across the film. Give each shot optional sound_offset_s within its edited interval for the key sound.
+Use optional visual_intent {{phase,cut_reason}} to shape the arc (hook, anticipation, build_up, impact, release, rest, cta).
+Make each narrative purpose, composition, focal subject/action pair and opening image distinct.
+Use at least four scales where the shot count permits. Choose varied viewpoints, movements and story beats.
+Describe recurring product, materials, light, people and settings consistently. Carry approved references where supplied.
+Place exact copy in independent overlays. For genuinely scene-bound text, optional surface_text entries need
+surface_id, text, target_object, target_surface, font ("configured"), material (printed|painted|distressed),
+align (left|center|right), color (#RRGGBB), start_s, end_s and fact_ids. Leave the surface blank in its
+opening image and do not add coordinates or a duplicate overlay. The first shot starts on a cut.
+"""
+
+
+def storyboard_plan(brief, response, direction, seed, profile, *, score=False):
+    from .planning import to_plan
+    drafts = response.get('concepts') if isinstance(response, dict) else None
+    if not isinstance(drafts, list) or len(drafts) != 1 or not isinstance(drafts[0], dict):
+        raise ValueError('Single-pass planner must return one complete concept')
+    concept = drafts[0]
+    validate_storyboard(concept.get('shots'), profile)
+    selection = {'selected_index': 0, 'selection_reason': 'One directed storyboard requested', 'concepts': []}
+    plan = to_plan(brief, concept, direction, selection, seed, purpose='single_pass')
+    data = {**plan.creative_planning, 'single_pass': asdict(profile)}
+    if score:
+        data['soundtrack'] = {'mode': 'approved_score_under_whole_film'}
+    return plan.model_copy(update={'creative_planning': data, 'planner': 'gateway:single-pass'})
+
+
+def validate_storyboard(shots, profile):
+    if not isinstance(shots, list) or len(shots) != profile.shots or not all(isinstance(s, dict) for s in shots):
+        raise ValueError(f'Single-pass production needs exactly {profile.shots} directed shots')
+    def text(value):
+        return ' '.join(value.casefold().split()) if isinstance(value, str) else ''
+    distinct = {name: set() for name in ('narrative_purpose', 'composition', 'keyframe', 'subject_action')}
+    scales, angles, moves = set(), set(), set()
+    for index, shot in enumerate(shots):
+        sid = shot.get('shot_id')
+        if not isinstance(sid, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', sid):
+            raise ValueError('Shot requires a safe stable ID')
+        actions = shot.get('subject_actions')
+        if (shot.get('modality') != 'generative_motion' or shot.get('duration_s') != profile.shot_s
+                or shot.get('permitted_fallback') != 'fail' or 'execution_alternatives' in shot
+                or not isinstance(actions, list) or len(actions) != 1 or not text(actions[0])):
+            raise ValueError(f'{sid}: a timed motion action with no substitution or repair is required')
+        if (shot.get('shot_scale') not in SCALES or not text(shot.get('camera_angle'))
+                or not text(shot.get('camera_dsl')) or not text(shot.get('audio_intent'))
+                or shot.get('sound_cue') not in CUES or shot.get('audio_mode', 'unspecified') not in {'unspecified', 'music', 'silence'}):
+            raise ValueError(f'{sid}: shot scale, angle, camera DSL and sound direction are required')
+        incoming = shot.get('rendering', {}).get('transition_in', 'cut')
+        if incoming != 'cut':
+            if (index == 0 or not isinstance(incoming, dict) or incoming.get('type') != 'dissolve'
+                    or type(incoming.get('duration_s')) not in (int, float)
+                    or not 0 < incoming['duration_s'] <= min(1, float(profile.source_in))):
+                raise ValueError(f'{sid}: transition must fit the available outgoing source handle')
+        cue_time = shot.get('sound_offset_s', profile.shot_s / 3)
+        if type(cue_time) not in (int, float) or not 0 <= cue_time < profile.shot_s:
+            raise ValueError(f'{sid}: sound cue must occur within its edited interval')
+        scales.add(shot['shot_scale'])
+        angles.add(text(shot['camera_angle']))
+        moves.add(text(shot.get('camera_movement')))
+        for key, seen in distinct.items():
+            value = (text(shot.get('subject')), text(actions[0])) if key == 'subject_action' else text(shot.get(key))
+            if not value or (isinstance(value, tuple) and not all(value)) or value in seen:
+                raise ValueError(f'{sid}: missing or repeated {key}')
+            seen.add(value)
+    if len(scales) < min(profile.shots, 4) or len(angles) < min(profile.shots, 3) or len(moves) < min(profile.shots, 3):
+        raise ValueError('The storyboard must vary cinematic scale, angle and camera movement')
+
+
+def _compile(session, plan, shot, stage, route, profile, *, anchor=None):
+    from .prompt_engine.compiler import compile_prompt
+    from .prompt_engine.expand import structure_prompt
+    from .prompt_engine.schemas import PromptComponent
+    from .prompt_engine.session import merge_arguments
+    version = structure_prompt(intent=session.intent, plan=plan, shot=shot, stage=stage,
+                               config=session.config, run_id=session.run_id, endpoint=route.endpoint)
+    spec = next(s for s in plan.creative_planning['shots'] if s['shot_id'] == shot.shot_id)
+    end = profile.source_in + Fraction(str(profile.shot_s))
+    components = []
+    for component in version.components:
+        if component.name == 'composition':
+            component = component.model_copy(update={'text': f"{spec['shot_scale']}, {spec['camera_angle']}. {component.text}"})
+        if component.name == 'motion':
+            component = component.model_copy(update={'text':
+                f"Opening state: {shot.description.rstrip('.')}. Subject action: {shot.action.rstrip('.')}. "
+                f"Show the action clearly between {float(profile.source_in):g} and {float(end):g} seconds. "
+                f"Ending state reached by {float(end):g} seconds: {shot.end_state.rstrip('.')}. "
+                "Maintain the final state through the remaining source handle in one continuous take"})
+        components.append(component)
+    # Keep DSL framing in the keyframe even when the original plan supplies no composition component.
+    if not any(c.name == 'composition' for c in components):
+        components.append(PromptComponent(name='composition',
+            text=f"{spec['shot_scale']}, {spec['camera_angle']}", origin='planner'))
+    version = version.model_copy(update={'components': components, 'temporal_segments': []})
+    compiled = compile_prompt(version=version, verification=None, plan=plan, shot=shot, stage=stage,
+        profile=session.profile(route.endpoint, stage), anchor_sha256=anchor,
+        generation_duration_s=profile.source_s if stage == 'motion' else None)
+    merge_arguments(route.arguments, compiled, route.endpoint)
+    return compiled
+
+
+async def run(brief, setup, planner, out_root, deadline, profile, *, local_result_roots=()):
+    """Plan once, submit each stage once, and publish only a technically valid edit."""
+    run_id = new_id('run')
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', brief.brief_id):
+        raise ValueError('Unsafe brief ID')
+    root, lock = _claim_output(out_root / brief.brief_id, run_id)
+    work = root / 'work' / run_id
+    work.mkdir(parents=True)
+    trace = work / 'trace.json'
+    gateway = setup.gateway
+    status = {'run_id': run_id, 'state': 'RUNNING', 'mode': 'single_pass', 'profile': asdict(profile)}
+    try:
+        with bind(RunContext(run_id, deadline, gateway, loop=asyncio.get_running_loop())):
+            policy = gateway.spending
+            if not policy.paid_authorized or not policy.uploads_authorized or policy.allow_unpriced:
+                raise ValueError('Single-pass requires explicit generation and transfer authorization with bounded prices')
+            if policy.max_requests is not None and policy.max_requests - gateway.admitted_requests < 1 + 2 * profile.shots:
+                raise ValueError('The admitted request limit cannot cover the storyboard and its single-pass assets')
+            plan = await planner(brief=brief, seed=setup.config.seed, deadline=deadline,
+                                 duration_s=profile.duration, single_pass_profile=profile)
+            if plan.brief_id != brief.brief_id or plan.creative_planning.get('single_pass') != asdict(profile):
+                raise ValueError('The planner did not return a bound single-pass storyboard')
+            validate_storyboard(plan.creative_planning['selected_concept']['shots'], profile)
+            write_json(work/'plan.json', plan.model_dump(mode='json'))
+            artifact = await render(brief, plan, work, profile, setup, deadline,
+                                    local_result_roots=local_result_roots)
+            video = root / 'final.mp4'
+            # Publish into a fresh run directory if a previous deliverable occupies the brief root.
+            if video.exists():
+                video = work / 'final.mp4'
+            await offload(_publish_video, deadline=deadline, operation='single_pass.publish',
+                          src=Path(artifact['video_path']), dest=video)
+            status.update(state='DELIVERED_UNASSESSED', output_video=str(video),
+                          project_manifest=str(work/'project.json'), render=artifact)
+            return RunResult(brief.brief_id, video, trace, 'delivered without artistic evaluation', None, 0,
+                             state=status['state'])
+    except BaseException as exc:
+        from core.providers import redact
+        status.update(state='FAILED', error=redact(str(exc), limit=400))
+        raise
+    finally:
+        try:
+            status['spend'] = gateway.spend_breakdown()
+            status['attempts'] = [a.model_dump(mode='json') for a in gateway.attempts_for(run_id)]
+            write_json(trace, status)
+        finally:
+            if lock is not None:
+                lock.unlink(missing_ok=True)
+
+
+def _publish_video(src, dest):
+    import shutil
+    from core.fileops import publish, temp_beside
+    from contextlib import suppress
+    tmp = temp_beside(dest)
+    try:
+        shutil.copyfile(src, tmp)
+        publish(tmp, dest, sources=(src,))
+    finally:
+        with suppress(OSError):
+            tmp.unlink()
+
+
+async def render(brief, plan, root, profile, setup, deadline, *, local_result_roots=()):
+    from core.execution import current
+    from core.schemas import MediaAsset
+    from rendering import render_storyboard
+    from rendering.rational import parse_fps, seconds_to_ticks
+    from rendering.tools import preflight_renderer
+    from . import _font
+    from .art_direction import resolve_font, typography_options
+    from .config import read_configuration
+    from .prompt_engine.session import HapeSession, merge_arguments
+    from .production import (_generate, _prepare_audio, _publish_editor_board, _resolve_audio_plan,
+                             _visual_spec, admit_paid_execution, locked_references)
+    from .provider_schema import validate_arguments
+    from .route_selection import catalog, select
+    from .routes import delivery_output
+    from .surface_direction import acquire, localization_allowance, resolve
+
+    gateway = setup.gateway
+    permissions = gateway.spending
+    if not permissions.paid_authorized or not permissions.uploads_authorized or permissions.allow_unpriced:
+        raise ValueError('Single-pass generation requires explicit authorization, reference transfer and bounded prices')
+    await offload(preflight_renderer, deadline=deadline, operation='single_pass.preflight')
+    config, config_dir = read_configuration()
+    output = delivery_output(config, plan.aspect_ratio)
+    fps = parse_fps(output['fps'])
+    if (Fraction(str(profile.shot_s)) * fps).denominator != 1:
+        raise ValueError('The edit duration must be an exact integer number of output frames')
+    routes = await offload(select, deadline=deadline, operation='single_pass.routes',
+        plan=plan, pass_deadline=True, source_duration=profile.source_s)
+    items = [{'kind': 'generation', 'route': route.endpoint, 'usd_each': route.cost_estimate_usd} for route in routes.values()]
+    generation_items = list(items)
+    surface = None
+    omissions = []
+    if gateway.paid and any(getattr(shot, 'surface_text', None) for shot in plan.shots):
+        try:
+            admitted, qualifications = await offload(catalog, deadline=deadline, operation='single_pass.surface_catalog')
+            surface = localization_allowance(admitted, qualifications, plan, deadline)
+            surface['max_attempts'] = 1
+            count = sum(surface['targets'].values())
+            items.extend([{'kind': 'other', 'route': surface['endpoint'], 'usd_each': surface['usd'], 'count': count},
+                          {'kind': 'upload', 'route': 'upload', 'usd_each': 0.0, 'count': len(surface['targets'])}])
+        except (OSError, ValueError) as exc:
+            omissions.append({'feature': 'surface localization admission', 'reason': str(exc)[:220]})
+            surface = None
+    if gateway.paid:
+        try:
+            admit_paid_execution(gateway, {'exposure': exposure_bound(items), 'request_items': items},
+                                provider_authorized=True, allow_reference_upload=True)
+        except ValueError as exc:
+            if not surface:
+                raise
+            admit_paid_execution(gateway, {'exposure': exposure_bound(generation_items), 'request_items': generation_items},
+                                provider_authorized=True, allow_reference_upload=True)
+            surface = None
+            omissions.append({'feature': 'surface localization exposure', 'reason': str(exc)[:220]})
+
+    design = getattr(plan, 'production_design', {})
+    font = resolve_font(design, _font())
+    typography = typography_options(design, font) if font else None
+    if typography is None and any(s.overlays or getattr(s, 'surface_text', None) for s in plan.shots):
+        raise ValueError('Planned text requires a configured local font')
+    session = HapeSession.open(config=replace(setup.config, hape_enabled=True), brief=brief, plan=plan,
+                               run_id=current().run_id)
+    refs = {}
+    for shot in plan.shots:
+        refs[shot.shot_id] = await offload(locked_references, deadline=deadline,
+                                          operation='single_pass.references', plan=plan, shot=shot)
+        for ref in refs[shot.shot_id]:
+            await inspect_media(ref.uri, 'image', deadline=deadline)
+
+    for shot in plan.shots:
+        for stage in ('keyframe', 'motion'):
+            route = routes[f'{shot.shot_id}:{stage}']
+            if (route.arguments.get('num_images', 1) != 1 or route.arguments.get('auto_fix') is True
+                    or route.arguments.get('enable_prompt_expansion') is True):
+                raise ValueError(f'{shot.shot_id}:{stage}: route must submit exactly one asset without automatic rewriting')
+            inputs = refs[shot.shot_id] if stage == 'keyframe' else [True]
+            route.validate(stage, inputs)
+            compiled = _compile(session, plan, shot, stage, route, profile,
+                                anchor=None if stage == 'keyframe' else '0' * 64)
+            args = merge_arguments(route.arguments, compiled, route.endpoint)
+            if set(args) - {'prompt'} != set(route.arguments):
+                raise ValueError(f'{shot.shot_id}:{stage}: compiler adds unpriced controls')
+            if inputs:
+                placeholder = 'https://anchor.invalid/placeholder.png'
+                args[route.reference_field] = [placeholder] * len(inputs) if route.reference_field.endswith('s') else placeholder
+            validate_arguments(route.endpoint, args, required=True)
+
+    plan = await _resolve_audio_plan(plan, None, {}, deadline, None)
+    music, audio = await _prepare_audio(plan, {}, root, deadline)
+    generated = []
+    specs = []
+    footage_dir = root / 'sources'
+    footage_dir.mkdir()
+    selected = plan.creative_planning['shots']
+    source_in_ticks = seconds_to_ticks(profile.source_in, fps)
+    source_in = Fraction(source_in_ticks, 1) / fps
+    rhythm = getattr(plan, 'production_visual_rhythm', None) or config.get('visual_rhythm') or {'style': 'cinematic'}
+    beats = []
+    if rhythm and music and not rhythm.get('music_analysis'):
+        from rendering.rhythm.music import analyze_music
+        try:
+            analysis = await offload(analyze_music, deadline=deadline, operation='single_pass.music_rhythm',
+                                     max_s=30, path=Path(music.uri), cache_dir=root/'music-analysis', timeout=25)
+            rhythm = {**rhythm, 'music_analysis': analysis}
+        except (RuntimeError, ValueError, OSError) as exc:
+            omissions.append({'feature': 'music rhythm', 'reason': type(exc).__name__})
+            rhythm = {k: v for k, v in rhythm.items() if k != 'music_analysis'}
+    if rhythm:
+        beats = (rhythm.get('music_analysis') or {}).get('beats', [])
+
+    async def generate(shot, stage, source=None):
+        route = routes[f'{shot.shot_id}:{stage}']
+        compiled = _compile(session, plan, shot, stage, route, profile, anchor=source.sha256 if source else None)
+        prompt_path = footage_dir / f'{shot.shot_id}-{stage}-prompt.json'
+        write_json(prompt_path, compiled.model_dump(mode='json'))
+        asset = await _generate(shot=shot, stage=stage, prompt=compiled.prompt_text, route=route,
+            refs=refs[shot.shot_id], source=source, root=footage_dir, gateway=gateway, deadline=deadline,
+            provider_authorized=True, allow_reference_upload=True, download_hosts=DEFAULT_ALLOWED_HOSTS,
+            evaluate_asset=None, plan=plan, local_result_roots=local_result_roots,
+            compiled=compiled, technical_only=True)
+        write_json(footage_dir/f'{shot.shot_id}-{stage}.json', asset.model_dump(mode='json'))
+        return asset
+
+    # Two ordered waves. A technically failed source never submits its dependent motion.
+    async def wave(stage, anchors=None):
+        kind = 'image' if stage == 'keyframe' else 'video'
+        limit = asyncio.Semaphore(setup.config.provider_limits.get(kind, 2))
+        async def one(shot):
+            async with limit:
+                return await generate(shot, stage, anchors[shot.shot_id] if anchors else None)
+        results = await asyncio.gather(*(one(shot) for shot in plan.shots), return_exceptions=True)
+        for result in results:
+            if isinstance(result, BaseException):
+                raise result
+        return {asset.shot_id: asset for asset in results}
+
+    anchors = await wave('keyframe')
+    motions = await wave('motion', anchors)
+    for i, (shot, direction) in enumerate(zip(plan.shots, selected)):
+        anchor, clip = anchors[shot.shot_id], motions[shot.shot_id]
+        generated.extend((anchor, clip))
+        spec = _visual_spec(shot, design)
+        spec.update(asset_id=clip.asset_id, source_in_s=str(source_in))
+        if getattr(shot, 'visual_intent', None):
+            from core.schemas import thaw
+            spec['visual_intent'] = thaw(shot.visual_intent)
+        specs.append(spec)
+        if getattr(shot, 'surface_text', None):
+            manifest = config.get('surface_mask_manifests', {}).get(clip.sha256)
+            if manifest and config_dir:
+                manifest = {**manifest, 'path': str((config_dir / manifest['path']).resolve())}
+            try:
+                if not manifest and surface:
+                    manifest = await offload(acquire, deadline=deadline, operation='single_pass.surface.acquire',
+                        pass_deadline=True, path=clip.uri, source_sha=clip.sha256, rows=shot.surface_text,
+                        root=root, allowance=surface, shot_id=shot.shot_id)
+                    spec['surface_mask_receipt'] = manifest
+                spec['environmental_text'] = await offload(resolve, deadline=deadline,
+                    operation='single_pass.surface', pass_deadline=True, path=clip.uri, source_sha=clip.sha256,
+                    rows=shot.surface_text, manifest=manifest, font=font, source_in=float(source_in), delivery_fps=fps)
+            except (RuntimeError, OSError, ValueError) as exc:
+                omissions.append({'shot_id': shot.shot_id, 'feature': 'environmental text',
+                                  'reason': str(exc)[:220]})
+        cue = direction['sound_cue']
+        if cue != 'silence':
+            from .single_pass_sound import write_cue
+            path = footage_dir / f'{shot.shot_id}-{cue}.wav'
+            offset = direction.get('sound_offset_s', profile.shot_s / 3)
+            length_ticks = min(seconds_to_ticks(.5, fps), seconds_to_ticks(profile.shot_s, fps)
+                               - seconds_to_ticks(offset, fps))
+            if length_ticks < 1:
+                raise ValueError(f'{shot.shot_id}: sound cue is beyond the editable frame interval')
+            length = float(Fraction(length_ticks, 1) / fps)
+            await offload(write_cue, deadline=deadline, operation='single_pass.foley',
+                          path=path, cue=cue, duration=length + float(1 / fps), seed=i)
+            meta = await inspect_media(path, 'audio', deadline=deadline)
+            effect = MediaAsset(stage='audio', shot_id=shot.shot_id, uri=str(path), sha256=meta['sha256'],
+                intended_media_type='audio', actual_media_type='audio',
+                actual_model='local:procedural-foley', validation='PASS', metadata=meta)
+            generated.append(effect)
+            start = i * profile.shot_s + offset
+            if beats:
+                nearest = min(beats, key=lambda beat: abs(beat - start))
+                if abs(nearest - start) <= .10 and i*profile.shot_s <= nearest <= (i+1)*profile.shot_s-length:
+                    start = nearest
+            audio.setdefault('editor_tracks', []).append({'role': 'foreground',
+                'asset_id': effect.asset_id, 'start_s': start, 'duration_s': length, 'gain_db': -6})
+    if any(row['sound_cue'] != 'silence' for row in selected):
+        from .single_pass_sound import write_cue
+        path = footage_dir/'room-tone.wav'
+        await offload(write_cue, deadline=deadline, operation='single_pass.ambience',
+                      path=path, cue='room', duration=profile.duration + float(1 / fps), seed=0)
+        meta = await inspect_media(path, 'audio', deadline=deadline)
+        asset = MediaAsset(stage='audio', uri=str(path), sha256=meta['sha256'], intended_media_type='audio',
+            actual_media_type='audio', actual_model='local:procedural-ambience', validation='PASS', metadata=meta)
+        generated.append(asset)
+        audio['ambience'] = [{'asset_id': asset.asset_id, 'start_s': 0, 'duration_s': profile.duration, 'gain_db': -26}]
+    if music:
+        generated.append(music)
+
+    board = {'brief_id': brief.brief_id, 'storyboard_id': plan.plan_id, 'output': output, 'shots': specs, 'audio': audio}
+    if rhythm:
+        board['visual_rhythm'] = rhythm
+    manifest = {'schema': '0.1', 'assets': [
+        {'asset_id': a.asset_id, 'shot_id': a.shot_id, 'kind': a.actual_media_type, 'uri': a.uri,
+         'sha256': a.sha256, 'model': a.actual_model} for a in generated]}
+    write_json(root/'assets.json', manifest)
+    write_json(root/'storyboard.json', board)
+    allowance = deadline.admit('single_pass.render', min_s=1)
+    artifact = (await offload(render_storyboard, deadline=deadline, operation='single_pass.render',
+        storyboard=board, assets=manifest, assets_base_dir=root, out_dir=root/'render', timeout_s=allowance,
+        typography=typography, single_pass=True)).to_dict()
+    if not artifact['qc']['technical_pass']:
+        raise ValueError('Export failed technical integrity checks; sources and reports preserved')
+    await _publish_editor_board(board, artifact, root, deadline)
+    timeline = json.loads(Path(artifact['reports']['timeline']).read_text(encoding='utf-8'))
+    write_json(root/'project.json', {'schema': 'unflat.single-pass.project/1', 'profile': asdict(profile),
+        'plan': 'plan.json', 'storyboard': 'storyboard.json', 'assets': 'assets.json',
+        'timeline': 'render/timeline.json', 'video': 'render/final.mp4', 'sha256': artifact['sha256'],
+        'text_layers': (timeline.get('text') or {}).get('items', []), 'audio_tracks': timeline['audio']['tracks'],
+        'editor_layers': timeline.get('editor_layers', []),
+        'surface_layers': [{'shot_id': spec['shot_id'], 'text': spec['environmental_text'],
+                            'source_mask_receipt': spec.get('surface_mask_receipt')}
+                           for spec in specs if 'environmental_text' in spec],
+        'omissions': omissions,
+        'creative_assessment': 'not_assessed'})
+    return artifact

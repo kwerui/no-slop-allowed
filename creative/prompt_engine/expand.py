@@ -94,7 +94,8 @@ def structure_prompt(*, intent: IntentManifest, plan: Plan, shot: Shot, stage: s
         segments = segments_for(canon[1], atom_ids=_ids(intent, shot, ("action", "event_order")))
     camera, boundary = ("", "")
     if canon:
-        camera, boundary = camera_prompt(plan.creative_planning["selected_concept"], shot.shot_id, stage, endpoint)
+        camera, boundary = camera_prompt(plan.creative_planning["selected_concept"], shot.shot_id, stage, endpoint,
+                                       editorial_warnings_are_errors=plan.creative_planning.get("purpose") != "single_pass")
     subject, subject_kinds = shot.description, ("quantity", "attribute", "relation", "entity", "identity")
     if stage == "keyframe" and shot.modality == "generated_still" and shot.end_state.strip():
         # A held photograph is its own ending: its planned end state is a static requirement of this one image.

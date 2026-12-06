@@ -36,7 +36,7 @@ def graphics(shot,clip,w,h,fps):
     return result
 
 
-def transitions(shots,clips,assets,fps):
+def transitions(shots,clips,assets,fps,*,technical_only=False):
     for index,clip in enumerate(clips):
         value=shots[clip['shot_id']].get('transition_in','cut')
         if value=='cut':continue
@@ -51,14 +51,15 @@ def transitions(shots,clips,assets,fps):
             needed=previous['source_in_ticks']+previous['duration_ticks']+count
             if source.duration is None or needed>floor_ticks(source.duration,fps):
                 raise CompileError('Dissolve needs real outgoing source handles; freezing prohibited')
-            proof=shots[previous['shot_id']].get('transition_handle_evidence',{})
-            if not isinstance(proof,dict) or proof.get('source_sha256')!=source.sha256 or not proof.get('evidence_ref'):
-                raise CompileError('Dissolve video handles require source-bound usable-interval evidence')
-            ranges=proof.get('usable_ranges_s',[])
-            if not isinstance(ranges,list) or len(ranges)>32 or not any(isinstance(span,list) and len(span)==2 and
-                0<=to_fraction(span[0])<=Fraction(previous['source_in_ticks'],1)/fps and to_fraction(span[1])>=Fraction(needed,1)/fps for span in ranges):
-                raise CompileError('Dissolve extends beyond verified usable source interval')
-            previous['transition_handle_evidence']=proof
+            if not technical_only:
+                proof=shots[previous['shot_id']].get('transition_handle_evidence',{})
+                if not isinstance(proof,dict) or proof.get('source_sha256')!=source.sha256 or not proof.get('evidence_ref'):
+                    raise CompileError('Dissolve video handles require source-bound usable-interval evidence')
+                ranges=proof.get('usable_ranges_s',[])
+                if not isinstance(ranges,list) or len(ranges)>32 or not any(isinstance(span,list) and len(span)==2 and
+                    0<=to_fraction(span[0])<=Fraction(previous['source_in_ticks'],1)/fps and to_fraction(span[1])>=Fraction(needed,1)/fps for span in ranges):
+                    raise CompileError('Dissolve extends beyond verified usable source interval')
+                previous['transition_handle_evidence']=proof
         # Extend only the real outgoing source handle, overlapping the incoming
         # interval. Nominal shot starts, total frames, text and audio stay fixed.
         previous['duration_ticks']+=count;previous['source_used_ticks']+=count

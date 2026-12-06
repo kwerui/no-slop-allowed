@@ -1,0 +1,175 @@
+"""Exercise actual planning, routing, acquisition, FFmpeg and export with only provider transport substituted."""
+import asyncio
+from functools import partial
+from dataclasses import replace
+import json
+import subprocess
+from pathlib import Path
+
+from PIL import Image
+import pytest
+
+from core.config import ExecutionConfig
+from core.entry import execute, prepare
+from core.providers import TransportResult
+from core.schemas import Brief
+from creative.planning import ground_brief
+from creative.single_pass import EditorialProfile, validate_storyboard
+
+
+def example(brief, profile):
+    direction = ground_brief(brief, duration_s=profile.duration)
+    identity = direction['advertised_identity']
+    ids = [direction['facts'][0]['id']]
+    scales = ('establishing', 'wide', 'medium', 'close-up', 'macro', 'pov')
+    dsl = ('/EWS', '/WS', '/MS', '/CU', '/ECU', '/POV')
+    beats = [
+        ('atelier threshold', 'light changes on the doorway', 'establish the workshop'),
+        ('window and workbench', 'the curtain lifts', 'bring daylight onto the bench'),
+        ('artisan at the table', 'the artisan leans toward the table', 'introduce the maker'),
+        ('leather edge', 'a fingertip follows the edge', 'reveal the finish'),
+        ('needle eye', 'the thread slides through the needle', 'show a precise craft detail'),
+        ('work from the artisan viewpoint', 'the hand lowers the needle', 'bring the viewer into the work'),
+        ('trunk by the window', 'the lid lifts', 'reveal the interior'),
+        ('atelier passage', 'a traveller steps into the passage', 'move the story to travel'),
+        ('bag beside the door', 'a hand lifts the bag', 'show the bag in use'),
+        ('brass fastener', 'a finger clicks the clasp', 'underline the finishing touch'),
+        ('grain around the handle', 'the handle gently settles', 'read the material through touch'),
+        ('finished trunk from the maker viewpoint', 'light travels across the leather', 'end on the finished object'),
+    ]
+    concept = {'name': 'From Workbench to Journey', 'advertised_identity': identity,
+        'central_idea': 'Follow one object from the atelier to its next journey',
+        'narrative_device': 'A sequence of tactile gestures', 'story_logic': 'Setting, craft, then movement',
+        'message': 'Care accompanies the object', 'emotional_intent': 'Attentive warmth', 'brand_fact_ids': ids,
+        'claims': [], 'art_direction': {k: 'Warm editorial light' for k in
+            ('palette','materials','lighting','composition','camera_language','typography','continuity','atmosphere')},
+        'shots': []}
+    concept['art_direction']['identity'] = identity
+    for i, (subject, action, purpose) in enumerate(beats[:profile.shots]):
+        concept['shots'].append({'shot_id': f's{i}', 'narrative_purpose': purpose, 'subject': subject,
+            'subject_identity': identity, 'brand_link': 'The same atelier and leather', 'fact_ids': ids,
+            'composition': f'Frame {subject} at the {scales[i%6]} scale', 'lighting': 'Warm window light',
+            'modality': 'generative_motion', 'duration_s': profile.shot_s, 'camera_movement': ('static', 'pan right', 'slow push in')[i%3],
+            'end_state': f'{subject} settles in frame', 'keyframe': f'Opening view of {subject} under window light',
+            'subject_actions': [action], 'permitted_fallback': 'fail', 'audio_intent': 'A tactile contact',
+            'audio_mode': 'unspecified', 'sound_cue': ('wood','cloth','leather','metal','paper','step')[i%6],
+            'shot_scale': scales[i%6], 'camera_angle': ('eye level','high angle','over the shoulder')[i%3],
+            'camera_dsl': dsl[i%6] + ('', ' /PAN:R', ' /DOLLYIN:SLOW')[i%3], 'overlays': []})
+    concept['shots'][1]['rendering'] = {'transition_in': {'type': 'dissolve', 'duration_s': .2}}
+    concept['shots'][-1]['overlays'] = [{'text': identity, 'role': 'brand'}] + [
+        {'text': word, 'role': 'creative_label'} for word in direction['mandatory_copy'] if word != identity]
+    return direction, {'concepts': [concept]}
+
+
+class FixtureTransport:
+    paid = False
+    supports_cancel = True
+
+    def __init__(self, response, sources, *, malformed=False):
+        self.response = response
+        self.sources = sources
+        self.requests = []
+        self.counters = {}
+        self.malformed = malformed
+
+    async def submit(self, endpoint, arguments):
+        self.requests.append((endpoint, arguments))
+        return str(len(self.requests))
+
+    async def result(self, endpoint, request_id):
+        i = self.counters.get(endpoint, 0)
+        self.counters[endpoint] = i + 1
+        if endpoint == 'openrouter/router':
+            return TransportResult({'output': '{' if self.malformed else json.dumps(self.response)})
+        if 'text-to-image' in endpoint:
+            return TransportResult({'images': [{'url': str(self.sources/f'{i}.png')}]})
+        if 'image-to-video' in endpoint:
+            return TransportResult({'video': {'url': str(self.sources/f'{i}.mp4')}})
+        raise AssertionError(f'Unexpected request to {endpoint}')
+
+    async def cancel(self, endpoint, request_id):
+        return True
+
+
+def fixture(tmp_path, monkeypatch, *, malformed=False):
+    from creative.experiments.production_config import build
+    sources = tmp_path/'fixtures'
+    sources.mkdir()
+    from creative.single_pass_sound import write_cue
+    from core.fileops import sha256_file
+    (sources/'references.json').write_text('[]')
+    music = sources/'score.wav'
+    write_cue(music, 'room', 18.1, 4)
+    (sources/'audio-sources.json').write_text(json.dumps([{'id': 'offline-score', 'kind': 'music',
+        'path': music.name, 'sha256': sha256_file(music), 'approval': 'approved',
+        'license': 'local test fixture', 'provenance': 'procedural test cue', 'allowed_uses': ['production']}]))
+    cfg_path = Path(build(sources, tmp_path/'config')['config'])
+    data = json.loads(cfg_path.read_bytes())
+    data['production_output'] = {'width': 320, 'height': 180, 'fps': '30/1'}
+    cfg_path.write_text(json.dumps(data), encoding='utf-8')
+    monkeypatch.setenv('SLON_CREATIVE_CONFIG', str(cfg_path))
+    brief = Brief(brief_id='atelier', path='atelier.md', title='Atelier Field', text='Brand: Atelier Field\nFacts:\n- Atelier Field makes leather trunks.')
+    profile = EditorialProfile()
+    _, response = example(brief, profile)
+    transport = FixtureTransport(response, sources, malformed=malformed)
+    config = ExecutionConfig(budget_s=2400, paid_authorized=True, uploads_authorized=True,
+        max_spend_usd=50, max_call_usd=4, max_requests=25, planning_model='anthropic/claude-sonnet-5.5')
+    return brief, profile, sources, transport, prepare(config, transport=transport, journal=tmp_path/'journal.jsonl')
+
+
+def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
+    brief, profile, sources, transport, setup = fixture(tmp_path, monkeypatch)
+    for i in range(profile.shots):
+        color = (20*i, 20, 130)
+        Image.new('RGB',(160,90), color).save(sources/f'{i}.png')
+        subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc2=s=160x90:r=30:d=4',
+            '-vf',f'hue=h={i*20}', '-threads','1','-c:v','libx264',str(sources/f'{i}.mp4')], check=True, timeout=15)
+    result = asyncio.run(execute(brief, setup, tmp_path/'output', editorial_profile=profile,
+                                planner=partial(setup.planner, soundtrack=True), local_result_roots=(sources,)))
+    assert result.state == 'DELIVERED_UNASSESSED' and result.final_video.exists()
+    calls = [endpoint for endpoint, _ in transport.requests]
+    assert calls.count('openrouter/router') == 1
+    assert calls.count('blackforestlabs/flux-3.1/text-to-image') == 12
+    assert calls.count('fal-ai/veo3.1/image-to-video') == 12
+    assert len(calls) == 25
+    assert len({args['prompt'] for endpoint, args in transport.requests if 'text-to-image' in endpoint}) == 12
+    assert all(args['duration'] == '4s' for endpoint, args in transport.requests if 'image-to-video' in endpoint)
+    timeline = json.loads((result.trace_path.parent/'render/timeline.json').read_bytes())
+    assert timeline['duration_ticks'] == 540
+    assert len(timeline['video_track']) == 12
+    assert all(row['duration_ticks']-row.get('transition_handle_ticks', 0)==45 and
+               row['source_in_ticks']==38 and row['freeze_tail_ticks']==0 for row in timeline['video_track'])
+    assert timeline['video_track'][1]['transition_in']['duration_ticks'] == 6
+    assert timeline['audio']['ducking']['method'] == 'foreground_intervals'
+    project = json.loads((result.trace_path.parent/'project.json').read_bytes())
+    assert len(project['audio_tracks']) == 14 and project['text_layers']
+    assert project['creative_assessment'] == 'not_assessed'
+    subprocess.run(['ffmpeg','-v','error','-xerror','-i',str(result.final_video),'-f','null','-'], check=True, timeout=20)
+
+
+def test_invalid_response_does_not_retry(tmp_path, monkeypatch):
+    brief, profile, sources, transport, setup = fixture(tmp_path, monkeypatch, malformed=True)
+    with pytest.raises(ValueError):
+        asyncio.run(execute(brief, setup, tmp_path/'output', editorial_profile=profile,
+                            local_result_roots=(sources,)))
+    assert [endpoint for endpoint, _ in transport.requests] == ['openrouter/router']
+
+
+def test_repeated_composition_is_not_a_distinct_storyboard():
+    brief = Brief(brief_id='atelier', path='atelier.md', title='Atelier Field', text='Brand: Atelier Field\nFacts:\n- Atelier Field makes leather trunks.')
+    p = EditorialProfile()
+    _, response = example(brief, p)
+    shots = response['concepts'][0]['shots']
+    shots[1]['composition'] = shots[0]['composition']
+    with pytest.raises(ValueError, match='repeated composition'):
+        validate_storyboard(shots, p)
+
+
+
+def test_entire_request_floor_is_admitted_before_planning(tmp_path, monkeypatch):
+    brief, profile, sources, transport, setup = fixture(tmp_path, monkeypatch)
+    setup.gateway.spending = replace(setup.gateway.spending, max_requests=24)
+    with pytest.raises(ValueError, match='request limit'):
+        asyncio.run(execute(brief, setup, tmp_path/'output', editorial_profile=profile,
+                            local_result_roots=(sources,)))
+    assert transport.requests == []

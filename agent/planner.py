@@ -130,7 +130,7 @@ there is no supported improvement or a rubric dimension regresses. These are adv
 never measured audience response or real generation-quality evidence.
 """
 
-# ── planning request outcomes ────────────────────────────────────────────────────────────────────
+# в”Ђв”Ђ planning request outcomes в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
 COMPILE_RESERVE_S = 10.0   # kept inside the planning allowance for compilation and the trace after the last request
 REPAIR_SHARE = 0.6         # a repair answer is a short edit list; it is budgeted at 60 % of the measured full answer
 CRITIQUE_SHARE = 1.2       # a critique rewrites a whole concept; it needs the full measured time plus margin
@@ -203,7 +203,7 @@ def _complete_concepts(text):
     return out
 
 
-# ── deterministic technical resolution (creative content is never rewritten) ─────────────────────
+# в”Ђв”Ђ deterministic technical resolution (creative content is never rewritten) в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
 _STILL_CAMERA = {'static', 'still', 'none', 'no movement', 'locked off', 'locked', 'fixed', 'hold'}
 _SHOT_RENDERING = {'transition_in', 'graphics', 'protected_regions', 'protected_regions_required'}
 
@@ -400,7 +400,7 @@ def _resolve_rendering(art, note):
         art['rendering'] = kept
 
 
-# ── one bounded, field-scoped repair of a single concept ─────────────────────────────────────────
+# в”Ђв”Ђ one bounded, field-scoped repair of a single concept в”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђв”Ђ
 CONCEPT_FIELDS = ('central_idea', 'narrative_device', 'story_logic', 'message', 'emotional_intent', 'claims',
                   'art_direction', 'brand_fact_ids', 'production_complexity')
 SHOT_LOCKED = {'shot_id'}
@@ -609,7 +609,7 @@ def fallback_concept(direction):
             'audio_intent':'Intentional silence; no sound design supplied','audio_mode':'silence',
             'permitted_text':[],'complexity':1,'permitted_fallback':'hold_as_designed',
             'overlays':[{'text':copy[i],'role':roles[i],**({'fact_id':first['id']} if i==1 else {})}]})
-    return {'name':f'{identity} — factual typographic study','advertised_identity':identity,
+    return {'name':f'{identity} вЂ” factual typographic study','advertised_identity':identity,
         'central_idea':f'One supplied fact about {identity} occupies the frame without invented imagery',
         'narrative_device':'typographic_argument','story_logic':'Alternate identity and evidence; no forced CTA',
         'message':direction['central_message']['value'],'emotional_intent':'Clarity',
@@ -777,9 +777,15 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
         catalog=research_catalog,deadline=deadline)
     kw['approved_sources'] = sources
     research_state='approved_catalog_discovery' if discovery['verified_ids'] else 'supplied_sources_only' if sources else 'NOT_VERIFIED'
+    if kw.get('single_pass_profile') is not None and 'references' not in kw:
+        kw['references'] = [{'id': r['asset_id'], 'path': r['path'], 'sha256': r['sha256'],
+            'kind': 'image', 'approval': 'approved', 'allowed_uses': ['production'],
+            'provenance': 'backend: admitted project reference snapshot'}
+            for r in getattr(brief, 'reference_assets', []) if str(r.get('mime', '')).startswith('image/')]
     direction = _direction(brief, kw)
     capabilities = kw.get('capabilities'); purpose = kw.get('purpose', 'production')
-    independent_selection = gateway.paid and purpose == 'production'
+    profile = kw.get('single_pass_profile')
+    independent_selection = profile is None and gateway.paid and purpose == 'production'
     log = {'requests': [], 'salvaged': False, 'transformations': [], 'repair': None, 'compile_failures': []}
     def window(reserve_estimate):
         """Seconds a further request may use, or None when it cannot finish before compilation must start."""
@@ -802,7 +808,7 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
             if operation=='plan.concepts' and cost is not None and not gateway.replay_only:
                 # The same admitted upper price covers every request this planner can send: the proposal, one
                 # retry of an unusable answer, one scoped repair and the optional critique (BUG-03).
-                requests=len(PLANNING_OPERATIONS)+int(independent_selection)+int(critique)
+                requests=1 if profile is not None else len(PLANNING_OPERATIONS)+int(independent_selection)+int(critique)
                 maximum=cost*requests
                 if tracer_step:
                     tracer_step.set(planning_exposure={'requests_bound':requests,'usd_bound':maximum})
@@ -830,6 +836,15 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
         log['salvaged'] = log['salvaged'] or salvaged
         return value
     contract = planning_contract(direction)
+    if profile is not None:
+        from creative.single_pass import planner_prompt, storyboard_plan
+        from creative.media import offload
+        canvas = await offload(_render_canvas, deadline=deadline, operation='creative.config',
+                               aspect=direction['delivery']['aspect_ratio'])
+        response = await request(planner_prompt(profile), {'direction': direction, 'contract': contract,
+            'render_canvas': canvas, 'variation_seed': seed}, 'plan.concepts')
+        return storyboard_plan(brief, response, direction, seed, profile, score=kw.get('soundtrack', False))
+
     def assess(concepts, pair_reviews):
         """Resolve each proposal's deterministic technical fields, then the unchanged validator decides."""
         resolved = []

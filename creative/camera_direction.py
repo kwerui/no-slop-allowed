@@ -15,7 +15,7 @@ _VEO = "fal-ai/veo3.1/image-to-video"
 _BOUNDARY = {"MATCHCUT", "MATCHACTION"}
 
 
-def camera_sequence(shots):
+def camera_sequence(shots, *, editorial_warnings_are_errors=True):
     """Preserve upstream shot order and diagnostics without changing approved motion."""
     annotations = [s.get("camera_dsl", "") for s in shots]
     if annotations == [""] * len(shots):
@@ -50,7 +50,7 @@ def camera_sequence(shots):
                           or ("MATCHACTION" in relations and intent.get("mode") != "continuous_action")):
             raise ValueError(f'{spec["shot_id"]} camera_dsl match needs an incoming visible continuity expectation')
     for diag in result["diagnostics"]:
-        if camera_dsl.SEVERITY.get(diag["type"], "WARN") in {"WARN", "ERROR"}:
+        if camera_dsl.SEVERITY.get(diag["type"], "WARN") in ({"WARN", "ERROR"} if editorial_warnings_are_errors else {"ERROR"}):
             raise ValueError(f'camera_dsl sequence [{diag["rule"]}]: {diag["message"]}')
     return parsed
 
@@ -62,10 +62,10 @@ def continuity_cues(shots, parsed, index, stage):
     return " ".join(cues)
 
 
-def camera_prompt(concept, shot_id, stage, endpoint):
+def camera_prompt(concept, shot_id, stage, endpoint, *, editorial_warnings_are_errors=True):
     """Return camera text and boundary cues. Motion adapters never control the provider request."""
     shots = concept["shots"]
-    parsed = camera_sequence(shots)
+    parsed = camera_sequence(shots, editorial_warnings_are_errors=editorial_warnings_are_errors)
     if not parsed:
         return "", ""
     index = next(i for i, spec in enumerate(shots) if spec["shot_id"] == shot_id)
@@ -93,6 +93,12 @@ def camera_prompt(concept, shot_id, stage, endpoint):
         raise ValueError("camera_dsl translation unavailable: " + "; ".join(translated["warnings"]))
     text = translated["text"]
     text = text.replace("{SUBJECT}", spec["subject"])
+    names = spec.get("camera_subjects", {})
+    if not isinstance(names, dict) or any(not isinstance(key, str) or not isinstance(name, str)
+            or not name.strip() or len(name) > 120 or "{" in name or "}" in name for key, name in names.items()):
+        raise ValueError("camera_subjects requires explicit named people or objects")
+    for key, name in {"VIEWER": "the viewer", **names}.items():
+        text = text.replace("{" + key + "}", name)
     if "{" in text or "}" in text:
         raise ValueError("camera_dsl model text needs named subjects from the storyboard")
     return text, notes

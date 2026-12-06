@@ -49,7 +49,7 @@ def outgoing_dissolves(plan):
     return overlaps
 
 
-def compatible(record,route,shot,plan,stage,remaining_s):
+def compatible(record,route,shot,plan,stage,remaining_s,*,source_duration=None):
     """Exact operation/configuration match; no textual similarity proves action support."""
     if record.get('state')!='VERIFIED' or not record.get('qualification_method'):
         return False
@@ -71,25 +71,26 @@ def compatible(record,route,shot,plan,stage,remaining_s):
         elif route.arguments.get('generate_audio') is True or (
                 route.endpoint == VEO_AUDIO_ENDPOINT and route.arguments.get('generate_audio') is not False):
             return False
-        if shot.camera not in record.get('camera_moves',[]):return False
+        if source_duration is None and shot.camera not in record.get('camera_moves',[]):return False
         # Action support is a source-bound qualification, never inferred from API prompt fields.
         specs=plan.creative_planning.get('selected_concept',{}).get('shots',[])
         spec=next((s for s in specs if s['shot_id']==shot.shot_id),{})
         # The typed action also carries camera text on camera-only structured shots.
         actions=spec['subject_actions'] if 'subject_actions' in spec else (
             [shot.action] if shot.action and shot.motion_requirement!='camera' else [])
-        if not set(actions)<=set(record.get('actions',[])):return False
+        if source_duration is None and not set(actions)<=set(record.get('actions',[])):return False
         if type(record.get('max_duration_s')) not in (int,float) or not math.isfinite(record['max_duration_s']):return False
         from .routes import route_duration_s
         try:duration=route_duration_s(route.arguments)
         except (TypeError,ValueError):return False
-        source_duration = shot.duration_s + outgoing_dissolves(plan).get(shot.shot_id, 0)
-        if not source_duration<=duration<=record['max_duration_s']:return False
+        delivery = shot.duration_s + outgoing_dissolves(plan).get(shot.shot_id, 0)
+        if source_duration is not None and duration != source_duration:return False
+        if not delivery<=duration<=record['max_duration_s']:return False
     latency=record.get('max_latency_s')
     return type(latency) in (int,float) and math.isfinite(latency) and 0<latency<=remaining_s
 
 
-def qualified(route,shot,plan,stage,remaining_s,configuration,records):
+def qualified(route,shot,plan,stage,remaining_s,configuration,records,*,source_duration=None):
     from core.admission import verify_admitted
     if route is None:raise ValueError('Missing explicit model route: '+stage)
     raw_prices=configuration.get('pricing',{})
@@ -100,7 +101,7 @@ def qualified(route,shot,plan,stage,remaining_s,configuration,records):
     candidates=[]
     for record,sha in records:
         if route.qualification_sha256 and route.qualification_sha256!=sha:continue
-        if not compatible(record,route,shot,plan,stage,remaining_s):continue
+        if not compatible(record,route,shot,plan,stage,remaining_s,source_duration=source_duration):continue
         key=record.get('pricing_key');price=prices.get(key);raw=raw_prices.get(key,{})
         # A admits provenance/finite USD. B additionally binds the upper bound to this exact config.
         if not price or price['endpoint']!=route.endpoint or price['unit']!='request_upper_bound':continue
@@ -127,7 +128,7 @@ def quality_rank(record):
     return rank
 
 
-def select(plan,deadline):
+def select(plan,deadline,*,source_duration=None):
     """Return exact shot-stage routes from a bounded trusted configuration: the strongest qualified route
     (reviewer `quality_rank`) first; price and latency only break ties (quality-first, not cheapest-first)."""
     from .production import ModelRoute
@@ -144,7 +145,8 @@ def select(plan,deadline):
                     record.get('reference_field'),record.get('max_references',0),record.get('arguments',{}))
                 try:
                     route.validate(stage,shot.reference_ids if stage=='keyframe' else [True])
-                    bound=qualified(route,shot,plan,stage,deadline.remaining()/len(stages),configuration,records)
+                    bound=qualified(route,shot,plan,stage,deadline.remaining()/len(stages),configuration,records,
+                                    source_duration=source_duration)
                 except ValueError:continue
                 choices.append((-bound['quality_rank'],bound['price']['usd'],bound['max_latency_s'],route.endpoint,
                                 route,bound))

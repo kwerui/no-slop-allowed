@@ -367,7 +367,7 @@ class CompiledPrompt(PromptRecord):
     profile_sha256: Sha
     schema_sha256: Sha
     source_prompt_hash: Sha
-    verification_hash: Sha
+    verification_hash: Sha | None
     stage: Stage
     temporal_mode: ControlMode
     spatial_mode: ControlMode
