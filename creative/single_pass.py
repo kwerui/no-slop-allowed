@@ -463,10 +463,14 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
             directions = plan.creative_planning.get('individual_directions',{})
             applications = directions.get(shot.shot_id,{}).get('reference_applications',{})
             if applications:
-                from .cinematic_direction import OPENING_FIELDS
+                from .cinematic_direction import OPENING_FIELDS, prompt_provenance
                 entry['reference_applications'] = {field:ids for field,ids in applications.items()
                     if (stage == 'motion' or field in OPENING_FIELDS) and
                     (field not in {'sound_design','audio_synchronization'} or foreground_cue(shot))}
+                research_operations = plan.creative_planning.get('cinematic_research',{}).get('research_operations',{})
+                if 'web' in research_operations:
+                    entry['reference_provenance'] = prompt_provenance(plan.creative_planning,shot.shot_id,
+                        entry['reference_applications'],compiled.prompt_text)
             compiled_prompts[f'{shot.shot_id}:{stage}'] = entry
     compiled_path = root/'compiled-prompts.json'
     if resume and compiled_path.is_file() and read_json(compiled_path) != compiled_prompts:
@@ -664,6 +668,8 @@ async def render(brief, plan, root, profile, setup, deadline, *, local_result_ro
                             'source_mask_receipt': spec.get('surface_mask_receipt')}
                            for spec in specs if 'environmental_text' in spec],
         'compiled_prompts': 'compiled-prompts.json',
+        'prompt_reference_provenance': {key:value['reference_provenance'] for key,value in compiled_prompts.items()
+                                       if value.get('reference_provenance')},
         'reference_research': 'direction/cinematic-references.json' if plan.creative_planning.get('cinematic_research') else None,
         'reference_applications': {sid: item.get('reference_applications',{}) for sid,item in
                                    plan.creative_planning.get('individual_directions', {}).items()},

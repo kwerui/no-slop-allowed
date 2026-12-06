@@ -856,7 +856,7 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
                                                for item in direction['references']]}
         from creative.research import cinematic_references
         async def discover():
-            return await cinematic_references(brief,deadline=deadline)
+            return await cinematic_references(brief,deadline=deadline,planning_dir=planning_dir)
         research = await saved_step(planning_dir,'cinematic-references',[brief.title,brief.text],discover)
         prompt = master_prompt(planner_prompt(profile))
         payload = {'direction': supplied, 'contract': contract, 'render_canvas': canvas, 'variation_seed': seed,

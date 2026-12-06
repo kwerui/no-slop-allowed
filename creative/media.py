@@ -103,7 +103,7 @@ async def inspect_media(path, kind, *, deadline, max_s=30):
             'fps': visual.get('avg_frame_rate') if visual else None, 'has_audio': summary.has_audio, 'color_policy':color}
 
 
-async def fetch_bytes(url, *, deadline, allowed_hosts, max_bytes, max_s=30):
+async def fetch_bytes(url, *, deadline, allowed_hosts, max_bytes, max_s=30, headers=None, verify=True):
     """HTTPS allowlist, no redirects, byte limit and one wall-clock allowance."""
     import httpx  # fal-client runtime dependency; no new network client service
     parts = urlsplit(url)
@@ -111,8 +111,8 @@ async def fetch_bytes(url, *, deadline, allowed_hosts, max_bytes, max_s=30):
         raise ValueError('Unapproved download origin')
     allowance = deadline.admit('media.download', min_s=.1, cap_s=max_s)
     async def receive():
-        async with httpx.AsyncClient(timeout=allowance, follow_redirects=False, trust_env=False) as client:
-            async with client.stream('GET', url) as response:
+        async with httpx.AsyncClient(timeout=allowance, follow_redirects=False, trust_env=False, verify=verify) as client:
+            async with client.stream('GET', url, headers=headers) as response:
                 response.raise_for_status()
                 data = bytearray()
                 async for block in response.aiter_bytes():

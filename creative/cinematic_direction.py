@@ -114,7 +114,10 @@ def shot_prompt():
         "object with shot_id, components, capabilities, execution and reference_applications. "
         "Map the names of affected components to lists of supplied technique IDs in reference_applications "
         "(use an empty object if none). In each affected component give the actual instruction, without source "
-        "titles, people, brands, URLs or copied imagery. Apply a master assignment to this shot if provided. "
+        "titles, people, brands, URLs or copied imagery. Translate locations into framing coordinates or named planes "
+        "and motion into direction, trajectory and screen behavior. Preserve documented uncertainty: do not "
+        "invent lens numbers, camera rig positions, transition types or exact source times. "
+        "Apply a master assignment to this shot if provided. "
         "Each free component is "
         "a specific string (up to 480 characters). Use {not_applicable: reason} only for these fields: "
         + ', '.join(sorted(INAPPLICABLE)) + ". Copy these mapped values exactly from the assigned shot: "
@@ -142,7 +145,7 @@ def _text(value, limit=480):
     return isinstance(value, str) and bool(value.strip()) and len(value) <= limit
 
 
-def _apply_shot(shot, proposal, *, reference_ids=(), required_ids=()):
+def _apply_shot(shot, proposal, *, reference_ids=(), required_ids=(), evidence=None):
     sid = shot['shot_id']
     if not isinstance(proposal,dict) or set(proposal) - {'reference_applications'} != {'shot_id','components','capabilities','execution'} \
             or proposal['shot_id'] != sid:
@@ -165,6 +168,10 @@ def _apply_shot(shot, proposal, *, reference_ids=(), required_ids=()):
                 or not ids or not all(isinstance(tid,str) and tid in reference_ids for tid in ids)
                 or len(ids) != len(set(ids))):
             raise ValueError(f'{sid}: reference application is not grounded in available shot evidence')
+        for tid in ids:
+            permitted = (evidence or {}).get(tid,{}).get('components')
+            if permitted and field not in permitted:
+                raise ValueError(f'{sid}: technique evidence is incompatible with {field}')
         used.update(ids)
     if set(required_ids) - used:
         raise ValueError(f'{sid}: shot omitted an assigned cinematic technique')
@@ -249,12 +256,15 @@ async def develop(brief, direction, seed, profile, *, response, request, score=F
         relevant = [row for row in influences if not row['target'].startswith('shot:') or row['target'] == target]
         reference_ids = {row['technique_id'] for row in relevant}
         required_ids = {row['technique_id'] for row in relevant if row['target'] == target}
+        evidence = {tid:observation for row in research['references']
+                    for tid,observation in row.get('technique_evidence',{}).items() if tid in reference_ids}
         payload = {'master':master_doc, 'assigned_shot':shot,
                    'previous_shot':shots[index-1] if index else None,
                    'next_shot':shots[index+1] if index+1 < len(shots) else None,
                    'approved_product_references':[refs[r] for r in shot.get('reference_ids',[]) if r in refs],
                    'cinematic_references':[{**row,'techniques':{tid:text for tid,text in row['techniques'].items()
-                                           if tid in reference_ids}}
+                                           if tid in reference_ids},
+                                           'technique_evidence':{tid:evidence[tid] for tid in row['techniques'] if tid in evidence}}
                                            for row in research['references'] if reference_ids & row['techniques'].keys()],
                    'required_techniques':sorted(required_ids),
                    'available_capabilities':TOOLS, 'execution_fields':{k:sorted(v) for k,v in EXECUTION.items()}}
@@ -262,11 +272,11 @@ async def develop(brief, direction, seed, profile, *, response, request, score=F
 
         async def direct():
             proposal = await request(prompt,payload,'plan.shot:'+shot['shot_id'])
-            _apply_shot(shot,proposal,reference_ids=reference_ids,required_ids=required_ids)
+            _apply_shot(shot,proposal,reference_ids=reference_ids,required_ids=required_ids,evidence=evidence)
             return proposal
 
         proposal = await saved_step(planning_dir,shot['shot_id']+'-direction',[prompt,payload],direct)
-        return _apply_shot(shot,proposal,reference_ids=reference_ids,required_ids=required_ids),proposal
+        return _apply_shot(shot,proposal,reference_ids=reference_ids,required_ids=required_ids,evidence=evidence),proposal
     results = await asyncio.gather(*(one(i,s) for i,s in enumerate(shots)),return_exceptions=True)
     for item in results:
         if isinstance(item,BaseException):
@@ -278,3 +288,30 @@ async def develop(brief, direction, seed, profile, *, response, request, score=F
     return plan.model_copy(update={'creative_planning':{**plan.creative_planning,
                            'master_direction':master_doc, 'individual_directions':directions,
                            'cinematic_research':research}})
+
+def prompt_provenance(planning, shot_id, applications, compiled_text):
+    from .prompt_engine.compiler import cinematic_instruction
+
+    sources = {tid:source for source in planning.get('cinematic_research',{}).get('references',[])
+               for tid in source['techniques']}
+    directions = planning['individual_directions'][shot_id]['components']
+    influences = planning['master_direction']['reference_influences']
+    evidence = []
+    for field, techniques in applications.items():
+        instruction = cinematic_instruction(field,directions[field])
+        # Bind to the actual compiled text. A later compiler must not silently drop this instruction.
+        if instruction not in compiled_text:
+            raise ValueError(f'{shot_id}: reference instruction missing from the compiled prompt ({field})')
+        for tid in techniques:
+            source = sources[tid]
+            observation = source.get('technique_evidence',{}).get(tid, {})
+            purpose = [row['application'] for row in influences if row['technique_id']==tid
+                       and (not row['target'].startswith('shot:') or row['target']=='shot:'+shot_id)]
+            evidence.append({'technique_id':tid,'source_title':source['title'],'source_url':source['url'],
+                'source_sha256':source.get('evidence_sha256'),'license':source.get('license'),
+                'basis':observation.get('basis','documented'),'timecode_s':observation.get('timecode_s'),
+                'timecode_basis':observation.get('timecode_basis'),
+                'observation':observation.get('observation',source.get('evidence')),
+                'extracted_technique':source['techniques'][tid],'creative_purpose':purpose,
+                'component':field,'prompt_instruction':instruction})
+    return evidence
