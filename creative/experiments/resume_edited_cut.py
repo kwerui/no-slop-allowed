@@ -124,6 +124,17 @@ def apply_overlay_layout(data: dict, layout: dict) -> None:
     before = {o["overlay_id"]: o.get("y_fraction") for o in shot["overlays"]}
     for o in shot["overlays"]:
         o["y_fraction"] = float(ys[o["overlay_id"]])
+    # The typed plan is recompiled from the selected concept at launch: place the same overlays there too.
+    for shots in (cp["selected_concept"]["shots"], cp["shots"]):
+        spec = next(s for s in shots if s["shot_id"] == sid)
+        if [o["text"] for o in spec["overlays"]] != [o["text"] for o in shot["overlays"]]:
+            raise ValueError(f"{sid}: overlay copy differs between the typed plan and its planning metadata")
+        for o, typed in zip(spec["overlays"], shot["overlays"]):
+            o["y_fraction"] = typed["y_fraction"]
+    from creative.planning import compile_instructions
+    concept_shot = next(s for s in cp["selected_concept"]["shots"] if s["shot_id"] == sid)
+    next(s for s in cp["shots"] if s["shot_id"] == sid)["instructions"] = compile_instructions(
+        cp["selected_concept"], concept_shot)
     cp.setdefault("shot_amendments", []).append({"shot_id": sid, "kind": "overlay_layout",
         "justification": why.strip(), "before": before, "after": {k: float(v) for k, v in ys.items()}})
 
@@ -533,6 +544,8 @@ def main():
     directory = run.root/run.brief.brief_id
     data,retained = validate(run.migration,directory,run.binding,load(directory/"traces.json"))
     plan,shot,retained,motion = run.inputs(Plan.model_validate(data),retained)
+    from creative.planning import ensure_generation_ready
+    ensure_generation_ready(plan, executor="modality-aware-v2")    # what the paid resume checks next
     if run.accepted_edit:
         run.reuse_accepted_edit(plan,shot,motion)
     elif run.pose_review:

@@ -15,12 +15,27 @@ LAYOUT = {"shot_id": "a_s3", "y_fractions": {"a_s3:o1": .34, "a_s3:o2": .63}, "j
 
 
 def _plan():
+    concept = {"shot_id": "a_s3", "overlays": [{"text": t, "role": r} for t, r in zip(COPY, ("brand", "factual"))]}
     return {"shots": [{"shot_id": "a_s3", "modality": "title_card", "overlays": [
         {"overlay_id": f"a_s3:o{i+1}", "text": t, "start_s": 0.0, "end_s": 4.0, "size_scale": 1.0, "y_fraction": .5}
-        for i, t in enumerate(COPY)]}], "creative_planning": {"shot_amendments": []}}
+        for i, t in enumerate(COPY)]}], "creative_planning": {"shot_amendments": [],
+        "selected_concept": {"shots": [concept]}, "shots": [{**concept, "instructions": {}}]}}
 
 
-def test_layout_amendment_changes_only_placement_and_is_recorded():
+def test_planning_metadata_is_amended_with_the_typed_plan(monkeypatch):
+    import creative.planning as planning
+    monkeypatch.setattr(planning, "compile_instructions",
+                        lambda concept, shot: {"overlays": [o["y_fraction"] for o in shot["overlays"]]})
+    data = _plan()
+    apply_overlay_layout(data, LAYOUT)
+    cp = data["creative_planning"]
+    assert [o["y_fraction"] for o in cp["selected_concept"]["shots"][0]["overlays"]] == [.34, .63]
+    assert cp["shots"][0]["instructions"] == {"overlays": [.34, .63]}   # recompiled, as the launch gate does
+
+
+def test_layout_amendment_changes_only_placement_and_is_recorded(monkeypatch):
+    import creative.planning as planning
+    monkeypatch.setattr(planning, "compile_instructions", lambda concept, shot: {})
     data = _plan()
     apply_overlay_layout(data, LAYOUT)
     overlays = data["shots"][0]["overlays"]
