@@ -134,7 +134,7 @@ async def verify(shot, asset, *, start_ticks, duration_ticks, fps, approved, roo
                  download_hosts, local_result_roots):
     from rendering.probe import ffprobe_json, summarize
     from rendering.tools import require_tool
-    from .evaluation_adapter import require_known_outcomes
+    from .evaluation_adapter import require_known_outcomes, settle_unknown
 
     cue = foreground_cue(shot)
     voice = shot.audio_intent == 'voice'
@@ -160,6 +160,7 @@ async def verify(shot, asset, *, start_ticks, duration_ticks, fps, approved, roo
                  duration_s=str(length), routes=approved, status='NOT_VERIFIED')
     async def upload(path):
         if gateway.paid:
+            await settle_unknown(gateway, deadline)
             require_known_outcomes(gateway)
         sha = await offload(digest, deadline=deadline, operation='creative.audio.hash', path=path)
         result = await gateway.upload(path, operation=f'creative.audio.upload:{shot.shot_id}', deadline=deadline,
@@ -172,6 +173,7 @@ async def verify(shot, asset, *, start_ticks, duration_ticks, fps, approved, roo
     async def call(endpoint, args, step):
         route = approved[endpoint]
         if gateway.paid:
+            await settle_unknown(gateway, deadline)
             require_known_outcomes(gateway)
         result = await gateway.call(endpoint, args, operation=f'creative.audio.{step}:{shot.shot_id}',
             logical_id='foreground:' + fingerprint([key, endpoint, step, args]),

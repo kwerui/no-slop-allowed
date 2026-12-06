@@ -23,6 +23,10 @@ from .vlm_contract import (VLM_ENDPOINT, VLM_MODEL, vision_arguments, vision_out
                            require_transfer_preflight)
 log = logging.getLogger(__name__)
 OCR_ENDPOINT = "fal-ai/florence-2-large/ocr"
+# fal queue latency for Florence OCR includes queueing and a model cold load: the LV live run measured 59.8 s for a
+# completed request and timed out two more at 60 s (textcheck documents ~100 s cold loads). A timeout leaves a
+# paid outcome unknown, so the OCR wait is bounded separately from the VLM; the caller deadline still caps it.
+OCR_TIMEOUT_S = 180.0
 SYSTEM = ("You are a strict video QA inspector. For each numbered statement answer whether it is TRUE for the "
           "images, using only what is visible. Reply with JSON only: {\"answers\": [{\"id\": <id>, "
           "\"holds\": true|false|null, \"confidence\": 0..1, \"evidence\": \"<what you see>\", "
@@ -75,8 +79,9 @@ class GatewayVLM:
     """inspect_image / inspect_frames / identity through the gateway (uploads need authorization)."""
 
     def __init__(self, gw, *, timeout_s: float = 60.0, cost_estimate_usd: float | None = None,
-                 ocr_cost_estimate_usd: float | None = None):
+                 ocr_cost_estimate_usd: float | None = None, ocr_timeout_s: float = OCR_TIMEOUT_S):
         self.gw, self.timeout_s, self.cost = gw, timeout_s, cost_estimate_usd
+        self.ocr_timeout_s = ocr_timeout_s
         self.ocr_cost = ocr_cost_estimate_usd
 
     def _upload(self, path, *, deadline=None) -> str:
@@ -151,7 +156,7 @@ class GatewayVLM:
         require_transfer_preflight(self.gw, cost_estimate_usd=self.ocr_cost, image_count=1)
         url = self._upload(path, deadline=deadline)
         res = self.gw.call(OCR_ENDPOINT, {"image_url": url}, operation="eval.ocr", endpoint_class="ocr",
-                            timeout_s=self.timeout_s, cost_estimate_usd=self.ocr_cost, deadline=deadline)
+                            timeout_s=self.ocr_timeout_s, cost_estimate_usd=self.ocr_cost, deadline=deadline)
         if not res.ok:
             raise RuntimeError(f"ocr {res.status}: {res.error}")
         from .vlm_contract import ocr_output

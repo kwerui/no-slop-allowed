@@ -23,10 +23,24 @@ def asset_remeasurement(identity):
         _remeasurement.reset(token)
 
 
-def require_known_outcomes(gateway):
+def _unknown(gateway):
     latest={attempt.attempt_id:attempt for attempt in gateway.attempts}
-    if any(attempt.state=='unknown' for attempt in latest.values()):
+    return [attempt for attempt in latest.values() if attempt.state=='unknown']
+
+
+def require_known_outcomes(gateway, settle=None):
+    """No paid evaluator request while an earlier outcome is unknown. `settle` first tries the Gateway's own
+    reconciliation (saved response or provider status/result; never a resubmission); what stays unknown stops."""
+    if _unknown(gateway) and settle is not None:
+        settle()
+    if _unknown(gateway):
         raise ValueError('Reconcile unresolved provider attempts before another paid production request')
+
+
+async def settle_unknown(gateway, deadline=None):
+    """Async callers: let the Gateway settle finished-but-undecided calls before the outcome guard."""
+    if _unknown(gateway):
+        await gateway.reconcile_unresolved(deadline, states=("unknown",))
 
 
 def admitted_analyzers(gateway, admission):
@@ -42,7 +56,9 @@ def admitted_analyzers(gateway, admission):
 
     class ProductionSyncGateway(SyncGateway):
         def call(self, endpoint, arguments, **kw):
-            require_known_outcomes(self.ctx.gateway)
+            gw = self.ctx.gateway
+            require_known_outcomes(gw, settle=lambda: self._run(
+                lambda: gw.reconcile_unresolved(self.ctx.deadline, states=("unknown",))))
             scope = _remeasurement.get()
             if scope is not None:
                 from core.providers import default_logical_id
@@ -58,7 +74,9 @@ def admitted_analyzers(gateway, admission):
                 return super().call(endpoint,arguments,**kw)
 
         def upload(self, path, **kw):
-            require_known_outcomes(self.ctx.gateway)
+            gw = self.ctx.gateway
+            require_known_outcomes(gw, settle=lambda: self._run(
+                lambda: gw.reconcile_unresolved(self.ctx.deadline, states=("unknown",))))
             with admitted_assets(self.ctx.gateway):
                 return super().upload(path,**kw)
 

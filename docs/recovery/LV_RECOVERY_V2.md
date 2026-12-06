@@ -238,3 +238,27 @@ synthesizes graphics. Tests: `tests/test_graphics_contract.py` (14).
 The evaluator fingerprint is unchanged (`142c0aa5…`: planning and planner modules are not evaluator-bound). The
 rebuilt live configuration `K:/unflat-production/louis-vuitton-v3/config` therefore stays valid. A relaunch needs
 a fresh output directory, since `louis-vuitton-v3/run` holds the failed run.
+
+## OCR timeout and unknown-outcome settling (live run `louis-vuitton-v3/run2`)
+
+The second launch planned, generated 3 keyframes and stopped during their evaluation:
+`ValueError: Reconcile unresolved provider attempts before another paid production request`.
+
+- Florence OCR (`fal-ai/florence-2-large/ocr`) used the VLM's 60 s timeout (`GatewayVLM.timeout_s`). On fal one
+  OCR completed in 59.8 s. Two more timed out at 60.4 s and 60.2 s (one after 50 s in the local queue). Their
+  remote cancels returned HTTP 400 (not confirmed), so their paid outcome was recorded as **unknown**. The evaluator
+  guard then refused every further paid request. That refusal is correct safety behaviour; the cause was the timeout.
+- Fix 1: `core.analyzers.OCR_TIMEOUT_S = 180` is a separate OCR bound (`textcheck` documents ~100 s cold loads).
+  The VLM and upload bounds are unchanged, and the caller's deadline still caps every wait.
+- Fix 2: before the guard refuses, it asks the Gateway to settle **unknown** attempts with its existing BUG-12
+  reconciliation (`reconcile_unresolved(states=("unknown",))`: saved response, else provider status/result). It never
+  resubmits and never waits on another task's in-flight request. An attempt that cannot be settled still stops the run.
+- The evaluator fingerprint changed to `d1f4211c…`. The config was rebuilt into `K:/unflat-production/louis-vuitton-v3/config`.
+  The no-call quote (archived plan, 90 min, `max_rounds=2`) is admitted: $56.471, 2,210 requests, $0.80 max per call.
+- Run2 cost: 3 planner requests, 3 flux keyframes ($0.18 bound), 4 uploads, 1 VLM and 3 OCR (2 unknown).
+- Verified properties (`tests/test_ocr_outcome_settling.py`, 8 tests; existing reconcile and restart suites pass):
+  settling never submits, never cancels, never touches a `submitted` (in-flight) Veo job, makes no provider
+  call once the deadline is spent, and a slow provider cannot hold it past the deadline.
+- **Resume of run2 is blocked by design.** Its resume binding pins the creative config bytes (`f1020eed…`,
+  fingerprint `142c0aa5`). The fixed evaluator has fingerprint `d1f4211c`, so the old config fails closed and any
+  new config fails the binding. Resuming run2 needs an explicitly approved binding migration; it was not implemented.

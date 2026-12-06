@@ -434,7 +434,7 @@ async def evaluate(asset, shot, plan, evaluator, deadline, *, recovery_dir=None)
     from core.evaluation import EVALUATOR_VERSION
     cached=getattr(asset,'evaluation',None)
     version=getattr(evaluator,'version',EVALUATOR_VERSION)
-    from .evaluation_adapter import asset_remeasurement, require_known_outcomes
+    from .evaluation_adapter import asset_remeasurement, require_known_outcomes, settle_unknown
     async def acquire():
         raw = await evaluator(asset=asset, shot=shot, plan=plan, deadline=deadline)
         return await offload(validate_report, deadline=deadline, operation='creative.evidence.bind',
@@ -459,6 +459,7 @@ async def evaluate(asset, shot, plan, evaluator, deadline, *, recovery_dir=None)
             raise
         gateway = current_gateway()
         if gateway is not None and gateway.paid:
+            await settle_unknown(gateway, deadline)
             require_known_outcomes(gateway)
         # Bind recovery to the exact input bytes and evaluation intent; no
         # changes to keyframe, motion, references or approved plan.
@@ -551,7 +552,8 @@ async def _generate(*, shot, stage, prompt, route, refs, source, root, gateway, 
     from .provider_schema import validate_arguments
     schema_sha256=validate_arguments(route.endpoint,args,required=gateway.paid)
     if gateway.paid:
-        from .evaluation_adapter import require_known_outcomes
+        from .evaluation_adapter import require_known_outcomes, settle_unknown
+        await settle_unknown(gateway, deadline)
         require_known_outcomes(gateway)
     operation=f'creative.{stage}:{shot.shot_id}'
     if replicate_id is not None:operation+=f':replicate:{replicate_id}'

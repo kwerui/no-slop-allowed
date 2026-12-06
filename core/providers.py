@@ -863,12 +863,14 @@ class ProviderGateway:
                 found.add(att.operation)
         return found
 
-    async def reconcile_unresolved(self, deadline: Deadline | None = None, timeout_s: float = 30.0) -> list:
+    async def reconcile_unresolved(self, deadline: Deadline | None = None, timeout_s: float = 30.0,
+                                   states: tuple[str, ...] = ("submitted", "unknown")) -> list:
         """Settle submitted/unknown requests that carry a provider ID, from the saved response or the provider's
         status, before an admission decides on them (BUG-12). Never resubmits; what cannot be settled stays
-        unresolved (and admission still refuses it). Returns the attempts that were examined."""
+        unresolved (and admission still refuses it). Returns the attempts that were examined. `states=("unknown",)`
+        settles only finished-but-undecided calls and never waits on a request another task still has in flight."""
         latest = {a.attempt_id: a for a in self.attempts}
-        pending = [a for a in latest.values() if a.state in ("submitted", "unknown") and a.provider_request_id
+        pending = [a for a in latest.values() if a.state in states and a.provider_request_id
                    and a.endpoint_class != "upload" and self._logical.get(a.logical_id) is a]
         for att in pending:
             async with self._flight(att.logical_id):
