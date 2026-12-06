@@ -66,6 +66,8 @@ def amend_plan(plan: dict, amendment: dict, receipt: dict, *, fps: str, evidence
         raise AmendmentRefused(f"{sid}: a justification is required")
     if "editorial_split" in amendment:
         return _editorial_split(plan, amendment, receipt, fps=fps, evidence=evidence, why=why)
+    if "still_photography" in amendment:
+        return _still_photography(plan, amendment, receipt, fps=fps, evidence=evidence, why=why)
     revised = amendment.get("narrative_revision")
     direct = amendment.get("direct_staging", False)
     if type(direct) is not bool or direct and (
@@ -227,6 +229,53 @@ def _editorial_split(plan, amendment, receipt, *, fps, evidence, why):
     cp.setdefault("shot_amendments", []).append({
         "shot_id": sid, "kind": "editorial_split", "justification": why, "approval": split["approval"],
         "before": before, "after": {"shots": halves}, "evidence": evidence,
+        "exhausted_defects": sorted({c for st in receipt["steps"] for c, s in st.get("blocking") or [] if s == "FAIL"}),
+        "at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+    return plan
+
+
+def _still_photography(plan, amendment, receipt, *, fps, evidence, why):
+    """Realize an exhausted generated-motion shot as a held photograph of its own approved keyframe subject.
+
+    Uses the existing still-photography modality (keyframe stage only, camera hold, no subject action), so no
+    motion generation is attempted. Keeps the shot ID, duration, purpose, subject, keyframe, composition, lighting,
+    setting, materials and references; only the ending may be restated as the held state. Once per shot."""
+    from core.schemas import Plan
+    from creative.planning import ensure_generation_ready, to_plan
+    from creative.shot_direction import delivery_windows
+    from rendering.rational import parse_fps
+
+    sid, still = amendment["shot_id"], amendment["still_photography"]
+    cp = plan["creative_planning"]
+    if set(amendment) - {"shot_id", "justification", "still_photography"}:
+        raise AmendmentRefused(f"{sid}: a still conversion is a separate amendment")
+    if any(r["shot_id"] == sid and r.get("kind") == "still_photography" for r in cp.get("shot_amendments", [])):
+        raise AmendmentRefused(f"{sid}: already amended for still_photography")
+    if (not isinstance(still, dict) or set(still) != {"approval", "end_state"}
+            or not all(isinstance(still[k], str) and still[k].strip() for k in still)):
+        raise AmendmentRefused(f"{sid}: a still conversion needs an approval and the held end state")
+    spec = next(s for s in cp["selected_concept"]["shots"] if s["shot_id"] == sid)
+    if spec.get("modality") != "generative_motion":
+        raise AmendmentRefused(f"{sid}: only a generated-motion shot can become a held photograph")
+    before = {k: spec.get(k) for k in ("modality", "subject_actions", "camera_movement", "end_state",
+                                       "capability_id", "execution_alternatives")}
+    for k in ("execution_alternatives", "action_stages", "capability_id"):
+        spec.pop(k, None)
+    spec.update(modality="still_photography", subject_actions=[], camera_movement="hold", end_state=still["end_state"])
+    expected = to_plan(type("BriefID", (), {"brief_id": plan["brief_id"]})(), cp["selected_concept"],
+                       cp["direction"], cp["selection"], plan.get("seed"), capabilities=cp.get("capabilities"),
+                       purpose=cp["purpose"]).model_dump(mode="json")
+    for old, new in ((plan["shots"], expected["shots"]), (cp["shots"], expected["creative_planning"]["shots"])):
+        if [x for x in old if x["shot_id"] != sid] != [x for x in new if x["shot_id"] != sid]:
+            raise AmendmentRefused(f"{sid}: recompiling the still would change other shots")
+    plan["shots"], cp["shots"] = expected["shots"], expected["creative_planning"]["shots"]
+    model = Plan.model_validate(plan)
+    ensure_generation_ready(model, executor="modality-aware-v2")
+    delivery_windows(model, parse_fps(fps))
+    cp.setdefault("shot_amendments", []).append({
+        "shot_id": sid, "kind": "still_photography", "justification": why, "approval": still["approval"],
+        "before": before, "after": {k: spec.get(k) for k in ("modality", "subject_actions", "camera_movement", "end_state")},
+        "evidence": evidence,
         "exhausted_defects": sorted({c for st in receipt["steps"] for c, s in st.get("blocking") or [] if s == "FAIL"}),
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
     return plan

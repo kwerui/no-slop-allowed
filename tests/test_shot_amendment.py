@@ -182,3 +182,22 @@ def test_editorial_split_keeps_duration_other_shots_and_is_recorded_once(tmp_pat
     assert record["kind"] == "editorial_split" and record["approval"] and record["before"]["spec"]["duration_s"] == 4.0
     with pytest.raises(AmendmentRefused, match="already amended"):
         amend_checkpoint(b, split(first, second))
+
+
+def test_still_photography_holds_the_keyframe_without_motion_once_only(tmp_path):
+    b = workspace(tmp_path)
+    still = lambda end: [{"shot_id": "a_s1", "justification": "motion exhausted",
+                          "still_photography": {"approval": "approved by the user", "end_state": end}}]
+    with pytest.raises(AmendmentRefused, match="held end state"):
+        amend_checkpoint(b, still(""))
+    before = json.loads((b / "plan-checkpoint.json").read_text(encoding="utf-8"))["plan"]
+    amend_checkpoint(b, still("A closed trunk rests in warm light."))
+    after = json.loads((b / "plan-checkpoint.json").read_text(encoding="utf-8"))["plan"]
+    shot = next(s for s in after["shots"] if s["shot_id"] == "a_s1")
+    old = next(s for s in before["shots"] if s["shot_id"] == "a_s1")
+    assert (shot["modality"], shot["camera"], shot["motion_requirement"]) == ("generated_still", "hold", "none")
+    assert shot["duration_s"] == old["duration_s"] and shot["description"] == old["description"]
+    assert [s for s in after["shots"] if s["shot_id"] != "a_s1"] == [s for s in before["shots"] if s["shot_id"] != "a_s1"]
+    assert after["creative_planning"]["shot_amendments"][-1]["kind"] == "still_photography"
+    with pytest.raises(AmendmentRefused, match="already amended"):
+        amend_checkpoint(b, still("A closed trunk rests in warm light."))

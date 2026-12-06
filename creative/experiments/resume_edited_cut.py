@@ -211,7 +211,7 @@ class EditedResume:
         hape = HapeSession.open(config=self.cfg,brief=self.brief,plan=plan,run_id=self.run_id,
                                 staging_judge_route=staging_judge_route(self.cfg.planning_model))
         trunk = next(s for s in generated if s.shot_id==self.wider_id)
-        for stage in ("keyframe","motion"):
+        for stage in ("keyframe","motion") if trunk.modality=="generated_video" else ("keyframe",):
             preflight(hape,plan=plan,shot=trunk,stage=stage,route=routes[f"{self.wider_id}:{stage}"])
         prices = rows["evaluation_prices"]
         review = [] if self.accepted_edit else [{"kind":"upload","route":"upload","count":1 if self.pose_review else 7,"usd_each":prices["upload"]},
