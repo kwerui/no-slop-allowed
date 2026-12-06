@@ -199,3 +199,42 @@ Config `K:/unflat-production/louis-vuitton-v3/config/creative-production.json` (
 by the CLI before any media spend.
 
 Of the earlier blockers, 1 (V2-D at CLI level) and 4 (pricing provenance) are resolved here. Items 2, 3 and 5 are unchanged: they are verified only by focused regressions or are deferred.
+
+## Planner–Renderer graphics contract (live run `run_f58383ff0e73`)
+
+The live launch from `3bb3700` failed in `creative.render` before any media request (3 planner requests only):
+`ValueError: Deterministic motion requires explicit bounded fade_in graphics`.
+
+- **Offending shot:** `b5` of the selected concept "Platform to Quay": `modality: deterministic_graphics`,
+  `subject_actions: ["fade_in"]`, `camera_movement: hold`, `capability_id: graphics-fade-in`, no `rendering`.
+  The rejected sibling concept had the same shape (`a5`). The bounded repair targeted only MANDATORY_COPY (it added
+  b5 overlays), so the concept validated, `to_plan` compiled b5 to a `motion_graphic`, and
+  `_preflight_storyboard` rejected it.
+- **Cause:** `validate_concept` checked shot rendering key names only. Graphics executability was checked only by
+  the renderer.
+
+Fix (shared contract, planning side only; the renderer's validation is unchanged):
+- `creative.planning.graphics_feasibility(shot, canvas, start_s)`: a moving `deterministic_graphics` shot needs
+  `subject_actions ["fade_in"]`, `camera_movement hold` and a nonempty `rendering.graphics`. The primitives are
+  validated by the renderer's own `rendering.production_intent.graphics`, on the delivery frame clock and the
+  standalone graphic clock.
+- `creative.planning.render_canvas(aspect)` is the single canvas source. It is the approved `production_output`,
+  else the default. `agent.planner._render_canvas` (the canvas shown to the model) now delegates to it.
+- `validate_concept` emits `RENDERING_INTENT` (FAIL) for the affected shot. The existing bounded repair opens only
+  that shot's `rendering` field. Edits that would drop the animation or touch another shot are refused.
+- `agent/planner.py` SYSTEM states the exact requirements.
+
+Offline replay of the exact live planner answers through the production CLI (`v5-live-planner/`, offline config
+`offline-v5-config.json`):
+
+| Case | Planner answers | Result |
+|---|---|---|
+| `replay-exact` | live `plan.concepts` + live `plan.repair`, verbatim | Both concepts fail (`RENDERING_INTENT` a5/b5 + MANDATORY_COPY). The repair request now lists b5 RENDERING_INTENT and opens `b5.rendering`. The live edits leave it unresolved, so `rejected_by_validation`, then `FAILED_PLAN`. 2 planner requests, 0 media requests, 0 uploads. |
+| `replay-repaired` (`--stop-after-preflight`) | live concepts + live repair edits + one **labelled fixture** edit adding a `rectangle_fade_in` to `b5.rendering` | Repaired "Platform to Quay" selected. Real `_preflight_storyboard` PASS. b5 rendered through the production graphic path, QC technical pass, SHA `88fa2a49…`. 0 media requests. |
+
+The fixture edit stands in for the model's answer to the now-explicit repair request. Production code never
+synthesizes graphics. Tests: `tests/test_graphics_contract.py` (14).
+
+The evaluator fingerprint is unchanged (`142c0aa5…`: planning and planner modules are not evaluator-bound). The
+rebuilt live configuration `K:/unflat-production/louis-vuitton-v3/config` therefore stays valid. A relaunch needs
+a fresh output directory, since `louis-vuitton-v3/run` holds the failed run.

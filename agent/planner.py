@@ -68,6 +68,11 @@ Optional shot.rendering: transition_in is cut (default) or {type:dissolve,durati
 When render_canvas is supplied, explicit graphics may contain up to eight {type:rectangle_fade_in,
 box_xywh:[x,y,width,height],color:#RRGGBB,start_s,end_s,fade_s}; use integer canvas pixels, even positive
 width/height and at least two frames per fade. Never force graphics/transitions onto every shot.
+A deterministic_graphics shot that moves (any subject_actions or a camera_movement other than hold) is rendered
+only as explicit graphics: it must use subject_actions ["fade_in"], camera_movement hold and a nonempty
+rendering.graphics list of 1..8 such primitives, each box inside render_canvas, 0 <= start_s < end_s <= the shot
+duration and fade_s (default .25) of at least two frames within it. Overlays alone do not animate a card;
+a static title card uses subject_actions [] and camera_movement hold instead.
 Overlay animation may be {type:fade_in,duration_s}, fitting its exact visible interval.
 Do not invent protected-region boxes, source hashes or usable video handles. Missing evidence stays unavailable.
 Facts and factual overlays must be literal source spans. Keep every mandatory copy item exact.
@@ -719,9 +724,8 @@ def score_whole_film(plan):
 
 
 def _render_canvas(*,aspect):
-    from creative.config import read_configuration
-    from creative.routes import delivery_output
-    return delivery_output(read_configuration()[0],aspect)
+    from creative.planning import render_canvas      # the same canvas validate_concept checks graphics against
+    return render_canvas(aspect)
 
 
 def _planning_request_cost(*,endpoint,arguments):

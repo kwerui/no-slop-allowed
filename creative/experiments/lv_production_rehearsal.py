@@ -101,11 +101,14 @@ def concept_response(payload, lv_recovery=False, stitch=False):
 
 class RecordedWire:
     """Fixture-only fal SDK boundary and exact media-origin replay."""
-    def __init__(self, refs, work, saved, exercise_repair, fault=None, resume=False, saved_repair=None):
+    def __init__(self, refs, work, saved, exercise_repair, fault=None, resume=False, saved_repair=None,
+                 saved_scoped_repair=None):
         self.work, self.saved = work, saved
         self.exercise_repair = exercise_repair
         self.fault = fault
         self.saved_repair = saved_repair
+        self.saved_scoped_repair = saved_scoped_repair
+        self.repair_requests = []
         self.resume = resume
         self.requests, self.uploads, self.media = {}, {}, {}
         self.sources = {r["sha256"]: Path(r["path"]) for r in refs}
@@ -159,6 +162,11 @@ class RecordedWire:
             if "concept" in payload:
                 return self.response({"reason": "Fixture critic retains the draft and source facts."})
             self.title = payload["direction"]["advertised_identity"]
+            if "validation_issues" in payload:      # plan.repair: the bounded, field-scoped repair request
+                self.repair_requests.append({"issues": payload["validation_issues"], "editable": payload["editable"]})
+                if self.saved_scoped_repair:
+                    raw = json.loads(self.saved_scoped_repair.read_text(encoding="utf-8-sig"))
+                    return raw if "output" in raw else self.response(raw)
             if self.saved:
                 path = self.saved_repair if self.saved_repair and "previous_answer" in payload else self.saved
                 raw = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -420,6 +428,8 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--saved-planner-response", type=Path)
     parser.add_argument("--saved-repair-response", type=Path)
+    parser.add_argument("--saved-scoped-repair-response", type=Path,
+                        help="answer to the planner's bounded plan.repair request (validation_issues/editable)")
     parser.add_argument("--budget-usd", default=None)
     parser.add_argument("--budget-min", type=float, default=None)
     parser.add_argument("--max-requests", type=int, default=None)
@@ -431,6 +441,9 @@ def main():
                         "media-download", "asset-text", "missing-capability", "evaluator-partial",
                         "shutdown-after-capture"))
     parser.add_argument("--resume", action="store_true", help="resume this local fixture workspace")
+    parser.add_argument("--stop-after-preflight", action="store_true",
+                        help="run the real render preflight, render each deterministic motion graphic as production "
+                             "does, record the evidence and stop before any media generation")
     parser.add_argument("--exercise-repair", action="store_true",
                         help="inject a visible stray-text defect in the fixture trunk motion until HAPE patches it")
     args = parser.parse_args()
@@ -451,7 +464,7 @@ def main():
     os.environ["SLON_GX10_AUTHORIZED"] = "0"
     refs, _ = production_inputs(args.references)
     wire = RecordedWire(refs, fixture_dir, args.saved_planner_response, args.exercise_repair, args.fault,
-                        args.resume, args.saved_repair_response)
+                        args.resume, args.saved_repair_response, args.saved_scoped_repair_response)
     if args.exercise_repair or args.fault == "asset-text":
         from creative import _font
         font = _font()
@@ -470,6 +483,7 @@ def main():
             "planner": "saved response" if args.saved_planner_response else "schema-valid offline fixture",
             "planner_repair": "controlled correction to captured response" if args.saved_repair_response else None,
             "requests": counts, "uploads_replayed": len(wire.uploads),
+            "planner_repair_requests": wire.repair_requests,
             "download_objects": len(wire.media), "production_exit": result,
         }
         if args.exercise_repair and result == 0:
@@ -517,9 +531,35 @@ def main():
                   and "shot-scope" in wire.judge_calls[0] and stitch.get("decision") == "accept")
             evidence["stitch_recovery"] = stitch if ok else {"diverged": stitch}
             result = 0 if ok else 1
+        if args.stop_after_preflight:
+            evidence["stopped_after_preflight"] = preflight or "preflight not reached"
+            result = result if preflight else 1
         evidence_file = "offline-boundary-resume.json" if args.resume else "offline-boundary.json"
         (out / evidence_file).write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
         process_exit(result)
+
+    preflight = {}
+    import creative.production as production
+    real_preflight = production._preflight_storyboard
+
+    def preflight_then_stop(plan, output, design, font, root):
+        """The production preflight, then each motion graphic through the renderer exactly as produce_shot calls
+        it (render_storyboard + technical QC). Stops the run before the first media request."""
+        from rendering import render_storyboard as renderer
+        real_preflight(plan, output, design, font, root)
+        preflight.update(state="PASS", plan_id=plan.plan_id, concept=plan.concept, graphics=[])
+        for shot in plan.shots:
+            if shot.modality != "motion_graphic":
+                continue
+            spec = production._visual_spec(shot, design)
+            result = renderer(storyboard={"output": output, "shots": [{"shot_id": shot.shot_id, "duration_s": shot.duration_s,
+                "graphic_card": True, "background": design.get("background", "#111111"), "graphics": spec["graphics"]}],
+                "audio": {"on_missing": "none"}}, assets={"schema": "0.1", "assets": []}, assets_base_dir=root,
+                out_dir=root / ("graphic-" + shot.shot_id), timeout_s=30)
+            preflight["graphics"].append({"shot_id": shot.shot_id, "action": shot.action, "graphics": spec["graphics"],
+                "technical_pass": result.qc["technical_pass"],
+                "sha256": hashlib.sha256(Path(result.video_path).read_bytes()).hexdigest()})
+        complete(0 if all(g["technical_pass"] for g in preflight["graphics"]) else 1)
 
     from rendering import render_storyboard
     render_failures = 0
@@ -543,6 +583,8 @@ def main():
             *a, **kw, transport=httpx.MockTransport(wire.fetch))),
         patch("agent.cli.os._exit", complete),
         patch("rendering.render_storyboard", lock_fixture) if args.render_lock else nullcontext(),
+        patch("creative.production._preflight_storyboard", preflight_then_stop) if args.stop_after_preflight
+        else nullcontext(),
     ):
         result = production_cli([
             "run", "briefs/hidden/louis-vuitton.md", "--references", str(args.references.resolve()),

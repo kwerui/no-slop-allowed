@@ -120,10 +120,52 @@ def reference_state(ref, *, purpose='production'):
     return 'PASS', 'Approved reference bytes verified; semantic identity remains a separate check'
 
 
+def render_canvas(aspect):
+    """The delivery canvas the renderer uses ({width, height, fps}): the approved production_output of the creative
+    configuration, else the historical default. Planning shows it to the model and validates graphics against it."""
+    from .config import read_configuration
+    from .routes import delivery_output
+    return delivery_output(read_configuration()[0], aspect)
+
+
+def graphics_feasibility(shot, canvas, *, start_s=0):
+    """Planner-Renderer contract for a moving deterministic_graphics shot (to_plan compiles it to a motion_graphic,
+    which creative.production._preflight_storyboard and the graphic renderer accept only as explicit, bounded
+    fade_in graphics). Returns the problems; [] means executable. Geometry and frame timing are checked by the
+    renderer's own rendering.production_intent.graphics on the delivery canvas and frame clock. Nothing is
+    inferred, invented or dropped: a missing or invalid primitive stays a validation issue."""
+    from rendering.errors import CompileError
+    from rendering.production_intent import graphics
+    from rendering.rational import frame_span, parse_fps, seconds_to_ticks, to_fraction
+    problems = []
+    if shot.get('subject_actions') != ['fade_in'] or shot.get('camera_movement') != 'hold':
+        problems.append('Moving deterministic graphics support only subject_actions ["fade_in"] with '
+                        'camera_movement hold')
+    controls = shot.get('rendering') if isinstance(shot.get('rendering'), dict) else {}
+    items = controls.get('graphics')
+    if not isinstance(items, list) or not items:
+        problems.append('Moving deterministic graphics need nonempty rendering.graphics: explicit '
+                        'rectangle_fade_in primitives on render_canvas')
+        return problems
+    fps = parse_fps(canvas['fps'])
+    start = to_fraction(start_s)
+    # The delivery timeline clock and the standalone graphic render clock (they differ only by rounding).
+    for ticks in sorted({frame_span(start, start + to_fraction(shot['duration_s']), fps),
+                         seconds_to_ticks(shot['duration_s'], fps)}):
+        try:
+            graphics({'graphics': items}, {'duration_ticks': ticks, 'timeline_in': 0, 'shot_id': shot.get('shot_id')},
+                     canvas['width'], canvas['height'], fps)
+        except (CompileError, TypeError, ValueError, ArithmeticError) as exc:
+            problems.append(f'Invalid rendering.graphics: {exc}'[:300])
+            break
+    return problems
+
+
 def validate_concept(concept, direction, *, capabilities=None, purpose='production'):
     """Return errors/unknowns; unresolved evidence never becomes production readiness."""
     if not isinstance(concept,dict):raise ValueError('Concept must be a structured object')
     issues = []
+    canvas = None                     # delivery canvas, read once when a moving graphics shot needs it
     def add(code, message, state='FAIL', sid=None): issues.append(_issue(code,message,state,sid))
     route_overrides={'endpoint','model','model_id','provider','parameters','arguments','model_parameters'}
     if route_overrides.intersection(concept):
@@ -264,6 +306,16 @@ def validate_concept(concept, direction, *, capabilities=None, purpose='producti
                 add('CAPABILITY','No verified capability evidence for intended action/route','NOT_VERIFIED',sid)
             elif modality not in capability.get('modalities',[]) or not set(action)<=set(capability.get('actions',[])) or shot.get('camera_movement') not in capability.get('camera_moves',[]):
                 add('CAPABILITY','Declared operation exceeds supplied capability evidence',sid=sid)
+        if modality=='deterministic_graphics' and (action or shot.get('camera_movement')!='hold'):
+            # to_plan makes this a motion_graphic: hold the renderer's executable contract before selection.
+            if canvas is None:
+                try:canvas=render_canvas(direction['delivery']['aspect_ratio'])
+                except (OSError,ValueError) as exc:canvas=exc
+            if isinstance(canvas,Exception):
+                add('RENDERING_INTENT',f'Render canvas unavailable for deterministic graphics: {canvas}'[:300],'NOT_VERIFIED',sid)
+            elif isinstance(dur,(int,float)) and not isinstance(dur,bool) and math.isfinite(dur) and .5<=dur<=8:
+                for problem in graphics_feasibility(shot,canvas,start_s=sum(durations[:-1])):
+                    add('RENDERING_INTENT',problem,sid=sid)
         from .surface_direction import validate_intents
         try:
             surface_intents = validate_intents(shot.get('surface_text', []), dur)
