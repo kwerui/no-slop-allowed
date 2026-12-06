@@ -840,6 +840,10 @@ async def plan(*, brief: Brief, seed: int | None = None, tracer_step=None,
         if not result.ok:
             raise ValueError('Planning request outcome: ' + result.status)
         output = result.output or {}
+        if kw.get('capture_debug') and planning_dir is not None and (
+                operation == 'plan.master' or operation.startswith('plan.shot:')):
+            from creative.planning_debug import capture_exchange
+            capture_exchange(planning_dir, operation, planning_endpoint, arguments, output, result.request_id)
         if not isinstance(output,dict) or output.get('error'):
             raise ValueError(f'{UNPARSEABLE}: provider returned an errored or invalid planning envelope')
         value, salvaged = parse_planning(output.get('output', output.get('text', output)), partial=bool(output.get('partial')))

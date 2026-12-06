@@ -89,6 +89,7 @@ class RunResult:
     success: bool = False              # True only for ACCEPTED
     degraded: list[str] = field(default_factory=list)
     commercial_status: str = "not_assessed"
+    debug_report: Path | None = None
 
 
 @dataclass

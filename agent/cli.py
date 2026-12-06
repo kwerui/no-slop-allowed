@@ -142,6 +142,8 @@ def main(argv=None) -> int:
                    help="mark the run as diagnostic (not production); required for --allow-unpriced")
     r.add_argument("--planning-model", help="authorized live planning model (else SLON_PLANNING_MODEL)")
     r.add_argument("--single-pass", action="store_true", help="one directed storyboard and one submission per asset stage")
+    r.add_argument("--stop-before-generation", action="store_true",
+                   help="run Single-Pass stages 01–06 and write a local planning-inspection HTML report")
     r.add_argument("--hape", action="store_true", help="use structured HAPE through the existing Creative renderer")
     r.add_argument("--candidates", type=int, default=None,
                    help="eligible full-cut candidates to generate and compare before choosing (default 1)")
@@ -161,7 +163,7 @@ def main(argv=None) -> int:
             purpose="diagnostic" if a.diagnostic else None,
             offline_planner=a.offline_planner or None, stub=a.stub, seed=a.seed,
             max_concurrent_runs=a.max_concurrent_runs,hape_enabled=a.hape,candidates=a.candidates)
-        single = a.single_pass or (cfg.paid_authorized and cfg.purpose == 'production' and not a.resume)
+        single = a.stop_before_generation or a.single_pass or (cfg.paid_authorized and cfg.purpose == 'production' and not a.resume)
         profile = None
         if single:
             from creative.single_pass import EditorialProfile
@@ -170,6 +172,10 @@ def main(argv=None) -> int:
                 raise ValueError('Single-pass requires one brief and real modules')
             if a.duration is not None and a.duration != profile.duration:
                 raise ValueError('--duration must match the configured single-pass profile')
+        if a.stop_before_generation and (profile.shots != 12 or not a.authorize_paid or not a.authorize_uploads
+                                         or cfg.purpose != 'production'):
+            raise ValueError('--stop-before-generation requires a 12-shot production profile, explicit paid planning '
+                             'authorization and the upload authorization intended for a later resume')
         if a.references and len(a.briefs)!=1:raise ValueError('--references binds to exactly one brief')
         if cfg.paid_authorized and len(a.briefs) != 1:
             raise ValueError('Paid pilot execution binds one process and journal to exactly one brief')
@@ -216,7 +222,8 @@ def main(argv=None) -> int:
     async def go():
         run_env(mods)                                 # provenance probes (git) before the clock starts
         executor=partial(execute,resume=a.resume,resume_binding=binding,require_new_journal=not a.resume,
-                         resume_migration=a.resume_migration, editorial_profile=profile)
+                         resume_migration=a.resume_migration, editorial_profile=profile,
+                         stop_before_generation=a.stop_before_generation)
         return await run_briefs(a.briefs, setup, Path(a.out), deadline=cfg.deadline(), executor=executor)
 
     # Not asyncio.run(): it waits for worker threads at shutdown, and a hung provider call in a thread
@@ -235,18 +242,20 @@ def main(argv=None) -> int:
         print(json.dumps({"interrupted": True, "note": "traces written with state INTERRUPTED"}))
         sys.stdout.flush()
         os._exit(130)
-    code = exit_code(results)
+    debug_complete = a.stop_before_generation and all(getattr(result,"debug_report",None) for result in results)
+    code = 0 if debug_complete else exit_code(results)
     for b, res in zip(a.briefs, results):
         if isinstance(res, BaseException):
             print(json.dumps({"brief": b, "error": f"{type(res).__name__}: {res}"}))
         else:
             print(json.dumps({"brief": b, "video": str(res.final_video) if res.final_video else None,
                               "trace": str(res.trace_path), "state": res.state, "success": res.success,
+                              **({"debug_report": str(res.debug_report)} if res.debug_report else {}),
                               "certified": res.state == "ACCEPTED", "commercial_status": res.commercial_status,
                               "degraded": res.degraded,
                               "result": res.verdict, "score": res.score, "rounds": res.rounds}))
-    print(json.dumps({"exit_code": code, "meaning": {0: "all accepted", 2: "delivered, not all certified",
-                                                     1: "failure"}[code]}))
+    print(json.dumps({"exit_code": code, "meaning": "paused before generation" if debug_complete else
+                      {0: "all accepted", 2: "delivered, not all certified", 1: "failure"}[code]}))
     sys.stdout.flush()
     sys.stderr.flush()
     os._exit(code)

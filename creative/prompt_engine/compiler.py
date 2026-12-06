@@ -171,11 +171,17 @@ def compile_prompt(*, version: PromptVersion, verification: IntentVerification |
         limitations.append("temporal segments compiled as ordered prose; no frame-level control")
     if version.spatial_constraints:
         limitations.append("spatial constraints compiled as prose; no mask/region control")
-    body = {"endpoint": profile.endpoint, "parameters": params, "prompt_text": text, "profile": profile.sha256(),
-            "schema": schema_sha, "source": version.content_hash(), "compiler": COMPILER_VERSION,
-            "anchor": anchor_sha256, "generation_duration_s": generation_duration_s}
-    return CompiledPrompt(prompt_text=text, parameters=params, endpoint=profile.endpoint, profile_id=profile.profile_id,
+    compiled = CompiledPrompt(prompt_text=text, parameters=params, endpoint=profile.endpoint, profile_id=profile.profile_id,
                           profile_sha256=profile.sha256(), schema_sha256=schema_sha,
                           source_prompt_hash=version.content_hash(), verification_hash=verification.content_hash() if verification is not None else None,
                           stage=stage, temporal_mode=temporal, spatial_mode=spatial, limitations=limitations,
-                          fingerprint=canonical_hash(body), anchor_sha256=anchor_sha256)
+                          fingerprint='0'*64, anchor_sha256=anchor_sha256)
+    return bind_compiled_anchor(compiled, anchor_sha256, generation_duration_s)
+
+
+def bind_compiled_anchor(compiled, anchor_sha256, generation_duration_s):
+    """Bind a saved compiled request to a generated keyframe without running the compiler."""
+    body = {"endpoint":compiled.endpoint, "parameters":compiled.parameters, "prompt_text":compiled.prompt_text,
+            "profile":compiled.profile_sha256, "schema":compiled.schema_sha256, "source":compiled.source_prompt_hash,
+            "compiler":COMPILER_VERSION, "anchor":anchor_sha256, "generation_duration_s":generation_duration_s}
+    return compiled.model_copy(update={"anchor_sha256":anchor_sha256,"fingerprint":canonical_hash(body)})
