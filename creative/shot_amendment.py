@@ -51,7 +51,8 @@ def _receipt(work: Path, sid: str) -> tuple[dict, Path]:
     return receipt, hits[0]
 
 
-def amend_plan(plan: dict, amendment: dict, receipt: dict, *, fps: str, evidence: dict) -> dict:
+def amend_plan(plan: dict, amendment: dict, receipt: dict, *, fps: str, evidence: dict,
+               rejected: dict | None = None) -> dict:
     from core.schemas import Plan
     from creative.planning import ensure_generation_ready
     from creative.shot_direction import delivery_windows, execution_alternative
@@ -68,8 +69,14 @@ def amend_plan(plan: dict, amendment: dict, receipt: dict, *, fps: str, evidence
     if type(direct) is not bool or direct and (
             revised is not None or "camera" in amendment or "execution_alternative" not in amendment):
         raise AmendmentRefused(f"{sid}: direct staging needs only a same-intent execution alternative")
-    kind = "direct_staging" if direct else "narrative" if revised is not None else "staging"
-    if set(amendment) - {"shot_id", "justification", "camera", "execution_alternative", "narrative_revision", "direct_staging"}:
+    revision = amendment.get("revision_of")
+    if revision is not None and (direct or revised is not None or "camera" in amendment
+                                 or "execution_alternative" not in amendment or rejected is None):
+        raise AmendmentRefused(f"{sid}: a timing revision needs only a revised alternative and its rejected clip")
+    kind = ("timing_revision" if revision is not None else "direct_staging" if direct
+            else "narrative" if revised is not None else "staging")
+    if set(amendment) - {"shot_id", "justification", "camera", "execution_alternative", "narrative_revision",
+                         "direct_staging", "revision_of"}:
         raise AmendmentRefused(f"{sid}: unsupported amendment fields")
     cp = plan["creative_planning"]
     if any(r["shot_id"] == sid and r.get("kind","staging") == kind for r in cp.get("shot_amendments", [])):
@@ -102,7 +109,21 @@ def amend_plan(plan: dict, amendment: dict, receipt: dict, *, fps: str, evidence
         if cam not in STATIC or not failed or not all(failed):
             raise AmendmentRefused(f"{sid}: camera may only become static after every exhausted step failed camera")
         shot["camera"], spec["camera_movement"] = cam, cam
-    if "execution_alternative" in amendment:
+    if revision is not None:
+        # One bounded timing revision: the restaged clip met the action and ending and failed only because its
+        # usable (moving) interval was shorter than the shot; only the alternative's timing/staging text changes.
+        old, new = spec.get("execution_alternatives") or [], amendment["execution_alternative"]
+        asset, ev = rejected.get("asset") or {}, rejected.get("evaluation") or {}
+        states = {c["check_id"]: c["state"] for c in ev.get("checks") or []}
+        changed = {k for k in set(old[0] if old else {}) | set(new) if (old[0] if old else {}).get(k) != new.get(k)}
+        if (len(old) != 1 or asset.get("shot_id") != sid or ev.get("subject_sha256") != asset.get("sha256")
+                or states.get(f"action:{sid}") != "PASS" or states.get(f"end_state:{sid}") != "PASS"
+                or {k for k, v in states.items() if v != "PASS"} != {f"action:usable_interval@{sid}"}
+                or changed - {"id", "action_execution", "completion_window"}):
+            raise AmendmentRefused(f"{sid}: a timing revision needs a restaged clip that failed only its usable "
+                                   "interval, and may change only the alternative's timing and staging text")
+        spec["execution_alternatives"] = [new]
+    elif "execution_alternative" in amendment:
         if spec.get("execution_alternatives"):
             raise AmendmentRefused(f"{sid}: the plan already authorizes an execution alternative")
         spec["execution_alternatives"] = [amendment["execution_alternative"]]
@@ -138,6 +159,8 @@ def amend_plan(plan: dict, amendment: dict, receipt: dict, *, fps: str, evidence
                   **({k:spec[k] for k in fields} if revised is not None else {})},
         **({"approval":revised["approval"]} if revised is not None else {}),
         **({"rejected_sha256":rejected_sha} if direct else {}),
+        **({"revised_from": {"asset_sha256": rejected["asset"]["sha256"],
+                             "report_id": rejected["evaluation"].get("report_id")}} if revision is not None else {}),
         "evidence": evidence, "exhausted_defects": sorted({c for st in receipt["steps"]
                                                            for c, s in st.get("blocking") or [] if s == "FAIL"}),
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
@@ -157,9 +180,16 @@ def _amend_checkpoint(brief_dir, amendments, *, fps):
     doc = json.loads(original)
     for a in amendments:
         receipt, rpath = _receipt(brief_dir / "work", a["shot_id"])
-        amend_plan(doc["plan"], a, receipt, fps=fps,
-                   evidence={"recovery_receipt": rpath.name, "recovery_receipt_sha256": _sha(rpath),
-                             "checkpoint_sha256": hashlib.sha256(original).hexdigest()})
+        evidence = {"recovery_receipt": rpath.name, "recovery_receipt_sha256": _sha(rpath),
+                    "checkpoint_sha256": hashlib.sha256(original).hexdigest()}
+        rejected = None
+        if a.get("revision_of") is not None:
+            name = str(a["revision_of"])
+            if not re.fullmatch(r"rejected-asset_[0-9a-f]{12}\.json", name) or not (rpath.parent/name).is_file():
+                raise AmendmentRefused(f"{a['shot_id']}: revision_of must name a rejected asset record of this run")
+            rejected = json.loads((rpath.parent/name).read_text(encoding="utf-8"))
+            evidence.update(rejected_record=name, rejected_record_sha256=_sha(rpath.parent/name))
+        amend_plan(doc["plan"], a, receipt, fps=fps, evidence=evidence, rejected=rejected)
     n = len(list(brief_dir.glob("plan-checkpoint.before-amendment-*.json"))) + 1
     if path.read_bytes() != original:
         raise AmendmentRefused("Plan checkpoint changed while verifying the amendment")

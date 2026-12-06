@@ -109,3 +109,46 @@ def test_direct_staging_spends_only_the_validated_variant_and_keeps_the_action()
     fix["execution_alternative"]["applicable_defects"] = ["action"]
     with pytest.raises(AmendmentRefused,match="measured matching failure"):
         amend_plan(json.loads(json.dumps(original)),fix,receipt,fps="30/1",evidence={})
+
+
+REJECTED = next(RUN.glob("work/run_*/creative-*/rejected-asset_3f1bac2c2f17.json"), None)
+
+
+@pytest.mark.skipif(REJECTED is None, reason="run4 a_s1 rejection unavailable")
+def test_timing_revision_once_only_for_a_clip_that_failed_only_its_usable_interval(tmp_path):
+    b = workspace(tmp_path)
+    amend_checkpoint(b, amendments())
+    work = b / "work/run_x/creative-y"
+    record = json.loads(REJECTED.read_text(encoding="utf-8"))
+    plan = json.loads((b / "plan-checkpoint.json").read_text(encoding="utf-8"))["plan"]
+    old = next(s for s in plan["creative_planning"]["selected_concept"]["shots"]
+               if s["shot_id"] == "a_s1")["execution_alternatives"][0]
+    alt = {**old, "id": "immediate-swing", "completion_window": {"start_s": 0.0, "finish_by_s": 2.8},
+           "action_execution": "the lid begins rising in the very first frame and swings steadily fully upright"}
+    fix = {"shot_id": "a_s1", "justification": "still lead-in shortened the usable interval",
+           "execution_alternative": alt, "revision_of": "rejected-asset_000000000001.json"}
+
+    def write(rec):
+        (work / "rejected-asset_000000000001.json").write_text(json.dumps(rec), encoding="utf-8")
+
+    bad = json.loads(json.dumps(record))
+    next(c for c in bad["evaluation"]["checks"] if c["check_id"] == "end_state:a_s1")["state"] = "FAIL"
+    write(bad)
+    with pytest.raises(AmendmentRefused, match="timing revision"):
+        amend_checkpoint(b, [fix])
+    write(record)
+    with pytest.raises(AmendmentRefused, match="timing revision"):
+        amend_checkpoint(b, [{**fix, "execution_alternative": {**alt, "opening": "an open trunk"}}])
+    with pytest.raises(AmendmentRefused, match="rejected asset record"):
+        amend_checkpoint(b, [{**fix, "revision_of": "../plan-checkpoint.json"}])
+    before = json.loads((b / "plan-checkpoint.json").read_text(encoding="utf-8"))["plan"]
+    amend_checkpoint(b, [fix])
+    after = json.loads((b / "plan-checkpoint.json").read_text(encoding="utf-8"))["plan"]
+    assert [x["shot_id"] for x, y in zip(before["shots"], after["shots"]) if x != y] in ([], ["a_s1"])
+    spec = next(s for s in after["creative_planning"]["selected_concept"]["shots"] if s["shot_id"] == "a_s1")
+    assert spec["execution_alternatives"] == [alt]
+    rec = after["creative_planning"]["shot_amendments"][-1]
+    assert rec["kind"] == "timing_revision" and rec["revised_from"]["asset_sha256"] == record["asset"]["sha256"]
+    assert rec["evidence"]["rejected_record"] == "rejected-asset_000000000001.json"
+    with pytest.raises(AmendmentRefused, match="already amended"):
+        amend_checkpoint(b, [fix])
