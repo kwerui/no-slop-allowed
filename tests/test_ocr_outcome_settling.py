@@ -205,3 +205,47 @@ def test_ambiguous_result_failure_still_keeps_the_outcome_unknown(tmp_path):
     assert gw._logical["VLM"].state == "unknown" and ("submit", "openrouter/router/vision") not in t.ops
     with pytest.raises(ValueError, match="Reconcile unresolved"):
         require_known_outcomes(gw)
+
+
+class StillRunning(Recorder):
+    """LV live run4 a_s2: the timed-out VLM request is still running on fal when settling asks, and finishes soon."""
+    def __init__(self, finish_after):
+        super().__init__()
+        self.finish_after = finish_after
+
+    async def status(self, endpoint, rid):
+        self.ops.append(("status", endpoint))
+        return "running"
+
+    async def result(self, endpoint, rid):
+        self.ops.append(("result", endpoint))
+        await asyncio.sleep(self.finish_after)            # fal's result call waits for completion
+        return {"output": '{"answers": []}'}
+
+
+def test_unknown_request_still_running_is_awaited_and_settled_not_refused(tmp_path):
+    t = StillRunning(finish_after=0.2)
+    gw = ProviderGateway(t, spending=SpendingPolicy(**AUTH, uploads_authorized=True), journal=vlm_journal(tmp_path))
+    asyncio.run(settle_unknown(gw, Deadline.after(30)))
+    assert gw._logical["VLM"].state == "succeeded"
+    assert ("submit", "openrouter/router/vision") not in t.ops and ("cancel", "openrouter/router/vision") not in t.ops
+    require_known_outcomes(gw)
+
+
+def test_waiting_for_a_running_request_never_passes_the_deadline(tmp_path):
+    import time
+    t = StillRunning(finish_after=30)
+    gw = ProviderGateway(t, spending=SpendingPolicy(**AUTH, uploads_authorized=True), journal=vlm_journal(tmp_path))
+    start = time.monotonic()
+    asyncio.run(settle_unknown(gw, Deadline.after(1.0)))
+    assert time.monotonic() - start < 3.0 and gw._logical["VLM"].state == "unknown"
+    with pytest.raises(ValueError, match="Reconcile unresolved"):
+        require_known_outcomes(gw)
+
+
+def test_in_flight_submitted_request_is_still_never_awaited_by_settling(tmp_path):
+    t = StillRunning(finish_after=30)
+    gw = ProviderGateway(t, spending=SpendingPolicy(**AUTH, uploads_authorized=True), journal=mixed_journal(tmp_path))
+    veo = gw._logical["VEO"]
+    asyncio.run(settle_unknown(gw, Deadline.after(5)))
+    assert gw._logical["VEO"] is veo and ("status", VEO) not in t.ops

@@ -129,9 +129,13 @@ def test_unknown_logical_request_is_never_resubmitted():
     fake = Fake(hang=True)
     gw = ProviderGateway(fake, spending=AUTH)
     go(gw.call("fal-ai/x", {"p": 1}, operation="op", timeout_s=0.05, logical_id="shot-s1-motion"))
-    fake.hang = False
-    again = go(gw.call("fal-ai/x", {"p": 1}, operation="op", timeout_s=1, logical_id="shot-s1-motion"))
+    # still running and still not answering: it stays unknown and is not submitted again
+    again = go(gw.call("fal-ai/x", {"p": 1}, operation="op", timeout_s=0.2, logical_id="shot-s1-motion"))
     assert again.status == "unknown" and fake.submits == 1 and "not resubmitting" in again.error
+    # LV run4: still running, then it answers: its own result is collected; never a second submission
+    fake.hang = False
+    late = go(gw.call("fal-ai/x", {"p": 1}, operation="op", timeout_s=1, logical_id="shot-s1-motion"))
+    assert late.ok and late.request_id == "req-1" and fake.submits == 1 and fake.cancels == 1
 
 
 def test_unknown_request_is_reconciled_when_status_reports_completion():

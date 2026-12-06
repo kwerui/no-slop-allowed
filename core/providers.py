@@ -1003,6 +1003,11 @@ class ProviderGateway:
                 st = await asyncio.wait_for(status(prev.endpoint, rid), wait(10.0)) if status else None
                 if prev.state == "succeeded":
                     st = "completed"                      # restored from the journal: fetch, never resubmit
+                elif prev.state == "unknown" and st in ("queued", "running"):
+                    # LV run4: a VLM call abandoned at its 60 s timeout was still running and finished 6 s later.
+                    # No task waits on an unknown request any more, so settling waits for its own result, bounded
+                    # by the deadline; still unfinished then, it stays unknown. Never resubmitted or cancelled.
+                    st = None
                 if st in ("completed", None) and wait(30.0) > 0:
                     try:
                         raw = await asyncio.wait_for(self.transport.result(prev.endpoint, rid), wait(30.0))
