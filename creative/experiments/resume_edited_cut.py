@@ -221,6 +221,10 @@ class EditedResume:
                 raise ValueError(f"{sid}:{stage}: only an unprotected generated stage can be admitted for regeneration")
         if self.still_keyframes:
             cache = load(self.cache_path(draft))
+            # Rows moved out of the reusable inventory by an admitted regeneration stay pinnable from their receipt.
+            cache = {**cache,"assets":[*cache.get("assets",[]),*(row for receipt in sorted(
+                self.cache_path(draft).parent.glob("cache-reconciliation-*.json"))
+                for row in load(receipt).get("superseded_assets",[]))]}
             amended = {r["shot_id"] for r in draft.creative_planning.get("shot_amendments",[])
                        if r.get("kind") == "still_photography"}
             for pin in self.still_keyframes:
