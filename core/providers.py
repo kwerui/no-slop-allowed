@@ -909,32 +909,57 @@ class ProviderGateway:
         return [a for a in self.attempts if a.run_id == run_id]
 
     PRE_SUBMISSION_ERRORS = ("ConnectError:", "ConnectTimeout:")
+    AUTHENTICATION_REJECTIONS = (401, 403)
+
+    def _never_accepted(self, a: ProviderAttempt) -> str | None:
+        """Why a journaled attempt provably created no provider job and no charge, or None.
+
+        * not_sent: the TLS handshake or TCP connect failed, so no HTTP request was sent;
+        * rejected_at_authentication: the queue answered 401/403 to the submission (saved local response
+          record, matched to this attempt) and returned no request ID, so no job was created."""
+        if (a.state != "failed" or a.provider_request_id is not None or a.cost_confirmed_usd
+                or a.cost_at_risk_usd):
+            return None
+        if str(a.error or "").startswith(self.PRE_SUBMISSION_ERRORS):
+            return "not_sent"
+        try:
+            record = self._read_response(a)
+        except (OSError, ValueError):
+            return None
+        if (record and record.get("request_id") is None and record.get("transport_error") == "FalClientHTTPError"
+                and record.get("http_status") in self.AUTHENTICATION_REJECTIONS):
+            return "rejected_at_authentication"
+        return None
 
     def authorize_pre_submission_replacement(self, run_id: str | None, operation: str) -> dict:
-        """Operator-authorised replacement of one request that provably never reached the provider.
+        """Operator-authorised replacement of one request that the provider never accepted.
 
-        Every journaled attempt of `operation` in `run_id` must have failed while connecting (TLS handshake or
-        TCP connect: no HTTP request was sent), with no provider request ID and no confirmed or at-risk charge.
-        Grants exactly one more attempt of that same logical request; the replacement must carry the same
-        arguments, otherwise its logical ID differs and the grant is unused."""
+        Every journaled attempt of `operation` in `run_id` must be a failure that provably created no
+        provider job: a connection/TLS failure before any HTTP request, or a 401/403 authentication rejection
+        with no request ID. None may carry a request ID or a confirmed or at-risk charge. Grants exactly one
+        more attempt of that same logical request, however many such failures it has; the replacement must
+        carry the same arguments, otherwise its logical ID differs and the grant is unused."""
         history = [a for a in self.attempts if a.run_id == run_id and a.operation == operation
                    and a.endpoint_class != "upload"]
         final = {a.attempt_id: a for a in history}       # the journal keeps each attempt's latest state
         logical = {a.logical_id for a in final.values()}
         if not final or len(logical) != 1:
             raise ValueError(f"{operation}: no single journaled logical request to replace")
+        evidence = []
         for a in final.values():
-            if (a.state != "failed" or a.provider_request_id is not None or a.cost_confirmed_usd
-                    or a.cost_at_risk_usd or not str(a.error or "").startswith(self.PRE_SUBMISSION_ERRORS)):
+            reason = self._never_accepted(a)
+            if reason is None:
                 raise ValueError(f"{operation}: attempt {a.attempt_id} is not a confirmed pre-submission failure "
                                  f"(state={a.state}, request_id={a.provider_request_id})")
+            evidence.append({"attempt_id": a.attempt_id, "state": a.state, "request_id": a.provider_request_id,
+                             "classification": reason, "error": a.error, "cost_confirmed_usd": a.cost_confirmed_usd,
+                             "cost_at_risk_usd": a.cost_at_risk_usd})
         lid = logical.pop()
-        self.retry_grants[lid] = self.retry_grants.get(lid, 0) + 1
+        # remaining = max(1, max_attempts) + grant - used: with every used attempt never accepted, a grant equal to
+        # the number of those failures leaves exactly one new attempt (the planner's policy is one attempt).
+        self.retry_grants[lid] = len(final)
         return {"logical_id": lid, "operation": operation, "failed_attempts": len(final),
-                "endpoint": next(iter(final.values())).endpoint,
-                "evidence": [{"attempt_id": a.attempt_id, "state": a.state, "request_id": a.provider_request_id,
-                              "error": a.error, "cost_confirmed_usd": a.cost_confirmed_usd,
-                              "cost_at_risk_usd": a.cost_at_risk_usd} for a in final.values()]}
+                "endpoint": next(iter(final.values())).endpoint, "evidence": evidence}
 
     # internals ---------------------------------------------------------------------------------
     def _charge(self, estimate: float | None) -> float:

@@ -151,3 +151,57 @@ def test_replacement_is_refused_without_history(tmp_path):
     gateway, _ = _gateway(tmp_path, [])
     with pytest.raises(ValueError, match='no single journaled logical request'):
         gateway.authorize_pre_submission_replacement('run_x', 'plan.master')
+
+
+def _record(tmp_path, attempt, **kw):
+    folder = tmp_path / 'journal.jsonl.responses'
+    folder.mkdir(exist_ok=True)
+    record = {'version': 1, 'attempt_id': attempt['attempt_id'], 'logical_id': attempt['logical_id'],
+              'run_id': attempt['run_id'], 'request_id': None, 'endpoint': attempt['endpoint'],
+              'operation': attempt['operation'], 'upload_sha256': None, 'transport_error': 'FalClientHTTPError',
+              'http_status': 401, 'body': '{"detail":"invalid key credentials"}', **kw}
+    (folder / (attempt['attempt_id'] + '.json')).write_text(json.dumps(record), encoding='utf-8')
+
+
+def _tls_then_401(lid):
+    tls = _attempt(logical_id=lid)
+    rejected = _attempt(attempt_id='att_b', attempt=2, logical_id=lid, retryable=False,
+                        error='FalClientHTTPError: invalid key [REDACTED]')
+    return tls, rejected
+
+
+def test_tls_failure_and_401_rejection_get_exactly_one_replacement(tmp_path):
+    """The live journal shape: a TLS failure, then a 401 with the old key; both never created a job."""
+    lid = providers.default_logical_id('run_x', 'plan.master', 'openrouter/router', ARGS)
+    tls, rejected = _tls_then_401(lid)
+    _record(tmp_path, rejected)
+    gateway, transport = _gateway(tmp_path, [tls, rejected])
+    assert _call(gateway, ARGS).status == 'skipped_budget' and not transport.submitted
+    grant = gateway.authorize_pre_submission_replacement('run_x', 'plan.master')
+    assert grant['failed_attempts'] == 2
+    assert [e['classification'] for e in grant['evidence']] == ['not_sent', 'rejected_at_authentication']
+    assert _call(gateway, ARGS).ok and transport.submitted == [ARGS]                   # one replacement
+    assert _call(gateway, ARGS).ok and len(transport.submitted) == 1
+
+
+@pytest.mark.parametrize('change', [
+    {'http_status': 500},                    # server error: the job may exist
+    {'http_status': 429},
+    {'request_id': 'req-1'},                 # record does not match the attempt
+    {'transport_error': 'ProviderOutcomeUnknown'},
+])
+def test_401_evidence_must_be_an_authentication_rejection_without_a_request(tmp_path, change):
+    lid = providers.default_logical_id('run_x', 'plan.master', 'openrouter/router', ARGS)
+    tls, rejected = _tls_then_401(lid)
+    _record(tmp_path, rejected, **change)
+    gateway, transport = _gateway(tmp_path, [tls, rejected])
+    with pytest.raises(ValueError, match='not a confirmed pre-submission failure'):
+        gateway.authorize_pre_submission_replacement('run_x', 'plan.master')
+    assert not gateway.retry_grants and not transport.submitted
+
+
+def test_401_without_its_saved_response_record_is_refused(tmp_path):
+    lid = providers.default_logical_id('run_x', 'plan.master', 'openrouter/router', ARGS)
+    gateway, _ = _gateway(tmp_path, list(_tls_then_401(lid)))
+    with pytest.raises(ValueError, match='not a confirmed pre-submission failure'):
+        gateway.authorize_pre_submission_replacement('run_x', 'plan.master')
