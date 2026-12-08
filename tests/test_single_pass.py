@@ -411,6 +411,12 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
     assert result.state == 'DELIVERED_UNASSESSED' and result.final_video.exists()
     calls = [endpoint for endpoint, _ in transport.requests]
     assert calls.count('openrouter/router') == 13
+    from creative.cinematic_direction import CREATIVE_INSTRUCTION
+    assert CREATIVE_INSTRUCTION == ('Include intrigue in the prompt and a provocative storyline to attract '
+                                    'attention. Keep it short, simple, and not safe.')
+    planning = [args for endpoint, args in transport.requests if endpoint == 'openrouter/router']
+    # Master plus all 12 shot directions carry the owner's creative instruction verbatim; no extra request.
+    assert sum(CREATIVE_INSTRUCTION in args['system_prompt'] for args in planning) == 13
     assert transport.peak >= 2
     master = json.loads((work/'direction'/'master-direction.json').read_bytes())
     assert set(master['direction']) == set(MASTER_FIELDS)
