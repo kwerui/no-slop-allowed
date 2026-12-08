@@ -108,7 +108,13 @@ def reference_influences(response, references, shots):
 # Permanent creative instruction of the Master Creative Direction (owner-specified, verbatim). The shot
 # directions carry it from the master into the components that compile into the generation prompts.
 CREATIVE_INSTRUCTION = ('Include intrigue in the prompt and a provocative storyline to attract attention. '
-                        'Keep it short, simple, and not safe.')
+                        'Keep it short, simple, and not safe.\n'
+                        'Permanent creative principles:\n'
+                        '* Absurdity: unexpected, surreal and unconventional situations.\n'
+                        '* Intrigue: create curiosity and make viewers want to know what happens next.\n'
+                        '* Provocation: challenge expectations and avoid safe, predictable advertising.\n'
+                        '* Simplicity: short, clear and visually understandable storylines.\n'
+                        '* Surprise: use unexpected twists, contradictions and unusual visual ideas.')
 
 
 def master_prompt(base):

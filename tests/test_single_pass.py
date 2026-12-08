@@ -412,8 +412,14 @@ def test_fresh_single_pass_mp4_and_project(tmp_path, monkeypatch):
     calls = [endpoint for endpoint, _ in transport.requests]
     assert calls.count('openrouter/router') == 13
     from creative.cinematic_direction import CREATIVE_INSTRUCTION
-    assert CREATIVE_INSTRUCTION == ('Include intrigue in the prompt and a provocative storyline to attract '
-                                    'attention. Keep it short, simple, and not safe.')
+    assert CREATIVE_INSTRUCTION.startswith('Include intrigue in the prompt and a provocative storyline to '
+                                           'attract attention. Keep it short, simple, and not safe.')
+    for principle in ('* Absurdity: unexpected, surreal and unconventional situations.',
+                      '* Intrigue: create curiosity and make viewers want to know what happens next.',
+                      '* Provocation: challenge expectations and avoid safe, predictable advertising.',
+                      '* Simplicity: short, clear and visually understandable storylines.',
+                      '* Surprise: use unexpected twists, contradictions and unusual visual ideas.'):
+        assert principle in CREATIVE_INSTRUCTION
     planning = [args for endpoint, args in transport.requests if endpoint == 'openrouter/router']
     # Master plus all 12 shot directions carry the owner's creative instruction verbatim; no extra request.
     assert sum(CREATIVE_INSTRUCTION in args['system_prompt'] for args in planning) == 13
